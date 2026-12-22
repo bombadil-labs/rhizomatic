@@ -3,18 +3,11 @@
 // to derive every expected designation outcome. Everything is assembled with the hand encoder of
 // ./hand.ts and ./policy-fixture.ts; no witness code builds an expected value.
 
-import assert from "node:assert/strict";
-import { decodeValue, type Value } from "../src/value.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, OK_FIELD, OK_T, opd, program, standalone, X } from "./policy-fixture.ts";
+export { value } from "./helpers/values.ts";
 
 export { ar, clean, hex, sha, tx, unhex };
-
-export const value = (h: string): Value => {
-  const d = decodeValue(unhex(h));
-  assert.ok(d.ok, "a hand value decodes");
-  return d.value;
-};
 
 // ---------------------------------------------------------------------------------------------
 // §9 Twin: T of program bytes §1, two parameters, three instructions, six or seven outputs.

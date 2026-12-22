@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork } from "../src/calculation.ts";
 import type { CalculationLimits } from "../src/internal/calculation.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
+import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { ProgramWork, type RunProgramResult } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -28,6 +28,7 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import {
   argsBy, ask, ATTRIBUTION, callsBy, entriesAt, itemsBy, SELECTIONS, storeAt, tableBy, type Call, type Selected,
 } from "./attribution-fixture.ts";
+import type { Limited } from "./helpers/limits.ts";
 
 const GRAPH = graphOf(ATTRIBUTION, []);
 const BOTH = ["Reports", "Full"] as const;
@@ -36,7 +37,6 @@ const WORK: Record<Selected, { readonly steps: number; readonly uses: number; re
   Reports: { steps: 8, uses: 12, q: 1202, keys: 649, answers: 0, unions: 0 },
   Full: { steps: 16, uses: 24, q: 2404, keys: 1298, answers: 12, unions: 8 },
 };
-interface Limited { readonly program?: Partial<ProgramLimits>; readonly sequence?: Partial<Omit<SequenceLimits, "joint">> }
 function go(s: Selected, l: Limited = {}, log: Call[] = [], meter = new ProgramWork()): RunProgramResult {
   return runContextWith(GRAPH, argsBy(), SELECTIONS[s], 0n, tableBy(storeAt(0n), log), [["s", [0]]], [], () => true, meter,
     lowered({ ...PROGRAM_LIMITS, ...l.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...l.sequence } as SequenceLimits) as RunProgramResult;

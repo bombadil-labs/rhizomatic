@@ -37,11 +37,8 @@ import { H, nineInputs, nineRoot, nineSpec, rColumn, rInputs, SILENCE, SILENCE_R
 import { retain, type RetainInputs } from "./retain-fixture.ts";
 import { claimOf, itemsOf, type Claim } from "./question-fixture.ts";
 import { pin } from "./listed-fixture.ts";
-import { collection, heldOf, verifyClaim, type Held, type Verify } from "./reproduce-fixture.ts";
+import { collection, heldOf, verifyClaim, type Verify } from "./reproduce-fixture.ts";
 import { member, oneRecipient, WITHDRAW_PINS, FILE } from "./listed-fixture.ts";
-import { labOf } from "./handoff-fixture.ts";
-import { questionParts } from "./retain-fixture.ts";
-import { entriesOf } from "./handoff-fixture.ts";
 import { clean } from "./hand.ts";
 
 const BOTH = [pin(J, K, SILENCE_REF), pin(K, J, O_REF)];
@@ -53,22 +50,6 @@ const HA = heldOf(H, [A_BODY]);
 const four = (x: Partial<Verify> = {}) => verifyClaim(FOUR(), recipient(), { rosters: () => BOTH, bodies: BODIES, held: () => HA, ...x });
 const crosses = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 
-// One at Withdraw, its holdings by evaluation position.
-const LAB = labOf("withdraw");
-const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
-const ORDERED = (() => {
-  const seen = new Map<string, { name: string; q: string; number: number }>();
-  for (const k of entriesOf("withdraw")) {
-    const { component, q } = LAB.questions.get(k)!;
-    seen.set(clean(q), { name: component, q: clean(q), number: k });
-  }
-  return [...seen.values()].map((x) => ({ ...x, ...questionParts(x.q) }))
-    .sort((a, b) => utf8Order(a.name, b.name) || utf8Order(a.index, b.index) || Buffer.compare(unhex(a.key), unhex(b.key)));
-})();
-const withdrawHeld = (p: number): Held => {
-  const x = LAB.questions.get(ORDERED[p]!.number)!;
-  return heldOf(clean(x.resp), x.candidates);
-};
 const WITHDRAW_COVERAGE = collection([...LAB.evidence.values()].flatMap((e) => [e.o, e.z]), (b) => sha(hex(b)));
 const COMPONENT = new Map([...LAB.questions.values()].map((x) => [clean(x.q), x.component] as const));
 const withdraw = (x: Partial<Verify> = {}) => verifyClaim(
@@ -176,6 +157,7 @@ describe("work: fit and cross each limit by one", () => {
 import { pairValue } from "./root-fixture.ts";
 import { A_REF_KEY_FLIP, EMPTY_ARG, nineRootWith } from "./reproduce-cases.ts";
 import { reviewed, valueOf } from "./question-fixture.ts";
+import { LAB, withdrawHeld } from "./helpers/relay.ts";
 const emptyArg = () => pairValue(EMPTY_ARG);
 
 describe("growth: many positions sharing one body", () => {

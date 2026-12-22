@@ -20,7 +20,6 @@ import {
   type ColumnSpec,
 } from "./root-fixture.ts";
 
-const R = () => pairValue(R_ARG);
 const lim = (o: Partial<RootLimits>): RootLimits => loweredRoot({ ...ROOT_LIMITS, ...o });
 const A: ColumnSpec = { name: "A", source: "53", revision: "11", boundary: "01", choice: "07" };
 const B: ColumnSpec = { name: "B", source: "52", revision: "12", boundary: "02", choice: "08" };
@@ -247,6 +246,7 @@ describe("fractions and the Number guard", () => {
 
 import { selectionGraph as selectionGraphOf } from "../src/publication.ts";
 import { runResults as runResultsOf } from "../src/program.ts";
+import { R } from "./helpers/inputs.ts";
 
 describe("an oversized root behind the final decision, and linear work", () => {
   test("deny the last binding decision: invalid-binding; allow it: ExecutionLimit; neither writes or hashes a root", () => {

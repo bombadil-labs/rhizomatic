@@ -3,7 +3,6 @@
 // expected value is derived by hand from vectors/alg2/two-tools.md, observations.md §8 and
 // ./connect-fixture.ts; the witness is never consulted for an expected value.
 
-
 import assert from "node:assert/strict";
 import { correctionMisses, correctionStanding } from "../src/correct.ts";
 import { inspectStanding } from "../src/standing.ts";
@@ -12,7 +11,7 @@ import { encodeRequest } from "../src/request.ts";
 import { rowEvidence } from "../src/response.ts";
 import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
 import { contributorsAt } from "../src/strict.ts";
-import { encodeValue, inspectValue, type Value, type ValueInput } from "../src/value.ts";
+import { inspectValue, type Value, type ValueInput } from "../src/value.ts";
 import {
   programInstruction, ProgramWork, runCandidate, runCorrection, runInstanceInstruction, runPlan, runProgramContext, runProgramObserved, runResults,
   runShared, runStepInstruction,
@@ -22,7 +21,7 @@ import { compareObservations, observationField, observationFields, observationFo
 import { arrayItems } from "./computed-fixture.ts";
 import { fresh } from "./computed-fixture.ts";
 import { hd } from "./hand.ts";
-import { column, pinOf, standalone, store, X } from "./policy-fixture.ts";
+import { column, opd, pinOf, standalone, store, X } from "./policy-fixture.ts";
 import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
 import { declared, guarded } from "./threshold-fixture.ts";
 import {
@@ -30,11 +29,13 @@ import {
   DEST_ARG, ENTITY_ARG, F, hex, I, J, K, keyOfUse, labOf, proofBy, PUBLISHED_RESULTS, qOf, REFS, sha, tx, unhex, usesOf, utf8,
   type Call, type Case, type Component, type Lab, type Use,
 } from "./connect-fixture.ts";
+import { enc } from "./helpers/values.ts";
+export { opd } from "./policy-fixture.ts";
+export { enc } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Loose, by hand
 
-export const opd = (...names: string[]) => ar(...names.map(tx));
 export const LEFT = (f: string) => X.field(X.field(X.field(X.row, "left"), "value"), f);
 export const RIGHT = (f: string) => X.field(X.field(X.field(X.row, "right"), "value"), f);
 /** Instruction 33 of Connect, re-encoded by hand: the join on (context, field, role). */
@@ -178,7 +179,6 @@ export const ok = (r: ObservedResult) => {
   assert.ok(r.ok, `observed run succeeds: ${r.ok ? "" : `${r.reason} ${JSON.stringify(r.site)}`}`);
   return r;
 };
-export const enc = (v: Value) => hex(encodeValue(v).bytes);
 export const fields = (obs: Observation, rec: "answer" | "candidates") =>
   Array.from({ length: observationFields(obs, rec) }, (_, i) => [observationField(obs, rec, i).label, enc(observationField(obs, rec, i).value)]);
 /** An oracle: each input must be the next listed decision. */

@@ -46,11 +46,11 @@ import {
   a, CLAIMS_T, KEYS_T, keysHex, PARAMS as POINTED_PARAMS, POINTED, pointedUses, seenRows, whoHex, witnessRowHex, WITNESSES_T, type SeenRow,
 } from "./pointed-fixture.ts";
 import type { Decision } from "../src/program.ts";
+import { v2 } from "./helpers/claims.ts";
 
 export { a, ar, bs, clean, hex, int, sha, tx, unhex, CLAIMS_T, KEYS_T, POINTED, WITNESSES_T };
 
 export const union = (a: string, b: string) => ar(tx("union"), a, b);
-const v2 = (n: string) => X.field(X.field(X.row, "value"), n);
 export const SHOWN_E = X.record(["role", v2("role")], ["target", v2("target")]);
 
 // ---------------------------------------------------------------------------------------------

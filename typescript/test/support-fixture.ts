@@ -6,6 +6,8 @@
 
 import assert from "node:assert/strict";
 import { ar, bs, clean, hd, hex, int, sha, tx, unhex } from "./result-fixture.ts";
+import { NULL } from "./hand.ts";
+export { NULL } from "./hand.ts";
 
 export { ar, bs, clean, hd, hex, int, sha, tx, unhex };
 
@@ -13,7 +15,6 @@ export { ar, bs, clean, hd, hex, int, sha, tx, unhex };
 // Chapter 12 §3 by hand
 
 export const pinOf = (octet: string) => octet.repeat(32);
-export const NULL = "f6";
 
 /** The observation item of a side record. */
 export const obs = {

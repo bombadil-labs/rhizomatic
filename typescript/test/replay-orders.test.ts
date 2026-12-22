@@ -14,8 +14,8 @@ import {
   SEVEN, SHORT, SIX, SIX_REQUESTS, SIX_SPEC, sha, TWO, TWO_REQUEST, TWO_SPEC, tx, unhex, X, Y, Y3, Y8, type EvaluationSpec, type Request,
 } from "./replay-fixture.ts";
 import { MIXED_KEYS } from "./basis-fixture.ts";
+import { measure } from "./helpers/claims.ts";
 
-const measure = (h: string) => [unhex(h).length, sha(h)] as const;
 const swap = <T>(xs: readonly T[], i: number) => xs.map((x, j) => (j === i ? xs[i + 1]! : j === i + 1 ? xs[i]! : x));
 const one = (over: Partial<Request>, revisions: EvaluationSpec["revisions"] = [["L", "01"]]) =>
   evaluationHex({ ...TWO_SPEC, revisions, requests: [{ ...TWO_REQUEST, ...over }] });

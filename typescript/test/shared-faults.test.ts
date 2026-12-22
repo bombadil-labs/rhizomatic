@@ -13,13 +13,13 @@ import { acquireShared, sharedEntry, sharedStep, sharedUses, type SharedResult, 
 import { inspectCorrection, type Correction } from "../src/correct.ts";
 import { inspectStanding } from "../src/standing.ts";
 import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS, ValueWork } from "../src/value.ts";
-import { bodyHex, tg } from "./hand.ts";
 import { bodyResp } from "./policy-fixture.ts";
 import {
   BATCHES, callsFor, clean, columnsOf, dOf, fourSteps, fresh, hex, keysOf, M_AT, ma, mb, n, OUT3, QUESTION, rolesOf, sha, store, TEST0, TEST1, unhex,
   withdraw, type Call, type Lab,
 } from "./shared-fixture.ts";
 import { c as c18, dOf as dOf18, lab as lab18, qPtr, R0, ROLES2, RULE_W, f as f18 } from "./shared-pointers-fixture.ts";
+import { NOTE1, NOTE2 } from "./helpers/standing.ts";
 
 const outcome = (r: SharedResult) => (r.ok ? "passed" : `${r.reason}@${r.step}`);
 function ok(r: SharedResult): SharedRun {
@@ -56,8 +56,6 @@ const readN: SharedStep = { kind: "read", index: "body", keys: keysOf([n]), slot
 const empty13 = (l: Lab) => { fresh(l.M, QUESTION[13]!.q, NEG_EMPTY, { delivered: NEG_EMPTY, candidates: [] }); };
 const unknown6 = (l: Lab) => { fresh(l.M, QUESTION[6]!.q, QUESTION[6]!.resp, { delivered: QUESTION[6]!.resp, candidates: QUESTION[6]!.candidates }, "02"); };
 const read6: SharedStep = { kind: "read", index: "body", keys: keysOf([ma]), slot: [0] };
-const NOTE1 = unhex(bodyHex({ pointers: [["note", tg.text("one"), null]] }));
-const NOTE2 = unhex(bodyHex({ pointers: [["note", tg.text("two"), null]] }));
 const collide = (ref: Uint8Array) => (hex(ref) === sha(NOTE2) ? unhex(sha(NOTE1)) : ref);
 
 function arithmeticRule() {

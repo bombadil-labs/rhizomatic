@@ -13,9 +13,8 @@ import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import { ar, bs, clean, int, obs, outcome, pinOf, reportHex, sha, sixSets, tripleRow, tx, unhex, verdictRow, type HandSide } from "./support-fixture.ts";
 import { check } from "./support-check.ts";
+import { P1, T3 } from "./verify-fixture.ts";
 
-const P1 = pinOf("01");
-const T3 = { v: ar("0d", rec(["question", "02"], ["verdict", "00"])), s: ar("0d", rec(["question", "02"], ["verdict", "00"], ["witness", "02"])) };
 const zrow = ar(tx("z"), "f5");
 const ITEM = {
   answer: answerItem([["v", T3.v, ar(zrow)]]),

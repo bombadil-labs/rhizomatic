@@ -33,14 +33,13 @@ import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { emptyContext, handRoot, retain, valueOf, evaluationOf, expectedSpec, type RetainInputs, type Retained } from "./retain-fixture.ts";
-import { verifyClaim, type Verified } from "./reproduce-fixture.ts";
+import type { Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
-import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { basisBytes } from "../src/basis.ts";
-import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
 import type { Value } from "../src/value.ts";
+import { FALSE } from "./helpers/programs.ts";
+import { verifyAlone } from "./helpers/offline.ts";
+export { FALSE, TRUE } from "./helpers/programs.ts";
+export { claimOfItems, handReplay, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
 
 export { ar, bs, clean, hex, sha, tx, unhex, valueOf, emptyContext };
 
@@ -57,8 +56,6 @@ export const row = X.row;
 export const f1 = (n: string) => X.field(row, n);
 export const asset = (n: string | number) => X.field(f1("asset"), n);
 export const LAB = X.literal(TEXT_T, tx("lab"));
-export const FALSE = X.literal("00", "f4");
-export const TRUE = X.literal("00", "f5");
 export const STEM = X.param("stem");
 export const PREFIX = (e: string, f: string) => X.bin("prefix", e, f);
 /** The where predicate of §36. */
@@ -216,39 +213,17 @@ export function seriesInputs(o: SeriesRun = {}): RetainInputs {
 }
 export const seriesRun = (o: SeriesRun = {}): Retained => retain(seriesInputs(o));
 
-/** The six items of one retained success, hex. */
-export interface Items6 { answer: string; candidates: string; invocation: string; evaluation: string; basis: string; replay: string }
-export function itemsOf(p: Retained): Items6 {
-  const r = p.r;
-  assert.ok(r.outcome.ok, `a success, not ${r.outcome.ok ? "" : `${r.outcome.reason} ${JSON.stringify(r.outcome.site)}`}`);
-  const local = encodeObservation(r.outcome.observation);
-  return {
-    answer: hex(resultBytes(projectResult(local))), candidates: hex(resultBytes(local)),
-    invocation: hex(rootBindingBytes(replayRecordRoot(r.record!))), evaluation: hex(replayItemBytes(replayRecordEvaluation(r.record!))),
-    basis: hex(basisBytes(r.basis!)), replay: hex(replayItemBytes(replayRecordReplay(r.record!))),
-  };
-}
-export const claimOfItems = (x: Items6): Claim => ({ replay: x.replay, evaluation: x.evaluation, basis: x.basis, invocation: x.invocation });
-
 /** The root invocation by the hand root encoder: two arguments, locators (output 0), versions (1), no slots. */
 export const handInvocation = (o: SeriesRun = {}) => handRoot({
   program: o.program ?? SERIES, args: argsOf(o).map(([, v]) => v), outputs: [0], candidates: [1], at: null, columns: [], slots: [],
 });
 /** The evaluation by hand: no revisions, the empty context, no requests and no authentications. */
 export const handEvaluation = (invocation: string) => evaluationOf(expectedSpec({ invocation: sha(invocation), revisions: [], uses: [] }));
-export const handReplay = (evaluation: string, basis: string) =>
-  ar(tx("rhizomatic.replay"), "02", tx("preview.1"), bs(sha(evaluation)), bs(sha(basis)));
 
 /** Offline verification: no roster, no body and no answer may be asked for. */
 export function verifySeries(claim: Claim, o: SeriesRun = {}, recipient?: Recipient): Verified {
   const r: Recipient = recipient ?? { ...seriesInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
-  const v = verifyClaim(claim, r, {
-    rosters: () => { throw new Error("a roster was asked for"); },
-    bodies: () => { throw new Error("a body was asked for"); },
-    held: () => { throw new Error("an answer was asked for"); },
-  });
-  assert.deepEqual(v.log, [], "no store callback ran");
-  return v;
+  return verifyAlone(claim, r);
 }
 
 /** Concatenate without framing: [octets, distinct, SHA-256]. */
@@ -256,4 +231,3 @@ export function column(items: readonly string[]): readonly [number, number, stri
   const all = items.map(clean).join("");
   return [unhex(all).length, new Set(items.map(clean)).size, sha(all)];
 }
-export const sized = (h: string) => [unhex(h).length, sha(h)] as const;

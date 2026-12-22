@@ -16,7 +16,7 @@ import { correctionJudgment } from "../src/correct.ts";
 import { judgmentExists } from "../src/value.ts";
 import { runCorrection } from "../src/program.ts";
 import { calculationCorrection, calculationExists, calculationPair } from "../src/calculation.ts";
-import { calculated, concatenation, stage } from "./calculation-fixture.ts";
+import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
@@ -27,6 +27,7 @@ import {
   type Items6, type PermitRun,
 } from "./grants-fixture.ts";
 import { valueOf } from "./retain-fixture.ts";
+import { checkConcatenations } from "./helpers/claims.ts";
 
 const CONCATENATIONS = {
   answer: [2, 8_240, "984767d30c7f3df95f7330401a6e18206fb942119ba3a2d403c981d9a83104b1"],
@@ -110,12 +111,7 @@ describe("§21: how many ways can the same answer arise?", () => {
       assert.equal(verifyOn(claimOfItems(x), permitInputs(o)).r.ok, true, `run ${i} verifies`);
     }
     assert.deepEqual([requests, authentications], [480, 960]);
-    for (const k of Object.keys(CONCATENATIONS) as (keyof typeof CONCATENATIONS)[]) {
-      const list = items.map((x) => x[k]);
-      const [distinct, octets, digest] = CONCATENATIONS[k];
-      assert.equal(new Set(list).size, distinct, k);
-      assert.deepEqual(concatenation(list), [octets, digest], k);
-    }
+    checkConcatenations(items, CONCATENATIONS);
   });
 
   test("the final run: inspect K keeps the Header group [0] with no hit; both results fixed; the published Basis digest", () => {

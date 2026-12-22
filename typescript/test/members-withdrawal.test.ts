@@ -18,7 +18,6 @@
 // proof travels.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { basisDigest, basisLength } from "../src/basis.ts";
@@ -26,10 +25,10 @@ import { encodeFile, inspectFile, memberMeters, receiveClaim, Work, type Inspect
 import { identityDigest, identityLength, invocationPin } from "../src/invocation.ts";
 import { programImport, programImportCount, programPin } from "../src/program.ts";
 import { evaluationInvocation, replayBasis, replayEvaluation, replayItemDigest, replayItemLength } from "../src/replay.ts";
+import { hex } from "./hand.ts";
+import { sha } from "./helpers/cbor.ts";
 
-const hex = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 const unhex = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, "hex"));
-const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 const read = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(`../../vectors/alg2/${path}`, import.meta.url)));
 
 /** [offset, length] of each member's octets in a file: the walker of the comment above. */

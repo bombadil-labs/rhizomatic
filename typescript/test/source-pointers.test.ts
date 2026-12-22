@@ -17,10 +17,8 @@ import { compareEndpoints, compareFollow, DemandsWork } from "../src/demands.ts"
 import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  bindRule,
   BoundRule,
   checkRule,
-  CheckedRule,
   encodeValue,
   inspectJudgment,
   inspectRule,
@@ -34,7 +32,6 @@ import {
   judgmentSite,
   judgmentSiteKind,
   judgmentSource,
-  makeValue,
   prepareSource,
   RULE_LIMITS,
   RuleJudgment,
@@ -50,28 +47,19 @@ import {
   startRule,
   Value,
   ValueWork,
-  type Binding,
-  type ParameterDeclaration,
   type RuleDisposition,
-  type ValueType,
 } from "../src/value.ts";
 import { ar, bs, HEADER_T, int, J, K, opt, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row as rowHex, tg, tx } from "./hand.ts";
+import { caseOf, local } from "./helpers/endpoints.ts";
+import { lit, param, row, type X } from "./helpers/expressions.ts";
+import { bind, invalid, plan, SH, SS, TextT, TH, TS } from "./helpers/rules.ts";
+import { none, some } from "./helpers/targets.ts";
+import { bool, key, list, num, option, record, ref, set, target, text, time, type Ty } from "./helpers/types.ts";
+import { FALSE, make } from "./helpers/values.ts";
+import { not } from "./shared-pointers-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Types and values
-
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const ref: Ty = { kind: "ref" };
-const key: Ty = { kind: "key" };
-const time: Ty = { kind: "time" };
-const target: Ty = { kind: "target" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 
 const pointerTy = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);
 const pairTy0 = record(["source", ref], ["target", ref]);
@@ -83,11 +71,6 @@ const headerTy = record(["author", key], ["authored", option(time)], ["generatio
   ["profile", text], ["ref", ref], ["upper", option(time)]);
 const keys = set(key);
 
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
 const unhex = (h: string) => Uint8Array.from(Buffer.from(h, "hex"));
 const hexOf = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const sha = (b: Uint8Array | string) => createHash("sha256").update(typeof b === "string" ? unhex(b) : b).digest("hex");
@@ -104,11 +87,8 @@ const D5 = sym(0xd0), E5 = sym(0xe0), F5 = sym(0xf0), N5 = sym(0x10);
 const RefT = (h: string): Target => ({ kind: "ref", address: unhex(h) });
 const OccT = (h: string, position: bigint): Target => ({ kind: "occurrence", address: unhex(h), position } as Target);
 const EntityT = (h: string): Target => ({ kind: "entity", name: unhex(h) } as Target);
-const TextT = (value: string): Target => ({ kind: "text", value });
 const KeyT = (h: string): Target => ({ kind: "key", key: unhex(h) });
 const NumT = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
 
 const pointerInput = (s: string, position: bigint | number, role: string, at: Target, context: string | null, d: bigint | number = 1n) => [
   ["context", context === null ? none : some(TextT(context))],
@@ -147,25 +127,17 @@ const groupQuotes = [groupAF[2]!];
 const AF = pair(A, F);
 
 const TRUE = make(bool, { kind: "bool", value: true });
-const FALSE = make(bool, { kind: "bool", value: false });
 const txt = (s: string) => make(text, TextT(s));
 const n = (z: number) => make(num, NumT(z));
 
 // ---------------------------------------------------------------------------------------------
 // Syntax
 
-type X = unknown[];
-const lit = (v: Value): X => ["literal", v];
-const row: X = ["row"];
-const param = (name: string): X => ["param", name];
 const field = (e: unknown, s: string | number): X => ["field", e, s];
 const eq = (e: unknown, f: unknown): X => ["eq", e, f];
 const and = (e: unknown, f: unknown): X => ["and", e, f];
 const or = (e: unknown, f: unknown): X => ["or", e, f];
-const not = (e: unknown): X => ["not", e];
 const ifThen = (c: unknown, a: unknown, b: unknown): X => ["if", c, a, b];
-const caseOf = (o: unknown, absent: unknown, name: string, present: unknown): X => ["case", o, absent, name, present];
-const local = (name: string): X => ["local", name];
 const add = (e: unknown, f: unknown): X => ["add", e, f];
 const M = (predicate: unknown): X => ["matching", predicate];
 const Pt = (predicate: unknown): X => ["pointer", predicate];
@@ -192,18 +164,6 @@ const RULE17 = [
   "ignore",
 ];
 
-function plan(rule: unknown, params: readonly ParameterDeclaration[] = [], m?: RuleWork): CheckedRule {
-  const r = checkRule(rule, params, m);
-  assert.ok(r.ok, "expected the rule to check");
-  return r.plan;
-}
-function bind(p: CheckedRule, bindings: readonly Binding[] = [], m?: RuleWork): BoundRule {
-  const r = bindRule(p, bindings, m);
-  assert.ok(r.ok, "expected the rule to bind");
-  return r.rule;
-}
-const invalid = (rule: unknown, params: readonly ParameterDeclaration[] = [], message?: string) =>
-  assert.deepEqual(checkRule(rule, params), { ok: false, reason: "invalid-program" }, message);
 const one = (e: unknown, d: RuleDisposition = "suppress", fallback: RuleDisposition = "ignore") => [[[e, d]], fallback];
 const witnesses = (j: RuleJudgment, test: number, site: number) => judgmentSite(j, test, site).witnesses;
 
@@ -489,7 +449,6 @@ describe("discovery §5 and §17: one prepared n at d and e", () => {
 // ---------------------------------------------------------------------------------------------
 // §14 sixteen subsets inside pointer
 
-const SH = "sourceHeader", SS = "sourceSigners", TH = "targetHeader", TS = "targetSigners";
 const WEIGHTED = [SH, SS, TH, TS] as const;
 const namesOf = (mask: number) => WEIGHTED.filter((_, e) => (mask & (1 << e)) !== 0);
 function pairTy(mask: number): Ty {

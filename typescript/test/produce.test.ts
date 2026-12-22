@@ -25,13 +25,12 @@ import { encodeValuePair } from "../src/value.ts";
 import { linkEntry, linkPosition, ProduceWork } from "../src/produce.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { selectionOf, choiceOf } from "./root-fixture.ts";
-import { JONE, PIN, POLICY, ONE as ONE_BYTES, TWO as TWO_BYTES } from "./publication-fixture.ts";
+import { JONE, PIN, POLICY } from "./publication-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
 import { bindOf, labOf, tableOf as labTableOf, type Snapshot } from "./handoff-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
-import { CASE, CONNECT, bindOf as connectBind, keyOfUse, at as askAt, I as incomingOf, usesOf } from "./connect-fixture.ts";
-import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";
+import { CASE, keyOfUse, at as askAt, I as incomingOf } from "./connect-fixture.ts";
 import { entryHex, inspectedSpec, MEMBER_52, withdrawalMember } from "./basis-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { againstRunner, checkItem, entriesOf, produce, runOf, site, type Inputs } from "./produce-fixture.ts";
@@ -39,18 +38,6 @@ import { againstRunner, checkItem, entriesOf, produce, runOf, site, type Inputs 
 // ---------------------------------------------------------------------------------------------
 // §11 by hand: the published table
 
-const ELEVEN: Record<"One" | "Two", Record<Snapshot, readonly [number, string]>> = {
-  One: {
-    start: [5806, "34844949d673415efa71b63d7ad77590c7ff104eb8c71eef649551537022f90c"],
-    withdraw: [7480, "d66c6bf844da72f835527bc95cbf15ed9cebacb84142199be622d578108b20ca"],
-    restore: [9244, "984b17c7c0fa4928c5b3bc9d1d2a8741ad4658e305517722471b528f1ec1ed81"],
-  },
-  Two: {
-    start: [5770, "529981f643925590e8a03bc55662a201e5cd975475986db834c39b65b780e51d"],
-    withdraw: [7196, "913e5a628fbcdca77b8ee34fa509cbffb367e445e5a57fa0e795997460de2c57"],
-    restore: [9208, "8a28b96b6f3f8c2a96b9bf64042813e585c876c6877c15c42704ff8e429fdce9"],
-  },
-};
 const ENTRIES: Record<Snapshot, readonly [entries: number, rows: number, empty: number, octets: number, digest: string]> = {
   start: [14, 13, 4, 4774, "01f74884b2c612b5e57c2cd6bddcf4dc4d9e4846efbb8bb5caa5c2c3d4b38d69"],
   withdraw: [21, 16, 8, 6589, "1250e216d3568741528c67c999257ba0ff011bc268f998f2998b9ed56599164a"],
@@ -59,8 +46,6 @@ const ENTRIES: Record<Snapshot, readonly [entries: number, rows: number, empty: 
 /** For each distinct run entry in first-use order at Withdraw, its zero-based table position. */
 const PERMUTATION = [18, 20, 19, 6, 13, 14, 7, 8, 15, 16, 10, 2, 9, 1, 17, 5, 0, 11, 3, 12, 4];
 
-const ONE = hex(ONE_BYTES);
-const TWO = hex(TWO_BYTES);
 const lab = (name: "One" | "Two", snap: Snapshot, withhold?: number[]): Inputs => ({
   selection: () => (name === "Two" ? selectionOf(TWO, [hex(POLICY)]) : selectionOf(ONE, [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)])),
   args: () => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]],
@@ -254,15 +239,6 @@ const TWELVE = {
   connect05: [8505, "830dfa76a8f8cd0052c60ec53919ba5a8a73e05f5ba7f44686118ec8a9ed7df1", 25, 31, 10],
   loose01: [7319, "74f323b845e8a939c6f3d8e9caf06ebaa07b3dc0f55d216f56b5358c7cc71438", 23, 24, 11],
 } as const;
-const tool = (which: "connect01" | "connect05" | "loose01", withhold: ReadonlySet<string> = new Set()): Inputs => {
-  const c = which === "connect05" ? CASE["05"] : CASE["01"];
-  const root = which === "loose01" ? LOOSE : CONNECT;
-  const uses = () => (which === "loose01" ? looseUses(c) : usesOf(c));
-  return {
-    selection: () => selectionOf(root, []), args: looseArgs, answers: ["answer"], candidates: ["contributors"], level: "replay",
-    table: (log) => looseTable(labFor(c, uses(), withhold), log as Call[]), assignments: connectBind(),
-  };
-};
 
 describe("§12: which two empty answers did Loose need?", () => {
   test("Connect at 01 and 05 and Loose at 01: published lengths, digests, entries, rows and empty responses; the same runs as the existing runner", () => {
@@ -329,12 +305,13 @@ describe("§12: which two empty answers did Loose need?", () => {
   });
 });
 
-
 // ---------------------------------------------------------------------------------------------
 // Restore: both decisions of the correction at 24, traced through the table and the run
 
 import { runCorrection } from "../src/program.ts";
 import { inspectValue } from "../src/value.ts";
+import { ONE, tool, TWO } from "./helpers/inputs.ts";
+import { ELEVEN } from "./helpers/snapshots.ts";
 
 describe("§11 at Restore: both decisions traced through the run", () => {
   test("each decision's target is an incoming question answered by its source, and its source an endpoint read, all at instruction 24", () => {

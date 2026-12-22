@@ -9,12 +9,14 @@
 import assert from "node:assert/strict";
 import { bodyQ as mBodyQ, fileEvidence, fresh, headers, incomingQ, KEY_T, LIMITS_V, proofs, REPORTS, type Evidence } from "./computed-fixture.ts";
 import {
-  ar, bs, clean, e, E, file, hex, INCOMING_T, J, K, M as M_BODY, M_SPEC, m, MA, ma, MB, mb, N, N_SPEC, n, O1, o1, pointer, POINTER_T, qHex,
+  ar, bs, clean, e, E, file, hex, J, K, M as M_BODY, M_SPEC, m, MA, ma, MB, mb, N, N_SPEC, n, O1, o1, pointer, POINTER_T, qHex,
   REF_KEY_T, refKey, response, row, sha, tg, tx, unhex,
 } from "./hand.ts";
 import { bodyResp, column, hr, pinOf, pr, proofResp, store, type Call, type Coords, type Store } from "./policy-fixture.ts";
 import { E_POINTERS, H_O1, P_O1, R_POINTERS, declared, guarded } from "./threshold-fixture.ts";
 import type { ContextColumn } from "../src/program.ts";
+import { RT } from "./helpers/standing.ts";
+import { neg } from "./helpers/strict.ts";
 
 export { e, E, J, K, m, ma, mb, n, o1, O1, MA, MB, N, M_BODY, hex, sha, unhex, clean, ar, bs, tx, file, type Call, type Evidence };
 
@@ -32,8 +34,6 @@ export const A_REV: Record<Snapshot, string> = { start: "01", withdraw: "01", re
 export const mAt = (s: Snapshot): Coords => ({ source: "4d", revision: M_REV[s], boundary: "01" });
 export const aAt = (s: Snapshot): Coords => ({ source: "41", revision: A_REV[s], boundary: "01" });
 
-const RT = INCOMING_T.rt;
-const neg = (t: string) => ar(tx("negates"), tg.ref(t));
 const qOf = (c: Coords, index: string, keyT: string, key: string) => clean(qHex(c.source, c.revision, c.boundary, null, index, keyT, key));
 const bodyQ = (c: Coords, r: string) => qOf(c, "body", REF_KEY_T, refKey(r));
 const proofQ = (c: Coords, r: string) => qOf(c, "proof", REF_KEY_T, refKey(r));

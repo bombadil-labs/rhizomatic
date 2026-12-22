@@ -17,17 +17,17 @@ import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "..
 import { rootBindingBytes } from "../src/root.ts";
 import { O1_PROOF, tx } from "./hand.ts";
 import { FIVE, handoffFile } from "./replay-fixture.ts";
-import { arrayItems, questionParts, retain } from "./retain-fixture.ts";
+import { arrayItems, retain } from "./retain-fixture.ts";
 import { claimOf, type Claim, type Recipient } from "./question-fixture.ts";
-import { entriesOf, labOf, tableOf, usesOf, type Lab } from "./handoff-fixture.ts";
+import { labOf, tableOf, usesOf, type Lab } from "./handoff-fixture.ts";
 import {
   ar, BODIES, bs, CHANGED_ROOT, clean, EVALUATION_ITEMS, evaluationWith, FILE, hex, J, J_CHOICES, K, K_CHOICES, member, oneRecipient, ORIGINAL_PROOFS,
   ORIGINAL_REQUESTS, P, pin, proofRef, proofsOf, Q4, S2, sha, sized, triplesOf, twoRecipient, unhex, withAuthorities, WITHDRAW_PINS, Z, Z2, claimWith,
 } from "./listed-fixture.ts";
 import { hd } from "./hand.ts";
 import { answersOf, collection, heldOf, nothing, verifyClaim, type Held, type Verified } from "./reproduce-fixture.ts";
+import { LAB, ORDERED } from "./helpers/relay.ts";
 
-const LAB = labOf("withdraw");
 const COMPONENT = new Map([...LAB.questions.values()].map((x) => [clean(x.q), x.component] as const));
 const COLUMN: Record<string, number> = { R: 0, E: 1, M: 2, A: 3 };
 /** The recipient's own rosters: K observed by J at the stipulated observation of each q, under its own column. */
@@ -37,17 +37,6 @@ const stipulated = (column: number, q: string) => {
 };
 const EVIDENCE = [...LAB.evidence.values()];
 const COVERAGE_ONLY = collection(EVIDENCE.flatMap((e) => [e.o, e.z]), (b) => sha(hex(b)));
-/** The 21 q in 14 §2 table order by hand (component, index, key): the evaluation's positions. */
-const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
-const ORDERED = (() => {
-  const seen = new Map<string, { name: string; q: string; number: number }>();
-  for (const k of entriesOf("withdraw")) {
-    const { component, q } = LAB.questions.get(k)!;
-    seen.set(clean(q), { name: component, q: clean(q), number: k });
-  }
-  return [...seen.values()].map((x) => ({ ...x, ...questionParts(x.q) }))
-    .sort((a, b) => utf8Order(a.name, b.name) || utf8Order(a.index, b.index) || Buffer.compare(unhex(a.key), unhex(b.key)));
-})();
 const POSITION_OF = new Map(ORDERED.map((x, p) => [x.number, p] as const));
 /** What the caller holds at position p: the store's committed response and the bodies behind its rows. */
 const original = (lab: Lab = LAB) => (p: number): Held => {

@@ -13,30 +13,16 @@ import { linkPosition, type BasisLinks } from "../src/produce.ts";
 import {
   sharedDemands, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryVisit, sharedEntryFields, sharedStep,
 } from "../src/shared.ts";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun, Value } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { basisItem } from "./question-fixture.ts";
 import { ar, clean, hex, tg } from "./hand.ts";
 import { RT } from "./rows-fixture.ts";
+import { citingOf, enc, payloadOf } from "./helpers/claims.ts";
+export { enc, payloadOf } from "./helpers/claims.ts";
 
-export const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-export const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 /** The rows of a checked Set({ref Ref}) as Ref hex, in typed order. */
 export const refRows = (v: Value) => arrayItems(payloadOf(enc(v))).map((r) => arrayItems(r)[0]!.slice(4));
-/** citing position of each found row, from the project operation's own contributor links. */
-function citingOf(distinct: OperationRun, rows: number): number[] {
-  const links = distinct.links();
-  assert.ok(links.kind === "project");
-  const out = new Array<number>(rows).fill(-1);
-  links.contributors.forEach((ks, q) => {
-    for (const k of ks) {
-      assert.equal(out[k], -1, "each found row projects once");
-      out[k] = q;
-    }
-  });
-  assert.ok(out.every((q) => q >= 0));
-  return out;
-}
 
 /** §48's Positions on execution: instance `instance`'s discovery `found` and projection `distinct`. */
 export function runPositions(run: ProgramRun, links: BasisLinks, basis: string | null, instance = 0, found = 0, distinct = 1): number[] {

@@ -24,8 +24,7 @@ import { describe, test } from "node:test";
 import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/calculation.ts";
 import { runCalls } from "../src/calls.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { runInstruction, runShared, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { sharedEntries, sharedUseCount } from "../src/shared.ts";
+import { runInstruction, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { contributorsAt } from "../src/strict.ts";
 import { inspectGrouping, inspectReducer, inspectValues, type OperationRun, type SummaryRun, type ValuesRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -33,27 +32,17 @@ import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems, followLinks, retain, type RetainInputs } from "./retain-fixture.ts";
 import { answersOf, transport, verifyClaim } from "./reproduce-fixture.ts";
 import { basisItem, claimOf } from "./question-fixture.ts";
-import { tableOf, usedKeys, argsOf as connectArgs } from "./loose-fixture.ts";
-import { answerOf, bindOf, contributorsHex } from "./connect-fixture.ts";
+import { tableOf, argsOf as connectArgs } from "./loose-fixture.ts";
+import { bindOf, contributorsHex } from "./connect-fixture.ts";
 import { split } from "./result-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { ar, claimOfItems, enc, hex, itemsOf, type Items6 } from "./prefer-fixture.ts";
-import {
-  at, callsOf, chooseInputs, chooseUses, entriesOf, F, I, keyOfUseOf, labOf, maskOf, SNAPSHOT, withheldKey, type Snapshot,
-} from "./choose-fixture.ts";
+import { chooseInputs, F, I, labOf, maskOf, withheldKey, type Snapshot } from "./choose-fixture.ts";
 import { model, sha, SIGNED, SIGNED_BYTES, SIGNED_FILE, SIGNED_OCTETS, SIGNED_PIN } from "./panel-fixture.ts";
+import { rowsOf } from "./helpers/claims.ts";
+import { checkDemands, signed05, TABLE } from "./helpers/signed.ts";
 
-/** §27's seven holdings, §30's masks, and the pairs (by mapping) that survive. */
-const TABLE: Record<Snapshot, readonly [number, string]> = {
-  "01": [3, "m,n"],
-  "02": [1, ""],
-  "03": [0, ""],
-  "05": [7, "m,n m,p n,p"],
-  "09": [2, ""],
-  "09r3": [2, ""],
-  "04": [2, ""],
-};
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(SIGNED, []));
 const LINE = 1;
@@ -103,11 +92,7 @@ describe("§31: every holding through Replay", () => {
       assert.deepEqual([x.answer, x.candidates], [m.answer, m.candidates], s);
       assert.ok(p.r.outcome.ok);
       const r = p.r.outcome.run;
-      const uses = chooseUses(s);
-      const shared = runShared(r);
-      assert.deepEqual([sharedUseCount(shared), sharedEntries(shared)], [uses.length, entriesOf(s)]);
-      assert.deepEqual(usedKeys(r), uses.map((u) => keyOfUseOf(s, u)));
-      assert.deepEqual(p.log as Call[], callsOf(s, o.lab));
+      checkDemands(r, s, p.log as Call[], o.lab);
       // The same authentications and occurrences as Choose on the same holdings.
       const chosen = retain(chooseInputs(s));
       assert.deepEqual(followLinks(p.r.record!), followLinks(chosen.r.record!), s);
@@ -189,15 +174,7 @@ const calcSites = (calc: BasisCalculation): Sites => ({
     return calculationContributors(calc, c.read, row).map((u) => ({ use: u.use, row: u.row, entry: calculationUse(calc, u.use).entry }));
   },
 });
-// Compare entire row payloads. A Ref or key appearing elsewhere in a row is insufficient.
-const rowsOf = (standalone: string) => arrayItems(arrayItems(standalone)[4]!);
 const kept05 = rowsOf(contributorsHex(["m", "p", "n"]));
-const signed05 = (index: "body" | "proof") =>
-  ([["E", "e"], ["S", "s"]] as const).map(([comp, y]) => {
-    const rows = rowsOf(answerOf(SNAPSHOT["05"], at(comp, F(index, y))).resp);
-    assert.equal(rows.length, 1);
-    return rows[0]!;
-  });
 const bodies05 = signed05("body");
 const proofs05 = signed05("proof");
 

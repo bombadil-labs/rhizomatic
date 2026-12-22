@@ -24,22 +24,16 @@ import {
 } from "../src/file.ts";
 import { framed } from "../src/restricted.ts";
 import { CORPUS, corpusRows, dir, inventoryFailures, raw, runner, suite, write, type Row } from "./claim-corpus.ts";
+import { J, K } from "./hand.ts";
+import { A_REF, B_REF, cat, h, hx } from "./helpers/cbor.ts";
 
-const h = (text: string): Uint8Array => new Uint8Array(Buffer.from(text.replace(/\s+/g, ""), "hex"));
-const hx = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
 const text = (value: string): string => hx(Buffer.from(value, "ascii"));
-const cat = (...parts: (Uint8Array | string)[]): Uint8Array =>
-  new Uint8Array(Buffer.concat(parts.map((part) => (typeof part === "string" ? h(part) : part))));
 
-const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-const J = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
 const A_HEAD = `88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
   5820 ${K} f6 f6 f6 81 83 6178`;
 const A = h(`${A_HEAD} 82 00 f5 f6`);
-const A_REF = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
 const B = h(`88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
   5820 ${K} 20 00 0a 82 83 6178 83 01 22 05 f6 83 62746f 82 05 4141 6163`);
-const B_REF = "66c21fbb9063a8a18a406f9f546d392ebf10a2904658a5c0f19eab82b7cbbc36";
 const ABSENT_REF = "00".repeat(32);
 
 const BINDING = "02 69 707265766965772e31";

@@ -17,8 +17,7 @@ import { basisRequest } from "../src/basis.ts";
 import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/calculation.ts";
 import { runCalls } from "../src/calls.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { runInstruction, runShared, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { sharedEntries, sharedUseCount } from "../src/shared.ts";
+import { runInstruction, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { contributorsAt } from "../src/strict.ts";
 import type { OperationRun, SummaryRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -26,7 +25,7 @@ import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
 import { answersOf, transport, verifyClaim } from "./reproduce-fixture.ts";
 import { claimOf, basisItem } from "./question-fixture.ts";
-import { tableOf, usedKeys } from "./loose-fixture.ts";
+import { tableOf } from "./loose-fixture.ts";
 import { bindOf, answerOf, BODIES, proofBy, qOf } from "./connect-fixture.ts";
 import { clean, J, PROOF_T, proofRow, REF_KEY_T, refKey, response, row, unhex } from "./hand.ts";
 import { fresh } from "./computed-fixture.ts";
@@ -35,11 +34,12 @@ import { split } from "./result-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { ar, claimOfItems, enc, hex, itemsOf, K, keyP, L, REFS, tx, type Items6 } from "./prefer-fixture.ts";
 import {
-  at, callsOf, chooseUses, connectName, entriesOf, F, I, keyOfUseOf, offersOf, SNAPSHOT, sourcesOf, withheldKey, type Snapshot,
+  at, chooseUses, connectName, F, I, keyOfUseOf, offersOf, SNAPSHOT, sourcesOf, withheldKey, type Snapshot,
 } from "./choose-fixture.ts";
 import { CREDITS, MEAN_T, model, numP, q, show, type MeanRow, type Q } from "./tally-fixture.ts";
 import { standalone } from "./policy-fixture.ts";
 import { maskOf, sha, WEIGH, WEIGH_BYTES, WEIGH_FILE, WEIGH_OCTETS, WEIGH_PIN, weighArgs, weighInputs } from "./weigh-fixture.ts";
+import { checkDemands } from "./helpers/signed.ts";
 
 /** §27's table: mask, mean per mapping, mean per source, with credit 1. */
 const TABLE: Record<Snapshot, readonly [number, string, string]> = {
@@ -94,11 +94,7 @@ describe("§27: every snapshot through Replay", () => {
       assert.deepEqual([x.answer, x.candidates], [m.answer, m.candidates], s);
       assert.ok(p.r.outcome.ok);
       const r = p.r.outcome.run;
-      const uses = chooseUses(s);
-      const shared = runShared(r);
-      assert.deepEqual([sharedUseCount(shared), sharedEntries(shared)], [uses.length, entriesOf(s)]);
-      assert.deepEqual(usedKeys(r), uses.map((u) => keyOfUseOf(s, u)));
-      assert.deepEqual(p.log as Call[], callsOf(s, o.lab));
+      checkDemands(r, s, p.log as Call[], o.lab);
       const calc = calculated(x.basis, GRAPH());
       for (const [k, rows] of [[46, m.mappings.rows], [47, m.sources.rows]] as const) {
         const e = runInstruction(r, k);

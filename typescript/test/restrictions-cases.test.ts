@@ -36,8 +36,8 @@ import {
   answered, ARGS, BIND, BOTH, enc, entriesOf, go, graphOf, ins, lazyValue, missesOf, oracle, ORACLE, out, permitAll, ran, refusal, RESTRICT,
   ROOT, routeColumn, sitesOf, slotAt, slotsOf, value, WINDOW_GRAPH, type Scope,
 } from "./restrictions-helpers.ts";
+import { KX } from "./helpers/snapshots.ts";
 
-const KX = () => value(qValue([x]));
 const REPORT = standalone("06", bs(o1));
 const G1 = gValue(sha(LAB_FILE("roster-1.cbor")), "01", [K]);
 const X_REF = X.record(["ref", X.field(X.field(X.row, "value"), "ref")]);
@@ -141,7 +141,6 @@ describe("programs §3 in a context: argument disclosures", () => {
     assert.equal(refusal(runProgramContext(g, ARGS(), ["q"], null, [], [], [], denying(["argument", [], 0]).decide)), `invalid-binding ${ins(0)}`);
   });
 });
-
 
 // ---------------------------------------------------------------------------------------------
 // Programs §4: authority across calls

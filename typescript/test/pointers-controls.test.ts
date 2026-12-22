@@ -12,7 +12,7 @@ import {
   calculationQuestion, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses,
   calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
-import { calculationEvaluator, encodeValue, ExpressionWork, projectCalculationSource, ValueWork, type Value } from "../src/value.ts";
+import { calculationEvaluator, ExpressionWork, projectCalculationSource, ValueWork } from "../src/value.ts";
 import { ar, bs, hex, REF_KEY_T, sha, tx, unhex } from "./hand.ts";
 import { valuePairHex } from "./invocation-fixture.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
@@ -28,20 +28,12 @@ import {
   A, B, C, C_ROWS, J, K, pClaim, pEntries, pModel, pPorts, pPositions, PX, SPLIT,
   splitDecide, splitWorld, srcHex, tOcc, tRef, unionHex, Z, HOST, hostClaim, KID, type PModel, type PWorld, type SrcRow,
 } from "./pointers-fixture.ts";
+import { trace } from "./helpers/inputs.ts";
+import { enc } from "./helpers/values.ts";
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const STANDALONE = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 const ptr = (source: string, target: string, role: string, n: bigint, context: string | null = null): Ptr => ({ source, target, role, n, d: 1n, context });
 
-/** Every use's kind and table position, in global use order. */
-function trace(c: BasisCalculation): [string, number][] {
-  return Array.from({ length: calculationUses(c) }, (_, u) => {
-    const kind = calculationUseKind(c, u);
-    const entry = kind === "read" ? calculationUse(c, u).entry : kind === "incoming" ? calculationIncomingUse(c, u).entry
-      : kind === "endpoint" ? calculationEndpointUse(c, u).entry : calculationSourceUse(c, u).entry;
-    return [kind, entry];
-  });
-}
 /** A Split-family world with the act argument, calculated and compared with the model pair by pair. */
 function checked(w: PWorld, act: boolean, prog = SPLIT): { c: BasisCalculation; m: PModel; meter: CalculationWork } {
   const m = pModel(w);

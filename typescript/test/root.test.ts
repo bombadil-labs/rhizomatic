@@ -18,7 +18,7 @@ import {
 import { selectionGraph as selectionGraphOf, selectionLinks } from "../src/publication.ts";
 import {
   A_DIGEST, A_PUBLISHED, A_SPEC, B_DIGEST, B_PUBLISHED, B_SPEC, C_DIGEST, C_PUBLISHED, C_SPEC, COMP_A, COMP_B, CONNECT_SPEC, E_DIGEST,
-  E_PUBLISHED, E_RESTRICTION, E_SPEC, EIGHT, EIGHT_SPECS, gArg, K_PUB, ONE_PUB, R_ARG, rebuild, refArg, rootHex, ROSTER_1, ROSTER_2, SEVEN,
+  E_PUBLISHED, E_RESTRICTION, E_SPEC, EIGHT, EIGHT_SPECS, gArg, K_PUB, ONE_PUB, rebuild, refArg, rootHex, ROSTER_1, ROSTER_2, SEVEN,
   SEVEN_SPECS, SIX, SIX_SPECS, path, qBN, withdrawalMember, type RootSpec,
 } from "./invocation-fixture.ts";
 import { BODY, BR, H, JONE, P, PIN, POLICY, REF, TWO, ONE as ONE_BYTES } from "./publication-fixture.ts";
@@ -30,11 +30,11 @@ import {
   bound, choiceOf, claim, clean, col, E_PARENT, FILTER, FILTER_PIN, go, hex, K_FILTER, K_FILTER_REF, MID, GRAND_PARENT, outcome, pairValue,
   recorder, RELAY, selectionOf, sha, sites, unhex, type Armed,
 } from "./root-fixture.ts";
+import { R } from "./helpers/inputs.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-const R = () => pairValue(R_ARG);
 /** The emitted root as hex, its digest and the published checks: length and digest by hand first. */
 function expectRoot(b: RootBinding, spec: RootSpec, published: { octets: number; digest: string }) {
   const h = clean(rootHex(spec));
@@ -101,7 +101,6 @@ describe("invocations §1: A, B and C", () => {
     assert.notEqual(hex(rootBindingDigest(A())), hex(rootBindingDigest(B())));
   });
 });
-
 
 // ---------------------------------------------------------------------------------------------
 // §2 Pass one narrowed source

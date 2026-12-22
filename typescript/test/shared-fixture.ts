@@ -13,11 +13,15 @@ import {
   bindRule, checkRule, makeValue, ValueWork, type BoundRule, type Value, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import {
-  ar, author, bs, clean, COVERAGE, file, hex, INCOMING_T, J, K, MA, MA_SPEC, ma, MB, MB_SPEC, mb, N, N_SPEC, n, OBSERVATION, observation,
-  pointer, POINTER_T, qHex, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, wrap,
+  ar, author, bs, clean, COVERAGE, file, hex, J, K, MA, MA_SPEC, ma, MB, MB_SPEC, mb, N, N_SPEC, n, OBSERVATION, observation, pointer,
+  POINTER_T, qHex, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, wrap,
 } from "./hand.ts";
 import { bodyResp, column, H_T, hr, pinOf, pr, proofResp, standalone, store, type Call, type Coords, type Store } from "./policy-fixture.ts";
 import { fileEvidence, type Evidence } from "./slots-fixture.ts";
+import { caseOf, local } from "./helpers/endpoints.ts";
+import { lit } from "./helpers/expressions.ts";
+import { HEAD, publishedIn, RT, setT } from "./helpers/standing.ts";
+import { neg } from "./helpers/strict.ts";
 
 export { clean, hex, sha, unhex, ma, mb, n, J, K, MA, MB, N, H_T };
 
@@ -26,8 +30,6 @@ export { clean, hex, sha, unhex, ma, mb, n, J, K, MA, MB, N, H_T };
 
 export const M_AT: Coords = { source: "4d", revision: "02", boundary: "01" };
 export const A_AT: Coords = { source: "41", revision: "01", boundary: "01" };
-const RT = INCOMING_T.rt;
-const neg = (t: string) => ar(tx("negates"), tg.ref(t));
 const qOf = (c: Coords, index: string, keyT: string, key: string) => clean(qHex(c.source, c.revision, c.boundary, null, index, keyT, key));
 export const bodyQ = (c: Coords, r: string) => qOf(c, "body", REF_KEY_T, refKey(r));
 export const proofQ = (c: Coords, r: string) => qOf(c, "proof", REF_KEY_T, refKey(r));
@@ -99,18 +101,8 @@ export const PUBLISHED: Record<string, [number, string]> = {
   "3 causes": [147, "cfe9cc117002b6da3616a6738ee8f05c51b13d1177caf91f5ac6d33c563735e3"],
   "3 decisions": [156, "f0a9742937ee72803e8e695cba24a4d0c5bdbef024b5e4cd779fb16bb74f9dd1"],
 };
-export function published(name: string, h: string): string {
-  const [octets, digest] = PUBLISHED[name]!;
-  const x = clean(h);
-  assert.equal(x.length / 2, octets, `${name}: published length`);
-  assert.equal(sha(x), digest, `${name}: published digest`);
-  return x;
-}
+export const published = publishedIn(PUBLISHED);
 
-// Outputs by hand (05 §§1–3). Each Set's rows are in octet order of their encodings, which is the
-// typed order for these fixed layouts; the record fields are in name order.
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
-const setT = (t: string) => ar("0d", t);
 const rec = (...fields: [string, string][]) => ar("0e", ar(...fields.map(([nm, t]) => ar(tx(nm), t))));
 const SURVIVORS_T = setT(rec(["ref", "06"]));
 const CAUSES_T = setT(rec(["disputes", setT("06")], ["suppressors", setT("06")], ["target", "06"]));
@@ -219,11 +211,8 @@ const bool = (b: boolean) => {
   assert.ok(r.ok);
   return r.value;
 };
-const lit = (v: Value) => ["literal", v];
 const ROW = ["row"];
 const field = (e: unknown, s: string) => ["field", e, s];
-const local = (name: string) => ["local", name];
-const caseOf = (o: unknown, absent: unknown, name: string, present: unknown) => ["case", o, absent, name, present];
 /**
  * One's two tests at instruction 24, transcribed from the bytes (checked below by hand encoding):
  * test 0 ignores unless the source header is present and its author signed; or when the target

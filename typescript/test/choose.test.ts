@@ -25,9 +25,10 @@ import { tableOf, usedKeys } from "./loose-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { claimOfItems, enc, hex, itemsOf, K, L, model, offersHex, REFS, tx, type Items6, type Pref } from "./prefer-fixture.ts";
 import {
-  at, callsOf, chooseArgs, chooseInputs, chooseUses, CHOOSE, CHOOSE_BYTES, CHOOSE_FILE, CHOOSE_OCTETS, CHOOSE_PIN, connectName, entriesOf, F, I, keyOfUseOf, maskOf,
-  offersOf, sha, SNAPSHOT, sourcesOf, withheldKey, type Snapshot,
+  at, chooseArgs, chooseInputs, chooseUses, CHOOSE, CHOOSE_BYTES, CHOOSE_FILE, CHOOSE_OCTETS, CHOOSE_PIN, connectName, entriesOf, F,
+  I, keyOfUseOf, maskOf, offersOf, sha, SNAPSHOT, sourcesOf, withheldKey, type Snapshot,
 } from "./choose-fixture.ts";
+import { checkDemands } from "./helpers/signed.ts";
 
 /** §25's table: Refs at 40 and 41, uses, entries, §24 mask, winner for K. */
 const TABLE: Record<Exclude<Snapshot, "04">, readonly [string, number, number, number, string | null]> = {
@@ -90,11 +91,7 @@ describe("§25: every snapshot through Replay", () => {
       assert.ok(p.r.outcome.ok);
       const r = p.r.outcome.run;
       // The demands: every use in order, the entries and the callbacks, from the holdings alone.
-      const uses = chooseUses(s);
-      const shared = runShared(r);
-      assert.deepEqual([sharedUseCount(shared), sharedEntries(shared)], [uses.length, entriesOf(s)]);
-      assert.deepEqual(usedKeys(r), uses.map((u) => keyOfUseOf(s, u)));
-      assert.deepEqual(p.log as Call[], callsOf(s, o.lab));
+      checkDemands(r, s, p.log as Call[], o.lab);
       // Board on execution and on the calculation of the transported Basis.
       const b = runInstruction(r, 45);
       assert.ok(b.executed && b.summary !== null);

@@ -16,9 +16,7 @@ import {
   type Target,
 } from "../src/assertion.ts";
 import { corpusRows, dir, inventoryFailures, raw, runner, suite, write, type Row } from "./claim-corpus.ts";
-
-const h = (text: string): Uint8Array => new Uint8Array(Buffer.from(text.replace(/\s+/g, ""), "hex"));
-const hx = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
+import { A_REF, B_REF, h, hx } from "./helpers/cbor.ts";
 
 const K = h("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
 const A_HEAD = `88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
@@ -26,11 +24,9 @@ const A_HEAD = `88 74 7268697a6f6d617469632e617373657274696f6e 02 69 70726576696
 /** A with its target replaced by the given hex, context still null. */
 const aWith = (target: string): Uint8Array => h(`${A_HEAD} ${target} f6`);
 const A = aWith("82 00 f5");
-const A_REF = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
 const B = h(`88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
   5820 d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a
   20 00 0a 82 83 6178 83 01 22 05 f6 83 62746f 82 05 4141 6163`);
-const B_REF = "66c21fbb9063a8a18a406f9f546d392ebf10a2904658a5c0f19eab82b7cbbc36";
 
 const body = (pointers: readonly Pointer[], extra: Partial<AssertionBody> = {}): AssertionBody => ({
   generation: 2,

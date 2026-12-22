@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { makeValue, type Value } from "../src/value.ts";
-import { checkProgram, runProgramObserved, type ProgramPlan } from "../src/program.ts";
+import { runProgramObserved } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes, type PortableResult } from "../src/result.ts";
 import { compareSupport, SupportWork } from "../src/support.ts";
 import { answerItem, candidatesItem, refusalItem, type HandField } from "./result-fixture.ts";
@@ -19,6 +19,8 @@ import {
   ar, bs, clean, hex, obs, outcome, pinOf, reportHex, sha, sixSets, tripleRow, tx, unhex, verdictRow, type HandSide, type Part,
 } from "./support-fixture.ts";
 import { check, received, sideInput } from "./support-check.ts";
+import { planOf } from "./helpers/programs.ts";
+import { P1, T3 } from "./verify-fixture.ts";
 
 const go = (b: HandSide, bo: PortableResult | "missing" | "withheld" | "interrupted", a: HandSide, ao: PortableResult | "missing" | "withheld" | "interrupted", m?: SupportWork) =>
   compareSupport(sideInput(b, bo), sideInput(a, ao), m);
@@ -47,11 +49,6 @@ const ONE_ACTS = (witness: "author" | "act") => clean(program({
   ],
   outputs: [decl.out("accepted", ACC_TH, opd("accepted", "rows")), decl.out("keys", KEYS_TH(witness === "author" ? "07" : "06"), opd("keys", "rows"))],
 }));
-const planOf = (h: string): ProgramPlan => {
-  const c = checkProgram(unhex(h));
-  assert.ok(c.ok, "the hand program checks");
-  return c.plan;
-};
 // z = 01, q = 02, r = 03, s = 04; K = 0a, J = 0b. Key order puts K before J.
 const RUNS: Record<string, [string, string, string][]> = {
   A: [["01", "02", "0a"], ["01", "03", "0b"]],
@@ -168,8 +165,6 @@ describe("observations §§1–3 through portable results of the runs", () => {
 // ---------------------------------------------------------------------------------------------
 // Every combination of the six side tags, null actual pins independently
 
-const P1 = pinOf("01");
-const T3 = { v: ar("0d", rec(["question", "02"], ["verdict", "00"])), s: ar("0d", rec(["question", "02"], ["verdict", "00"], ["witness", "02"])) };
 const zrow = ar(tx("z"), "f5");
 const ITEM3 = {
   answer: answerItem([["v", T3.v, ar(zrow)]]),

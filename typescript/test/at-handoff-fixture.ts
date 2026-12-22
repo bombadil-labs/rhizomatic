@@ -65,8 +65,8 @@
 
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { VECTORS } from "./hand.ts";
 
-const VECTORS = new URL("../../vectors/alg2/", import.meta.url);
 export const vector = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(path, VECTORS)));
 const sha256 = (b: Uint8Array): Uint8Array => new Uint8Array(createHash("sha256").update(b).digest());
 export const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");

@@ -19,12 +19,12 @@ import { calculationArgument, calculationArgumentItems, calculationInstruction, 
 import { checkProgram, resolveProgram, runArgumentItems, runCorrection, runInstruction } from "../src/program.ts";
 import { correctionJudgment } from "../src/correct.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, ExpressionWork, inspectJudgment, judgeRule, judgeWithSource,
-  judgmentPair, judgmentSite, judgmentSiteItems, makeValue, prepareSource, recordField, rulePair, setElement,
-  runExpression, ValueWork, type ItemInspection, type ParameterDeclaration, type RuleJudgment, type Value, type ValueType,
+  bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, ExpressionWork, inspectJudgment, judgeRule,
+  judgeWithSource, judgmentPair, judgmentSite, judgmentSiteItems, prepareSource, recordField, rulePair, setElement, runExpression,
+  ValueWork, type ItemInspection, type ParameterDeclaration, type RuleJudgment, type Value,
 } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
-import { arg, call, iface, imp, port, table } from "./calls-fixture.ts";
+import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
@@ -39,27 +39,18 @@ import { L0, pointersAt } from "./rows-fixture.ts";
 import { accord, claimOfItems } from "./accord-fixture.ts";
 import { pairLetters } from "./reasons-sides.ts";
 import { NO } from "./reasons-fixture.ts";
+import { lit } from "./helpers/expressions.ts";
+import { both, guarded, invalidX } from "./helpers/guards.ts";
+import { bool, num, record, ref, target, text, type Ty } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Shared helpers
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const ref: Ty = { kind: "ref" };
 const occ: Ty = { kind: "occurrence" };
-const target: Ty = { kind: "target" };
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "a test input");
-  return r.value;
-}
 const R = (h: string): Target => ({ kind: "ref", address: unhex(h) });
 const N = (n: bigint | number, d: bigint | number = 1): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
 const O = (h: string, p: bigint | number): Target => ({ kind: "occurrence", address: unhex(h), position: BigInt(p) });
-const lit = (v: Value) => ["literal", v];
 const refL = (h: string) => lit(make(ref, R(h)));
 const numL = (n: bigint | number, d: bigint | number = 1) => lit(make(num, N(n, d)));
 const TRUE = lit(make(bool, { kind: "bool", value: true }));
@@ -80,14 +71,7 @@ function evaluate(syntax: unknown, params: readonly ParameterDeclaration[] = [],
   assert.ok(r.ok, "runs");
   return { value: shown(r.value), pair: pairHex(r.value), meter };
 }
-const invalidX = (syntax: unknown, params: readonly ParameterDeclaration[] = [], row?: Ty, m?: string) =>
-  assert.deepEqual(checkExpression(syntax, row, params), { ok: false, reason: "invalid-program" }, m);
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
-function both(h: string, items: readonly string[] = []): string {
-  const s = refusal(checkProgram(unhex(h)));
-  assert.equal(refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup)), s, "the resolved root agrees");
-  return s;
-}
 
 // ---------------------------------------------------------------------------------------------
 // §38 static edits
@@ -420,24 +404,6 @@ describe("the constructor as a call argument; its components in a child; a spars
 
 // ---------------------------------------------------------------------------------------------
 // One read per appearance and the local stop order
-
-/** An array whose listed indexes may each be read `allowed` times; every read is counted. */
-function guarded(items: readonly unknown[], indexes: readonly number[], allowed: number) {
-  const reads = new Map<number, number>();
-  const out: unknown[] = [...items];
-  for (const i of indexes) {
-    Object.defineProperty(out, i, {
-      enumerable: true,
-      get() {
-        const n = (reads.get(i) ?? 0) + 1;
-        reads.set(i, n);
-        if (n > allowed) throw new Error(`index ${i} read ${n} times`);
-        return items[i];
-      },
-    });
-  }
-  return { syntax: out, reads };
-}
 
 describe("one read of each operand and selector per appearance; the local stop order", () => {
   const params: ParameterDeclaration[] = [["v", "value", occ], ["who", "value", ref], ["at", "value", num]];

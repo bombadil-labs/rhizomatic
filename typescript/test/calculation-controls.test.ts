@@ -18,7 +18,6 @@ import {
   runCall, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runStepInstance, runStepInstruction, type ProgramRun,
 } from "../src/program.ts";
 import { selectionGraph } from "../src/publication.ts";
-import { encodeValuePair, type Value } from "../src/value.ts";
 import {
   A_REF, BODY_T, DIRECT_PROGRAM, DIRECT_SPEC, E_DIGEST, E_PAIR, EMPTY_RECORD, entry, inspectedSpec, J, K, KEEP_BOTH, L, O_EMPTY, O_ONE, P_SPEC,
   pair, PK_SPEC, PUBLISHED, R_ARG, R_T, responseT, S_K_SPEC, S_SPEC, withdrawalMember, type BasisSpec, type Component4,
@@ -26,16 +25,16 @@ import {
 import { A_SPEC as BODY_A, PROOF_T as PROOF_ROW_T, ar, ctxP, header, hex, INCOMING_T, pointer, POINTER_T, refKey, sha, tg, tx, unhex } from "./hand.ts";
 import { item, record, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
-import { FILTER, K_FILTER_REF, RELAY, RELAY_LABELS } from "./root-fixture.ts";
-import { checkItem, R_PROGRAM, runOf, type Inputs } from "./produce-fixture.ts";
+import { FILTER, K_FILTER_REF, RELAY } from "./root-fixture.ts";
+import { checkItem, runOf, type Inputs } from "./produce-fixture.ts";
 import { P as P_BYTES, POLICY, ONE as ONE_BYTES } from "./publication-fixture.ts";
-import { arm, catalogStore, cases, ctxColumn, directSelection, ECHO16, KEYS, LABELS, PAIR, SCAN, type PairCase } from "./entered-fixture.ts";
+import { cases } from "./entered-fixture.ts";
 import { decl, H_T, I_T, opd, program, X, I_ } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, ruleOf, RX, TEST0, TEST1 } from "./handoff-fixture.ts";
 import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./calculation-fixture.ts";
-
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
+import { enc } from "./helpers/claims.ts";
+import { pairInputs, R_GRAPH, relayRecord, TRUE_ROW } from "./helpers/inputs.ts";
 
 /**
  * The calculation against the 4.10 run that produced its item: the same demanded instances by
@@ -94,7 +93,6 @@ function producedAndCalculated(o: Inputs, octets: number | null = null, digest: 
 // §§1–5 by hand
 
 const P_GRAPH = lazyValue(() => graphOf(hex(P_BYTES), []));
-const R_GRAPH = lazyValue(() => graphOf(R_PROGRAM, []));
 const DIRECT_GRAPH = lazyValue(() => graphOf(DIRECT_PROGRAM, []));
 const HIT = pair(BODY_T, ar(ar(refKey(A_REF), header(A_REF, BODY_A))));
 const HIT_SPEC: BasisSpec = { ...S_SPEC, requests: [entry({ issuers: [[K, true]], response: HIT })], outputs: O_ONE };
@@ -181,8 +179,6 @@ const A_C: Component4 = ["A", "53", "01", []];
 const B_C: Component4 = ["B", "53", "02", []];
 const toC = (parent: number) => [parent, "C", "03", [[1, -1n, false]]] as const;
 const RESTRICTION_CHOICES: readonly unknown[][] = [[], [[[1], 0, [toC(0)]]], [[[1], 0, [toC(1)]]], [[[1], 0, [[0], [1]]]]];
-const BOTH_ROWS = ar(ar("f4"), ar("f5"));
-const TRUE_ROW = ar(ar("f5"));
 function assignments(): number[][] {
   const out: number[][] = [];
   for (let x = 0; x < 81; x += 1) {
@@ -191,12 +187,6 @@ function assignments(): number[][] {
   }
   return out;
 }
-const relayRecord = (d: readonly number[], digit: number) => record(
-  RELAY_LABELS.map((label, k) => [label, d[k]!] as const)
-    .filter(([, x]) => x === digit)
-    .map(([label]) => [label, R_T, label === "zulu" || label === "alpha" ? BOTH_ROWS : TRUE_ROW] as const)
-    .sort(([a], [b]) => (a < b ? -1 : 1)),
-);
 function relayClaim(d: readonly number[], args: number, restriction: number, path: number): string {
   const argChoices = [[], [[0, "8200f4"]], [[1, R_ARG]], [[0, "8200f4"], [1, R_ARG]]] as const;
   return item({
@@ -309,16 +299,6 @@ describe("§15 under the calculation", () => {
 
 // ---------------------------------------------------------------------------------------------
 // §10 Pair: all 68 successes
-
-const pairInputs = (k: PairCase): Inputs => {
-  const a = arm();
-  return {
-    selection: () => directSelection(PAIR, [SCAN, ECHO16]), args: () => [["keys", KEYS()]], answers: k.sel.map((i) => LABELS[i]!),
-    level: k.level as "basis" | "replay",
-    table: (log) => [ctxColumn("C", k.c, catalogStore("C", k.c), log as never, a), ctxColumn("D", k.d, catalogStore("D", k.d), log as never, a)],
-    assignments: [["a", [0]], ["b", [k.bind === "CD" ? 1 : 0]]],
-  };
-};
 
 describe("§10 Pair: did both calls need an answer?", () => {
   test("all 68 successes calculate as they ran: 14 distinct items, 76 entries serving 88 uses; each entered Echo's second argument is Scan's projection", () => {

@@ -45,14 +45,11 @@ import { ar, bs, clean, hex, int, sha, tx, unhex } from "./hand.ts";
 import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { emptyContext, handRoot, retain, valueOf, evaluationOf, expectedSpec, type RetainInputs, type Retained } from "./retain-fixture.ts";
-import { verifyClaim, type Verified } from "./reproduce-fixture.ts";
+import type { Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
-import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { basisBytes } from "../src/basis.ts";
-import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
 import type { Value } from "../src/value.ts";
+import { verifyAlone } from "./helpers/offline.ts";
+export { claimOfItems, handReplay, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, valueOf, emptyContext };
 
@@ -238,39 +235,17 @@ export function addressesInputs(o: AddressesRun = {}): RetainInputs {
 }
 export const addressesRun = (o: AddressesRun = {}): Retained => retain(addressesInputs(o));
 
-/** The six items of one retained success, hex. */
-export interface Items6 { answer: string; candidates: string; invocation: string; evaluation: string; basis: string; replay: string }
-export function itemsOf(p: Retained): Items6 {
-  const r = p.r;
-  assert.ok(r.outcome.ok, `a success, not ${r.outcome.ok ? "" : `${r.outcome.reason} ${JSON.stringify(r.outcome.site)}`}`);
-  const local = encodeObservation(r.outcome.observation);
-  return {
-    answer: hex(resultBytes(projectResult(local))), candidates: hex(resultBytes(local)),
-    invocation: hex(rootBindingBytes(replayRecordRoot(r.record!))), evaluation: hex(replayItemBytes(replayRecordEvaluation(r.record!))),
-    basis: hex(basisBytes(r.basis!)), replay: hex(replayItemBytes(replayRecordReplay(r.record!))),
-  };
-}
-export const claimOfItems = (x: Items6): Claim => ({ replay: x.replay, evaluation: x.evaluation, basis: x.basis, invocation: x.invocation });
-
 /** The root invocation by the hand root encoder: one argument, refs (output 0), places (1), no slots. */
 export const handInvocation = (o: AddressesRun = {}) => handRoot({
   program: o.program ?? ADDRESSES, args: argsOf(o).map(([, v]) => v), outputs: [0], candidates: [1], at: null, columns: [], slots: [],
 });
 /** The evaluation by hand: no revisions, the empty context, no requests and no authentications. */
 export const handEvaluation = (invocation: string) => evaluationOf(expectedSpec({ invocation: sha(invocation), revisions: [], uses: [] }));
-export const handReplay = (evaluation: string, basis: string) =>
-  ar(tx("rhizomatic.replay"), "02", tx("preview.1"), bs(sha(evaluation)), bs(sha(basis)));
 
 /** Offline verification: no roster, no body and no answer may be asked for. */
 export function verifyAddresses(claim: Claim, o: AddressesRun = {}, recipient?: Recipient): Verified {
   const r: Recipient = recipient ?? { ...addressesInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
-  const v = verifyClaim(claim, r, {
-    rosters: () => { throw new Error("a roster was asked for"); },
-    bodies: () => { throw new Error("a body was asked for"); },
-    held: () => { throw new Error("an answer was asked for"); },
-  });
-  assert.deepEqual(v.log, [], "no store callback ran");
-  return v;
+  return verifyAlone(claim, r);
 }
 
 /** Concatenate without framing: [octets, distinct, SHA-256]. */
@@ -278,4 +253,3 @@ export function column(items: readonly string[]): readonly [number, number, stri
   const all = items.map(clean).join("");
   return [unhex(all).length, new Set(items.map(clean)).size, sha(all)];
 }
-export const sized = (h: string) => [unhex(h).length, sha(h)] as const;

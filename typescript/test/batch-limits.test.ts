@@ -23,17 +23,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork } from "../src/calculation.ts";
-import { calculateWith, CALCULATION_LIMITS, loweredCalculation, type CalculationLimits } from "../src/internal/calculation.ts";
+import type { CalculationLimits } from "../src/internal/calculation.ts";
 import { runReplayFor } from "../src/internal/calls.ts";
 import { PROGRAM_LIMITS, runContextWith, lowered, type ProgramLimits } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { ProgramWork, runProbe, type ProgramGraph } from "../src/program.ts";
+import { ProgramWork, runProbe } from "../src/program.ts";
 import { reportsValue } from "../src/probe.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { RetainWork } from "../src/retain.ts";
-import { encodeValuePair, readEmbeddedPair, ValueWork, type Value } from "../src/value.ts";
 import { VerifyWork } from "../src/reproduce.ts";
-import { inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { emptyContext } from "./retain-fixture.ts";
 import { claimOfItems, itemsOf } from "./accord-fixture.ts";
@@ -48,11 +46,11 @@ import { ask, itemsOf as decoded } from "./question-fixture.ts";
 import { check } from "./listed-fixture.ts";
 import { INVENTORY, offline } from "./inventory-fixture.ts";
 import type { RetainInputs } from "./retain-fixture.ts";
+import { calc, nodesOf } from "./helpers/limits.ts";
 
 const CENSUS_GRAPH = graphOf(CENSUS, []);
 const SURVEY_GRAPH = graphOf(SURVEY, [CENSUS, READY]);
 const kinds = (log: readonly unknown[], kind: string) => log.filter((c) => (c as Call).kind === kind).length;
-const nodesOf = (v: Value) => readEmbeddedPair(encodeValuePair(v).bytes, 0, new ValueWork())!.nodes;
 
 /** One 4.17 execution under lowered program limits, with its own log and meter. */
 function execute(i: RetainInputs, program: Partial<ProgramLimits> = {}, meter = new RetainWork()) {
@@ -71,8 +69,6 @@ function repeat(claim: ReturnType<typeof claimOfItems>, i: RetainInputs, rev: st
   };
   return verifyClaim(claim, i as never, { rosters: t.rosters, bodies: t.bodies, held, meter: new VerifyWork(), limits: { sequence: { ...DEFAULT_SEQUENCE_LIMITS, ...sequence } as SequenceLimits } });
 }
-const calc = (basis: string, graph: ProgramGraph, lower: Partial<CalculationLimits> = {}, meter = new CalculationWork()) =>
-  calculateWith(inputsOf(basis, graph), meter, loweredCalculation({ ...CALCULATION_LIMITS, ...lower }));
 
 const CENSUS_ITEMS = itemsOf(censusRun());
 const SURVEY_ITEMS = itemsOf(surveyRun());

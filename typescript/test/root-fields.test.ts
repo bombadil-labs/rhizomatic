@@ -11,10 +11,12 @@ import { decodeInvocation } from "../src/invocation.ts";
 import {
   bindRoot, compareRoot, isRootBinding, RootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection, RootWork,
 } from "../src/root.ts";
-import { E_SPEC, R_ARG, rootHex, rootItems, type Component, type RootSpec } from "./invocation-fixture.ts";
-import { bound, claim, clean, col, E_PARENT, FILTER, go, hex, outcome, pairValue, recorder, selectionOf, sha, unhex, type ColumnSpec } from "./root-fixture.ts";
+import { E_SPEC, rootHex, rootItems, type Component, type RootSpec } from "./invocation-fixture.ts";
+import {
+  bound, claim, clean, col, E_PARENT, FILTER, go, hex, outcome, recorder, selectionOf, sha, unhex, type ColumnSpec,
+} from "./root-fixture.ts";
+import { R } from "./helpers/inputs.ts";
 
-const R = () => pairValue(R_ARG);
 const A_SPEC_COL: ColumnSpec = { name: "A", source: "53", revision: "11", boundary: "01", choice: "07" };
 const B_SPEC_COL: ColumnSpec = { name: "B", source: "52", revision: "12", boundary: "02", choice: "08" };
 const C_SPEC_COL: ColumnSpec = { name: "C", source: "52", revision: "12", boundary: "03", cutoffs: [[1, -1n, false]], choice: "08" };

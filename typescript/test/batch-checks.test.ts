@@ -38,8 +38,8 @@ import { CHECK, D_T, FETCH, I_T, P_T, READY, READY_IFACE, READY_OUTPUTS, READY_P
 import { CENSUS_IFACE, DETAIL, SCAN, SURVEY, survey, surveyInputs, surveyRun, verifySurvey } from "./survey-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { column as keyedColumn } from "./rows-fixture.ts";
+import { standalone } from "./helpers/programs.ts";
 
-const standalone = (h: string) => refusal(checkProgram(unhex(h)));
 const resolved = (h: string, items: readonly string[]) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
 const at = (...steps: (readonly [string, number])[]) => `invalid-program ${JSON.stringify(steps)}`;
 const kinds = (log: readonly unknown[]) => log.map((x) => (x as Call).kind);

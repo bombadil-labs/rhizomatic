@@ -36,8 +36,9 @@ import { ProgramWork, runInstanceInstruction, runInstruction, runShared, type Pr
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, ExpressionWork, inspectItems, inspectPredicate, judgmentTestItems, makeValue, RULE_LIMITS, RuleWork, runExpression,
-  runOperation, startEndpointRule, ValueWork, inspectJudgment, type OperationRun, type ParameterDeclaration, type Value, type ValueType,
+  bindRule, checkExpression, checkOperation, checkRule, ExpressionWork, inspectItems, inspectPredicate, judgmentTestItems, makeValue,
+  RULE_LIMITS, RuleWork, runExpression, runOperation, startEndpointRule, ValueWork, inspectJudgment, type OperationRun,
+  type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
@@ -59,6 +60,7 @@ import { runCorrection } from "../src/program.ts";
 import { correctionJudgment } from "../src/correct.ts";
 import { judgmentPair } from "../src/value.ts";
 import { pairLetters } from "./reasons-sides.ts";
+import { num, record, type Ty } from "./helpers/types.ts";
 
 const fits = (r: { ok: boolean }) => assert.ok(r.ok, `fits: ${refusal(r as never)}`);
 const CONVERSION = /1048576 octets of conversion/;
@@ -68,10 +70,7 @@ const EMPTY_LIST = X.literal(ar("0c", "01"), ar());
 const lt = (l: string, r: string) => X.bin("lt", l, r);
 /** One Bytes pair hex of n octets, every octet n mod 256 at its position. */
 const bytesHex = (n: number, media = "m") => ar("03", ar(tx(media), bs(Buffer.from(Array.from({ length: n }, (_, i) => i % 256)).toString("hex"))));
-type Ty = ValueType;
-const num: Ty = { kind: "number" };
 const bytes: Ty = { kind: "bytes" };
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 const bytesValue = (n: number): Value => {
   const r = makeValue(bytes, { kind: "bytes", media: "m", contents: new Uint8Array(n) }, new ValueWork());
   assert.ok(r.ok);

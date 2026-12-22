@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork, calculationDiscovery, calculationDiscoveryContributors, calculationUses } from "../src/calculation.ts";
-import { checkProgram, resolveProgram, runDiscovery, runInstruction, runShared, type ProgramRun } from "../src/program.ts";
+import { resolveProgram, runDiscovery, runInstruction, runShared, type ProgramRun } from "../src/program.ts";
 import { sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntryFields } from "../src/shared.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -23,6 +23,7 @@ import {
   R_T, replayHex, sha, sized, streamHex, tx, unhex, verifyEcho,
 } from "./echoes-fixture.ts";
 import { calculationPositions, enc, runPositions } from "./echoes-paths.ts";
+import { closure, standalone } from "./helpers/programs.ts";
 
 const GRAPH = graphOf(ECHOES, []);
 const ok = (p: ReturnType<typeof echoRun>) => {
@@ -200,8 +201,6 @@ describe("§48: a conditional cycle", () => {
 // Static changes
 
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;
-const standalone = (h: string) => refusal(checkProgram(unhex(h)));
-const closure = (h: string, items: readonly string[] = []) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
 const both = (h: string) => {
   const s = standalone(h);
   assert.equal(closure(h), s, "the closure agrees with the standalone check");

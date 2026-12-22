@@ -17,12 +17,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { basisBytes } from "../src/basis.ts";
-import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import { encodeValue, type Value } from "../src/value.ts";
+import type { Value } from "../src/value.ts";
 import { ar, bs, clean, hd, hex, J, K, rec, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, program, standalone, X } from "./policy-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
@@ -31,6 +26,8 @@ import { selectionOf } from "./root-fixture.ts";
 import { verifyClaim, type Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import { L, REFS, utf8 } from "./connect-fixture.ts";
+export { claimOfItems, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
+export { enc } from "./helpers/values.ts";
 
 export { ar, bs, clean, hd, hex, J, K, L, REFS, sha, tx, unhex, utf8, X, decl, opd, program, I_ };
 
@@ -216,23 +213,9 @@ export const preferInputs = (o: PreferInputs = {}): RetainInputs => ({
 });
 export const preferRun = (o: PreferInputs = {}): Retained => retain(preferInputs(o));
 
-export interface Items6 { answer: string; candidates: string; invocation: string; evaluation: string; basis: string; replay: string }
-export function itemsOf(p: Retained): Items6 {
-  const r = p.r;
-  assert.ok(r.outcome.ok, `a success, not ${r.outcome.ok ? "" : `${r.outcome.reason} ${JSON.stringify(r.outcome.site)}`}`);
-  const local = encodeObservation(r.outcome.observation);
-  return {
-    answer: hex(resultBytes(projectResult(local))), candidates: hex(resultBytes(local)),
-    invocation: hex(rootBindingBytes(replayRecordRoot(r.record!))), evaluation: hex(replayItemBytes(replayRecordEvaluation(r.record!))),
-    basis: hex(basisBytes(r.basis!)), replay: hex(replayItemBytes(replayRecordReplay(r.record!))),
-  };
-}
-export const claimOfItems = (x: Items6): Claim => ({ replay: x.replay, evaluation: x.evaluation, basis: x.basis, invocation: x.invocation });
-export const sized = (h: string) => [unhex(h).length, sha(h)] as const;
 /** Verify offline with no stores at all: Prefer has no slots, so nothing may be asked. */
 export function verifyPrefer(claim: Claim, o: PreferInputs = {}): Verified {
   const never = () => assert.fail("a verification of Prefer asks nothing");
   const r: Recipient = { ...preferInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
   return verifyClaim(claim, r, { rosters: never, bodies: never, held: never });
 }
-export const enc = (v: Value) => hex(encodeValue(v).bytes);

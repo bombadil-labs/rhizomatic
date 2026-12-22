@@ -41,6 +41,7 @@ import {
   SPAN_33, supportFirst, tableOf, usedKeys, VALUE_OF,
   type Go, type Row,
 } from "./loose-fixture.ts";
+import { op } from "./helpers/programs.ts";
 
 describe("observation §8, by hand", () => {
   test("Loose: Connect with the field term removed at 33, 5,704 octets and the published SHA-256", () => {
@@ -252,11 +253,6 @@ describe("observation §8: Connect at 05 and Loose at 01", () => {
 // ---------------------------------------------------------------------------------------------
 // Trace after success, every route and decision armed
 
-const op = (run: ProgramRun, k: number) => {
-  const x = runInstanceInstruction(run, 0, k);
-  assert.ok(x.executed, `instruction ${k} ran`);
-  return x;
-};
 const responseOf = (d: ReturnType<typeof sharedEntryFields>["demand"]) => {
   assert.equal(d.mode, "strict");
   return (d as Extract<typeof d, { mode: "strict" }>).response;

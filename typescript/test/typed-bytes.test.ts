@@ -7,7 +7,6 @@
 // is read back from the witness and then asserted. Counts are derived by hand from the brief.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { encodeAssertion, ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
@@ -23,49 +22,26 @@ import {
   sameType,
   Value,
   ValueWork,
-  type ValueType,
 } from "../src/value.ts";
+import { hex } from "./hand.ts";
+import { A_REF, B_REF, sha } from "./helpers/cbor.ts";
+import { PREFIX } from "./helpers/expressions.ts";
+import { B, N, none, some, T } from "./helpers/targets.ts";
+import { bool, key, list, num, option, record, ref, set, target, text, time, tuple, type Ty } from "./helpers/types.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const time: Ty = { kind: "time" };
-const ref: Ty = { kind: "ref" };
-const key: Ty = { kind: "key" };
-const target: Ty = { kind: "target" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const tuple = (...items: Ty[]): Ty => ({ kind: "tuple", items });
-
-const B = (value: boolean): Target => ({ kind: "bool", value });
-const N = (numerator: bigint | number, denominator: bigint | number = 1n): Target => ({
-  kind: "number",
-  numerator: BigInt(numerator),
-  denominator: BigInt(denominator),
-});
-const T = (value: string): Target => ({ kind: "text", value });
 const Time = (microseconds: bigint | number): Target => ({ kind: "time", microseconds: BigInt(microseconds) });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
 
 const unhex = (s: string): Uint8Array => {
   const clean = s.replace(/\s+/g, "");
   assert.ok(/^([0-9a-f]{2})*$/.test(clean), `bad hex: ${s}`);
   return Uint8Array.from(Buffer.from(clean, "hex"));
 };
-const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
 const cat = (...parts: (string | Uint8Array)[]): Uint8Array =>
   Uint8Array.from(Buffer.concat(parts.map((p) => (typeof p === "string" ? unhex(p) : p))));
-const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
-/** The 29-octet prefix of §1, through the profile text. */
-const PREFIX = "85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31";
 assert.equal(unhex(PREFIX).length, 29);
 
 /** A CBOR head written by hand: major type and shortest argument. Only for test inputs. */
@@ -145,8 +121,6 @@ function pair(type: Ty, input: unknown, pairHex: string): Value {
 
 // Assertion A of vectors/alg2/assertion-bytes.md: K from RFC 8032 §7.1 test 1, and its Ref.
 const K = unhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
-const A_REF = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
-const B_REF = "66c21fbb9063a8a18a406f9f546d392ebf10a2904658a5c0f19eab82b7cbbc36";
 const A = (() => {
   const encoded = encodeAssertion({
     generation: 2,

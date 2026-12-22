@@ -14,25 +14,26 @@ import { encodeRequest } from "../src/request.ts";
 import { sharedEntry, sharedEntryFields, sharedSteps, sharedUseCount, sharedUses } from "../src/shared.ts";
 import { standingDecision, standingTarget } from "../src/standing.ts";
 import { contributorsAt, strictMisses } from "../src/strict.ts";
-import { encodeValue, type Value } from "../src/value.ts";
+import type { Value } from "../src/value.ts";
 import {
   checkProgram, programInstruction, programPin, ProgramWork, runCorrection, runDemandSlot, runInstanceInstruction, runProgramContext,
   runProgramSlots, runResults, runShared, runStepInstruction, runStepKind,
   type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { arrayItems } from "./computed-fixture.ts";
-import { graphOf, lazyValue, oracle, refusal, value } from "./restrictions-helpers.ts";
+import { graphOf, lazyValue, oracle, ran, refusal, value } from "./restrictions-helpers.ts";
 import {
   allCallsOf, answerHex, at, AT_R, bindOf, BODIES, CASE, CASES, clean, CONNECT, CONNECT_BYTES, CONTRIBUTING, contributorsHex, CURATOR_ARG,
   DEST, DEST_ARG, deliveredOf, ENTITY_ARG, entriesOf, F, hex, I, keyOfUse, labOf, PUBLISHED_BODIES, PUBLISHED_CONCAT, PUBLISHED_RESULTS, plainTableOf,
   positionsOf, proofBy, qOf, REFS, sha, tableOf, tx, unhex, usesOf, withTools, withheldCallsOf, exploreOf, FLOW_OF,
   type Call, type CaseName, type Component, type Lab, type Tools, type Use,
 } from "./connect-fixture.ts";
+import { op } from "./helpers/programs.ts";
+import { enc } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const GRAPH = lazyValue((): ProgramGraph => graphOf(CONNECT, []));
 const PIN = "80b14c1fd2a8dd55e2aefae4e33acc070e456c4079ff59a9d0097a384a547a34";
 const BOTH = ["answer", "contributors"];
@@ -58,20 +59,11 @@ const go = (o: Go = {}): RunProgramResult => {
     tableOf(lab, o.log ?? [], { ...(o.order === undefined ? {} : { order: o.order }), ...(o.guard === undefined ? {} : { guard: o.guard }) }),
     o.bindReversed === true ? bind.reverse() : bind, [], o.decide ?? (() => true), o.meter);
 };
-const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `run succeeds: ${refusal(r)}`);
-  return r.run;
-};
 const out = (run: ProgramRun) => runResults(run).map((x) => [x.label, enc(x.value)]);
 const expected = (name: CaseName, labels: readonly string[] = BOTH) => {
   const ms = CONTRIBUTING[name];
   // Results return in declaration order: answer, then contributors.
   return BOTH.filter((l) => labels.includes(l)).map((l) => [l, clean(l === "answer" ? answerHex(ms) : contributorsHex(ms))]);
-};
-const op = (run: ProgramRun, k: number) => {
-  const x = runInstanceInstruction(run, 0, k);
-  assert.ok(x.executed, `instruction ${k} ran`);
-  return x;
 };
 const corr = (run: ProgramRun, k: number) => {
   const c = runCorrection(run, 0, k);

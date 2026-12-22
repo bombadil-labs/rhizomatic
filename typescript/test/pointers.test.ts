@@ -21,13 +21,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCorrection, calculationEntryUses, calculationIncomingRow, calculationIncomingUse, calculationMember, calculationPair,
-  calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse,
-  calculationEndpointUse, calculationUse, calculationUseKind, calculationUses, calculationVertex, calculationDecision, CalculationWork,
-  type BasisCalculation,
+  calculateBasis, calculationCorrection, calculationEntryUses, calculationIncomingRow, calculationMember, calculationPair,
+  calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow,
+  calculationSourceUse, calculationVertex, calculationDecision, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
-import { encodeValue, type Value } from "../src/value.ts";
 import { hex, sha, tx } from "./hand.ts";
 import { CAUSES_T, DECISIONS_T, SEEDS_T } from "./handoff-fixture.ts";
 import { calculated, concatenation, fresh } from "./calculation-fixture.ts";
@@ -36,20 +34,13 @@ import {
   A, atC, B, C, C_ROWS, PAIRS8, pModel, pPorts, pPositions, splitAll, splitClaim, splitPairHex, splitWorld, SPLIT, SPLIT_PIN, srcHex, unionHex,
   type PModel, type Question,
 } from "./pointers-fixture.ts";
+import { trace } from "./helpers/inputs.ts";
+import { enc } from "./helpers/values.ts";
+export { trace } from "./helpers/inputs.ts";
 
 const GRAPH = lazyValue(() => graphOf(SPLIT, []));
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const digestOf = (h: string) => [h.length / 2, sha(h)] as const;
 
-/** Every use's kind and table position, in global use order. */
-export function trace(c: BasisCalculation): [kind: string, entry: number][] {
-  return Array.from({ length: calculationUses(c) }, (_, u) => {
-    const kind = calculationUseKind(c, u);
-    const entry = kind === "read" ? calculationUse(c, u).entry : kind === "incoming" ? calculationIncomingUse(c, u).entry
-      : kind === "endpoint" ? calculationEndpointUse(c, u).entry : calculationSourceUse(c, u).entry;
-    return [kind, entry];
-  });
-}
 const kinds = (qs: readonly Question[]) => qs.map((q) => q[0]);
 const STANDALONE = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 /** The three ports of a model as standalone values, by hand. */

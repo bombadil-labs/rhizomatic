@@ -11,9 +11,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest } from "../src/basis.ts";
 import {
-  calculateBasis, calculationCause, calculationCorrection, calculationDecision, calculationIncomingUse, calculationMember, calculationPair,
-  calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind,
-  calculationUses, calculationVertex, calculationEndpointUse, CalculationWork, type BasisCalculation,
+  calculateBasis, calculationCause, calculationCorrection, calculationDecision, calculationMember, calculationPair, calculationSite,
+  calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationVertex, CalculationWork,
 } from "../src/calculation.ts";
 import {
   correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceRead, correctionSources,
@@ -25,8 +24,8 @@ import { linkPosition } from "../src/produce.ts";
 import { selectionGraph } from "../src/publication.ts";
 import { sharedUse, sharedUseCount } from "../src/shared.ts";
 import { inspectStanding, standingTarget } from "../src/standing.ts";
-import { encodeValue, inspectJudgment, judgmentEntry, judgmentSite, judgmentSiteKind, ruleTest, type Value } from "../src/value.ts";
-import { ar, bodyHex, bs, HEADER_T, INCOMING_T, J, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, type BodySpec } from "./hand.ts";
+import { inspectJudgment, judgmentEntry, judgmentSite, judgmentSiteKind, ruleTest, type Value } from "../src/value.ts";
+import { ar, bodyHex, bs, J, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, type BodySpec } from "./hand.ts";
 import { calculated, concatenation, fresh, produce } from "./calculation-fixture.ts";
 import { checkItem, runOf, type Inputs } from "./produce-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -39,13 +38,15 @@ import {
   a, b, c as C_REF, column, d, dOf, f, hex, lab, offerFresh, qIn, qPtr, R0, rolesOf, ROLES2, UNION_HEX, W, W0, type Holdings, type Store,
 } from "./shared-pointers-fixture.ts";
 import { PX } from "./pointers-fixture.ts";
-
-const enc = (v: Value) => hex(encodeValue(v).bytes);
+import { trace } from "./helpers/inputs.ts";
+import { PAIR15_T } from "./helpers/relay.ts";
+import { SH, SS, TH, TS } from "./helpers/rules.ts";
+import { RT } from "./helpers/standing.ts";
+import { enc } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // The §18 rule as program bytes (11 §4), by hand from §§14, 16 and 18
 
-const SH = "sourceHeader", SS = "sourceSigners", TH = "targetHeader", TS = "targetSigners";
 const sel = (n: string) => RX.field(RX.row, n);
 const T0_16 = RX.kase(sel(SH), RX.bool(true), "s", RX.kase(sel(TH), RX.bool(true), "t", RX.not(RX.bin("member", RX.field(RX.local("s"), "author"), sel(SS)))));
 const T1_16 = RX.kase(sel(SH), RX.bool(false), "s", RX.kase(sel(TH), RX.bool(false), "t", PX.eq(RX.field(RX.local("s"), "author"), RX.field(RX.local("t"), "author"))));
@@ -58,7 +59,6 @@ const TEST0 = PX.and(PX.eq(sel("source"), PX.lit("06", bs(a))), RX.not(PX.and(PX
 const TEST5 = PX.or(RX.bool(true), PX.pointer(X));
 const RULE18 = ruleOf([[TEST0, "ignore"], [PX.eq(RX.row, RX.param("expected")), "ignore"], [T0_16, "ignore"], [T1_16, "suppress"], [TEST3, "dispute"],
   [TEST5, "dispute"]], "dispute");
-const PAIR15_T = rec(["source", "06"], [SH, ar("0b", HEADER_T)], [SS, ar("0d", "07")], ["target", "06"], [TH, ar("0b", HEADER_T)], [TS, ar("0d", "07")]);
 const OUTPUTS = [
   decl.out("survivors", SEEDS_T, opd("fix", "survivors")), decl.out("causes", CAUSES_T, opd("fix", "causes")),
   decl.out("decisions", DECISIONS_T, opd("fix", "decisions")),
@@ -82,15 +82,6 @@ function inputs18(expected: Value, o: { S?: number[]; roles?: Value; vary?: Para
   };
 }
 
-/** Every use's kind and table position, in global use order. */
-function trace(c: BasisCalculation): [string, number][] {
-  return Array.from({ length: calculationUses(c) }, (_, u) => {
-    const kind = calculationUseKind(c, u);
-    const entry = kind === "read" ? calculationUse(c, u).entry : kind === "incoming" ? calculationIncomingUse(c, u).entry
-      : kind === "endpoint" ? calculationEndpointUse(c, u).entry : calculationSourceUse(c, u).entry;
-    return [kind, entry];
-  });
-}
 const byKind = (xs: readonly [string, number][], kind: string) => xs.filter(([k]) => k === kind).map(([, e]) => e);
 const sortedPairs = (xs: readonly [string, number][]) => xs.map(([k, e]) => `${k} ${e}`).sort();
 
@@ -278,7 +269,6 @@ const G_SPEC: BodySpec = { pointers: [["finding", tg.text("x"), null]] };
 const g = sha(unhex(bodyHex(G_SPEC)));
 const H_SPEC: BodySpec = { pointers: [["uses", tg.ref(g), "c"], ["uses", tg.ref(g), null]] };
 const h = sha(unhex(bodyHex(H_SPEC)));
-const RT = INCOMING_T.rt;
 
 describe("a matching group whose typed order differs from authored order", () => {
   test("the producer indexes by authored position, the recipient by typed Pointer order; the actual Pointers agree", () => {

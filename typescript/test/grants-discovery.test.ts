@@ -10,8 +10,8 @@ import { describe, test } from "node:test";
 import { correctionJudgment, correctionOccurrences, correctionRow, correctionVisit, inspectCorrection } from "../src/correct.ts";
 import { checkProgram, programInstruction, runCorrection, runExistsOperand, runProgramSlots, runResults, type ProgramRun } from "../src/program.ts";
 import {
-  encodeValue, inspectValue, judgmentPair, type RuleJudgment, judgmentExists, judgmentExistsRow, judgmentSite, judgmentSiteKind, makeValue, rulePair, ValueWork, type Value, type ValueInput,
-  type ValueType,
+  encodeValue, inspectValue, judgmentPair, type RuleJudgment, judgmentExists, judgmentExistsRow, judgmentSite, judgmentSiteKind,
+  rulePair, type Value, type ValueType,
 } from "../src/value.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
@@ -20,6 +20,9 @@ import {
   G_ROWS, ar, bs, both, causesHex, CAUSES_T, clean, decisionsHex, hex, J, K, lab, nameOf, notesAtA, proofAsked, qualLP, REF, sha, survivorsHex, tx,
   unhex, visitedAt, withheldLP, withheldLQ, type Lab, type Vary,
 } from "./rows-fixture.ts";
+import { refIn, TABLE } from "./helpers/endpoints.ts";
+import { T_SET } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
 const { f, a, b, c, d } = REF as Record<"f" | "a" | "b" | "c" | "d", string>;
 
@@ -53,14 +56,7 @@ const planOf = (h: string) => {
 // ---------------------------------------------------------------------------------------------
 // Arguments
 
-const T_SET = (of: ValueType): ValueType => ({ kind: "set", of });
 const G_TY: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }], ["sourceSigners", T_SET({ kind: "key" })], ["target", { kind: "ref" }]] });
-function make(type: ValueType, input: unknown): Value {
-  const r = makeValue(type, input as ValueInput, new ValueWork());
-  assert.ok(r.ok, "fixture value");
-  return r.value;
-}
-const refIn = (h: string) => ({ kind: "ref", address: unhex(h) });
 const grants = (rows: readonly number[] = [0, 1, 2, 3, 4, 5, 6]) => make(G_TY, rows.map((i) => {
   const [r, ks, t] = G_ROWS[i]!;
   return [["ref", refIn(r)], ["sourceSigners", ks.map((k) => ({ kind: "key", key: unhex(k) }))], ["target", refIn(t)]];
@@ -86,13 +82,6 @@ const outputs = (run: ProgramRun) => runResults(run).map((x) => hex(encodeValue(
 // ---------------------------------------------------------------------------------------------
 // Hand derivations (3.37, restated)
 
-const TABLE: Record<string, { g0: number[]; h0: number[]; g1: number[]; h1: number[]; row: number }> = {
-  "a>f": { g0: [2, 3, 4], h0: [3, 4], g1: [1, 2, 3, 4], h1: [2, 3, 4], row: 3 },
-  "b>f": { g0: [1], h0: [], g1: [1, 2, 3, 4], h1: [1], row: 0 },
-  "c>a": { g0: [5, 6], h0: [6], g1: [6], h1: [6], row: 4 },
-  "c>b": { g0: [5, 6], h0: [], g1: [5], h1: [5], row: 2 },
-  "d>c": { g0: [], h0: [], g1: [], h1: [], row: 1 },
-};
 /** Test 0 wins at a → f and c → a; the fallback disputes elsewhere. */
 const OUT19 = [
   survivorsHex([f]),

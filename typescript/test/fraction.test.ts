@@ -18,21 +18,15 @@ import {
 import { exportClaim, inspectFile, inspectMember, readFile, receiveClaim, Work } from "../src/file.ts";
 import { signAssertion, verifyProof } from "../src/proof.ts";
 import { corpusRows, runner, suite, write, type Row } from "./claim-corpus.ts";
+import { K } from "./hand.ts";
+import { A_REF, bstrHead, cat, h, hx, PROFILE } from "./helpers/cbor.ts";
 
-const h = (text: string): Uint8Array => new Uint8Array(Buffer.from(text.replace(/\s+/g, ""), "hex"));
-const hx = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
-const cat = (...parts: (Uint8Array | string)[]): Uint8Array =>
-  new Uint8Array(Buffer.concat(parts.map((part) => (typeof part === "string" ? h(part) : part))));
-
-const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 /** RFC 8032 §7.1 test 1: the seed of K. A test identity only. */
 const SEED_K = h("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
 const DOMAIN = "74 7268697a6f6d617469632e617373657274696f6e";
-const PROFILE = "69 707265766965772e31";
 const headFor = (generation: string, pointers: number): string =>
   `88 ${DOMAIN} ${generation} ${PROFILE} 5820 ${K} f6 f6 f6 ${(0x80 + pointers).toString(16)}`;
 const A = h(`${headFor("02", 1)} 83 6178 82 00 f5 f6`);
-const A_REF = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
 /** The literal proof P of A under K (vectors/alg2/files.md). */
 const P = h(`86 74 7268697a6f6d617469632e7369676e6174757265 02 ${PROFILE} 5820 ${K} 5820 ${A_REF} 5840
   7b64af536257beea0c20c1382d49bf6dd4201562d04e8fba8e7968c9ccd9f8a4
@@ -91,8 +85,6 @@ const typed = (...pointers: [string, bigint, bigint][]): AssertionBody => ({
 });
 
 const PREFIX = "84 6f 7268697a6f6d617469632e66696c65 02 69 707265766965772e31";
-const bstrHead = (n: number): string =>
-  n < 24 ? (0x40 + n).toString(16) : n < 0x100 ? `58 ${n.toString(16).padStart(2, "0")}` : `59 ${n.toString(16).padStart(4, "0")}`;
 /** A file of these members in exactly the order given (fewer than 24). */
 const fileOf = (...members: Uint8Array[]): Uint8Array =>
   cat(PREFIX, (0x80 + members.length).toString(16), ...members.flatMap((m) => [bstrHead(m.length), m]));

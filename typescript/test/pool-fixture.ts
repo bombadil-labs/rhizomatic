@@ -28,18 +28,18 @@
 // - Positions stream per run: |west|, |east|, |clips|, then per clips row its role count and
 //   (ordinal, position) pairs. 3 + 5,120 × 2 + 3,840 octets = 3 × 1,024 + 10,240 + 3,840 = 17,152.
 
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ar, clean, sha, tx } from "./hand.ts";
 import { decl, opd, program, I_ } from "./policy-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { evaluationOf, expectedSpec, handRoot, retain, valueOf, type RetainInputs, type Retained } from "./retain-fixture.ts";
-import { verifyClaim, type Verified } from "./reproduce-fixture.ts";
+import type { Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import type { Value } from "../src/value.ts";
 import {
   ALPHA_T, alphabetModel, CLIPS, CLIPS_T, clipOrder, clipsAt, clipsHex, expand, OCTETS_E, OUTPUTS, SITES_T, USED_E, type AlphabetModel, type Clip,
 } from "./alphabet-fixture.ts";
+import { verifyAlone } from "./helpers/offline.ts";
 
 export const union = (a: string, b: string) => ar(tx("union"), a, b);
 
@@ -161,13 +161,7 @@ export const handEvaluation = (invocation: string) => evaluationOf(expectedSpec(
 /** Offline verification: no roster, body or answer may be asked for. */
 export function verifyPool(claim: Claim, o: PoolRun = {}, recipient?: Recipient): Verified {
   const r: Recipient = recipient ?? { ...poolInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
-  const v = verifyClaim(claim, r, {
-    rosters: () => { throw new Error("a roster was asked for"); },
-    bodies: () => { throw new Error("a body was asked for"); },
-    held: () => { throw new Error("an answer was asked for"); },
-  });
-  assert.deepEqual(v.log, [], "no store callback ran");
-  return v;
+  return verifyAlone(claim, r);
 }
 
 export { SITES_T as POOL_SITES_T };

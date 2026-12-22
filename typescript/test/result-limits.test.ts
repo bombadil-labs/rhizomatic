@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
 import { encodeValuePair, readResultRecord, ValueWork, writeResultRecords, type Value } from "../src/value.ts";
-import { runProgramObserved, type ObservedResult, type ProgramGraph } from "../src/program.ts";
+import { runProgramObserved, type ProgramGraph } from "../src/program.ts";
 import { compareObservations, observationFields, type Observation } from "../src/observation.ts";
 import {
   decodeResult, encodeObservation, isPortableResult, PortableResult, projectResult, resultBytes, resultDigest, resultField, resultFields,
@@ -24,13 +24,10 @@ import {
   answerItem, ar, candidatesItem, catalog, clean, envelope, exposer, hex, INSPECT_PARENT, int, pair, refusalItem, sha, tx, unhex,
   type HandField,
 } from "./result-fixture.ts";
+import { observed } from "./helpers/snapshots.ts";
 
 const observe = (g: ProgramGraph, args: [string, Value][], labels: string[], candidates: string[] = [], level: "answer" | "candidates" = "candidates") =>
   runProgramObserved(g, args, labels, level, null, [], [], [], () => true, candidates);
-const observed = (r: ObservedResult): Observation => {
-  assert.ok(r.ok, `observed run succeeds: ${r.ok ? "" : `${r.reason} ${JSON.stringify(r.site)}`}`);
-  return r.observation;
-};
 const itemOf = (r: PortableResult) => hex(resultBytes(r));
 const decoded = (h: string | Uint8Array, expected?: Uint8Array, meter?: ResultWork) => {
   const d = decodeResult(typeof h === "string" ? unhex(h) : h, expected, meter);

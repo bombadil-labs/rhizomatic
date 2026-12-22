@@ -13,7 +13,7 @@ import { ProduceWork, runBasis } from "../src/produce.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import type { Decision } from "../src/program.ts";
 import { ar, bs, hex, sha, tx } from "./hand.ts";
-import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf } from "./root-fixture.ts";
+import { choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf } from "./root-fixture.ts";
 import { P as P_BYTES, JONE, PIN, POLICY, ONE as ONE_BYTES } from "./publication-fixture.ts";
 import { ONE_PUB, R_ARG } from "./invocation-fixture.ts";
 import { bindOf, labOf, tableOf as labTableOf } from "./handoff-fixture.ts";
@@ -22,20 +22,13 @@ import { value } from "./restrictions-helpers.ts";
 import type { Call } from "./policy-fixture.ts";
 import { evaluationHex, FIVE, handoffFile, replayHex, TWO, TWO_EVALUATION_PUBLISHED, TWO_REPLAY_PUBLISHED, TWO_SPEC, WITHDRAW, withdrawalContext, X } from "./replay-fixture.ts";
 import { fileMembers } from "./replay-fixture.ts";
-import { produce } from "./produce-fixture.ts";
+import { produce, site } from "./produce-fixture.ts";
 import { retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { drive, four, lowered, nineSpec, numberRecord, numInputs, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
+import { quiet } from "./helpers/inputs.ts";
 
-const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
 const evaluationOf = (p: { r: { record: unknown } }) => hex(replayItemBytes(replayRecordEvaluation(p.r.record as ReplayRecord)));
 
-// Relay at 1200 with C through position 0 (replay §10).
-const quiet = (spec: Parameters<typeof col>[0]) => {
-  const never = () => {
-    throw new Error(`a route of ${spec.name} was called`);
-  };
-  return { ...col(spec), pins: never, lookup: never, answer: never };
-};
 const reviewed = ar(ar("0e", ar(ar(tx("reviewed"), ar("0f", ar("03", "00"))))),
   ar(ar(ar(tx("text/plain"), bs(Buffer.from("verified publication authorship", "ascii").toString("hex"))), "f5")));
 const relay = (o: { context?: string; extra?: boolean; decide?: (d: Decision) => boolean; digits?: readonly number[] } = {}): RetainInputs => {

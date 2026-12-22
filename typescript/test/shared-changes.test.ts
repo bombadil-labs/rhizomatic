@@ -14,16 +14,16 @@ import { runShared } from "../src/internal/shared.ts";
 import { acquireShared, sharedEntry, sharedStep, type SharedResult, type SharedRun, type SharedStep } from "../src/shared.ts";
 import { inspectStanding } from "../src/standing.ts";
 import { strictValue } from "../src/strict.ts";
-import { bindRule, checkRule, encodeValue, type Value } from "../src/value.ts";
-import { bodyHex, tg } from "./hand.ts";
+import { bindRule, checkRule } from "../src/value.ts";
 import { bodyResp, hr, store } from "./policy-fixture.ts";
 import {
   BATCHES, BODY0, bodyQ, callsFor, clean, columnsOf, fourSteps, fresh, hex, keysOf, M_AT, ma, mb, n, OUT1, OUT3, PROOF2,
   QUESTION, sha, TEST0, TEST1, unhex, withdraw, type Call, type Coords, type Lab,
 } from "./shared-fixture.ts";
 import { MB, MB_SPEC } from "./hand.ts";
+import { NOTE1, NOTE2 } from "./helpers/standing.ts";
+import { bytesOf } from "./helpers/values.ts";
 
-const bytesOf = (v: Value) => hex(encodeValue(v).bytes);
 const outcome = (r: SharedResult | { ok: boolean; reason?: string; step?: number }) => (r.ok ? "passed" : `${r.reason}@${r.step}`);
 function ok(r: SharedResult): SharedRun {
   assert.ok(r.ok, `expected a run, got ${outcome(r)}`);
@@ -197,8 +197,6 @@ describe("the §21 change table", () => {
 // ---------------------------------------------------------------------------------------------
 // The note conflict across steps: one note at 6, the other only at 17
 
-const NOTE1 = unhex(bodyHex({ pointers: [["note", tg.text("one"), null]] }));
-const NOTE2 = unhex(bodyHex({ pointers: [["note", tg.text("two"), null]] }));
 const collide = (ref: Uint8Array) => (hex(ref) === sha(NOTE2) ? unhex(sha(NOTE1)) : ref);
 function notes(lab: Lab, withheld17 = false) {
   lab.M.answers.set(QUESTION[6]!.q, () => ({ response: unhex(QUESTION[6]!.resp), candidates: [...QUESTION[6]!.candidates, NOTE1] }));

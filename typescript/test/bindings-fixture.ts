@@ -69,6 +69,8 @@ import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, R
 import { COMPARE, D, five, PARENT, QDB, QDN, tableOf as fiveTable, WINDOW, type Five } from "./restrictions-fixture.ts";
 import { ARGS as WINDOW_ARGS, BIND as WINDOW_BIND, refusal } from "./restrictions-helpers.ts";
 import { EMPTY_H, HEADER_B, HEADERS_BN, HEADERS_N, Q10, Q18, Q19, Q8, Q_BN } from "./slots-fixture.ts";
+import { BOTH_ROWS, TRUE_ROW } from "./helpers/inputs.ts";
+export { BOTH_ROWS, TRUE_ROW } from "./helpers/inputs.ts";
 
 export const LEVELS = ["answer", "candidates", "basis", "replay"] as const satisfies readonly Level[];
 export interface HandItems {
@@ -118,8 +120,6 @@ export const CHOICES = {
   1200: { outputs: [0], candidates: [1], answers: ["zulu"], designated: ["alpha"] },
   2121: { outputs: [1, 3], candidates: [0, 2], answers: ["alpha", "early"], designated: ["zulu", "late"] },
 } as const;
-export const BOTH_ROWS = ar(ar("f4"), ar("f5"));
-export const TRUE_ROW = ar(ar("f5"));
 export const FALSE_PAYLOAD = ar("f4");
 export const TRUE_PAYLOAD = ar("f5");
 const relayField = (label: string): HandField => [label, R_T, label === "zulu" || label === "alpha" ? BOTH_ROWS : TRUE_ROW];

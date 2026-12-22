@@ -15,7 +15,7 @@ import { runCandidate, runResults, type ProgramGraph } from "../src/program.ts";
 import {
   inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer, inspectValues, type ItemInspection,
 } from "../src/value.ts";
-import { calculated, concatenation, stage } from "./calculation-fixture.ts";
+import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
@@ -27,6 +27,8 @@ import {
   ar, argsOf, BOARD_T, EDITS, model, num, panel, PANEL, PANEL_BYTES, PANEL_FILE, PANEL_OCTETS, PANEL_PIN, panelRun, sha, tx, VARIANTS,
   verifyPanel, calcSites, execSites, type Edit, type Model, type Sites, type Variant,
 } from "./panel-fixture.ts";
+import { hex } from "./hand.ts";
+import { checkConcatenations, levelClaims } from "./helpers/claims.ts";
 
 const CONCATENATIONS = {
   answer: [10, 5768, "a9f01d4ff8a41a1bccd2787d6f8b38adf36a3f28baac6f0ed90390af2352f5b7"],
@@ -51,8 +53,6 @@ const LEVELS = {
   basis: ["96e9a5b21455717816002f163deb4100fba5a0059b0a2b2d3a8d10674cdcd246", "73a32cb08ed5f2e7cbf7137c85aa4e3c1a11e471c93f188f6c0ec5c411905f1a"],
   replay: ["1877a62b1e5d4ad055f75915811d858650724d4ed523ef7f3f55f5728355f2e6", "0daa8264b656a541e197f27df9e204109585041f71862f59f24884b8fb419a24"],
 } as const;
-type Level = keyof typeof LEVELS;
-const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const byte = (x: number) => x.toString(16).padStart(2, "0");
 /** Reducer ordinals of board in declaration order. */
 const UNIQUE = 0;
@@ -267,12 +267,7 @@ function checkReport(o: { variant: Variant; mask: number }, n: number | string):
 describe("§30: all 32 reports", () => {
   test("each run: the model's rows and every root's item links in both directions on execution and on its calculated Basis; seven concatenations; each verifies offline", () => {
     const items = RUNS.map(checkReport);
-    for (const k of Object.keys(CONCATENATIONS) as (keyof typeof CONCATENATIONS)[]) {
-      const list = items.map((x) => x[k]);
-      const [distinct, octets, digest] = CONCATENATIONS[k];
-      assert.equal(new Set(list).size, distinct, k);
-      assert.deepEqual(concatenation(list), [octets, digest], k);
-    }
+    checkConcatenations(items, CONCATENATIONS);
   });
 
   test("mask 7, variant 0: the six published items; the other variants give other higher items", () => {
@@ -331,23 +326,9 @@ describe("§30: all 32 reports", () => {
 });
 
 describe("§30: the levels and the actual runs", () => {
-  const invocationAt = (invocation: string, level: Level) => {
-    const it = arrayItems(invocation);
-    assert.equal(it[8], tx("replay"));
-    it[8] = tx(level);
-    return ar(...it);
-  };
   test("only the level changes: each level's digests on the same Basis; each verifies at its own level and pin only", () => {
     const x = itemsOf(panelRun());
-    const claims = new Map<Level, ReturnType<typeof claimOf>>();
-    for (const level of Object.keys(LEVELS) as Level[]) {
-      const invocation = invocationAt(x.invocation, level);
-      const ev = arrayItems(x.evaluation);
-      ev[3] = bs(sha(invocation));
-      const claim = claimOf(ar(...ev), x.basis, invocation);
-      assert.deepEqual([sha(claim.invocation), sha(claim.replay)], LEVELS[level], level);
-      claims.set(level, claim);
-    }
+    const claims = levelClaims(x, LEVELS);
     for (const [level, claim] of claims) {
       for (const chosen of claims.keys()) assert.equal(verifyPanel(claim, { level: chosen }).r.ok, chosen === level, `${level} under ${chosen}`);
       assert.equal(verifyPanel(claim, { level, program: panel({ edit: "down" }) }).r.ok, false, `${level} under another pin`);

@@ -13,7 +13,7 @@ import { describe, test } from "node:test";
 import { calculationArgument, calculationInstruction, CalculationWork } from "../src/calculation.ts";
 import { checkProgram, programInstruction, ProgramWork, runCall, runInstruction, runProgramContext, runResults, type ProgramRun } from "../src/program.ts";
 import {
-  checkOperation, encodeValue, encodeValuePair, ExpressionWork, inspectKey, makeValue, OperationRun, runOperation, type Value, type ValueType,
+  checkOperation, encodeValue, ExpressionWork, inspectKey, OperationRun, runOperation, type Value, type ValueType,
 } from "../src/value.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
@@ -31,9 +31,6 @@ import {
   detailsHex,
 } from "./unique-fixture.ts";
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
-const v2 = (n: string) => X.field(X.field(X.row, "value"), n);
 const site = (r: { ok: boolean }) => refusal(r as never);
 const checked = (h: string) => checkProgram(unhex(h));
 
@@ -122,20 +119,16 @@ function witnessesTy(): ValueType {
   return typeOf(valueOf(availableHex([])));
 }
 import { inspectValue } from "../src/value.ts";
+import { enc, payloadOf, v2 } from "./helpers/claims.ts";
+import { MAPS } from "./helpers/operations.ts";
+import { B, none, some, T } from "./helpers/targets.ts";
+import { option, record, set, text } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 const typeOf = (v: Value) => inspectValue(v).type;
 
 // ---------------------------------------------------------------------------------------------
 // relations §14 inside a program
 
-type Ty = ValueType;
-const T = (value: string) => ({ kind: "text", value });
-const B = (value: boolean) => ({ kind: "bool", value });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const text: Ty = { kind: "text" };
 const mappingKeyTy = record(["context", option(text)], ["filing", text], ["role", text]);
 const ticketTy = record(["result", { kind: "tuple", items: [text, { kind: "target" }] }], ["ticket", record(["area", option(text)], ["kind", text])]);
 const mappingTy = record(["id", text], ["mapping", mappingKeyTy]);
@@ -147,14 +140,6 @@ const ROWS: Record<string, [unknown, string, string, unknown]> = {
   r: [some(T("build")), "reviewer", "status", T("ship")],
   u: [some(T("")), "subject", "verdict", T("review")],
   e2: [some(T("build")), "subject", "status", T("unmapped")],
-};
-const MAPS: Record<string, [unknown, string, string]> = {
-  m: [some(T("build")), "subject", "status"], n: [some(T("desk")), "subject", "verdict"], p: [none, "subject", "verdict"], q: [some(T("build")), "subject", "status"],
-};
-const make = (type: Ty, input: unknown): Value => {
-  const r = makeValue(type, input);
-  assert.ok(r.ok);
-  return r.value;
 };
 const toolSet = (labels: readonly string[]) => make(set(ticketTy), labels.map((l) => {
   const [area, kind, role, answer] = ROWS[l]!;

@@ -24,11 +24,12 @@ import {
 } from "../src/value.ts";
 import { runCorrection } from "../src/program.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
-import { graphOf, refusal } from "./restrictions-helpers.ts";
+import { graphOf } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";
 import { accordRun, accordTable, argHexes, itemsOf, PARAM_NAMES, storesOf, type AccordRun } from "./accord-fixture.ts";
 import { EDITED, REASONS, reasonsModel, type ReasonsRun } from "./reasons-fixture.ts";
 import { calculationRuleSide, inModelOrder, runRuleSide, type PairSide } from "./reasons-sides.ts";
+import { fits } from "./helpers/programs.ts";
 
 const PROGRAMS = { original: REASONS, edited: EDITED } as const;
 const graphs = new Map<string, ProgramGraph>();
@@ -48,7 +49,6 @@ const judgmentAt = (r: ProgramRun, row: number): RuleJudgment => {
   assert.ok(step.executed);
   return correctionJudgment(step.correction, row)!;
 };
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r)}`);
 
 /** Every root once on one side, each charged to the reused meter: test 0 and 1, every E, F once per
  * indexed row and site, every predicate in its domain. Returns the charges by root kind. */

@@ -15,10 +15,10 @@ import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationInstruction } from "../src/calculation.ts";
-import { checkProgram, resolveProgram, runCall, runInstanceInstruction, runInstruction, type ProgramRun } from "../src/program.ts";
+import { resolveProgram, runCall, runInstanceInstruction, runInstruction, type ProgramRun } from "../src/program.ts";
 import {
-  CheckedOperation, checkOperation, encodeValuePair, ExpressionWork, inspectItems, inspectKey, inspectPredicate, makeValue, operationType, runOperation,
-  type Binding, type OperationRun, type ParameterDeclaration, type Value, type ValueType,
+  CheckedOperation, checkOperation, encodeValuePair, ExpressionWork, inspectItems, inspectKey, inspectPredicate, operationType,
+  runOperation, type Binding, type OperationRun, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -33,26 +33,17 @@ import {
   tx, twice, unhex, walk,
 } from "./reach-fixture.ts";
 import { rec } from "./hand.ts";
+import { enc } from "./helpers/claims.ts";
+import { both, closure, standalone } from "./helpers/programs.ts";
+import { T } from "./helpers/targets.ts";
+import { num, option, record, ref, set, text, type Ty } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers for supplied rows
 
-type Ty = ValueType;
-const text: Ty = { kind: "text" };
-const num: Ty = { kind: "number" };
-const ref: Ty = { kind: "ref" };
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const T = (value: string): Target => ({ kind: "text", value });
 const N = (n: number): Target => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
 const R = (h: string): Target => ({ kind: "ref", address: unhex(h) });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input);
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
 const kOf = (t: Ty) => set(record(["vertex", t]));
 const eOf = (t: Ty) => set(record(["from", t], ["to", t]));
 const W = ["walk", ["K"], ["E"]];
@@ -77,13 +68,6 @@ const reachedOf = (r: OperationRun) => Array.from({ length: r.resultSize }, (_, 
 // §46's static edits
 
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;
-const standalone = (h: string) => refusal(checkProgram(unhex(h)));
-const closure = (h: string, items: readonly string[] = []) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
-const both = (h: string, items: readonly string[] = []) => {
-  const s = standalone(h);
-  assert.equal(closure(h, items), s, "the closure agrees with the standalone check");
-  return s;
-};
 const SPARE = (o: string) => decl.ins("spare", o);
 /** Operand edits: [name, the edit as closed, the same edit as spare]. */
 const OPERAND_EDITS: readonly (readonly [string, string, string])[] = [

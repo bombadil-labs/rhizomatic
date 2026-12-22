@@ -25,15 +25,15 @@ import {
 } from "../src/shared.ts";
 import { inspectStanding, standingDecision } from "../src/standing.ts";
 import { strictValue } from "../src/strict.ts";
-import { encodeValue, inspectJudgment, type Value } from "../src/value.ts";
+import { inspectJudgment } from "../src/value.ts";
 import { section } from "./slots-fixture.ts";
 import { guarded } from "./threshold-fixture.ts";
 import {
   BATCHES, BODY0, callsFor, clean, columnsOf, deliveredOf, ENTRIES, FIRST, fourSteps, hex, instruction24, ma, mb, n, OUT1, OUT3, PROOF2,
   published, QUESTION, sha, unhex, USES, withdraw, type Call,
 } from "./shared-fixture.ts";
+import { bytesOf } from "./helpers/values.ts";
 
-const bytesOf = (v: Value) => hex(encodeValue(v).bytes);
 const NAME: Record<string, string> = { [ma]: "a", [mb]: "b", [n]: "n" };
 const nameOf = (b: Uint8Array) => NAME[hex(b)] ?? hex(b);
 

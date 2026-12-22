@@ -4,23 +4,20 @@
 // hand encoder and signer of ./hand.ts, ./policy-fixture.ts and ./calls-fixture.ts, or sliced from
 // committed vector files by CBOR heads alone; no witness code builds an expected value.
 
-import { arrayItems } from "./computed-fixture.ts";
-import { ar, author, clean, COVERAGE, file, hex, J, K, MB, MB_SPEC, mb, N, n, N_SPEC, OBSERVATION, observation, qHex, receipt, REF_KEY_T, refKey, sha, tx, unhex, withdrawalEvidence, wrap } from "./hand.ts";
+import {
+  ar, author, clean, COVERAGE, hex, J, K, MB, MB_SPEC, mb, N, n, N_SPEC, OBSERVATION, observation, qHex, receipt, REF_KEY_T, refKey,
+  sha, tx, unhex, wrap,
+} from "./hand.ts";
 import { bodyResp, column, decl, H_T, hr, I_, I_T, opd, pinOf, program, qValue, store, X, type Call, type Coords, type Store } from "./policy-fixture.ts";
-import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
+import { arg, call, iface, imp, port, section, src } from "./calls-fixture.ts";
+import { FILE } from "./helpers/withdrawal.ts";
+export { section } from "./calls-fixture.ts";
+export { FILE } from "./helpers/withdrawal.ts";
 
 export { ar, clean, hex, sha, tx, unhex };
 
 // ---------------------------------------------------------------------------------------------
 // Program bytes §10
-
-/** The hex of each entry of one section of a handoff program: 4 is the slot section. */
-export function section(name: string, index: number): string[] {
-  const bytes = file(name);
-  const root = arrayItems(bytes, 0);
-  const [s] = root.items[index]!;
-  return arrayItems(bytes, s).items.map(([a, b]) => hex(bytes.subarray(a, b)));
-}
 
 /** One's slot section, in order lab, engineering, maps, changes. */
 export const ONE_SLOTS = section("one.cbor", 4);
@@ -79,7 +76,6 @@ export const Q10 = bodyAt(M_AT, n);
 export const Q18 = bodyAt(A_AT, mb);
 export const Q19 = bodyAt(A_AT, n);
 
-export const FILE = withdrawalEvidence();
 export const receiptOf = (ob: Uint8Array) => FILE.receipts.get(hex(ob.subarray(ob.length - 33, ob.length - 1)))!;
 
 /** One question's coverage evidence: J's observation, K's receipt and their author proofs. */

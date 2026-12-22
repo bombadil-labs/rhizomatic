@@ -25,8 +25,6 @@ import { pairValue } from "./root-fixture.ts";
 import { evaluationHex, replayHex, type EvaluationSpec } from "./replay-fixture.ts";
 import { checkRecord, EMPTY_RECORD, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 
-const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
-
 // ---------------------------------------------------------------------------------------------
 // By hand: the reviewed context, Relay's root and the §10 rows
 
@@ -69,13 +67,6 @@ const TEN = {
   },
 } as const;
 
-/** A metadata column whose routes must never be called: Relay and Filter make no request. */
-const quiet = (spec: Parameters<typeof col>[0]) => {
-  const never = () => {
-    throw new Error(`a route of ${spec.name} was called`);
-  };
-  return { ...col(spec), pins: never, lookup: never, answer: never };
-};
 const RELAY_SEL = () => selectionOf(RELAY, [FILTER], [choiceOf([0n], K_FILTER, FILTER_PIN, K_FILTER_REF)]);
 function relayInputs(digits: readonly number[], batch: boolean, z: boolean, parent: 0 | 1, revision: string, context: string, o: {
   readonly extra?: boolean; readonly choice?: string;
@@ -279,10 +270,11 @@ import { J, K, A as A_BODY } from "./hand.ts";
 import { column, pinOf, store } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
-import { R_PROGRAM } from "./produce-fixture.ts";
+import { R_PROGRAM, site } from "./produce-fixture.ts";
 import { C_BODY, C_REF, H_PAIR, O_BODY, O_REF, Q, TWO_SPEC, X, Y } from "./replay-fixture.ts";
 import { standalone } from "./basis-fixture.ts";
 import { handRoot, type ColumnLike } from "./retain-fixture.ts";
+import { quiet } from "./helpers/inputs.ts";
 
 describe("names: UTF-8 order with a proper prefix first, every name its own entry", () => {
   test("z, aa, the empty name, a, U+10000 and U+E000 over one union at L's coordinates", () => {

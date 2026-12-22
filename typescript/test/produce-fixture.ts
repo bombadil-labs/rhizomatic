@@ -40,11 +40,10 @@ import { selectionGraph, type Selection } from "../src/publication.ts";
 import { encodeRequest, requestQuestion, type Request } from "../src/request.ts";
 import { demandAt } from "../src/demands.ts";
 import { sequenceStep } from "../src/sequence.ts";
-import { encodeValue, encodeValuePair, type Value } from "../src/value.ts";
+import { encodeValuePair, type Value } from "../src/value.ts";
 import { linkCount, linkEntry, linkPosition, ProduceWork, runBasis, type RunBasisResult } from "../src/produce.ts";
 import { rebuild } from "./basis-fixture.ts";
 
-export const enc = (v: Value) => hex(encodeValue(v).bytes);
 export const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
 
 export interface Inputs {
@@ -194,6 +193,8 @@ import { declared } from "./threshold-fixture.ts";
 import { pairValue, selectionOf } from "./root-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
 import { clean } from "./hand.ts";
+import { enc } from "./helpers/values.ts";
+export { enc } from "./helpers/values.ts";
 
 export const R_PROGRAM = clean(program({
   params: [decl.param("r", "relation", ar("0d", ar("0e", ar(ar(tx("ref"), "06")))))],

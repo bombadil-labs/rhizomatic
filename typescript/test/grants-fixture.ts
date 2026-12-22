@@ -23,8 +23,6 @@ export const T_T = ar("0d", rec(["disposition", "02"], ["effective", "00"], ["so
 // Expressions
 
 export const EXISTS = (A: string, E: string, F: string, predicate: string) => ar(tx("exists"), A, E, F, predicate);
-export const FALSE = X.literal("00", "f4");
-export const TRUE = X.literal("00", "f5");
 const rowField = (name: string) => X.field(X.row, name);
 const gField = (name: string) => X.field(rowField("g"), name);
 const pairField = (name: string) => X.field(rowField("pair"), name);
@@ -106,16 +104,14 @@ export const TWICE = program({
 // Arguments (§20): b and n from the lab at Withdraw, the five grants in typed order, J and K.
 
 import assert from "node:assert/strict";
-import { basisBytes } from "../src/basis.ts";
-import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
 import { ma, mb, n, labOf, tableOf, type Lab } from "./handoff-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
-import { retain, valueOf, type RetainInputs, type Retained } from "./retain-fixture.ts";
+import { retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { transport, verifyClaim, type Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
+import { FALSE } from "./helpers/programs.ts";
+export { FALSE, TRUE } from "./helpers/programs.ts";
+export { claimOfItems, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
 
 export const a = ma;
 export const b = mb;
@@ -165,20 +161,6 @@ export function permitInputs(o: PermitRun = {}): RetainInputs {
     assignments: [["u", [0, 1]]],
   };
 }
-/** The six items of one retained success, hex. */
-export interface Items6 { answer: string; candidates: string; invocation: string; evaluation: string; basis: string; replay: string }
-export function itemsOf(p: Retained): Items6 {
-  const r = p.r;
-  assert.ok(r.outcome.ok, `a success, not ${r.outcome.ok ? "" : `${r.outcome.reason} ${JSON.stringify(r.outcome.site)}`}`);
-  const local = encodeObservation(r.outcome.observation);
-  return {
-    answer: hex(resultBytes(projectResult(local))), candidates: hex(resultBytes(local)),
-    invocation: hex(rootBindingBytes(replayRecordRoot(r.record!))), evaluation: hex(replayItemBytes(replayRecordEvaluation(r.record!))),
-    basis: hex(basisBytes(r.basis!)), replay: hex(replayItemBytes(replayRecordReplay(r.record!))),
-  };
-}
-export const claimOfItems = (x: Items6): Claim => ({ replay: x.replay, evaluation: x.evaluation, basis: x.basis, invocation: x.invocation });
-export const sized = (h: string) => [unhex(h).length, sha(h)] as const;
 /** Verify a claim with every original route closed, on the recipient's own holdings for the lab. */
 export function verifyOn(claim: Claim, recipient: Recipient, lab: Lab = labOf("withdraw"), held?: (p: number) => { response: Uint8Array | null; candidates: readonly Uint8Array[] }): Verified {
   const t = transport([lab.M, lab.A], ["M", "A"], claim.evaluation);

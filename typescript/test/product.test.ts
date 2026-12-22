@@ -12,11 +12,9 @@
 // the shortest unsigned magnitude in octets, zero taking one. Nothing is read back from the witness.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedExpression,
   checkExpression,
   checkOperation,
   checkSummary,
@@ -33,107 +31,37 @@ import {
   runSummary,
   runValues,
   Value,
-  ValueWork,
   type Binding,
-  type CheckedOperation,
   type OperationRun,
   type ParameterDeclaration,
-  type ValueType,
 } from "../src/value.ts";
+import { bin, checked, field, lit, param, rec, run, someOf } from "./helpers/expressions.ts";
+import { checkedOp, ran } from "./helpers/operations.ts";
+import { B, B_HEX, En, Ky, N, none, O_HEX, Rf, T, Tm } from "./helpers/targets.ts";
+import { bool, entity, key, num, option, record, ref, set, target, text, time, type Ty } from "./helpers/types.ts";
+import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const time: Ty = { kind: "time" };
-const ref: Ty = { kind: "ref" };
-const entity: Ty = { kind: "entity" };
-const key: Ty = { kind: "key" };
-const target: Ty = { kind: "target" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-
-const B = (value: boolean): Target => ({ kind: "bool", value });
-const N = (numerator: bigint | number, denominator: bigint | number = 1n): Target => ({
-  kind: "number",
-  numerator: BigInt(numerator),
-  denominator: BigInt(denominator),
-});
-const T = (value: string): Target => ({ kind: "text", value });
-const Tm = (microseconds: number | bigint): Target => ({ kind: "time", microseconds: BigInt(microseconds) });
-const fromHex = (h: string): Uint8Array => Uint8Array.from(Buffer.from(h, "hex"));
-const Rf = (h: string): Target => ({ kind: "ref", address: fromHex(h) });
-const En = (h: string): Target => ({ kind: "entity", name: fromHex(h) });
-const Ky = (h: string): Target => ({ kind: "key", key: fromHex(h) });
-const none = { kind: "none" } as const;
-
-/** Each input gets a fresh validation meter, so no input draws on another's fraction budget. */
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
 const Num = (n: bigint | number, d: bigint | number = 1n): Value => make(num, N(n, d));
-const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
-const sha256 = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
 type X = unknown[];
-const lit = (v: Value): X => ["literal", v];
 const row: X = ["row"];
-const param = (name: string): X => ["param", name];
-const field = (e: unknown, selector: string | number): X => ["field", e, selector];
-const rec = (...fields: [string, unknown][]): X => ["record", fields];
-const bin = (tag: string, e: unknown, f: unknown): X => [tag, e, f];
 const mul = (e: unknown, f: unknown): X => ["mul", e, f];
 const ifThen = (c: unknown, a: unknown, b: unknown): X => ["if", c, a, b];
-const someOf = (e: unknown): X => ["some", e];
 const extract = (tag: number, e: unknown): X => ["extract", tag, e];
 const COUNT = ["count"];
 
-const TRUE = make(bool, B(true));
 const FALSE = make(bool, B(false));
 
-function checked(e: unknown, rowTy: Ty | undefined, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedExpression {
-  const r = checkExpression(e, rowTy, params, m);
-  assert.ok(r.ok, "expected the expression to check");
-  return r.expression;
-}
 function invalidProgram(e: unknown, rowTy: Ty | undefined, params: readonly ParameterDeclaration[], message?: string) {
   assert.deepEqual(checkExpression(e, rowTy, params), { ok: false, reason: "invalid-program" }, message);
-}
-function run(e: CheckedExpression, current: Value | undefined, bindings: readonly Binding[], m?: ExpressionWork): Value {
-  const r = runExpression(e, current, bindings, m);
-  assert.ok(r.ok, "expected the expression to run");
-  return r.value;
 }
 /** Check and run a closed expression on a fresh or given run meter. */
 function evaluate(e: unknown, m?: ExpressionWork): Value {
   return run(checked(e, undefined, []), undefined, [], m);
 }
-function checkedOp(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedOperation {
-  const r = checkOperation(item, params, m);
-  assert.ok(r.ok, "expected the operation to check");
-  return r.operation;
-}
-function ran(op: CheckedOperation, bindings: readonly Binding[], m?: ExpressionWork): OperationRun {
-  const r = runOperation(op, bindings, m);
-  assert.ok(r.ok, "expected the operation to run");
-  return r.run;
-}
-function same(a: Value, b: Value, message?: string) {
-  assert.deepEqual(compareValues(a, b), { ok: true, order: "equal" }, message);
-}
-function expectDigest(v: Value, octets: number, digest: string, message?: string) {
-  const encoded = encodeValue(v);
-  assert.equal(encoded.bytes.length, octets, message);
-  assert.equal(hex(encoded.digest), digest, message);
-  assert.equal(sha256(encoded.bytes), digest, message);
-}
-const json = (x: unknown) => JSON.stringify(x, (_, v) => (typeof v === "bigint" ? String(v) : v));
 function report(t: TestContext, name: string, m: ExpressionWork, extra = "") {
   t.diagnostic(`${name}:${extra} ${json(m.toJSON())}`);
 }
@@ -144,10 +72,6 @@ const X = (w: number): bigint => 256n ** BigInt(w - 1);
 
 // ---------------------------------------------------------------------------------------------
 // relations.md §18: the strict threshold in the handoff
-
-// relations.md §15: O is the Ref of O1, B the SHA-256 of E.
-const O_HEX = "74bff5089cd6d08b85a44b033f031ecbc91aba072f0cb5ad15b854c1290d8827";
-const B_HEX = "e8a4e771cf5e92e5e825b8f85b22a120097713320e198f559994fcda8403bb49";
 
 // spec/alg2/04-coverage.md §2: Pointer and the pointers result row. relations.md §16: an expanded
 // reading keeps the whole input row in left and the selected Number in value.

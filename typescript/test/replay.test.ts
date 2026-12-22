@@ -32,8 +32,8 @@ import {
 } from "./replay-fixture.ts";
 import { message, proofOf } from "./hand.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
+import { measure } from "./helpers/claims.ts";
 
-const measure = (h: string) => [unhex(h).length, sha(h)] as const;
 const E1 = evaluationHex(ONE_SPEC);
 const R1 = replayHex(sha(E1), ONE.basis);
 const E2 = evaluationHex(TWO_SPEC);

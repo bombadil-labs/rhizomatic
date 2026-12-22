@@ -32,7 +32,6 @@
 //   operand (41), constructs its left Some (28 nodes in all), then occurrence (42) and param who (43);
 //   param at is the 44th occurrence and stops. At 44 the right Some forms: 32 nodes.
 
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ar, author, bs, clean, hex, int, J, K, sha, tg, tx, unhex } from "./hand.ts";
 import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
@@ -43,11 +42,8 @@ import type { Claim, Recipient } from "./question-fixture.ts";
 import { accordTable, COLUMNS, slotOf, storesOf } from "./accord-fixture.ts";
 import { L0, pointerOrder, pointersAt, qPtr, R0, REF, SPEC, stipulated, type Holdings, type Vary } from "./rows-fixture.ts";
 import { POINTER_T, REF_KEY_T } from "./hand.ts";
-import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { basisBytes } from "../src/basis.ts";
-import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { v2 } from "./helpers/claims.ts";
+export { claimOfItems, handReplay, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
 
 export { ar, bs, clean, hex, int, sha, tg, tx, unhex, REF, POINTER_T, REF_KEY_T };
 
@@ -61,7 +57,6 @@ export const U = (1n << 64n) + 1n;
 export const KEYS_T = ar("0d", REF_KEY_T);
 export const CLAIMS_T = ar("0d", ar("0e", ar(ar(tx("role"), "02"), ar(tx("target"), "0a"))));
 export const WITNESSES_T = ar("0d", ar("0e", ar(ar(tx("key"), REF_KEY_T), ar(tx("value"), POINTER_T))));
-const v2 = (n: string) => X.field(X.field(X.row, "value"), n);
 /** §39's where predicate. */
 export const PREDICATE = X.bin("eq", X.bin("occurrence", v2("ref"), v2("position")), X.bin("occurrence", X.param("who"), X.param("at")));
 /** The conjunction control: row.value.ref = who and row.value.position = at, in that order. */
@@ -169,19 +164,6 @@ export function pointedInputs(o: PointedRun = {}): RetainInputs {
 }
 export const pointedRun = (o: PointedRun = {}): Retained => retain(pointedInputs(o));
 
-export interface Items6 { answer: string; candidates: string; invocation: string; evaluation: string; basis: string; replay: string }
-export function itemsOf(p: Retained): Items6 {
-  const r = p.r;
-  assert.ok(r.outcome.ok, `a success, not ${r.outcome.ok ? "" : `${r.outcome.reason} ${JSON.stringify(r.outcome.site)}`}`);
-  const local = encodeObservation(r.outcome.observation);
-  return {
-    answer: hex(resultBytes(projectResult(local))), candidates: hex(resultBytes(local)),
-    invocation: hex(rootBindingBytes(replayRecordRoot(r.record!))), evaluation: hex(replayItemBytes(replayRecordEvaluation(r.record!))),
-    basis: hex(basisBytes(r.basis!)), replay: hex(replayItemBytes(replayRecordReplay(r.record!))),
-  };
-}
-export const claimOfItems = (x: Items6): Claim => ({ replay: x.replay, evaluation: x.evaluation, basis: x.basis, invocation: x.invocation });
-
 /** Verify with every original route closed, on the recipient's own (L,R) holdings, possibly changed. */
 export function verifyPointed(claim: Claim, o: PointedRun = {}, recipient?: Recipient): Verified {
   const stores = storesOf(o.vary);
@@ -205,8 +187,6 @@ export function pointedUses(): Use[] {
 }
 export const handEvaluation = (invocation: string) =>
   evaluationOf(expectedSpec({ invocation: sha(invocation), revisions: [["L", "01"], ["R", "01"]], uses: pointedUses() }));
-export const handReplay = (evaluation: string, basis: string) =>
-  ar(tx("rhizomatic.replay"), "02", tx("preview.1"), bs(sha(evaluation)), bs(sha(basis)));
 
 export { J, K };
 /** Concatenate without framing: [octets, distinct, SHA-256]. */
@@ -214,4 +194,3 @@ export function column(items: readonly string[]): readonly [number, number, stri
   const all = items.map(clean).join("");
   return [unhex(all).length, new Set(items.map(clean)).size, sha(all)];
 }
-export const sized = (h: string) => [unhex(h).length, sha(h)] as const;

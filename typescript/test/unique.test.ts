@@ -18,7 +18,7 @@ import { describe, test } from "node:test";
 import { CalculationWork, calculateBasis, calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { encodeValuePair, inspectKey, inspectValue, makeValue, type OperationRun, type Value } from "../src/value.ts";
+import { inspectKey, inspectValue, makeValue, type OperationRun, type Value } from "../src/value.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -33,6 +33,7 @@ import {
   sha, supportHex, tx, unhex, UNIQUE, UNIQUE_FILE, UNIQUE_PIN, uniqueEvaluation, uniqueInputs, uniqueInvocation, uniqueModel, uniqueRun, unique,
   verifyUnique, ASKED_ROW, ASKED_T, okModel, type AskedRow, type UniqueModel, type UniqueRun, type UniqueSuccess,
 } from "./unique-fixture.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 /** §44's example at (31,13): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -67,8 +68,6 @@ const REFUSAL = [64, "f3500239ddeefecf27d968bf3ba588220ca75e079672478b2a83118ed6
 /** §44's table at (31,13): id, right input position, authored position, support row. */
 const TABLE_31_13 = [["a", null, null, 0], ["b", 0, 0, 1], ["c", 0, 0, 1], ["d", 2, 2, 3], ["e", 1, 3, 2]] as const;
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const streamHex = (s: readonly number[]) => s.map((n) => n.toString(16).padStart(2, "0")).join("");
 export const RUNS: readonly (readonly [number, number])[] = Array.from({ length: 512 }, (_, i) => [i >> 4, i & 15] as const);
 const GRAPH = graphOf(UNIQUE, []);

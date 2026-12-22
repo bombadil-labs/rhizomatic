@@ -18,7 +18,7 @@
 
 import { readFileSync } from "node:fs";
 import type { Value } from "../src/value.ts";
-import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
+import { ar, bs, clean, hex, rec, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, program, standalone, X } from "./policy-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
 import { arrayItems, retain, type RetainInputs, type Retained } from "./retain-fixture.ts";
@@ -42,7 +42,6 @@ export const SIGNED_PIN = "34b15d1941155c05581c0289bb7dc5cb8f4c8dc21e359613024c4
 // ---------------------------------------------------------------------------------------------
 // Types (05 §2): Text 02, List 0c, Set 0d, record 0e.
 
-const rec = (...fields: [string, string][]) => ar("0e", ar(...fields.map(([n, t]) => ar(tx(n), t))));
 export const ORDERED_ROW = rec(["key", KEY_T], ["verdicts", ar("0c", "02")]);
 export const ORDERED_T = ar("0d", ORDERED_ROW);
 export const DISTINCT_ROW = rec(["key", KEY_T], ["verdicts", ar("0d", "02")]);

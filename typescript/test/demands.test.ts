@@ -9,7 +9,6 @@
 // witness; the derivation is in the comment beside each case.
 
 import assert from "node:assert/strict";
-import { createHash, createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { inspectCoverage, isCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
@@ -25,48 +24,16 @@ import {
 } from "../src/demands.ts";
 import { runJoint as joint, type Joint } from "../src/internal/decisions.ts";
 import type { Limits } from "../src/internal/totals.ts";
-import { decodeRequest, type Request } from "../src/request.ts";
 import { inspectResponse, isIndividualResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import {
+  ar, author, bodyHex, bs, CBOR, clean, COVERAGE, hd, HEADER_T, hex, int, J, K, NULL, OBSERVATION, observation, POINTER_T, rec,
+  receipt, REF_KEY_T, request, response, row, sha, tx, unhex, type BodySpec,
+} from "./hand.ts";
+import { passed } from "./helpers/strict.ts";
 
 // ---------------------------------------------------------------------------------------------
 // A hand encoder (02 §1, 05 §1). Hex strings in, hex strings out.
-
-const clean = (s: string) => s.replace(/\s+/g, "");
-const unhex = (s: string): Uint8Array => {
-  const c = clean(s);
-  assert.ok(/^([0-9a-f]{2})*$/.test(c), `bad hex: ${c.slice(0, 40)}`);
-  return Uint8Array.from(Buffer.from(c, "hex"));
-};
-const hex = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
-const sha = (b: Uint8Array | string): string =>
-  createHash("sha256").update(typeof b === "string" ? unhex(b) : b).digest("hex");
-
-function hd(major: number, n: number | bigint): string {
-  const v = BigInt(n);
-  const top = major << 5;
-  const w = v < 24n ? 0 : v < 0x100n ? 1 : v < 0x10000n ? 2 : v < 0x100000000n ? 4 : 8;
-  const first = (top | (w === 0 ? Number(v) : 24 + Math.log2(w))).toString(16).padStart(2, "0");
-  return w === 0 ? first : first + v.toString(16).padStart(2 * w, "0");
-}
-const tx = (s: string) => {
-  const b = Buffer.from(s, "utf8");
-  return hd(3, b.length) + b.toString("hex");
-};
-const bs = (h: string) => hd(2, clean(h).length / 2) + clean(h);
-const ar = (...items: string[]) => hd(4, items.length) + items.map(clean).join("");
-function int(z: bigint | number): string {
-  const n = BigInt(z);
-  const a = n < 0n ? -1n - n : n;
-  if (a < 1n << 64n) return hd(n < 0n ? 1 : 0, a);
-  let m = a.toString(16);
-  if (m.length % 2) m = `0${m}`;
-  return (n < 0n ? "c3" : "c2") + bs(m);
-}
-const NULL = "f6";
-const CBOR = "application/cbor";
-const COVERAGE = "rhizomatic.coverage";
-const OBSERVATION = "rhizomatic.observation";
 
 const tg = {
   bool: (b: boolean) => ar("00", b ? "f5" : "f4"),
@@ -76,28 +43,8 @@ const tg = {
   ext: (s: string, l: string, v: string) => ar("08", tx(s), tx(l), tx(v)),
 };
 
-type Ptr = readonly [role: string, target: string, context: string | null];
-interface BodySpec {
-  author?: string;
-  authored?: bigint | null;
-  lower?: bigint | null;
-  upper?: bigint | null;
-  pointers: readonly Ptr[];
-}
-const time = (t: bigint | null | undefined) => (t === null || t === undefined ? NULL : int(t));
-/** 02 §1: [domain, 2, profile, author, authored, lower, upper, pointers]. */
-const bodyHex = (s: BodySpec) =>
-  ar(tx("rhizomatic.assertion"), "02", tx("preview.1"), bs(s.author ?? K), time(s.authored), time(s.lower), time(s.upper),
-    ar(...s.pointers.map(([role, target, context]) => ar(tx(role), target, context === null ? NULL : tx(context)))));
-
-// 05 §§1–3 types and payloads of the row records and the index keys.
-const rec = (...fields: [string, string][]) => ar("0e", ar(...fields.map(([n, t]) => ar(tx(n), t))));
 const opt = (t: string) => ar("0b", t);
-const HEADER_T = rec(["author", "07"], ["authored", opt("04")], ["generation", "01"], ["lower", opt("04")],
-  ["profile", "02"], ["ref", "06"], ["upper", opt("04")]);
-const POINTER_T = rec(["context", opt("02")], ["position", "01"], ["ref", "06"], ["role", "02"], ["target", "0a"]);
 const PROOF_T = rec(["proof", "03"], ["ref", "06"], ["signer", "07"]);
-const REF_KEY_T = rec(["ref", "06"]);
 const AUTHOR_KEY_T = rec(["author", "07"]);
 const LOCATION_KEY_T = rec(["locator", "02"], ["scheme", "02"]);
 const INCOMING_RT = rec(["role", "02"], ["target", "0a"]);
@@ -114,10 +61,6 @@ const header = (ref: string, s: BodySpec) =>
 const pointer = (context: string | null, position: number, ref: string, role: string, target: string) =>
   ar(ctxP(context), ar(int(position), "01"), bs(ref), tx(role), target);
 const proofRow = (proof: string, ref: string, signer: string) => ar(ar(tx(CBOR), bs(proof)), bs(ref), bs(signer));
-const row = (key: string, value: string) => ar(key, value);
-/** One standalone typed Set of {key, value} records (05 §3). */
-const response = (keyT: string, valueT: string, rows: string[]) =>
-  "85" + tx("rhizomatic.value") + "02" + tx("preview.1") + ar("0d", rec(["key", keyT], ["value", valueT])) + ar(...rows);
 
 type Cut = readonly [number, bigint | number, boolean];
 /** A request (06 §1). */
@@ -133,29 +76,9 @@ const lab = (index: string, keyT: string, key: string, cutoffs: readonly Cut[] =
 // ---------------------------------------------------------------------------------------------
 // A hand signer (02 §3, 03 §§1–2) over node:crypto Ed25519 with the RFC 8032 §7.1 test seeds.
 
-const SEED_K = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
-const SEED_J = "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb";
-const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-const J = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
-const privateKey = (seed: string) =>
-  createPrivateKey({ key: Buffer.from(`302e020100300506032b657004220420${seed}`, "hex"), format: "der", type: "pkcs8" });
-const message = (key: string, ref: string) => unhex(ar(tx("rhizomatic.proof"), "02", tx("preview.1"), bs(key), bs(ref)));
-const proofOf = (key: string, ref: string, signature: string) =>
-  ar(tx("rhizomatic.signature"), "02", tx("preview.1"), bs(key), bs(ref), bs(signature));
-function signBy(seed: string, body: Uint8Array): string {
-  const key = seed === SEED_K ? K : J;
-  const ref = sha(body);
-  return proofOf(key, ref, hex(sign(null, message(key, ref), privateKey(seed))));
-}
-const ownerOf = (body: Uint8Array) => hex(body.subarray(35, 67));
-const author = (body: Uint8Array) => unhex(signBy(ownerOf(body) === K ? SEED_K : SEED_J, body));
-
 /** 06 §2: an assertion around one Bytes pointer of media application/cbor. */
 const wrap = (by: string, role: string, inner: string) =>
   unhex(bodyHex({ author: by, pointers: [[role, ar("03", tx(CBOR), bs(inner)), null]] }));
-const receipt = (q: string, qual: string, answer: string | null) => ar(q, qual, answer === null ? NULL : bs(answer));
-const observation = (q: string, k: string, token: string, members: string[]) =>
-  ar(q, bs(k), bs(token), ar(...members.map(bs)));
 
 // ---------------------------------------------------------------------------------------------
 // Fixtures: assertion-bytes A and B, proofs P and Q, receipts §§1–2, typed-bytes §3, coverage §7
@@ -227,12 +150,6 @@ const R_LOCATION = response(LOCATION_KEY_T, POINTER_T,
 const Q_PROOF_A = lab("proof", REF_KEY_T, refKey(a));
 const R_PROOF = response(REF_KEY_T, PROOF_T, [row(refKey(a), proofRow(Q, b, K))]);
 
-const request = (h: string): Request => {
-  const r = decodeRequest(unhex(h));
-  assert.ok(r.ok, "fixture request");
-  return r.request;
-};
-
 // ---------------------------------------------------------------------------------------------
 // Holdings, lookups and demands
 
@@ -297,11 +214,6 @@ const outcome = (demands: Demand[], meter?: DemandsWork) => {
   const r = compareDemands(demands, meter);
   return r.ok ? "passed" : r.reason;
 };
-function passed(demands: Demand[], meter?: DemandsWork): Demands {
-  const r = compareDemands(demands, meter);
-  assert.ok(r.ok, `expected a passed comparison, got ${r.ok ? "" : r.reason}`);
-  return r.demands;
-}
 /** Both demand orders give the same outcome. */
 function both(demands: [Demand, Demand], expected: string) {
   assert.equal(outcome(demands), expected, "in order");

@@ -17,8 +17,6 @@ import { H, HA_SILENCE, nineInputs, nineSpec, rColumn, rInputs, SILENCE, SILENCE
 import { arrayItems, emptyContext, retain } from "./retain-fixture.ts";
 import { claimOf, itemsOf, relayBasis, relayRecipient, relayRoot, reviewed, valueOf, type Claim } from "./question-fixture.ts";
 import { member, oneRecipient, pin, WITHDRAW_PINS } from "./listed-fixture.ts";
-import { entriesOf, labOf } from "./handoff-fixture.ts";
-import { questionParts } from "./retain-fixture.ts";
 import { pairValue } from "./root-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
 import { A_REF_KEY_FLIP, EMPTY_ARG, nineRootWith } from "./reproduce-cases.ts";
@@ -61,27 +59,12 @@ const twoClaim = (cProofs: readonly string[]) => {
 import { replayItemBytes } from "../src/replay.ts";
 import { replayRecordEvaluation, replayRecordRoot } from "../src/retain.ts";
 import { rootBindingBytes } from "../src/root.ts";
+import { LAB, ORDERED, withdrawHeld } from "./helpers/relay.ts";
 const replayBytes = (rec: NonNullable<ReturnType<typeof retain>["r"]["record"]>, _k: "evaluation") => replayItemBytes(replayRecordEvaluation(rec));
 const rootBytes = (rec: NonNullable<ReturnType<typeof retain>["r"]["record"]>) => rootBindingBytes(replayRecordRoot(rec));
 const two = (claim: Claim, x: Partial<Verify> = {}) =>
   verifyClaim(claim, rInputs(rColumn("L")), { rosters: () => [pin(K, J, O_REF)], bodies: BODIES2, held: () => HA, ...x });
 
-// One at Withdraw.
-const LAB = labOf("withdraw");
-const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
-const ORDERED = (() => {
-  const seen = new Map<string, { name: string; q: string; number: number }>();
-  for (const k of entriesOf("withdraw")) {
-    const { component, q } = LAB.questions.get(k)!;
-    seen.set(clean(q), { name: component, q: clean(q), number: k });
-  }
-  return [...seen.values()].map((x) => ({ ...x, ...questionParts(x.q) }))
-    .sort((a, b) => utf8Order(a.name, b.name) || utf8Order(a.index, b.index) || Buffer.compare(unhex(a.key), unhex(b.key)));
-})();
-const withdrawHeld = (p: number): Held => {
-  const x = LAB.questions.get(ORDERED[p]!.number)!;
-  return heldOf(clean(x.resp), x.candidates);
-};
 const ONE = (): Claim => ({ replay: member("replay"), evaluation: member("evaluation"), basis: member("basis"), invocation: member("invocation") });
 const COVERAGE = collection([...LAB.evidence.values()].flatMap((e) => [e.o, e.z]), (b) => sha(hex(b)));
 const withdraw = (claim: Claim, level: "answer" | "candidates" | "basis" | "replay" = "replay", x: Partial<Verify> = {}) =>

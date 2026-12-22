@@ -16,8 +16,7 @@ import { ExecutionLimit, FRACTION_BUDGET, Unimplemented, Work } from "../src/res
 import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
 import { demandAt } from "../src/demands.ts";
-import { checkValues, decodeValue, encodeValue, makeValue, ProgramType, type Value, type ValueType } from "../src/value.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import { checkValues, encodeValue, makeValue, ProgramType, type Value, type ValueType } from "../src/value.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import {
   ar, bodyHex, bs, clean, file, hex, int as intHex, J, K, MA, MB, MA_SPEC, MB_SPEC, O1, O1_SPEC, E, E_SPEC, sha, tg, tx, unhex, e, ma, mb, o1,
@@ -31,6 +30,8 @@ import {
   incomingResp, INSTRUCTIONS, key, KEY_T, keyRow, KEYS, LIMITS_V, listed, M_AT, middle, PROOF, proofQ, proofs, PROOFS, Q, questions, ref, REPORTS, RESPONSES,
   SECTION8, withdrawStore, type Answer, type Call, type Evidence,
 } from "./computed-fixture.ts";
+import { seqLimits } from "./helpers/programs.ts";
+import { enc, value } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Published values, by hand
@@ -106,12 +107,6 @@ describe("program bytes §8, by hand", () => {
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-const value = (h: string): Value => {
-  const d = decodeValue(unhex(h));
-  assert.ok(d.ok, "a hand value decodes");
-  return d.value;
-};
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const refusal = (r: CheckProgramResult | RunProgramResult | { ok: true } | { ok: false; reason: string; site?: unknown }) =>
   r.ok ? "ok" : `${r.reason}${"site" in r ? " " + JSON.stringify(r.site) : ""}`;
 const checked = (h: string | Uint8Array, meter = new ProgramWork()): ProgramPlan => {
@@ -870,11 +865,6 @@ describe("values in a program", () => {
 // ---------------------------------------------------------------------------------------------
 // Limits: exact fits and one over
 
-const seqLimits = (o: Partial<typeof LIMITS> & { useOctets?: number; uses?: number }): SequenceLimits => ({
-  joint: { ...LIMITS, ...o },
-  useOctets: o.useOctets ?? DEFAULT_SEQUENCE_LIMITS.useOctets,
-  ...(o.uses === undefined ? {} : { uses: o.uses }),
-});
 /** §8 at Withdraw selecting checked under lowered sequence limits. */
 const section8 = (limits: SequenceLimits, log: Call[] = [], meter = new ProgramWork()) =>
   runProgramWith(PLAN, ARGS, ["checked"], null, [M(withdrawStore().store, log)], meter, PROGRAM_LIMITS, limits);

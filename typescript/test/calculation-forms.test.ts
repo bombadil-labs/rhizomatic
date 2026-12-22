@@ -24,16 +24,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationArgument, calculationField, calculationInstruction, calculationResult, CalculationWork } from "../src/calculation.ts";
-import { encodeValuePair, type Value } from "../src/value.ts";
-import { ar, hex, int, rec, sha, tx } from "./hand.ts";
+import { ar, int, rec, sha, tx } from "./hand.ts";
 import { item, record } from "./inputs-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { num } from "./produce-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
+import { enc } from "./helpers/claims.ts";
+import { TRUE } from "./helpers/programs.ts";
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
 const N_R = rec(["n", "01"]);
 const A_T = ar("0d", N_R);
 const E_R = rec(["left", N_R], ["value", "01"]);
@@ -41,7 +41,6 @@ const E_T = ar("0d", E_R);
 const J_T = ar("0d", rec(["left", N_R], ["right", N_R]));
 const K_R = rec(["key", "00"]);
 const G_T = ar("0d", rec(["all", ar("0d", "01")], ["cnt", "01"], ["key", "00"]));
-const TRUE = X.literal("00", "f5");
 const N = X.field(X.row, "n");
 
 const CHILD_PARAMS = [decl.param("x", "relation", A_T), decl.param("y", "value", "01"), decl.param("z", "value", "00")];

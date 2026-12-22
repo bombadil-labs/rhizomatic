@@ -22,7 +22,7 @@ import {
   calculationUseKind, calculationUses, calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
-import { encodeValue, setSize, type Value } from "../src/value.ts";
+import { setSize } from "../src/value.ts";
 import { ar, bs, hex, ma, mb, n as N_REF, sha, tx } from "./hand.ts";
 import { calculated, concatenation, fresh } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
@@ -43,10 +43,10 @@ import {
   A, AA, B, C, cmp, EMPTY_PORTS, gridCase, gridDigits, hRef, hSet, NEGATES, NEGATES_PIN, ports, REVIEW, REVIEW_PIN, reachedEntries,
   reviewClaim, reviewModel, tableOrder, Z, type HV, type Model, type Ptr, type ReviewCase,
 } from "./incoming-fixture.ts";
+import { enc } from "./helpers/values.ts";
 
 const GRAPH = lazyValue(() => graphOf(REVIEW, []));
 const NEGATES_GRAPH = lazyValue(() => graphOf(NEGATES, []));
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const digestOf = (h: string) => [h.length / 2, sha(h)] as const;
 
 /** Every use's table position, in global use order. */

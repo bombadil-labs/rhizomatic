@@ -34,6 +34,7 @@ import {
   clean, e, file, header, hex, incomingKey, int, lab, locationKey, m, ma, mb, n, o1, observation, pointer,
   proofRow, qHex, receipt, refKey, request, response, row, sha, signBy, tg, tx, type BodySpec, unhex, wrap,
 } from "./hand.ts";
+import { members } from "./helpers/cbor.ts";
 
 const entry = (issuer: string, observer: string, observation: Uint8Array): RosterEntry =>
   ({ issuer: unhex(issuer), pin: { observer: unhex(observer), observation: unhex(sha(observation)) } });
@@ -118,28 +119,6 @@ describe("hand bytes agree with the published fixtures", () => {
 describe("coverage §6: what backs each response at Withdraw", () => {
   const withdrawal = readFileSync(new URL("handoff/withdrawal.cbor", VECTORS));
   // Transcription by hand, as in 3.18: split the file (16 §1) and recognize each body by prefix.
-  function members(bytes: Uint8Array): Uint8Array[] {
-    const lead = unhex("84" + tx("rhizomatic.file") + "02" + tx("preview.1"));
-    assert.equal(hex(bytes.subarray(0, lead.length)), hex(lead));
-    let at = lead.length;
-    const head = (major: number): number => {
-      assert.equal(bytes[at]! >> 5, major);
-      const ai = bytes[at]! & 0x1f;
-      at += 1;
-      if (ai < 24) return ai;
-      let x = 0;
-      for (let i = 0; i < 1 << (ai - 24); i += 1) x = x * 256 + bytes[at++]!;
-      return x;
-    };
-    const out: Uint8Array[] = [];
-    for (let i = 0, count = head(4); i < count; i += 1) {
-      const len = head(2);
-      out.push(bytes.subarray(at, at + len));
-      at += len;
-    }
-    assert.equal(at, bytes.length);
-    return out;
-  }
   const prefix = (who: string, role: string) =>
     clean(ar(tx("rhizomatic.assertion"), "02", tx("preview.1"), bs(who), NULL, NULL, NULL, "81") + "83" + tx(role) + "83" + "03" + tx(CBOR));
   const all = members(withdrawal);

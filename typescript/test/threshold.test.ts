@@ -9,7 +9,7 @@ import { demandAt } from "../src/demands.ts";
 import { encodeRequest } from "../src/request.ts";
 import { sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictValue } from "../src/strict.ts";
-import { encodeValue, setSize, type Value } from "../src/value.ts";
+import { setSize, type Value } from "../src/value.ts";
 import {
   checkProgram, programInstruction, programPin, ProgramWork, runCall, runChild, runInstance, runInstanceInstruction, runInstances,
   runOperand, runProgramContext, runProgramSlots, runResults, runSequence,
@@ -18,17 +18,17 @@ import {
 import { ExecutionLimit } from "../src/restricted.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { POLICY } from "./calls-fixture.ts";
-import { graphOf, ins, lazyValue, refusal, sitesOf, value } from "./restrictions-helpers.ts";
+import { graphOf, ins, lazyValue, ran, refusal, sitesOf, value } from "./restrictions-helpers.ts";
 import {
   allow, AT1, AT2, BIND, BUDGET, callsOf, CANDIDATES, CANDS, CONCATENATIONS, fileEvidenceOf, freshM, G, headers, hex, J, K, M03, ma, mb,
   n, PIN_AT1, PIN_AT2, proofs, Q03, QS, QS7, REPORT, RESPONSE_OCTETS, RESPONSES, RESPS, sha, stores, storesAt7, tableOf, unhex, V12,
   VALUE_TABLE, withSigned, type Call, type Stores,
 } from "./threshold-fixture.ts";
+import { enc } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 type Edition = 1 | 2 | 3;
 const GRAPHS = {
   1: lazyValue(() => graphOf(AT1, [POLICY])),
@@ -62,10 +62,6 @@ const go = (o: Go = {}): RunProgramResult => runProgramContext(
   o.graph ?? GRAPHS[o.at ?? 1](), argsOf(o.edition ?? 1, o.allowed === undefined ? BAN : o.allowed), o.labels ?? ["support", "verdicts"],
   o.clock ?? null, tableOf(o.s ?? stores(), o.log ?? [], { ...(o.m === undefined ? {} : { m: o.m }), ...(o.guard === undefined ? {} : { guard: o.guard }) }),
   BIND, [], o.decide ?? permit, o.meter);
-const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `run succeeds: ${refusal(r)}`);
-  return r.run;
-};
 const out = (run: ProgramRun) => runResults(run).map((x) => [x.label, enc(x.value)]);
 /** The instruction ordinals an instance executed, calls included. */
 const executedOf = (run: ProgramRun, instance: number): number[] => {

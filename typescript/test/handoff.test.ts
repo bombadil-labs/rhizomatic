@@ -15,7 +15,7 @@ import {
   sharedDemands, sharedEntries, sharedEntry, sharedEntryFields, sharedStep, sharedSteps, sharedUseCount, sharedUses,
 } from "../src/shared.ts";
 import { standingDecision, standingTarget } from "../src/standing.ts";
-import { encodeValue, setSize, type Value } from "../src/value.ts";
+import { setSize, type Value } from "../src/value.ts";
 import {
   checkProgram, programInstruction, programPin, ProgramWork, runCall, runCorrection, runDecision, runDecisions, runDemandSlot, runEntries,
   runEntry, runInstance, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runResults, runSequence, runShared,
@@ -23,8 +23,7 @@ import {
   type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { POLICY } from "./calls-fixture.ts";
-import { graphOf, lazyValue, refusal, value } from "./restrictions-helpers.ts";
-import { causesHex, decisionsHex, survivorsHex } from "./shared-fixture.ts";
+import { graphOf, lazyValue, ran, refusal, value } from "./restrictions-helpers.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";
 import {
   allCallsOf, ar, batchesOf, bindOf, CONCATENATIONS, entriesOf, file, fromFile, hex, labOf, ma, mb, m, n, positionsOf, PUBLISHED_ENTRIES,
@@ -34,15 +33,7 @@ import {
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
-const ONE = hex(file("one.cbor"));
-const TWO = hex(file("two.cbor"));
-type Name = "One" | "Two";
 const ROOT: Record<Name, string> = { One: ONE, Two: TWO };
-const GRAPHS: Record<Name, () => ProgramGraph> = {
-  One: lazyValue(() => graphOf(ONE, [POLICY])),
-  Two: lazyValue(() => graphOf(TWO, [POLICY])),
-};
 const argsOf = (): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];
 const permit = () => true;
 
@@ -72,10 +63,6 @@ const go = (o: Go = {}): RunProgramResult => runProgramContext(
   o.graph ?? GRAPHS[o.name ?? "One"](), o.argsReversed === true ? argsOf().reverse() : argsOf(), o.labels ?? ["verdicts", "support"], null,
   tableOf(o.lab ?? labOf(o.snap ?? "withdraw"), o.log ?? [], { ...(o.order === undefined ? {} : { order: o.order }), ...(o.guard === undefined ? {} : { guard: o.guard }) }),
   assignmentsOf(o), [], o.decide ?? permit, o.meter);
-const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `run succeeds: ${refusal(r)}`);
-  return r.run;
-};
 const out = (run: ProgramRun) => runResults(run).map((x) => [x.label, enc(x.value)]);
 const steps = (run: ProgramRun) => sharedSteps(runShared(run));
 /** The site of each step: call path then instruction. */
@@ -93,6 +80,8 @@ const usedQuestions = (run: ProgramRun, lab: Lab): number[] => {
   return out2;
 };
 import { sharedUse } from "../src/shared.ts";
+import { EXPECTED, GRAPHS, NINE, ONE, TRACE_T, TWO, type Name } from "./helpers/snapshots.ts";
+import { enc } from "./helpers/values.ts";
 const sharedUseOf = (shared: ReturnType<typeof runShared>, u: number) => sharedUse(shared, u).entry;
 const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
 /** The instruction ordinals an instance executed, calls and corrections included. */
@@ -118,16 +107,6 @@ const correctionOf = (run: ProgramRun) => {
   return c;
 };
 
-// Discovery §10's nine results, by hand: survivors {ref}, causes [target, suppressors, disputes], decisions [source, target, disposition, effective].
-const NINE: Record<Snapshot, { survivors: string; causes: string; decisions: string }> = {
-  start: { survivors: survivorsHex([mb, ma]), causes: causesHex([[mb, [], []], [ma, [], []]]), decisions: decisionsHex([]) },
-  withdraw: { survivors: survivorsHex([ma]), causes: causesHex([[ma, [], []], [n, [], []], [mb, [n], []]]), decisions: decisionsHex([[n, mb, "suppress", true]]) },
-  restore: {
-    survivors: survivorsHex([mb, ma]),
-    causes: causesHex([[m, [], []], [mb, [], []], [ma, [], []], [n, [m], []]]),
-    decisions: decisionsHex([[n, mb, "suppress", false], [m, n, "suppress", true]]),
-  },
-};
 const NINE_PUBLISHED: Record<Snapshot, Record<"survivors" | "causes" | "decisions", [number, string]>> = {
   start: {
     survivors: [111, "1486c930ba7e9997fb352c0c2211eee5bf8ef82b9ceeb6199c353162513a300d"],
@@ -144,13 +123,6 @@ const NINE_PUBLISHED: Record<Snapshot, Record<"survivors" | "causes" | "decision
     causes: [255, "61f47533a4710bcb2d8392ec545f3fd86402a5756b59567e2e55985bc11c16e0"],
     decisions: [237, "5ea7aca703737e257d43b0b3e404d1a0a7aba0406be5545c4a8a68987f0243d9"],
   },
-};
-
-// §13's table, read with §12's values: count at 27, pass at 28 and support by program.
-const EXPECTED: Record<Snapshot, Record<Name, { support: string[]; verdict: boolean }>> = {
-  start: { One: { support: [mb, ma], verdict: true }, Two: { support: [mb, ma], verdict: true } },
-  withdraw: { One: { support: [ma], verdict: true }, Two: { support: [], verdict: false } },
-  restore: { One: { support: [mb, ma], verdict: true }, Two: { support: [mb, ma], verdict: true } },
 };
 
 // The brief's work table (docs/alg2/3-46-handoff.md, "Evidence for merge" 1), derived below.
@@ -192,11 +164,6 @@ const WORK: Record<Snapshot, {
   },
 };
 
-const TRACE_T = {
-  survivors: ar("0d", ar("0e", ar(ar(tx("ref"), "06")))),
-  causes: ar("0d", ar("0e", ar(ar(tx("disputes"), ar("0d", "06")), ar(tx("suppressors"), ar("0d", "06")), ar(tx("target"), "06")))),
-  decisions: ar("0d", ar("0e", ar(ar(tx("disposition"), "02"), ar(tx("effective"), "00"), ar(tx("source"), "06"), ar(tx("target"), "06")))),
-};
 /** Trace: One with four more outputs, each operand's exact result type (§13 "Select an explanation"). */
 const TRACE = (() => {
   const bytes = file("one.cbor");

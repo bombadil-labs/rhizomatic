@@ -47,12 +47,16 @@ import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { column as keyedColumn, offer, stipulated, type Call, type Holdings, type Store, type Vary } from "./rows-fixture.ts";
 import { basisHex, EMPTY_RECORD, type Entry } from "./basis-fixture.ts";
-import { rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
+import { rootHex, valuePairHex } from "./invocation-fixture.ts";
 import { transport, verifyClaim, type Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import type { ContextColumn, Decision, Restriction } from "../src/program.ts";
 import { pointersOf, pointerHex, W, type Letter, type World } from "./inside-fixture.ts";
 import { REF_KEY_T, refKey, POINTER_T } from "./hand.ts";
+import type { Comp } from "./echoes-fixture.ts";
+import { columnMeta, comp, textCmp } from "./helpers/claims.ts";
+export { type Comp } from "./echoes-fixture.ts";
+export { column, columnMeta, replayHex, sized, textCmp } from "./helpers/claims.ts";
 
 export { ar, bs, clean, hex, sha, tx, unhex };
 
@@ -83,7 +87,6 @@ export const CENSUS_FILE = readFileSync(new URL("../../vectors/alg2/census.cbor"
 // ---------------------------------------------------------------------------------------------
 // Stores
 
-export type Comp = "L" | "R";
 export const LETTERS: readonly Letter[] = ["f", "a", "g", "h", "j"];
 /** Refs in typed (octet) order. */
 export const refOrder = (w: World = W): Letter[] => [...LETTERS].sort((x, y) => Buffer.compare(unhex(w.ref[x]!), unhex(w.ref[y]!)));
@@ -143,10 +146,6 @@ export function storesAt(rev: string, unav: Unavailable, vary?: Vary, w: World =
 export type Binding = "LR" | "RL" | "L" | "R";
 export const bindingOf = (b: Binding): Comp[] => (b === "LR" ? ["L", "R"] : b === "RL" ? ["R", "L"] : b === "L" ? ["L"] : ["R"]);
 export const columnsOf = (b: Binding) => bindingOf(b).map((c) => (c === "L" ? 0 : 1));
-export const columnMeta = (rev: string) => (["L", "R"] as const).map((name) => ({
-  name, source: Buffer.from(name, "ascii"), boundary: Uint8Array.of(1), cutoffs: [], trust: { authority: Uint8Array.of(0x54), choice: Uint8Array.of(1) },
-  revision: unhex(rev),
-}));
 export function tableOf(stores: Stores, log: Call[], rev = "04"): ContextColumn[] {
   const h = holdAt(rev);
   const armed = { on: false };
@@ -227,7 +226,6 @@ export interface CensusModel {
   readonly uses: number[];
   readonly positions: number[];
 }
-export const textCmp = (x: string, y: string) => Buffer.compare(Buffer.from(x, "utf8"), Buffer.from(y, "utf8"));
 
 /** The model. `probeOnly` drops the read (only reports selected); `readFirst` swaps check and fetch. */
 export function censusModel(o: CensusRun & { probeOnly?: boolean; readFirst?: boolean } = {}, w: World = W): CensusModel {
@@ -296,8 +294,6 @@ export const censusField = (m: CensusModel, label: string, w: World = W): readon
 export const answerHex = (m: CensusModel, o: CensusRun = {}) => clean(answerItem((o.answers ?? ["catalog", "reports"]).map((l) => censusField(m, l))));
 export const candidatesHex = (m: CensusModel, o: CensusRun = {}) =>
   clean(candidatesItem((o.answers ?? ["catalog", "reports"]).map((l) => censusField(m, l)), (o.candidates ?? ["headers"]).map((l) => censusField(m, l))));
-const comp = (c: ReturnType<typeof columnMeta>[number]): Component =>
-  [c.name, hex(c.source), hex(c.boundary), [], [hex(c.trust.authority), hex(c.trust.choice)]];
 const ordinals = (labels: readonly string[], all: readonly string[]) => labels.map((l) => all.indexOf(l)).sort((x, y) => x - y);
 /** The 13 §1 root of one Census run at a level, batch true unless stated. */
 export function invocationHex(o: CensusRun = {}, level: "answer" | "candidates" | "basis" | "replay" = o.level ?? "replay"): string {
@@ -346,12 +342,4 @@ export function basisOf(m: CensusModel, o: CensusRun = {}, table: readonly Table
     requests: basisEntries(table, items),
     outputs: rec2((o.answers ?? ["catalog", "reports"]).map((l) => censusField(m, l))), candidates: rec2((o.candidates ?? ["headers"]).map((l) => censusField(m, l))),
   }));
-}
-export const replayHex = (evaluation: string, basis: string) =>
-  clean(ar(tx("rhizomatic.replay"), "02", tx("preview.1"), bs(sha(evaluation)), bs(sha(basis))));
-export const sized = (h: string) => [unhex(h).length, sha(h)] as const;
-/** Concatenate without framing: [distinct, octets, SHA-256]. */
-export function column(items: readonly string[]): readonly [number, number, string] {
-  const all = items.map(clean).join("");
-  return [new Set(items.map(clean)).size, unhex(all).length, sha(all)];
 }

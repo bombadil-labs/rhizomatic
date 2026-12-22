@@ -13,35 +13,23 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { runProgramObserved, type Decision, type ObservedResult, type ProgramGraph } from "../src/program.ts";
+import { runProgramObserved, type Decision, type ObservedResult } from "../src/program.ts";
 import { decodeResult, encodeObservation, projectResult, resultBytes, type PortableResult } from "../src/result.ts";
 import { compareSupport, decodeSupport, supportBytes } from "../src/support.ts";
 import { VerifyWork } from "../src/verify.ts";
-import { POLICY } from "./calls-fixture.ts";
-import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
-import { BUDGET, G, REPORT as REPORT_ARG, V12, X_PAYLOAD, X_T } from "./threshold-fixture.ts";
+import { lazyValue, value } from "./restrictions-helpers.ts";
+import { BUDGET, G, REPORT as REPORT_ARG, V12, X_T } from "./threshold-fixture.ts";
 import { bindOf, file, labOf, ma, mb, SNAPSHOTS, tableOf, type Snapshot } from "./handoff-fixture.ts";
 import { answerItem, candidatesItem, field, refusalItem } from "./result-fixture.ts";
 import { measure } from "./support-fixture.ts";
 import {
   bs, expectation, hex, outcome, report, reportOf, sha, sixSets, success, table, tripleRow, unhex, verdictRow, verify, type Intent,
 } from "./verify-fixture.ts";
+import { arming, GRAPHS, ONE, TWO, WITNESSES, xq, type Name } from "./helpers/snapshots.ts";
 
-const ONE = hex(file("one.cbor"));
-const TWO = hex(file("two.cbor"));
-type Name = "One" | "Two";
 const PIN: Record<Name, string> = { One: sha(ONE), Two: sha(TWO) };
-const GRAPHS: Record<Name, () => ProgramGraph> = {
-  One: lazyValue(() => graphOf(ONE, [POLICY])),
-  Two: lazyValue(() => graphOf(TWO, [POLICY])),
-};
 const argsOf = () => [["report", value(REPORT_ARG)], ["budget", value(BUDGET)], ["g", value(G[1])]] as [string, ReturnType<typeof value>][];
 
-/** Routes and decisions that throw once armed. */
-function arming() {
-  let armed = false;
-  return { guard: () => { if (armed) throw new Error("an armed route or decision was called"); }, arm: () => { armed = true; } };
-}
 const guards: (() => void)[] = [];
 const run = (name: Name, snap: Snapshot): ObservedResult => {
   const { guard, arm } = arming();
@@ -52,13 +40,7 @@ const run = (name: Name, snap: Snapshot): ObservedResult => {
   return r;
 };
 
-// Handoff §2's witnesses by run and snapshot; §3's items by hand from §12's values.
-const WITNESSES: Record<Name, Record<Snapshot, string[]>> = {
-  One: { start: [mb, ma], withdraw: [ma], restore: [mb, ma] },
-  Two: { start: [mb, ma], withdraw: [], restore: [mb, ma] },
-};
 const itemFor = (refs: string[]) => candidatesItem([field("verdicts", V12.verdicts(refs.length > 0))], [field("support", V12.support(refs))]);
-const xq = { key: "x", hex: X_PAYLOAD };
 const TRUE = { key: "1", hex: "f5" };
 const rowsFor = (refs: string[]) => ({
   verdicts: refs.length > 0 ? [verdictRow(xq, TRUE)] : [],

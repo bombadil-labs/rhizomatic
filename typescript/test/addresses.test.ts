@@ -16,16 +16,18 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
 import {
-  A_REF, ADDRESSES, ADDRESSES_FILE, ADDRESSES_PIN, addressesInputs, addressesModel, addressesRun, ar, askedAt, askedHex, bs, claimOfItems, column, F_REF,
-  handEvaluation, handInvocation, handReplay, int, itemsOf, MASKS, occHex, PLACES_T, placesOutHex, PROPOSALS, rat, refsOutHex, sha, sized, tx, U, unhex,
-  valueOf, verifyAddresses, hex, type AddressesModel, type AddressesRun, type Items6, type Proposal,
+  A_REF, ADDRESSES, ADDRESSES_FILE, ADDRESSES_PIN, addressesInputs, addressesModel, addressesRun, ar, askedAt, askedHex, bs,
+  claimOfItems, column, F_REF, handEvaluation, handInvocation, handReplay, int, itemsOf, MASKS, occHex, PLACES_T, placesOutHex,
+  PROPOSALS, rat, refsOutHex, sha, sized, tx, U, unhex, valueOf, verifyAddresses, type AddressesModel, type AddressesRun, type Items6,
+  type Proposal,
 } from "./addresses-fixture.ts";
+import { enc, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
 
 const EXAMPLE = {
   answer: [130, "f865a59c1fdc00cc7198a4e79b33846b06d4f8c3993000f899e057fbc60fe739"],
@@ -52,11 +54,7 @@ const LEVELS = {
   basis: [422, "9a5041a9473c1e021f061bae8fec3b7fc9063081899e31d725657e27ca92e476", "2fe7673c7d8a7540b2edd53bdee732a8383fae376fe267c1245dd6878c26b92c"],
   replay: [423, "a65179042340fa32eaacbc2f90a85b062b3027c95f6c505a1e7d075fff2cd2e3", "9bd342064ffc05eb61b74a0115b4b7217374f77177f825737cef30999d5136c4"],
 } as const;
-type Level = keyof typeof LEVELS;
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-/** The payload of a pair, after the pair head and the type. */
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const cache = new Map<string, { items: Items6; run: ProgramRun }>();
 function report(o: AddressesRun = {}) {
   const k = JSON.stringify(o, (_, v) => (typeof v === "bigint" ? v.toString() : v));
@@ -215,18 +213,7 @@ describe("§38: the example and its level table", () => {
 
   test("each level's Invocation and Replay on the same Basis; each verifies offline at its own level only, no callback", () => {
     const x = report().items;
-    const claims = new Map<Level, ReturnType<typeof claimOf>>();
-    for (const level of Object.keys(LEVELS) as Level[]) {
-      const inv = arrayItems(x.invocation);
-      assert.equal(inv[8], tx("replay"));
-      inv[8] = tx(level);
-      const invocation = ar(...inv);
-      const ev = arrayItems(x.evaluation);
-      ev[3] = bs(sha(invocation));
-      const claim = claimOf(ar(...ev), x.basis, invocation);
-      assert.deepEqual([unhex(claim.invocation).length, sha(claim.invocation), sha(claim.replay)], LEVELS[level], level);
-      claims.set(level, claim);
-    }
+    const claims = sizedLevelClaims(x, LEVELS);
     for (const [level, claim] of claims) {
       for (const chosen of claims.keys()) assert.equal(verifyAddresses(claim, { level: chosen }).r.ok, chosen === level, `${level} under ${chosen}`);
     }

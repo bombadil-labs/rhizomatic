@@ -152,7 +152,6 @@ export function coveredUse(name: string, q: string, ev: Evidence): Use {
   return { name, q: clean(q), authorities: [[K, J, sha(ev.o)]], proofs: [hex(ev.po), hex(ev.pz)] };
 }
 
-const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 const hexOrder = (a: string, b: string) => Buffer.compare(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
 
 /**
@@ -292,6 +291,7 @@ export const evaluationOf = (s: EvaluationSpec) => evaluationHex(s);
 // A root by hand from the test's own inputs
 
 import { valuePairHex, rootHex, type Component } from "./invocation-fixture.ts";
+import { utf8Order } from "./helpers/cbor.ts";
 
 /** Column metadata as a test supplies it. */
 export interface ColumnLike {

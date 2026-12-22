@@ -34,6 +34,7 @@ import {
   accordItems, ar, bs, C_FORM, handEvaluation, itemsOf, M_FORM, P_FORM, ROLE_PREFIX, ROLE_SERIES, ROLE_SERIES_FILE, ROLE_SERIES_PIN, roleBasis, roleHex,
   roleInputs, roleInvocation, roleModel, roleReplay, roleRun, roleSeries, sha, tx, unhex, verifyRole, type RoleRun,
 } from "./role-series-fixture.ts";
+import { sized } from "./helpers/claims.ts";
 
 /** §37's table: [octets, SHA-256] of Invocation, Evaluation, Basis and Replay. */
 const TABLE = {
@@ -57,7 +58,6 @@ const TABLE = {
   },
 } as const;
 const CASES: Record<keyof typeof TABLE, RoleRun> = { "use v1": { stem: "use", version: "v1" }, "quo v1": { stem: "quo", version: "v1" }, "use v2": { stem: "use", version: "v2" } };
-const sized = (h: string) => [unhex(h).length, sha(h)] as const;
 const pair = (v: Value) => hex(encodeValuePair(v).bytes);
 
 const cache = new Map<string, { items: ReturnType<typeof itemsOf>; run: ProgramRun }>();

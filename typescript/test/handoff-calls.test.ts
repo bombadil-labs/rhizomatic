@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { encodeRequest } from "../src/request.ts";
 import { sharedEntries, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
-import { encodeValue, type Value } from "../src/value.ts";
+import type { Value } from "../src/value.ts";
 import {
   ProgramWork, runCorrection, runDecisions, runProgramContext, runResults, runShared, runStepInstance, runStepInstruction, runInstance,
   type Decision, type ProgramGraph, type ProgramRun, type Restriction, type RunProgramResult,
@@ -15,7 +15,7 @@ import {
 import { runSymbolicContext } from "../src/internal/program.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, H_T, hr, I_T, I_, opd, pinOf, program, qValue, standalone } from "./policy-fixture.ts";
-import { graphOf, refusal, value } from "./restrictions-helpers.ts";
+import { graphOf, ran, refusal, value } from "./restrictions-helpers.ts";
 import { causesHex, decisionsHex, survivorsHex } from "./shared-fixture.ts";
 import {
   ar, CAUSES_T, callsOf, clean, correctOp, DECISIONS_T, hex, labOf, ma, mb, n, ROLES_T, ruleOf, RX, sha, TEST0, TEST1, tableOf, tx, unhex,
@@ -23,6 +23,7 @@ import {
 } from "./handoff-fixture.ts";
 import { fresh } from "./computed-fixture.ts";
 import { MB_SPEC, MA_SPEC, J, K } from "./hand.ts";
+import { enc } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // The child Fix and its parent
@@ -95,11 +96,6 @@ interface Go {
 }
 const go = (o: Go = {}): RunProgramResult => runProgramContext(graph(o.root), o.args ?? argsOf(), o.labels ?? ALL, null,
   tableOf(o.lab ?? labOf("withdraw"), o.log ?? [], { order: ["M", "A"] }), BIND, o.restrictions ?? [], o.decide ?? (() => true), o.meter);
-const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `run succeeds: ${refusal(r)}`);
-  return r.run;
-};
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const out = (run: ProgramRun) => Object.fromEntries(runResults(run).map((x) => [x.label, enc(x.value)]));
 const headersOf = (refs: readonly string[]) => clean(standalone(H_T, ar(...refs.map((r) => clean(hr(r, r === mb ? MB_SPEC : MA_SPEC))).sort())));
 /** The questions of each use of the run, as coverage §6 numbers at Withdraw. */

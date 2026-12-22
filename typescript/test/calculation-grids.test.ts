@@ -40,6 +40,7 @@ import { decl, I_, I_T, opd, program, X } from "./policy-fixture.ts";
 import { COMPARE, H_T } from "./slots-fixture.ts";
 import { WINDOW_GRAPH, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
 import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./calculation-fixture.ts";
+import { windowPasses } from "./helpers/inputs.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §17 Gate: 256 claims
@@ -497,24 +498,6 @@ const CHANGES = [null, [[[2], 3, [D_SCOPE(0, "03")]]], [[[2], 3, [D_SCOPE(1, "03
 const BACK = [null, ...[0, 1].flatMap((p) => ["03", "04", "01"].map((b) => [[[2, 1], 1, [D_SCOPE(p, b)]]]))] as const;
 const windowClaim = (base: BasisSpec, m: number, c: number, k: number) =>
   item({ ...base, restrictions: [...(MAPS[m] ?? []), ...(CHANGES[c] ?? []), ...(BACK[k] ?? [])] as never });
-/** By hand, the 4.11 decision of inputs-grids §14, repeated: catalog (A, M), A at 41 and M at 4d, both at 01. */
-function windowPasses(original: boolean, m: number, c: number, k: number): boolean {
-  if (original) return m === 0 && c === 0 && k === 0;
-  const scope = { A: { src: "41", b: "01" }, M: { src: "4d", b: "01" } } as const;
-  const maps = m === 0 ? (["A", "M"] as const) : m === 1 ? (["A"] as const) : (["M"] as const);
-  const ds: { src: string; b: string }[] = [];
-  if (c > 0) ds.push({ src: scope[c === 1 ? "A" : "M"].src, b: "03" });
-  if (k > 0) {
-    const pos = k <= 3 ? 0 : 1;
-    const b = ["03", "04", "01"][(k - 1) % 3]!;
-    if (pos >= maps.length) return false;
-    const from = scope[maps[pos]!];
-    if (b === from.b) return false;
-    ds.push({ src: from.src, b });
-  }
-  if (ds.length === 0) return false;
-  return ds.every((x) => x.src === ds[0]!.src && x.b === ds[0]!.b);
-}
 /**
  * The hand model of the calculation: the table's six body entries A, D, M at b and n (A misses
  * both, M hits both, D misses b and hits n), Window's read of catalog (A, M), then Parent's two

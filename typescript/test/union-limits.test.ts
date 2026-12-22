@@ -11,8 +11,8 @@ import { CalculationWork } from "../src/calculation.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { ProgramWork, runInstruction, type ProgramRun } from "../src/program.ts";
 import {
-  bindRule, checkOperation, checkRule, ExpressionWork, judgeRule, judgmentSiteItems, makeValue, RULE_LIMITS, runOperation, RuleWork,
-  type OperationRun, type ParameterDeclaration, type Value, type ValueType,
+  bindRule, checkOperation, checkRule, ExpressionWork, judgeRule, judgmentSiteItems, RULE_LIMITS, runOperation, RuleWork,
+  type OperationRun, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
@@ -21,20 +21,11 @@ import { itemsOf } from "./addresses-fixture.ts";
 import { argsOf, clipsAt, clipsHex, POOL, poolRun, WEST_TWICE } from "./pool-fixture.ts";
 import { CITE, citeInputs, citeRun, POINTED } from "./cite-fixture.ts";
 import { valueOf } from "./retain-fixture.ts";
+import { B } from "./helpers/targets.ts";
+import { bool, list, num, record, set, type Ty } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
-type Ty = ValueType;
-const num: Ty = { kind: "number" };
-const bool: Ty = { kind: "bool" };
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 const N = (n: number) => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
-const B = (value: boolean) => ({ kind: "bool", value });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input);
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
 const SIZE = /exceeds 65536 expanded nodes/;
 const unionOf = (type: Ty) => {
   const c = checkOperation(["union", ["A"], ["B"]], [["A", "relation", type], ["B", "relation", type]]);

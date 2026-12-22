@@ -20,12 +20,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCorrection, calculationEndpointContributor, calculationEndpointElement, calculationIncomingRow, calculationMember, calculationVertex, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow,
-  calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationPairField, calculationUse, calculationUseKind,
+  calculateBasis, calculationCorrection, calculationEndpointContributor, calculationEndpointElement, calculationIncomingRow,
+  calculationMember, calculationVertex, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow,
+  calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationPairField, calculationUseKind,
   calculationUses, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
-import { encodeValue, setSize, type Value } from "../src/value.ts";
+import { setSize } from "../src/value.ts";
 import { ar, bs, CBOR, file, HEADER_T, hex, J, K, ma, mb, n as N_REF, N, proofRow, rec, REF_KEY_T, refKey, response, sha, signBy, SEED_J, PROOF_T, tx } from "./hand.ts";
 import { calculated, concatenation, fresh } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
@@ -36,21 +37,14 @@ import {
   A, B, C, CHECK, CHECK_PIN, checkClaim, checkModel, checkPorts, fifteen, headerOf, OCTAL, positionsIn, PROOF_RESP_T, resultPairs, SIXTEEN_PUBLISHED,
   sixteenEdits, usedEntries, type Question,
 } from "./headers-fixture.ts";
+import { trace } from "./helpers/snapshots.ts";
+import { enc } from "./helpers/values.ts";
 
 const GRAPH = lazyValue(() => graphOf(CHECK, []));
 const ONE_GRAPH = lazyValue(() => graphOf(hex(ONE_BYTES), [hex(POLICY)]));
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const digestOf = (h: string) => [h.length / 2, sha(h)] as const;
 const STANDALONE = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 
-/** Every use's table position and kind, in global use order. */
-function trace(c: BasisCalculation): [kind: string, entry: number][] {
-  return Array.from({ length: calculationUses(c) }, (_, u) => {
-    const kind = calculationUseKind(c, u);
-    const entry = kind === "read" ? calculationUse(c, u).entry : kind === "incoming" ? calculationIncomingUse(c, u).entry : calculationEndpointUse(c, u).entry;
-    return [kind, entry];
-  });
-}
 const kindOf = (q: Question) => (q[1] === "incoming" ? "incoming" : "endpoint");
 
 /** The verdict and where it stopped, by counters. */

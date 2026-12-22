@@ -20,7 +20,7 @@ import { calculationInstruction, type BasisCalculation } from "../src/calculatio
 import { runCalls } from "../src/calls.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
@@ -31,6 +31,7 @@ import {
   ALPHA_T, clipsAt, clipsHex, handEvaluation, handInvocation, POOL, POOL_FILE, POOL_PIN, poolInputs, poolModel, poolRun, REVERSED, REVERSED_PIN,
   SITES_T, verifyPool, WEST_TWICE, type PoolModel, type PoolRun,
 } from "./pool-fixture.ts";
+import { enc, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
 
 /** §42's example at (11,22): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -58,7 +59,6 @@ const LEVELS = {
   basis: [184, "5c08d95c74e8480ce26f7e37c87e2fb552be41100d270e94fc3740c111c3381e", "a9f8c13db6b7f2244f0cbcf45dfbed6e002e9b1c2d3d051f33f98009e6dd161d"],
   replay: [185, "e279ae5d6e812cb72b05a5707663569972db34f01f449b6adf7b38fcf4d2127e", "9f8d4e85c837710cc2c1c5acad1eee8dd1fed455d8fdb9fb6a5bd5ca90991ce5"],
 } as const;
-type Level = keyof typeof LEVELS;
 /** §42's stream at (11,22), as printed. */
 const STREAM_11_22 = "03 03 05 01 00 00 02 00 01 01 00 01 01 01 01 00 02 01 01 02".replace(/\s+/g, "");
 /** §42's (11,22) table: id, west position, east position, opened range. */
@@ -66,8 +66,6 @@ const TABLE_11_22 = [
   ["e", 0, null, [0, 0]], ["a", 1, 0, [0, 3]], ["b", null, 1, [3, 6]], ["c", 2, null, [6, 9]], ["d", null, 2, [9, 12]],
 ] as const;
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const PAIRS: readonly (readonly [number, number])[] = Array.from({ length: 1024 }, (_, i) => [i >> 5, i & 31] as const);
 const cache = new Map<string, { items: Items6; run: ProgramRun }>();
 function report(o: PoolRun = {}) {
@@ -85,7 +83,6 @@ const pair = (west: number, east: number) => report({ west, east });
 const GRAPH = graphOf(POOL, []);
 const REVERSED_GRAPH = graphOf(REVERSED, []);
 const TWICE_GRAPH = graphOf(WEST_TWICE, []);
-const bs32 = (h: string) => "5820" + h;
 
 // ---------------------------------------------------------------------------------------------
 // One path: clips, opened and used
@@ -243,18 +240,7 @@ describe("§42: the example and its level table", () => {
 
   test("each level's Invocation and Replay on the same Basis; each verifies offline at its own level only, no callback", () => {
     const x = pair(11, 22).items;
-    const claims = new Map<Level, ReturnType<typeof claimOf>>();
-    for (const level of Object.keys(LEVELS) as Level[]) {
-      const inv = arrayItems(x.invocation);
-      assert.equal(inv[8], tx("replay"));
-      inv[8] = tx(level);
-      const invocation = ar(...inv);
-      const ev = arrayItems(x.evaluation);
-      ev[3] = bs32(sha(invocation));
-      const claim = claimOf(ar(...ev), x.basis, invocation);
-      assert.deepEqual([unhex(claim.invocation).length, sha(claim.invocation), sha(claim.replay)], LEVELS[level], level);
-      claims.set(level, claim);
-    }
+    const claims = sizedLevelClaims(x, LEVELS);
     for (const [level, claim] of claims) {
       for (const chosen of claims.keys()) assert.equal(verifyPool(claim, { level: chosen }).r.ok, chosen === level, `${level} under ${chosen}`);
     }

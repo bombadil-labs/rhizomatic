@@ -16,7 +16,7 @@ import { replayItemBytes } from "../src/replay.ts";
 import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot, runReplay, RetainWork } from "../src/retain.ts";
 import { runBasis, ProduceWork } from "../src/produce.ts";
 import { rootBindingBytes } from "../src/root.ts";
-import { ar, bs, hex, sha, tx, unhex } from "./hand.ts";
+import { ar, hex, sha, tx } from "./hand.ts";
 import { choiceOf, selectionOf } from "./root-fixture.ts";
 import { JONE, PIN, POLICY, ONE as ONE_BYTES, TWO as TWO_BYTES } from "./publication-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
@@ -26,7 +26,7 @@ import { value } from "./restrictions-helpers.ts";
 import { CASE, CONNECT, bindOf as connectBind, qOf, usesOf as connectUses } from "./connect-fixture.ts";
 import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
-import { handoffFile, labFile, withdrawalContext } from "./replay-fixture.ts";
+import { withdrawalContext } from "./replay-fixture.ts";
 import { retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { claimOf, relayBasis, relayRecipient, relayRoot, reviewed, type Claim } from "./question-fixture.ts";
 import { evaluationHex } from "./replay-fixture.ts";
@@ -36,7 +36,6 @@ import { ARGS as WINDOW_ARGS, BIND as WINDOW_BIND, RESTRICT } from "./restrictio
 import type { Restriction } from "../src/program.ts";
 import { emptyContext } from "./retain-fixture.ts";
 
-const sized = (h: string) => [unhex(h).length, sha(h)] as const;
 const claimOfRecord = (p: ReturnType<typeof retain>): Claim => {
   assert.ok(p.r.record !== null, "the original run succeeds");
   const rec = p.r.record!;
@@ -68,16 +67,6 @@ function repeat(claim: Claim, o: RetainInputs, stores: Parameters<typeof transpo
 // ---------------------------------------------------------------------------------------------
 // The six lab runs
 
-const PUBLICATION_PROOF = hex(handoffFile("publication-proof.cbor"));
-const TWO_TERMS = "terms declares these three fields. At Time(0) reader T directly accepted the experiment report use in g, J as its roster issuer and exactly the edition in roster under rosterProof. Reader T chose O1 as the report, E by Ref as its budget and J as mapper. Reader T chose Two directly. roster is the roster body. rosterProof is the selected author proof.";
-const TWO_CONTEXT = ar(
-  ar("0e", ar(ar(tx("roster"), "03"), ar(tx("rosterProof"), "03"), ar(tx("terms"), "03"))),
-  ar(
-    ar(tx("application/cbor"), bs(hex(labFile("roster-1.cbor")))),
-    ar(tx("application/cbor"), bs(hex(labFile("proof-1.cbor")))),
-    ar(tx("text/plain"), bs(Buffer.from(TWO_TERMS, "ascii").toString("hex"))),
-  ),
-);
 const labInputs = (name: "One" | "Two", lab: Lab): RetainInputs => ({
   selection: () => (name === "Two" ? selectionOf(hex(TWO_BYTES), [hex(POLICY)]) : selectionOf(hex(ONE_BYTES), [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)])),
   args: () => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]],
@@ -152,14 +141,16 @@ describe("the three tool runs after transport", () => {
 // ---------------------------------------------------------------------------------------------
 // W of signed discovery §18 (the rule as program bytes, as in ./retain-handoff.test.ts)
 
-import { bs as bsH, J as JK, tg, HEADER_T, rec } from "./hand.ts";
+import { bs as bsH, J as JK, tg, rec } from "./hand.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "./handoff-fixture.ts";
 import { dOf, f as F_W, lab as pointersLab, ROLES2, W, a as A_W } from "./shared-pointers-fixture.ts";
 import { PX } from "./pointers-fixture.ts";
+import { sized } from "./helpers/claims.ts";
+import { PAIR15_T, PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";
+import { SH, SS, TH, TS } from "./helpers/rules.ts";
 
-const SH = "sourceHeader", SS = "sourceSigners", TH = "targetHeader", TS = "targetSigners";
 const selW = (n: string) => RX.field(RX.row, n);
 const T0_16 = RX.kase(selW(SH), RX.bool(true), "s", RX.kase(selW(TH), RX.bool(true), "t", RX.not(RX.bin("member", RX.field(RX.local("s"), "author"), selW(SS)))));
 const T1_16 = RX.kase(selW(SH), RX.bool(false), "s", RX.kase(selW(TH), RX.bool(false), "t", PX.eq(RX.field(RX.local("s"), "author"), RX.field(RX.local("t"), "author"))));
@@ -172,7 +163,6 @@ const TEST0 = PX.and(PX.eq(selW("source"), PX.lit("06", bsH(A_W))), RX.not(PX.an
 const TEST5 = PX.or(RX.bool(true), PX.pointer(XW));
 const RULE18 = ruleOf([[TEST0, "ignore"], [PX.eq(RX.row, RX.param("expected")), "ignore"], [T0_16, "ignore"], [T1_16, "suppress"], [TEST3, "dispute"],
   [TEST5, "dispute"]], "dispute");
-const PAIR15_T = rec(["source", "06"], [SH, ar("0b", HEADER_T)], [SS, ar("0d", "07")], ["target", "06"], [TH, ar("0b", HEADER_T)], [TS, ar("0d", "07")]);
 const P18 = program({
   params: [decl.param("D", "relation", SEEDS_T), decl.param("expected", "value", PAIR15_T), decl.param("roles", "relation", ROLES_T)],
   slots: [decl.slot("u"), decl.slot("h"), decl.slot("p")],

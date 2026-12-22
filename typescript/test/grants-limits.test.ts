@@ -22,11 +22,10 @@ import { ProgramWork, type ProgramGraph, type RunProgramResult } from "../src/pr
 import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
 import { RULE_LIMITS, bindProgramRule, bindRule, RuleWork, ruleOperands, type Value } from "../src/value.ts";
 import { VerifyWork } from "../src/reproduce.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
-import { graphOf, refusal } from "./restrictions-helpers.ts";
+import { graphOf } from "./restrictions-helpers.ts";
 import { labOf, tableOf } from "./handoff-fixture.ts";
 import { CalculationWork, calculationExists, calculationPair } from "../src/calculation.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -54,8 +53,6 @@ function run(o: Limited, meter = new ProgramWork(), graph: ProgramGraph = PERMIT
     lowered({ ...PROGRAM_LIMITS, ...o.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...o.sequence, joint: { ...LIMITS } } as SequenceLimits,
     { ...RULE_LIMITS, ...o.rule });
 }
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r)}`);
-const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 
 let FULL: Items6 | undefined;
 const full = () => (FULL ??= itemsOf(retain(permitInputs())));
@@ -202,14 +199,7 @@ const HEADER_ONLY = EXISTS(opd("headers", "rows"), X.field(X.row, "source"), X.f
 
 import { lab as rowsLab, REF, G_ROWS } from "./rows-fixture.ts";
 import { runProgramSlots } from "../src/program.ts";
-import { makeValue, ValueWork, type ValueInput, type ValueType } from "../src/value.ts";
 
-const T_SET = (of: ValueType): ValueType => ({ kind: "set", of });
-const make = (type: ValueType, input: unknown): Value => {
-  const r = makeValue(type, input as ValueInput, new ValueWork());
-  assert.ok(r.ok);
-  return r.value;
-};
 const { f, a: ra } = REF as Record<"f" | "a" | "b" | "c" | "d", string>;
 /** §19's seven grants. */
 const G19 = make(T_SET({ kind: "record", fields: [["ref", { kind: "ref" }], ["sourceSigners", T_SET({ kind: "key" })], ["target", { kind: "ref" }]] }),
@@ -331,6 +321,9 @@ describe("handles, copies and boundaries", () => {
 });
 
 import { transport, verifyClaim } from "./reproduce-fixture.ts";
+import { fits, stops } from "./helpers/programs.ts";
+import { T_SET } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 function verifyWith(x: Items6, meter: VerifyWork): boolean {
   const lab = labOf("withdraw");
   const claim = claimOfItems(x);

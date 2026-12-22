@@ -7,15 +7,11 @@
 // constant for transfer to the independent Rust export.
 
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { K } from "./hand.ts";
+import { A_REF, cat, h, hx, PROFILE, vector } from "./helpers/cbor.ts";
+export { A_REF, cat, h, hx, PROFILE, vector } from "./helpers/cbor.ts";
 
-export const h = (text: string): Uint8Array => new Uint8Array(Buffer.from(text.replace(/\s+/g, ""), "hex"));
-export const hx = (bytes: Uint8Array): string => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("hex");
 export const sha = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
-export const cat = (...parts: (Uint8Array | string)[]): Uint8Array =>
-  new Uint8Array(Buffer.concat(parts.map((part) => (typeof part === "string" ? h(part) : part))));
-export const vector = (path: string): Uint8Array =>
-  new Uint8Array(readFileSync(new URL(`../../vectors/alg2/${path}`, import.meta.url)));
 const text = (s: string): string => hx(new Uint8Array(Buffer.from(s, "utf8")));
 /** One shortest CBOR head (02 §1). */
 export function head(major: number, n: number): string {
@@ -78,9 +74,7 @@ export function splitFile(file: Uint8Array): Uint8Array[] {
 // ---------------------------------------------------------------------------------------------
 // The twelve members of files.md §4
 
-const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 export const KEY_K = K;
-export const A_REF = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
 /** Assertion A, assertion-bytes.md: 78 octets. */
 export const A = h(`88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
   5820 ${K} f6 f6 f6 81 83 6178 82 00 f5 f6`);
@@ -190,7 +184,6 @@ export const WHERE_SITE = [["instructions", 0]];
 // ---------------------------------------------------------------------------------------------
 // Short items, bindings and domains (files.md §4, "Check order")
 
-export const PROFILE = "69 707265766965772e31";
 /** [domain, generation, "preview.1"] as one restricted array. */
 export const shortItem = (domain: string, generation = "02"): Uint8Array => h(`83 ${tx(domain)} ${generation} ${PROFILE}`);
 /** Table order of files.md §4 and the expected refusal of each short item. */

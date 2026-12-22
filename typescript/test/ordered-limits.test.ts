@@ -22,11 +22,9 @@ import { ExecutionLimit } from "../src/restricted.ts";
 import { ProgramWork, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { CalculationWork } from "../src/calculation.ts";
-import {
-  checkSummary, ExpressionWork, makeValue, runSummary, ValueWork, type ParameterDeclaration, type SummaryRun, type Value, type ValueType,
-} from "../src/value.ts";
+import { checkSummary, ExpressionWork, runSummary, type ParameterDeclaration, type SummaryRun, type Value } from "../src/value.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
-import { graphOf, refusal } from "./restrictions-helpers.ts";
+import { graphOf } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
@@ -35,13 +33,14 @@ import {
   argsOf, bs, clean, decl, fld, FIRST, itemsOf, K, KEY_T, L, O_TERMS, OFFER_ROW, OFFERS, offersHex, opd, orderOf, PARAMS, PREFER, preferInputs,
   program, requestsHex, sha, summarize, tx, ar, X, type PreferRun,
 } from "./prefer-fixture.ts";
+import { fits, stops } from "./helpers/programs.ts";
+import { bool, list, num, record, set } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(PREFER, []));
 const run = (o: PreferRun, limits: Partial<ProgramLimits>, meter = new ProgramWork(), g = GRAPH(), args = argsOf(o), sel = ["choice"]): RunProgramResult =>
   runContextWith(g, args, sel, null, [], [], [], () => true, meter, lowered({ ...PROGRAM_LIMITS, ...limits }));
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r as never)}`);
-const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 const basisOf = (o: PreferRun) => itemsOf(retain(preferInputs(o))).basis;
 const FINAL: PreferRun = { requests: ["t"], mask: 7, pref: "K" };
 
@@ -131,19 +130,8 @@ describe("a shared allowance crossed in the second child", () => {
 // ---------------------------------------------------------------------------------------------
 // Supplied runs: a comparison crossing during a tie, an arithmetic crossing in a later term, growth
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 const N = (n: bigint | number): Target => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
 const B = (v: boolean): Target => ({ kind: "bool", value: v });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok);
-  return r.value;
-}
 const ROW = record(["g", num], ["k", num]);
 const KB = record(["key", num]);
 const DECLS = (extra: ParameterDeclaration[] = []): ParameterDeclaration[] => [["K", "relation", set(KB)], ["A", "relation", set(ROW)], ...extra];

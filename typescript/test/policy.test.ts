@@ -30,14 +30,17 @@ import {
 import * as internalProgram from "../src/internal/program.ts";
 import { checkProgramWith, lowered, PROGRAM_LIMITS } from "../src/internal/program.ts";
 import {
-  a, A, A_SPEC, ar, b, B, B_SPEC, bs, C, clean, hex, J, K, O1, o1, O1_PROOF, O1_SPEC, P as PROOF_P, P2, PROOF_T, Q as PROOF_Q, REF_KEY_T,
-  rec, sha, tx, unhex, withdrawalEvidence,
+  a, A, A_SPEC, ar, b, B, B_SPEC, bs, C, clean, hex, J, K, O1, o1, O1_PROOF, O1_SPEC, P as PROOF_P, P2, PROOF_T, Q as PROOF_Q,
+  REF_KEY_T, rec, sha, tx, unhex,
 } from "./hand.ts";
 import {
   bodyQ, bodyResp, column, decl, gValue, hr, I_, I_T, LAB, M_PREDICATE, offer, OK_FIELD, OK_R, OK_T, opd, pinOf, policy, pr, program,
   PROGRAM_P, PROGRAM_Q, proofQ, proofResp, qValue, rosterValue, standalone, store, support, verdicts, V_T, W_T, X, H_T,
   type Call, type Store,
 } from "./policy-fixture.ts";
+import { enc, value } from "./helpers/values.ts";
+import { FILE } from "./helpers/withdrawal.ts";
+import { ROOT } from "./restrictions-helpers.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Published values, by hand
@@ -85,7 +88,6 @@ const pub = (name: string) => clean(TABLE.find((x) => x[0] === name)![1]);
 const R_COORDS = { source: "52", revision: "01", boundary: "01" };
 const Q0 = clean(bodyQ("52", "01", o1));
 const Q1 = clean(proofQ("52", "01", o1));
-const FILE = withdrawalEvidence();
 const receiptOf = (ob: Uint8Array) => FILE.receipts.get(hex(ob.subarray(ob.length - 33, ob.length - 1)))!;
 
 describe("program bytes §7 and lab authority §1, by hand", () => {
@@ -129,12 +131,6 @@ describe("program bytes §7 and lab authority §1, by hand", () => {
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-const value = (h: string): Value => {
-  const d = decodeValue(unhex(h));
-  assert.ok(d.ok, "a hand value decodes");
-  return d.value;
-};
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const typeHex = (t: ValueType) => {
   const v = makeValue(t, []);
   assert.ok(v.ok);
@@ -148,7 +144,6 @@ const checked = (h: string | Uint8Array, meter = new ProgramWork()): ProgramPlan
 const refusal = (r: CheckProgramResult | RunProgramResult) =>
   r.ok ? "ok" : `${r.reason}${"site" in r ? " " + JSON.stringify(r.site) : ""}`;
 const check = (h: string) => refusal(checkProgram(unhex(h)));
-const ROOT = "[]";
 const site = (section: string, i: number) => JSON.stringify([[section, i]]);
 const ran = (r: RunProgramResult) => {
   assert.ok(r.ok, `run succeeds: ${refusal(r)}`);

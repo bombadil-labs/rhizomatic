@@ -78,7 +78,6 @@ export const ASKED_ROW = rec(["id", "02"], ["role", "02"], ["target", "0a"]);
 export const ASKED_T = ar("0d", ASKED_ROW);
 export const SUPPORT_T = ar("0d", rec(["right", opt(W_ROW)]));
 export const DETAILS_T = ar("0d", rec(["left", ASKED_ROW], ["right", opt(W_ROW)]));
-const v2 = (n: string) => X.field(X.field(X.row, "value"), n);
 /** E on asked's row: {role, target}. */
 export const E = X.record(["role", X.field(X.row, "role")], ["target", X.field(X.row, "target")]);
 /** F on available's row: Pointed's projection expression. */
@@ -186,13 +185,6 @@ export function answerHex(m: UniqueModel): string {
 export function candidatesHex(m: UniqueModel): string {
   return candidatesItem([["support", SUPPORT_T, rowsOf(supportHex(m), SUPPORT_T)]], [["details", DETAILS_T, rowsOf(detailsHex(m), DETAILS_T)]]);
 }
-/** The payload of a [type, rows] pair whose type hex is known. */
-function rowsOf(pair: string, type: string): string {
-  const p = clean(pair);
-  const t = clean(type);
-  assert.ok(p.startsWith("82" + t));
-  return p.slice(2 + t.length);
-}
 /** The chapter 12 refusal items of §44 (64 octets) and §45 (79 octets). */
 export const AMBIGUOUS_44 = refusalItem("ambiguous", [["instructions", 0]]);
 export const AMBIGUOUS_45 = refusalItem("ambiguous", [["instructions", 1], ["instructions", 0]]);
@@ -239,13 +231,7 @@ export const uniqueEvaluation = (invocation: string) => evaluationOf(expectedSpe
 /** Offline verification: no roster, body or answer may be asked for. */
 export function verifyUnique(claim: Claim, o: UniqueRun = {}, recipient?: Recipient): Verified {
   const r: Recipient = recipient ?? { ...uniqueInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
-  const v = verifyClaim(claim, r, {
-    rosters: () => { throw new Error("a roster was asked for"); },
-    bodies: () => { throw new Error("a body was asked for"); },
-    held: () => { throw new Error("an answer was asked for"); },
-  });
-  assert.deepEqual(v.log, [], "no store callback ran");
-  return v;
+  return verifyAlone(claim, r);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -326,4 +312,7 @@ export function verifyUniqueCite(claim: Claim, o: UniqueCiteRun = {}, recipient?
 
 import { rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
 import { COLUMNS, slotOf } from "./accord-fixture.ts";
+import { v2 } from "./helpers/claims.ts";
+import { rowsOf } from "./reach-fixture.ts";
+import { verifyAlone } from "./helpers/offline.ts";
 export type { Vary };

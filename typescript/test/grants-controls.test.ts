@@ -27,7 +27,7 @@ import {
   type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { contributorsAt, strictDemand } from "../src/strict.ts";
-import { encodeValue, judgmentExists, judgmentSite, type Value } from "../src/value.ts";
+import { judgmentExists, judgmentSite } from "../src/value.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -47,7 +47,6 @@ const rowField = (nm: string) => X.field(X.row, nm);
 const gField = (nm: string) => X.field(rowField("g"), nm);
 const ruleOf = (tests: readonly (readonly [string, string])[], fallback = "ignore") => ar(ar(...tests.map(([e, x]) => ar(e, tx(x)))), tx(fallback));
 const correct = (D: string, slot: string, rule: string) => ar(tx("correct"), D, tx(slot), opd("roles"), tx(slot), tx(slot), rule);
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const standaloneOf = (pairHex: string) => enc(valueOf(pairHex));
 
 /** One context run on the lab at Withdraw. */
@@ -249,6 +248,7 @@ describe("private control 4: a child hit through a restricted slot", () => {
 
 import { runInstanceInstruction } from "../src/program.ts";
 import type { StrictRead } from "../src/strict.ts";
+import { enc } from "./helpers/values.ts";
 function runInstanceInstructionOf(run: ProgramRun, instance: number, instruction: number): StrictRead {
   const x = runInstanceInstruction(run, instance, instruction);
   assert.ok(x.executed && x.read !== null);

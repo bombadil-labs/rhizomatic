@@ -19,7 +19,6 @@ import {
   encodeValue,
   ExpressionWork,
   inspectValue,
-  makeValue,
   MAX_OPERATION_COMPONENTS,
   MAX_OPERATION_STEPS,
   OperationRun,
@@ -29,84 +28,29 @@ import {
   Value,
   type Binding,
   type ParameterDeclaration,
-  type ValueType,
 } from "../src/value.ts";
+import { hex } from "./hand.ts";
+import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
+import {
+  checkedOp, E, expectDigest, idRow, ids, invalidProgram, MAPS, project, ran, ROWS, ticketRow, toolInput, tools,
+} from "./helpers/operations.ts";
+import { B, N, none, some, T, Tm } from "./helpers/targets.ts";
+import { bool, entity, key, list, num, option, record, ref, set, text, time, tuple, type Ty } from "./helpers/types.ts";
+import { json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const time: Ty = { kind: "time" };
-const key: Ty = { kind: "key" };
-const ref: Ty = { kind: "ref" };
-const entity: Ty = { kind: "entity" };
-const target: Ty = { kind: "target" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const tuple = (...items: Ty[]): Ty => ({ kind: "tuple", items });
-
-const B = (value: boolean): Target => ({ kind: "bool", value });
-const N = (numerator: bigint | number, denominator: bigint | number = 1n): Target => ({
-  kind: "number",
-  numerator: BigInt(numerator),
-  denominator: BigInt(denominator),
-});
-const T = (value: string): Target => ({ kind: "text", value });
-const Tm = (microseconds: number | bigint): Target => ({ kind: "time", microseconds: BigInt(microseconds) });
 const K = (octet: number): Target => ({ kind: "key", key: new Uint8Array(32).fill(octet) });
 const R = (octet: number): Target => ({ kind: "ref", address: new Uint8Array(32).fill(octet) });
 const En = (octet: number): Target => ({ kind: "entity", name: Uint8Array.of(octet) });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
 
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input);
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
-const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
-
-type X = unknown[];
-const lit = (v: Value): X => ["literal", v];
-const row: X = ["row"];
-const param = (name: string): X => ["param", name];
-const field = (e: unknown, selector: string | number): X => ["field", e, selector];
-const rec = (...fields: [string, unknown][]): X => ["record", fields];
-const bin = (tag: string, e: unknown, f: unknown): X => [tag, e, f];
 const noneOf = (t: unknown): X => ["none", t];
-const someOf = (e: unknown): X => ["some", e];
 const kase = (e: unknown, f: unknown, name: unknown, g: unknown): X => ["case", e, f, name, g];
 const local = (name: unknown): X => ["local", name];
 const matchOf = (a: string, b: string, e: unknown, f: unknown, mode: unknown): X => ["match", [a], [b], e, f, mode];
-const project = (name: string, e: unknown): X => ["project", [name], e];
 const where = (name: string, e: unknown): X => ["where", [name], e];
-/** and(E,E) n times with shared inputs, starting from e. */
-function doubled(e: unknown, n: number): unknown {
-  let out = e;
-  for (let i = 0; i < n; i += 1) out = bin("and", out, out);
-  return out;
-}
 
-const TRUE = make(bool, B(true));
-
-function checkedOp(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedOperation {
-  const r = checkOperation(item, params, m);
-  assert.ok(r.ok, "expected the operation to check");
-  return r.operation;
-}
-function invalidProgram(item: unknown, params: readonly ParameterDeclaration[], message?: string) {
-  assert.deepEqual(checkOperation(item, params), { ok: false, reason: "invalid-program" }, message);
-}
-function ran(op: CheckedOperation, bindings: readonly Binding[], m?: ExpressionWork): OperationRun {
-  const r = runOperation(op, bindings, m);
-  assert.ok(r.ok, "expected the run to succeed");
-  return r.run;
-}
 function invalidBinding(op: CheckedOperation, bindings: readonly Binding[], message?: string) {
   assert.deepEqual(runOperation(op, bindings), { ok: false, reason: "invalid-binding" }, message);
 }
@@ -114,10 +58,6 @@ function equal(a: Value, b: Value): boolean {
   const c = compareValues(a, b);
   return c.ok && c.order === "equal";
 }
-function same(a: Value, b: Value, message?: string) {
-  assert.deepEqual(compareValues(a, b), { ok: true, order: "equal" }, message);
-}
-const json = (x: unknown) => JSON.stringify(x, (_, v) => (typeof v === "bigint" ? String(v) : v));
 function report(t: TestContext, name: string, m: ExpressionWork, r?: OperationRun) {
   const sizes = r === undefined
     ? ""
@@ -134,50 +74,21 @@ function links(r: OperationRun): MatchLinks {
 function groupsOf(r: OperationRun): number[][] {
   return links(r).groups.map((g) => (g === null ? [] : r.group(g)));
 }
-function expectDigest(v: Value, octets: number, digest: string, message?: string) {
-  const encoded = encodeValue(v);
-  assert.equal(encoded.bytes.length, octets, message);
-  assert.equal(hex(encoded.digest), digest, message);
-}
 
 // ---------------------------------------------------------------------------------------------
 // relations.md §12: which mappings still support a match?
 
 const mappingKey = record(["context", option(text)], ["filing", text], ["role", text]);
-// Fields in name order, as a checked type shows them: result precedes ticket.
-const ticketRow = record(["result", tuple(text, target)], ["ticket", record(["area", option(text)], ["kind", text])]);
-const tools = set(ticketRow);
 // id precedes mapping.
 const mappingRow = record(["id", text], ["mapping", mappingKey]);
 const mappings = set(mappingRow);
 const DECLS: ParameterDeclaration[] = [["tools", "relation", tools], ["mappings", "relation", mappings]];
 
-// The seven §10 rows. "e again" is e2.
-const ROWS: Record<string, [unknown, string, string, Target]> = {
-  e: [some(T("build")), "subject", "status", T("ship")],
-  s: [some(T("desk")), "subject", "verdict", B(false)],
-  b: [some(T("build")), "subject", "verdict", T("ship")],
-  t: [none, "subject", "verdict", T("")],
-  r: [some(T("build")), "reviewer", "status", T("ship")],
-  u: [some(T("")), "subject", "verdict", T("review")],
-  e2: [some(T("build")), "subject", "status", T("unmapped")],
-};
-const toolInput = (label: string) => {
-  const [area, kind, role, answer] = ROWS[label]!;
-  return [["result", [T(role), answer]], ["ticket", [["kind", T(kind)], ["area", area]]]];
-};
 const toolRow = (label: string) => make(ticketRow, toolInput(label));
 const toolSet = (labels: readonly string[]) => make(tools, labels.map(toolInput));
 // relations.md §11: r, e, e2, s, t, u, b.
 const TOOL_ORDER = ["r", "e", "e2", "s", "t", "u", "b"] as const;
 
-// The §12 mapping rows by id. m and q share a key.
-const MAPS: Record<string, [unknown, string, string]> = {
-  m: [some(T("build")), "subject", "status"],
-  n: [some(T("desk")), "subject", "verdict"],
-  p: [none, "subject", "verdict"],
-  q: [some(T("build")), "subject", "status"],
-};
 const mapInput = (label: string, id = label) => {
   const [context, filing, role] = MAPS[label]!;
   return [["mapping", [["role", T(role)], ["filing", T(filing)], ["context", context]]], ["id", T(id)]];
@@ -187,12 +98,6 @@ const mapSet = (labels: readonly string[]) => make(mappings, labels.map((l) => m
 const keyValue = (context: unknown, filing: string, role: string) =>
   make(mappingKey, [["context", context], ["filing", T(filing)], ["role", T(role)]]);
 
-// Left: the §9 record. Ten occurrences: one record and three paths of two selections and a row each.
-const E = rec(
-  ["context", field(field(row, "ticket"), "area")],
-  ["filing", field(field(row, "ticket"), "kind")],
-  ["role", field(field(row, "result"), 0)],
-);
 // Right: row.mapping. Two occurrences.
 const F = field(row, "mapping");
 const PRESENT = checkedOp(matchOf("tools", "mappings", E, F, "present"), DECLS);
@@ -841,8 +746,6 @@ describe("self matches and key shapes", () => {
 // ---------------------------------------------------------------------------------------------
 // Work and local limits
 
-const idRow = record(["id", time]);
-const ids = (n: number) => make(set(idRow), Array.from({ length: n }, (_, i) => [["id", Tm(i)]]));
 const flags = (n: number, value = true) => make(list(bool), Array.from({ length: n }, () => B(value)));
 const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));
 const AB: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(idRow)]];

@@ -8,7 +8,6 @@
 // hand beside its assertion. Nothing is read back from the witness.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { Work } from "../src/restricted.ts";
@@ -29,7 +28,6 @@ import {
   judgmentRule,
   judgmentSite,
   judgmentTest,
-  makeValue,
   MAX_GROUP_ENTRIES,
   MAX_RULE_TESTS,
   RULE_LIMITS,
@@ -44,35 +42,27 @@ import {
   type ParameterDeclaration,
   type RuleDisposition,
   type RuleLimits,
-  type ValueType,
 } from "../src/value.ts";
 import { ar, bs, int, rec, opt, tg, tx } from "./hand.ts";
+import { sha } from "./helpers/cbor.ts";
+import { caseOf, local } from "./helpers/endpoints.ts";
+import { lit, param, row, type X } from "./helpers/expressions.ts";
+import { bind, invalid, plan, TextT } from "./helpers/rules.ts";
+import { none, some } from "./helpers/targets.ts";
+import { bool, num, option, record, ref, set, target, text } from "./helpers/types.ts";
+import { FALSE, make } from "./helpers/values.ts";
+import { not } from "./shared-pointers-fixture.ts";
+import { countedReads } from "./helpers/guards.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Values
-
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const ref: Ty = { kind: "ref" };
-const target: Ty = { kind: "target" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 
 const pairTy = record(["source", ref], ["target", ref]);
 const pointerTy = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);
 const envTy = record(["p", pointerTy], ["pair", pairTy]);
 
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
 const unhex = (h: string) => Uint8Array.from(Buffer.from(h, "hex"));
 const hexOf = (b: Uint8Array) => Buffer.from(b).toString("hex");
-const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
 // §8 "Two roles and two paths".
 const A = "6f42211d68b5711fbcf8baf97047eae2af0f1addc6fc2bca647b89c26cbe7a65";
@@ -83,10 +73,7 @@ const sym = (byte: number) => Buffer.alloc(32, byte).toString("hex");
 const D = sym(0xd0), E = sym(0xe0), N = sym(0x10), N2 = sym(0x12), K = sym(0x40);
 
 const RefT = (h: string): Target => ({ kind: "ref", address: unhex(h) });
-const TextT = (value: string): Target => ({ kind: "text", value });
 const NumT = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
 
 const pairInput = (s: string, t: string) => [["source", RefT(s)], ["target", RefT(t)]];
 const pair = (s: string, t: string) => make(pairTy, pairInput(s, t));
@@ -107,25 +94,17 @@ const AF = pair(A, F);
 const BF = pair(B, F);
 
 const TRUE = make(bool, { kind: "bool", value: true });
-const FALSE = make(bool, { kind: "bool", value: false });
 const txt = (s: string) => make(text, TextT(s));
 const n = (z: number) => make(num, NumT(z));
 
 // ---------------------------------------------------------------------------------------------
 // Syntax
 
-type X = unknown[];
-const lit = (v: Value): X => ["literal", v];
-const row: X = ["row"];
-const param = (name: string): X => ["param", name];
 const field = (e: unknown, s: string | number): X => ["field", e, s];
 const eq = (e: unknown, f: unknown): X => ["eq", e, f];
 const and = (e: unknown, f: unknown): X => ["and", e, f];
 const or = (e: unknown, f: unknown): X => ["or", e, f];
-const not = (e: unknown): X => ["not", e];
 const ifThen = (c: unknown, a: unknown, b: unknown): X => ["if", c, a, b];
-const caseOf = (o: unknown, absent: unknown, name: string, present: unknown): X => ["case", o, absent, name, present];
-const local = (name: string): X => ["local", name];
 const M = (predicate: unknown): X => ["matching", predicate];
 const add = (e: unknown, f: unknown): X => ["add", e, f];
 
@@ -152,18 +131,6 @@ const RULE12 = [
   "dispute",
 ];
 
-function plan(rule: unknown, params: readonly ParameterDeclaration[] = [], m?: RuleWork): CheckedRule {
-  const r = checkRule(rule, params, m);
-  assert.ok(r.ok, "expected the rule to check");
-  return r.plan;
-}
-function bind(p: CheckedRule, bindings: readonly Binding[] = [], m?: RuleWork): BoundRule {
-  const r = bindRule(p, bindings, m);
-  assert.ok(r.ok, "expected the rule to bind");
-  return r.rule;
-}
-const invalid = (rule: unknown, params: readonly ParameterDeclaration[] = [], message?: string) =>
-  assert.deepEqual(checkRule(rule, params), { ok: false, reason: "invalid-program" }, message);
 const one = (e: unknown, d: RuleDisposition = "suppress", fallback: RuleDisposition = "ignore") => [[[e, d]], fallback];
 const sites = (j: RuleJudgment, test: number, count: number) =>
   Array.from({ length: count }, (_, s) => judgmentSite(j, test, s).witnesses);
@@ -561,14 +528,7 @@ describe("checking a rule", () => {
     invalid([[[lit(TRUE), "ignore"], [lit(n(1)), "ignore"]], "dispute"]);
   });
   test("each syntax field and entry is read once per appearance", () => {
-    const reads = new Map<string, number>();
-    const watch = <T extends object>(name: string, o: T): T => new Proxy(o, {
-      get(t, k, r) {
-        const key = `${name}.${String(k)}`;
-        reads.set(key, (reads.get(key) ?? 0) + 1);
-        return Reflect.get(t, k, r);
-      },
-    });
+    const { reads, watch } = countedReads();
     const predicate = watch("pred", eq(field(P, "role"), lit(txt("quotes"))));
     const test0 = watch("test", [watch("e", or(M(predicate), M(predicate))), "suppress"]);
     const rule = watch("rule", [watch("tests", [test0]), "ignore"]);

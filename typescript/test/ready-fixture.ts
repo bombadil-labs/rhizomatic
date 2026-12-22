@@ -40,7 +40,7 @@ import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { column as keyedColumn, offer, stipulated, type Call, type Holdings, type Store, type Vary } from "./rows-fixture.ts";
 import { basisHex, type Entry } from "./basis-fixture.ts";
-import { rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
+import { rootHex, valuePairHex } from "./invocation-fixture.ts";
 import { transport, verifyClaim, type Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import type { ContextColumn, Decision, Restriction } from "../src/program.ts";
@@ -92,7 +92,6 @@ export const LEFT_ONLY: Restriction = [[1], 0, [[0]]] as unknown as Restriction;
 // ---------------------------------------------------------------------------------------------
 // Stores
 
-export type Comp = "L" | "R";
 export const COMPS: readonly Comp[] = ["L", "R"];
 export const KEYS: readonly Letter[] = ["a", "f"];
 /** The holdings of discovery §9 at a revision (hex). */
@@ -141,10 +140,6 @@ export function storesAt(rev: string, unav: Unavailable, vary?: Vary, w: World =
 export type Binding = "LR" | "RL" | "L" | "R";
 export const bindingOf = (b: Binding): Comp[] => (b === "LR" ? ["L", "R"] : b === "RL" ? ["R", "L"] : b === "L" ? ["L"] : ["R"]);
 export const columnsOf = (b: Binding) => bindingOf(b).map((c) => (c === "L" ? 0 : 1));
-export const columnMeta = (rev: string) => (["L", "R"] as const).map((name) => ({
-  name, source: Buffer.from(name, "ascii"), boundary: Uint8Array.of(1), cutoffs: [], trust: { authority: Uint8Array.of(0x54), choice: Uint8Array.of(1) },
-  revision: unhex(rev),
-}));
 export function tableOf(stores: Stores, log: Call[], rev = "04"): ContextColumn[] {
   const h = holdAt(rev);
   const armed = { on: false };
@@ -218,7 +213,6 @@ export interface ReadyModel {
   readonly uses: number[];
   readonly positions: number[];
 }
-const textCmp = (x: string, y: string) => Buffer.compare(Buffer.from(x, "utf8"), Buffer.from(y, "utf8"));
 
 export function readyModel(o: ReadyRun = {}, w: World = W): ReadyModel {
   const rev = revOf(o);
@@ -289,8 +283,6 @@ export const foundPayload = (m: ReadyModel, w: World = W) => ar(...m.found.map((
 export const answerHex = (m: ReadyModel) => clean(answerItem([["found", P_T, foundPayload(m)]]));
 export const candidatesHex = (m: ReadyModel) =>
   clean(candidatesItem([["found", P_T, foundPayload(m)]], [["reports", D_T, reportsPayload(m)], ["eligible", I_T, eligiblePayload(m)]]));
-const comp = (c: ReturnType<typeof columnMeta>[number]): Component =>
-  [c.name, hex(c.source), hex(c.boundary), [], [hex(c.trust.authority), hex(c.trust.choice)]];
 /** The 13 §1 root of one Ready run at a level. */
 export function invocationHex(o: ReadyRun = {}, level: "answer" | "candidates" | "basis" | "replay" = o.level ?? "replay"): string {
   const meta = columnMeta(revOf(o));
@@ -345,14 +337,6 @@ export function basisOf(m: ReadyModel, o: ReadyRun = {}, table: readonly TableEn
     slots: [columnsOf(o.binding ?? "LR").map((j) => [meta[j]!.name, hex(meta[j]!.source), "01", []] as const)], restrictions: [], requests,
     outputs: rec2(answers.map((l) => all[l]!)), candidates: rec2((o.candidates ?? ["reports", "eligible"]).map((l) => all[l]!)),
   }));
-}
-export const replayHex = (evaluation: string, basis: string) =>
-  clean(ar(tx("rhizomatic.replay"), "02", tx("preview.1"), bs(sha(evaluation)), bs(sha(basis))));
-export const sized = (h: string) => [unhex(h).length, sha(h)] as const;
-/** Concatenate without framing: [distinct, octets, SHA-256]. */
-export function column(items: readonly string[]): readonly [number, number, string] {
-  const all = items.map(clean).join("");
-  return [new Set(items.map(clean)).size, unhex(all).length, sha(all)];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -467,3 +451,7 @@ export function splitBasisOf(s: SplitModel, o: SplitRun = {}, items: readonly st
 export const splitCallHex = (invocation: string, instruction: number, o: SplitRun = {}) =>
   clean(callHex(sha(invocation), instruction, [valuePairHex(valueOf(wantedHex(splitWanted(o))))]));
 import { callHex } from "./invocation-fixture.ts";
+import type { Comp } from "./echoes-fixture.ts";
+import { columnMeta, comp, textCmp } from "./helpers/claims.ts";
+export { type Comp } from "./echoes-fixture.ts";
+export { column, columnMeta, replayHex, sized } from "./helpers/claims.ts";

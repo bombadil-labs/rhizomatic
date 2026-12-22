@@ -15,10 +15,10 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import { calculationArgument, calculationInstruction } from "../src/calculation.ts";
-import { checkProgram, ProgramWork, resolveProgram, runInstruction } from "../src/program.ts";
+import { checkProgram, ProgramWork, runInstruction } from "../src/program.ts";
 import {
-  CheckedOperation, checkOperation, checkValues, encodeValuePair, ExpressionWork, inspectItems, inspectKey, inspectPredicate, makeValue, operationType,
-  runOperation, runValues, type Binding, type OperationRun, type ParameterDeclaration, type Value, type ValuesRun, type ValueType,
+  CheckedOperation, checkOperation, checkValues, ExpressionWork, inspectItems, inspectKey, inspectPredicate, operationType,
+  runOperation, runValues, type Binding, type OperationRun, type ParameterDeclaration, type Value, type ValuesRun,
 } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -26,42 +26,26 @@ import { selectionOf } from "./root-fixture.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
 import { itemsOf } from "./addresses-fixture.ts";
 import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
-import { iface, imp, port, table } from "./calls-fixture.ts";
-import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
+import { iface, imp, port } from "./calls-fixture.ts";
+import { ar, clean, sha, tx, unhex } from "./hand.ts";
 import { ALPHA_T, CLIPS_T, SITES_T } from "./alphabet-fixture.ts";
 import { argsOf, clipsAt, clipsHex, pool, POOL, POOL_PARAMS, poolInputs, poolRun, union } from "./pool-fixture.ts";
 import { cite, citeRun, callOf, CITE, POINTED } from "./cite-fixture.ts";
+import { enc } from "./helpers/claims.ts";
+import { ran } from "./helpers/operations.ts";
+import { both, closure, standalone } from "./helpers/programs.ts";
+import { B, N, T } from "./helpers/targets.ts";
+import { bool, list, num, record, set, text, tuple, type Ty } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers for supplied rows
 
-type Ty = ValueType;
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const bool: Ty = { kind: "bool" };
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const tuple = (...items: Ty[]): Ty => ({ kind: "tuple", items });
-const N = (numerator: bigint | number, denominator: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(numerator), denominator: BigInt(denominator) });
-const T = (value: string): Target => ({ kind: "text", value });
-const B = (value: boolean): Target => ({ kind: "bool", value });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input);
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
 const U = ["union", ["A"], ["B"]];
 function checked(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedOperation {
   const r = checkOperation(item, params, m);
   assert.ok(r.ok, "expected the union to check");
   return r.operation;
-}
-function ran(op: CheckedOperation, bindings: readonly Binding[], m?: ExpressionWork): OperationRun {
-  const r = runOperation(op, bindings, m);
-  assert.ok(r.ok, "expected the run to succeed");
-  return r.run;
 }
 /** Union A and B of one Set type: the run and each result row's roles as [ordinal, position]. */
 function unite(type: Ty, a: Value, b: Value): { run: OperationRun; roles: [0 | 1, number][][] } {
@@ -73,13 +57,6 @@ function unite(type: Ty, a: Value, b: Value): { run: OperationRun; roles: [0 | 1
 // §42's edits
 
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;
-const standalone = (h: string) => refusal(checkProgram(unhex(h)));
-const closure = (h: string, items: readonly string[] = []) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
-const both = (h: string, items: readonly string[] = []) => {
-  const s = standalone(h);
-  assert.equal(closure(h, items), s, "the closure agrees with the standalone check");
-  return s;
-};
 const SPARE_OUT = decl.ins("spare", union(opd("west"), opd("east")));
 /** The same edit as the operation of clips, or as an unused spare appended to the original. */
 const OPERAND_EDITS: readonly (readonly [string, string])[] = [

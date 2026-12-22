@@ -39,6 +39,7 @@ import { X, opd } from "./policy-fixture.ts";
 import { G_ROWS, J, K, REF, SPEC, tg } from "./rows-fixture.ts";
 import { accord, EXTRACT_E, ar, clean, tx, unhex, sha, type AccordRun } from "./accord-fixture.ts";
 import { pointerOrder } from "./rows-fixture.ts";
+import { LETTERS, OPT_REF, type Letter } from "./helpers/claims.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Reasons (§34)
@@ -55,7 +56,6 @@ export const TARGET_OK = X.bin("eq", f2("g", "target"), f2("pair", "target"));
 export const SIGNER_OK = X.bin("member", X.param("K"), f2("g", "sourceSigners"));
 /** checks(A, …) = not(member(no, Set(Bool){A, …})). */
 export const checks = (...xs: readonly string[]) => X.not(X.bin("member", NO, ctor("set", "00", xs)));
-const OPT_REF = ar("0b", "06");
 export const C_FORM = (order: "original" | "edited" = "original") => ar(tx("correlate"), opd("grants"), ctor("list", OPT_REF, [KEY]),
   ctor("list", OPT_REF, [X.some(X.field(X.row, "target"))]),
   order === "original" ? checks(SOURCE_OK, TARGET_OK, ROLE, SIGNER_OK) : checks(SOURCE_OK, SIGNER_OK, ROLE, TARGET_OK));
@@ -93,8 +93,6 @@ export { clean, sha, unhex };
 // ---------------------------------------------------------------------------------------------
 // The hand model of every evaluation (§§34–35)
 
-type Letter = "f" | "a" | "b" | "c" | "d";
-const LETTERS: readonly Letter[] = ["f", "a", "b", "c", "d"];
 /** The Ref letter of a pointer target, or null for an Occurrence. */
 const refLetter = (target: string): Letter | null => LETTERS.find((l) => clean(target) === clean(tg.ref(REF[l]!))) ?? null;
 

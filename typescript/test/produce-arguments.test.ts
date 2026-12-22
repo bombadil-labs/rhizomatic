@@ -13,7 +13,9 @@ import { linkEntry } from "../src/produce.ts";
 import { runShared, runStepInstance, runInstance, runStepInstruction } from "../src/program.ts";
 import { sharedUses } from "../src/shared.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
-import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf } from "./root-fixture.ts";
+import {
+  choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf,
+} from "./root-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import { inspectedSpec } from "./basis-fixture.ts";
 import { COMPARE, PARENT, WINDOW, tableOf as fiveTable, five } from "./restrictions-fixture.ts";
@@ -88,13 +90,6 @@ const RELAY_ROWS = {
   grid: [800, 95, 178_176, "a20241004821bd11a696c01e0da318f1353231f31164a71b038bc0f2878e8e5e"],
 } as const;
 const Z = (b: boolean) => `8200${b ? "f5" : "f4"}`;
-/** A metadata column whose routes must never be called: Relay and Filter make no request. */
-const quiet = (spec: Parameters<typeof col>[0]) => {
-  const never = () => {
-    throw new Error(`a route of ${spec.name} was called`);
-  };
-  return { ...col(spec), pins: never, lookup: never, answer: never };
-};
 const RELAY_SEL = () => selectionOf(RELAY, [FILTER], [choiceOf([0n], K_FILTER, FILTER_PIN, K_FILTER_REF)]);
 const relayInputs = (digits: readonly number[], level: "basis" | "replay", batch: boolean, z: boolean, position: 0 | 1): Inputs => ({
   selection: RELAY_SEL,
@@ -326,6 +321,7 @@ void clean;
 import { basisHex, EMPTY_RECORD, KEEP_TRUE, KEEP_BOTH, P_PIN, R_T } from "./basis-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { decl, I_, OK_FIELD, OK_T, opd, program, X } from "./policy-fixture.ts";
+import { quiet } from "./helpers/inputs.ts";
 
 describe("separate variations of one Relay success: publication, trust choice, revision, effective time, slot order", () => {
   const base = (o: { direct?: boolean; choice?: string; revision?: string; clock?: bigint | null; ba?: boolean } = {}): Inputs => {

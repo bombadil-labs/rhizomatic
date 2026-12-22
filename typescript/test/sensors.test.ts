@@ -9,22 +9,18 @@
 // Nothing is read back from the witness.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedExpression,
   checkExpression,
   checkOperation,
   checkSummary,
   checkValues,
-  compareValues,
   decodeValue,
   encodeValue,
   ExpressionWork,
   expressionType,
   inspectValue,
-  makeValue,
   MAX_ARITHMETIC_UNITS,
   MAX_PRODUCT_UNITS,
   runExpression,
@@ -32,80 +28,35 @@ import {
   runSummary,
   runValues,
   Value,
-  ValueWork,
   type Binding,
-  type CheckedOperation,
-  type OperationRun,
   type ParameterDeclaration,
-  type ValueType,
 } from "../src/value.ts";
+import { caseOf, local } from "./helpers/endpoints.ts";
+import { bin, checked, field, lit, param, rec, run, someOf } from "./helpers/expressions.ts";
+import { checkedOp, ran } from "./helpers/operations.ts";
+import { B, N, none, some, T, Tm } from "./helpers/targets.ts";
+import { bool, num, option, record, set, text, time, type Ty } from "./helpers/types.ts";
+import { expectDigest, gcd, json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const time: Ty = { kind: "time" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-
-const B = (value: boolean): Target => ({ kind: "bool", value });
-const N = (numerator: bigint | number, denominator: bigint | number = 1n): Target => ({
-  kind: "number",
-  numerator: BigInt(numerator),
-  denominator: BigInt(denominator),
-});
-const T = (value: string): Target => ({ kind: "text", value });
-const Tm = (microseconds: number | bigint): Target => ({ kind: "time", microseconds: BigInt(microseconds) });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
-
-/** Each input gets a fresh validation meter, so no input draws on another's fraction budget. */
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
 const Num = (n: bigint | number, d: bigint | number = 1n): Value => make(num, N(n, d));
 const Time = (z: bigint | number): Value => make(time, Tm(z));
-const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
-const sha256 = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
 type X = unknown[];
-const lit = (v: Value): X => ["literal", v];
 const row: X = ["row"];
-const param = (name: string): X => ["param", name];
-const field = (e: unknown, selector: string | number): X => ["field", e, selector];
-const rec = (...fields: [string, unknown][]): X => ["record", fields];
-const bin = (tag: string, e: unknown, f: unknown): X => [tag, e, f];
 const add = (e: unknown, f: unknown): X => ["add", e, f];
 const sub = (e: unknown, f: unknown): X => ["sub", e, f];
 const mul = (e: unknown, f: unknown): X => ["mul", e, f];
 const div = (e: unknown, f: unknown): X => ["div", e, f];
 const and = (e: unknown, f: unknown): X => ["and", e, f];
 const ifThen = (c: unknown, a: unknown, b: unknown): X => ["if", c, a, b];
-const someOf = (e: unknown): X => ["some", e];
-const caseOf = (o: unknown, absent: unknown, name: string, present: unknown): X => ["case", o, absent, name, present];
-const local = (name: string): X => ["local", name];
 
-const TRUE = make(bool, B(true));
 const FALSE = make(bool, B(false));
 
-function checked(e: unknown, rowTy: Ty | undefined, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedExpression {
-  const r = checkExpression(e, rowTy, params, m);
-  assert.ok(r.ok, "expected the expression to check");
-  return r.expression;
-}
 function invalidProgram(e: unknown, rowTy: Ty | undefined, params: readonly ParameterDeclaration[], message?: string) {
   assert.deepEqual(checkExpression(e, rowTy, params), { ok: false, reason: "invalid-program" }, message);
-}
-function run(e: CheckedExpression, current: Value | undefined, bindings: readonly Binding[], m?: ExpressionWork): Value {
-  const r = runExpression(e, current, bindings, m);
-  assert.ok(r.ok, "expected the expression to run");
-  return r.value;
 }
 /** Check and run a closed expression on a fresh or given run meter. */
 function evaluate(e: unknown, m?: ExpressionWork): Value {
@@ -115,31 +66,11 @@ function stops(e: unknown, m: ExpressionWork) {
   const c = checked(e, undefined, []);
   assert.throws(() => runExpression(c, undefined, [], m), ExecutionLimit);
 }
-function checkedOp(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedOperation {
-  const r = checkOperation(item, params, m);
-  assert.ok(r.ok, "expected the operation to check");
-  return r.operation;
-}
-function ran(op: CheckedOperation, bindings: readonly Binding[], m?: ExpressionWork): OperationRun {
-  const r = runOperation(op, bindings, m);
-  assert.ok(r.ok, "expected the operation to run");
-  return r.run;
-}
-function same(a: Value, b: Value, message?: string) {
-  assert.deepEqual(compareValues(a, b), { ok: true, order: "equal" }, message);
-}
-function expectDigest(v: Value, octets: number, digest: string, message?: string) {
-  const encoded = encodeValue(v);
-  assert.equal(encoded.bytes.length, octets, message);
-  assert.equal(hex(encoded.digest), digest, message);
-  assert.equal(sha256(encoded.bytes), digest, message);
-}
 /** The exact numerator and denominator of a Number, as the encoder spells them. */
 function pair(v: Value): [bigint, bigint] {
   const shown = inspectValue(v).value as { numerator: bigint; denominator: bigint };
   return [shown.numerator, shown.denominator];
 }
-const json = (x: unknown) => JSON.stringify(x, (_, v) => (typeof v === "bigint" ? String(v) : v));
 function report(t: TestContext, name: string, m: ExpressionWork, extra = "") {
   t.diagnostic(`${name}:${extra} ${json(m.toJSON())}`);
 }
@@ -153,11 +84,6 @@ const timed = <R>(f: () => R): [R, number] => {
 /** X(w) = 256^(w−1): the smallest magnitude of width w. */
 const X = (w: number): bigint => 256n ** BigInt(w - 1);
 
-function gcd(a: bigint, b: bigint): bigint {
-  a = a < 0n ? -a : a;
-  while (b !== 0n) [a, b] = [b, a % b];
-  return a;
-}
 /** n/d for a positive d, reduced by the test itself before makeValue checks it. */
 function ratio(n: bigint, d: bigint): Value {
   const g = gcd(n, d);
