@@ -9,8 +9,8 @@ import {
 } from "./rep.ts";
 import { ExpressionWork, ValueWork } from "./work.ts";
 import {
-  type ArithmeticBudget, checkedSize, type Comparisons, freshArithmetic, MAX_CONVERSION_OCTETS,
-  MAX_SET_COMPONENTS, type ProgramOccurrences, type RunBudget,
+  type ArithmeticBudget, checkedSize, type Comparisons, freshArithmetic, MAX_COMPARISON_OCTETS,
+  MAX_CONVERSION_OCTETS, MAX_SET_COMPONENTS, type ProgramOccurrences, type RunBudget,
 } from "./budget.ts";
 import { element, findName, hasPrefix, spendComponent, typeEqual } from "./order.ts";
 import { contains } from "./inspect.ts";
@@ -50,10 +50,11 @@ export function runProgramExpression(
   if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
   const params = placeBindings(vm, meter, decls, supplied, undefined, sparse ? [root] : undefined);
   if (params === undefined) return refused;
-  // A root expression has separate allowances for arithmetic and Set construction.
+  // A root expression has separate allowances for arithmetic, comparisons and Set construction.
   const env: Env = {
     row: current?.payload, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic(program),
-    sets: { components: MAX_SET_COMPONENTS, sets: true },
+    compare: { comparisonOctets: MAX_COMPARISON_OCTETS },
+    sets: { components: MAX_SET_COMPONENTS, comparisonOctets: MAX_COMPARISON_OCTETS, sets: true },
   };
   return { ok: true, value: construct(root.ty, evaluate(env, root)) };
 }
@@ -146,6 +147,7 @@ export interface Env {
   readonly arithmetic: ArithmeticBudget;
   /** In a test of a correction rule, whether each of its sites has a witness. */
   readonly matches?: readonly boolean[];
+  readonly compare?: Comparisons;
   readonly sets?: Comparisons;
   readonly trace?: Map<Node, Traced>;
 }
@@ -227,7 +229,7 @@ export function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const a = evaluate(env, left);
       const b = evaluate(env, right);
-      const c = element(ExpressionWork.valueMeter(env.xm), left.ty, a, b, budget);
+      const c = element(ExpressionWork.valueMeter(env.xm), left.ty, a, b, budget ?? env.compare);
       switch (n.at) {
         case 0: return c === 0;
         case 1: return c !== 0;
@@ -241,15 +243,16 @@ export function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const x = evaluate(env, left);
       const items = evaluate(env, right) as readonly P[];
-      return contains(ExpressionWork.valueMeter(env.xm), left.ty, x, items, budget);
+      return contains(ExpressionWork.valueMeter(env.xm), left.ty, x, items, budget ?? env.compare);
     }
     case X_PREFIX: {
       const e = evaluate(env, n.kids[0]!) as string;
       const f = evaluate(env, n.kids[1]!) as string;
       const m = ExpressionWork.valueMeter(env.xm);
       ValueWork.comparison(m);
-      spendComponent(m, budget);
-      return hasPrefix(m, e, f);
+      const cmp = budget ?? env.compare;
+      spendComponent(m, cmp);
+      return hasPrefix(m, e, f, cmp);
     }
     case X_OCCURRENCE: {
       const r = evaluate(env, n.kids[0]!) as Uint8Array;

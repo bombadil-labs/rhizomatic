@@ -9,6 +9,7 @@ import { type Ty, typeLevels, typeNodes } from "./rep.ts";
 /** Type-node visits of structural type equality in one call of checkExpression, inclusive. */
 export const MAX_CHECK_VISITS = 1_048_576;
 export const MAX_CONVERSION_OCTETS = 1_048_576;
+export const MAX_COMPARISON_OCTETS = 16_777_216;
 
 export interface ProgramOccurrences {
   readonly limit: number;
@@ -63,16 +64,18 @@ export function freshArithmetic(program?: ProgramOccurrences): ArithmeticBudget 
   return { program, units: MAX_ARITHMETIC_UNITS, octets: MAX_CONVERSION_OCTETS };
 }
 
-/** The remaining comparison components of one allowance. `sets` marks the allowance that Set
- * construction alone draws on where no other comparison allowance exists. */
+/** The remaining comparison components and octets of one allowance. `sets` marks the allowance that
+ * Set construction alone draws on where no other comparison allowance exists. */
 export interface Comparisons {
-  components: number;
+  components?: number;
+  comparisonOctets: number;
   readonly sets?: true;
 }
 
 export const MAX_SET_COMPONENTS = 1_048_576;
 
 export interface RunBudget extends ArithmeticBudget, Comparisons {
+  components: number;
   steps: number;
   /** The result size ceiling of an expand, join, attach or summarize: see nodeCeiling. */
   readonly ceiling: number;
@@ -80,8 +83,8 @@ export interface RunBudget extends ArithmeticBudget, Comparisons {
 
 export function freshBudget(program?: ProgramOccurrences, ceiling = MAX_NODES): RunBudget {
   return {
-    program, steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS, ceiling,
-    octets: MAX_CONVERSION_OCTETS,
+    program, steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, comparisonOctets: MAX_COMPARISON_OCTETS,
+    units: MAX_ARITHMETIC_UNITS, ceiling, octets: MAX_CONVERSION_OCTETS,
   };
 }
 

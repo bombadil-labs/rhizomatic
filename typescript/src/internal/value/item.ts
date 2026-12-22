@@ -2,7 +2,7 @@
 
 import { construct, NONE, open, type P, RECORD, type Value } from "./rep.ts";
 import { ExpressionWork } from "./work.ts";
-import { freshArithmetic, freshBudget, MAX_SET_COMPONENTS } from "./budget.ts";
+import { freshArithmetic, freshBudget, MAX_COMPARISON_OCTETS, MAX_SET_COMPONENTS } from "./budget.ts";
 import { at, isPosition, position } from "./inspect.ts";
 import {
   type CheckedExpression, type Node, openExpression, rootOf, type SiteKind, X_CASE, X_EXTRACT,
@@ -230,7 +230,8 @@ export function prepareArgumentItems(
   const trace = new Map<Node, Traced>();
   evaluate({
     row: undefined, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic(),
-    sets: { components: MAX_SET_COMPONENTS, sets: true }, trace,
+    compare: { comparisonOctets: MAX_COMPARISON_OCTETS },
+    sets: { components: MAX_SET_COMPONENTS, comparisonOctets: MAX_COMPARISON_OCTETS, sets: true }, trace,
   }, root);
   return inspectionOf("call", "argument", call.argument, null, null, call, root, trace);
 }

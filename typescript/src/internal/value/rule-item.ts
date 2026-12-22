@@ -43,6 +43,7 @@ export function ruleInspectionBudget(meter: unknown, limits: unknown): { readonl
 /** A fresh copy of a checked allowance for one preparation, with fresh conversion octets. */
 const freshRuleBudget = (b: RunBudget): RunBudget => ({
   steps: b.steps, components: b.components, units: b.units, ceiling: b.ceiling, octets: MAX_CONVERSION_OCTETS,
+  comparisonOctets: b.comparisonOctets,
 });
 
 export function ruleTestRoot(v: RuleView, test: unknown, meter: ExpressionWork, limits: RunBudget): ItemInspection<"rule"> {

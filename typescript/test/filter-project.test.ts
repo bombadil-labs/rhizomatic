@@ -780,6 +780,17 @@ describe("3.5 review gaps", () => {
     }
   });
 
+  test("where comparing long equal texts across many rows stops at the compared-octet limit; ordinary texts pass", () => {
+    const decls = idDecls([["p", "value", text], ["q", "value", text]]);
+    const op = checkedOp(where("A", bin("eq", param("p"), param("q"))), decls);
+    const rows = ids(200);
+    const small = make(text, T("a".repeat(64)));
+    const ok = opRan(op, [["A", rows], ["p", small], ["q", small]]);
+    assert.equal(ok.resultSize, 200);
+    const large = make(text, T("a".repeat(100_000)));
+    assert.throws(() => runOperation(op, [["A", rows], ["p", large], ["q", large]]), ExecutionLimit);
+  });
+
   test("mutating copies of decisions and kept leaves fresh inspection intact", () => {
     const w = opRan(W, [["tools", SEVEN], ["keys", ALL_KEYS]]);
     const before = w.links();

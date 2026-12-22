@@ -7,7 +7,7 @@ import {
 } from "../limits.ts";
 import { open, type P, SCALARS, SET, type Ty, typeNodes, Value, type ValueType } from "./rep.ts";
 import { ExpressionWork, ValueWork } from "./work.ts";
-import { MAX_CONVERSION_OCTETS, type RunBudget } from "./budget.ts";
+import { MAX_COMPARISON_OCTETS, MAX_CONVERSION_OCTETS, type RunBudget } from "./budget.ts";
 import { typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { at, showType } from "./inspect.ts";
@@ -736,5 +736,5 @@ export { RULE_LIMITS };
 export function ruleBudget(limits: unknown): RunBudget {
   if (typeof limits !== "object" || limits === null) throw new TypeError("the limits must be RuleLimits");
   const lowered = lowerLimits({ steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS }, limits);
-  return { ...lowered, ceiling: MAX_NODES, octets: MAX_CONVERSION_OCTETS };
+  return { ...lowered, ceiling: MAX_NODES, octets: MAX_CONVERSION_OCTETS, comparisonOctets: MAX_COMPARISON_OCTETS };
 }

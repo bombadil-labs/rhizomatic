@@ -6,7 +6,7 @@ import {
   RECORD, SET, type Some, TARGET, type Tgt, type Ty, type Value, type ValueInput, type ValueType,
 } from "./rep.ts";
 import { ValueWork } from "./work.ts";
-import type { RunBudget } from "./budget.ts";
+import type { Comparisons } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { expectedType } from "./construct.ts";
 
@@ -59,7 +59,7 @@ export function memberOf(x: Value, s: Value, meter: ValueWork = new ValueWork())
 }
 
 /** The argument and the set elements already have the same checked type. */
-export function contains(meter: ValueWork, of: Ty, needle: P, items: readonly P[], budget?: RunBudget): boolean {
+export function contains(meter: ValueWork, of: Ty, needle: P, items: readonly P[], budget?: Comparisons): boolean {
   let lo = 0;
   let hi = items.length;
   while (lo < hi) {
