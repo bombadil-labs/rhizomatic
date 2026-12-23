@@ -189,11 +189,11 @@ describe("§20: Permit and the full case", () => {
     assert.deepEqual(calc.reads[0]!.rows[0]!.contributors, [{ use: 0, row: 0 }]);
     assert.deepEqual([0, 1].map((u) => {
       const use = useOf(calc.uses[u], "read");
-      return [use.entry, use.rows];
+      return [use.entry, use.rowCount];
     }), [[3, 1], [0, 0]]);
     assert.deepEqual([e0.group, e0.hits], [[1, 2, 3, 4], [2, 3]]);
-    assert.equal(hex(encodeValuePair(e0.operandRows[0]!.key).bytes), ar("06", bs(a)));
-    assert.equal(siteOf(calc.corrections[0]!.pairs[0]!.sites[1]![0], "exists").operandRows[1], undefined);
+    assert.equal(hex(encodeValuePair(e0.operandRow(0)!.key).bytes), ar("06", bs(a)));
+    assert.equal(siteOf(calc.corrections[0]!.pairs[0]!.sites[1]![0], "exists").operandRow(1), undefined);
     assert.equal(calc.corrections[0]!.pairs[1], undefined);
   });
 

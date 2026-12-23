@@ -288,7 +288,7 @@ describe("control 6: an empty source union in the claimed Basis", () => {
     const pr = calc.corrections[0]!.pairs[0]!;
     assert.deepEqual([pairLetters(pr.pair), pr.disposition], [["b", "f"], "dispute"]);
     const site = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "correlate");
-    assert.deepEqual([site.sourceRows.length, site.operandRows.length], [0, 7]);
+    assert.deepEqual([site.sourceRowCount, site.operandRowCount], [0, 7]);
     assert.throws(() => calc.corrections[0]!.pairs[0]!.siteItems(0, 0, "E", [0]), RangeError);
     assert.throws(() => calc.corrections[0]!.pairs[0]!.siteItems(1, 1, "predicate", [0]), RangeError);
     for (let g = 0; g < 7; g += 1) assert.equal(calc.corrections[0]!.pairs[0]!.siteItems(0, 0, "F", [g])!.site(0).elements, 1);

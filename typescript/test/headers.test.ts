@@ -318,7 +318,9 @@ describe("§25 which change makes the archive question disappear", () => {
     assert.deepEqual([c.uses[6]!.kind, c.uses[16]!.kind], ["read", "endpoint"]);
     assert.deepEqual(c.entries[4]!.uses, [21]);
     const k = c.corrections[0]!;
-    assert.deepEqual([k.instruction, k.mask, k.endpointReads.length, k.first, k.uses, k.pairs.length], [24, 7, 3, 10, 12, 1]);
+    assert.deepEqual([k.instruction, k.selectedFields, k.endpointReads.length, k.first, k.uses, k.pairs.length], [
+      24, { sourceHeader: true, sourceSigners: true, targetHeader: true, targetSigners: false }, 3, 10, 12, 1,
+    ]);
     // targetHeader at b is a new read inside this correction, though the ordinary read of b at 18 used entry 7 first.
     assert.deepEqual(c.corrections[0]!.pairs[0]!.reads, [0, 1, 2, null]);
     assert.deepEqual(c.corrections[0]!.pairs[0]!.fields[3]!, { selected: false, field: "targetSigners" });

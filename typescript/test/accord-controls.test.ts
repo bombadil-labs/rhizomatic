@@ -326,11 +326,11 @@ describe("demand: hidden reads, sparse parameters, idle instructions and empty i
     void calc;
     for (let e = 0; e < 5; e += 1) {
       const site = siteOf(calc.corrections[0]!.pairs[e]!.sites[0]![0], "correlate");
-      assert.deepEqual([site.sourceRows.length, site.operandRows.length, site.combinations], [0, 7, []]);
+      assert.deepEqual([site.sourceRowCount, site.operandRowCount, site.combinations], [0, 7, []]);
     }
     // F gives Some(target) in grant order, including keys no pointer ever requested.
     G_ROWS.forEach(([, , target], j) => {
-      const { key } = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "correlate").operandRows[j]!;
+      const { key } = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "correlate").operandRow(j)!;
       assert.equal(enc(key), standaloneOf(ar(ar("0b", "06"), ar(bs(target)))));
     });
   });

@@ -321,7 +321,7 @@ describe("§41: both ship offers and the block reach the matching proofs via 43 
         const position = read.first + key * read.width + member;
         const use = useOf(calc.uses[position], "read");
         const count = comp === holder ? 1 : 0;
-        assert.deepEqual([use.read, use.key, use.member, use.rows], [marks.read, key, member, count], comp + " asks about " + y);
+        assert.deepEqual([use.read, use.key, use.member, use.rowCount], [marks.read, key, member, count], comp + " asks about " + y);
         const q = basisRequest(basis, use.entry);
         const request = evaluationRequest(ev, use.entry);
         const ask = at(comp, F("proof", y));

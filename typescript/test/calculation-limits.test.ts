@@ -95,6 +95,11 @@ describe("4.12 regressions carried forward", () => {
           ["lower", { kind: "option", of: { kind: "time" } }], ["profile", { kind: "text" }], ["ref", { kind: "ref" }], ["upper", { kind: "option", of: { kind: "time" } }]],
       }]] },
     });
+    const withCutoffs = compareSpec();
+    const aaCutoffs = [[0, 10, true], [1, 20, false]] as const;
+    const compWith = (name: string): Component4 => [name, "4d", "01", name === "aa" ? aaCutoffs : []];
+    const cCut = calculated(item({ ...(withCutoffs as object), slots: [[compWith("z"), compWith("aa")], [compWith("aa"), compWith("x")]] } as never), graphOf(COMPARE, []));
+    assert.deepEqual(cCut.entries[0]!.question.cutoffs, [[0n, 10n, true], [1n, 20n, false]]);
   });
 });
 

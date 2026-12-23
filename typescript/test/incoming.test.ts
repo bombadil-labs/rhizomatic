@@ -276,7 +276,7 @@ describe("§22 which cycles are reached", () => {
     const k = none.corrections[0]!;
     assert.deepEqual([k.vertices.length, k.visits, k.pairs.length, k.uses, none.uses.length], [1, 0, 0, 0, 0]);
     assert.deepEqual([setSize(k.ports[0]!), setSize(k.ports[1]!), setSize(k.ports[2]!)], [1, 1, 0]);
-    assert.deepEqual(none.corrections[0]!.vertices[0]!.visited, false);
+    assert.deepEqual([none.corrections[0]!.vertices[0]!.visited, none.corrections[0]!.vertices[0]!.uses], [false, 0]);
     // The empty Text: one ignored self-loop, kept as a decision; its member has the empty role.
     const empty = calculated(reviewClaim(selfLoop([""])), GRAPH());
     const p = empty.corrections[0]!.pairs[0]!;

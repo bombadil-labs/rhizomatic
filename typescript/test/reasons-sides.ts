@@ -113,10 +113,10 @@ export function calculationRuleSide(calc: BasisCalculation, c = 0): RuleSide {
       const kinds = p.sites.flatMap((ts) => ts.map((s) => s.kind));
       return {
         decision: row, source, target, tests: [...p.tests], winner: p.winner, kinds,
-        sources: site.sourceRows.length, members: p.members.length, grants: site.operandRows.length,
+        sources: site.sourceRowCount, members: p.members.length, grants: site.operandRowCount,
         sourcePosition: (i) => authoredPosition(corr.sourceReads[site.read]!.rows[i]!.pointer),
         memberPosition: (m) => authoredPosition(p.members[m]!.pointer),
-        groupC: (i) => [...site.sourceRows[i]!.group],
+        groupC: (i) => [...site.sourceRow(i)!.group],
         groupX: () => [...ex.group],
         test: (t) => p.testItems(t),
         site: (t, s, root, at) => p.siteItems(t, s, root, at),

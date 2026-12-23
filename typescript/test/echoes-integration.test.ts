@@ -285,6 +285,7 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
     assert.equal(d0.rows[7], undefined);
     assert.equal(calc.uses[20], undefined);
     assert.equal(d0.misses.length, 13);
+    assert.deepEqual(d0.missesByIndex, { pointers: [], incoming: d0.misses });
     assert.deepEqual(d0.components, [0, 1]);
   });
 

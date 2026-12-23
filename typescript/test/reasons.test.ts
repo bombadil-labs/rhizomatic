@@ -209,7 +209,7 @@ describe("evidence 2: the full case followed from each decisions row", () => {
       // The source row and grant of this evaluation, on both paths.
       const row = x.calc.corrections[0]!.sourceReads[read]!.rows[i]!;
       assert.equal(enc(row.pointer), enc(sourcePointer(judgmentSource(j)!, i)));
-      assert.equal(enc(siteOf(x.calc.corrections[0]!.pairs[pair]!.sites[0]![0], "correlate").operandRows[g]!.row), enc(judgmentCorrelateRow(j, 0, 0, g).row));
+      assert.equal(enc(siteOf(x.calc.corrections[0]!.pairs[pair]!.sites[0]![0], "correlate").operandRow(g)!.row), enc(judgmentCorrelateRow(j, 0, 0, g).row));
       assert.equal(arrayItems(enc(judgmentCorrelateRow(j, 0, 0, g).row))[4]!, grantRow(G_ROWS[g]!));
       // c's body is held by L alone: one copy, at slot position 0.
       assert.deepEqual(row.contributors.map(({ use }) => x.calc.uses[use]!.member), [0]);

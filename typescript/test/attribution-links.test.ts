@@ -244,7 +244,7 @@ describe("§57 followed on a calculation after transport", () => {
           assert.deepEqual(calc.reads[j]!.ranges[i]!, { start, end: start + e.rows.length });
           assert.equal(calc.uses[12 + e.use]!.kind, "read");
           const use = useOf(calc.uses[12 + e.use], "read");
-          assert.deepEqual(use, { kind: "read", read: j, key: i, member: 0, component: 0, entry: at[e.use], rows: e.rows.length });
+          assert.deepEqual(use, { kind: "read", read: j, key: i, member: 0, component: 0, entry: at[e.use], rowCount: e.rows.length });
           const { entry } = use;
           const form = basisRequest(basis, entry).response;
           assert.ok(form.form === "rows");

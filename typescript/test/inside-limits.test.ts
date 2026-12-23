@@ -239,7 +239,7 @@ test("parts queries agree between execution and calculation", () => {
   for (const d of [25, 13, 6, 25, 13]) {
     const a = sharedPartsDemand(shared, 0, d);
     const b = partsUseOf(c.calculation.uses[d]);
-    assert.equal(a.rows, b.rows);
+    assert.equal(a.rows, b.rowCount);
   }
   assert.equal(sharedPartsExposed(shared, 0, 6, 0).position, 1n);
   assert.equal(partsUseOf(c.calculation.uses[6]).exposed![0]!.position, 1n);

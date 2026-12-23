@@ -362,7 +362,7 @@ describe("§60: which read uses the narrower scope", () => {
           const f = useOf(c.uses[i], "read");
           assert.equal(f.component, inputsEntry(inputs, u.p), `${what} component at use ${i}`);
           assert.equal(inputsComponent(inputs, f.component).name, WINDOW_TABLE[selection][u.p]!.name, `${what} source at use ${i}`);
-          assert.deepEqual([f.read, f.key * c.reads[f.read]!.width + f.member, f.entry, f.rows], [u.step, u.demand, u.p, u.miss ? 0 : 1], `${what} use ${i}`);
+          assert.deepEqual([f.read, f.key * c.reads[f.read]!.width + f.member, f.entry, f.rowCount], [u.step, u.demand, u.p, u.miss ? 0 : 1], `${what} use ${i}`);
         });
         inverse.forEach((us, p) => assert.deepEqual(c.entries[p]!.uses, us, `${what} entry ${p}`));
       }

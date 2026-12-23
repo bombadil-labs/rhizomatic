@@ -10,10 +10,10 @@ import { item, record } from "./inputs-fixture.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "./handoff-fixture.ts";
 import type { Ptr } from "./incoming-fixture.ts";
-import { CHECK, checkDecide, worldClaim, type World } from "./headers-fixture.ts";
+import { CHECK, CHECK_PARAMS, checkDecide, worldClaim, type World } from "./headers-fixture.ts";
 import { checkBasisInputs } from "../src/replay.ts";
 import {
-  A, B, C, C_ROWS, J, K, pClaim, pEntries, pModel, pPorts, pPositions, PX, SPLIT,
+  A, AA, B, C, C_ROWS, J, K, pClaim, pEntries, pModel, pPorts, pPositions, PX, SPLIT, SPLIT_RULE,
   splitDecide, splitWorld, srcHex, tOcc, tRef, unionHex, Z, HOST, hostClaim, KID, type PModel, type PWorld, type SrcRow,
 } from "./pointers-fixture.ts";
 import { trace, useOf } from "./helpers/calculations.ts";
@@ -270,5 +270,27 @@ describe("positions, copies and sealed values", () => {
     assert.ok(enc(row.pointer).endsWith(srcHex(C, C_ROWS[0]!)));
     r.ref.fill(0);
     assert.equal(hex(calculated(c.inputs, null).corrections[0]!.sourceReads[0]!.ref), C);
+  });
+
+  test("sourceReads[].slot reports a non-zero S slot ordinal", () => {
+    const prog = program({
+      params: CHECK_PARAMS.slice(1),
+      slots: [decl.slot("h"), decl.slot("u"), decl.slot("p")],
+      instructions: [decl.ins("fix", correctOp(opd("D"), "u", opd("roles"), "h", "p", SPLIT_RULE))],
+      outputs: [decl.out("survivors", SEEDS_T, opd("fix", "survivors")), decl.out("causes", CAUSES_T, opd("fix", "causes")), decl.out("decisions", DECISIONS_T, opd("fix", "decisions"))],
+    });
+    const w = splitWorld(true, "35");
+    const m = pModel(w);
+    const [sv, cs, ds] = pPorts(m);
+    const claim = item({
+      pin: sha(prog), publications: [], at: 5,
+      args: [[0, pair(SEEDS_T, ar(ar(bs(A)), ar(bs(B))))], [1, pair("00", "f5")], [2, pair(ROLES_T, ar(ar(tx("d")), ar(tx("s"))))]],
+      slots: [[AA], [Z, AA], [Z]], restrictions: [],
+      requests: pEntries(w, m),
+      outputs: record([["causes", CAUSES_T, cs], ["decisions", DECISIONS_T, ds], ["survivors", SEEDS_T, sv]]),
+      candidates: record([]),
+    });
+    const c = calculated(claim, graphOf(prog, []));
+    assert.deepEqual([c.corrections[0]!.slots.S, c.corrections[0]!.sourceReads[0]!.slot], [1, 1]);
   });
 });

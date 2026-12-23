@@ -150,6 +150,6 @@ test("repeated discovery demand queries agree between execution and calculation"
   for (const d of [16, 1, 19, 16, 1]) {
     const a = sharedDiscoveryDemand(shared, 0, d);
     const b = wholeUseOf(c.calculation.uses[d]);
-    assert.equal(a.rows, b.rows);
+    assert.equal(a.rows, b.rowCount);
   }
 });

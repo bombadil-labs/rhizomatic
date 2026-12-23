@@ -283,7 +283,7 @@ describe("§48: from a citation back to the signed answers, on execution and aft
       assert.equal(calc.uses[u]!.kind, "discovery");
       const x = wholeUseOf(calc.uses[u]);
       const dm = m.demands[u]!;
-      assert.deepEqual([x.visit, x.role, x.member, x.entry, x.rows], [dm.visit, dm.roleIndex, dm.slot, m.entryOf[u], dm.rows.length], `use ${u}`);
+      assert.deepEqual([x.visit, x.role, x.member, x.entry, x.rowCount], [dm.visit, dm.roleIndex, dm.slot, m.entryOf[u], dm.rows.length], `use ${u}`);
       const q = basisRequest(item, x.entry);
       assert.equal(q.name, dm.comp);
       assert.ok(q.response.form === "rows");

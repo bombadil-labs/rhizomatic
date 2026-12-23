@@ -37,7 +37,16 @@ function checked(w: World, prog: string, actArg = true): { c: BasisCalculation; 
   assert.equal(m.cycle, false);
   const c = calculated(worldClaim(w, prog, { actArg }), graphOf(prog, []));
   const k = c.corrections[0]!;
-  assert.deepEqual([k.mask, k.pairs.length, k.endpointReads.length, k.visits], [w.mask, m.pairs.length, m.reads.length, m.visited.length]);
+  assert.deepEqual(
+    [k.selectedFields, k.pairs.length, k.endpointReads.length, k.visits],
+    [
+      {
+        sourceHeader: (w.mask & 1) !== 0, sourceSigners: (w.mask & 2) !== 0,
+        targetHeader: (w.mask & 4) !== 0, targetSigners: (w.mask & 8) !== 0,
+      },
+      m.pairs.length, m.reads.length, m.visited.length,
+    ],
+  );
   m.reads.forEach(([index, ref], r) => {
     const x = c.corrections[0]!.endpointReads[r]!;
     assert.deepEqual([x.index, hex(x.ref)], [index, ref]);

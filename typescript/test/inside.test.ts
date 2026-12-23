@@ -330,7 +330,7 @@ describe("§50: from g back to R and to L's inference, on execution and after tr
       assert.deepEqual([cu.index, cu.visit, cu.target, cu.position, cu.role, cu.member], ["incoming", 1, 2, 1n, 0, R]);
       assert.deepEqual(partsUseOf(calc.uses[discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!.targets[2]!.first + (0) * calc.discoveries[0]!.components.length + (R)]), cu);
       assert.deepEqual(discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!.targets[2]!.contributors, [{ use: swap(6), row: 0 }]);
-      assert.deepEqual(partsUseOf(calc.uses[discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!.first + (L)]).rows, 2);
+      assert.deepEqual(partsUseOf(calc.uses[discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!.first + (L)]).rowCount, 2);
       assert.equal(cu.entry, linkPosition(r.p.r.links!, dm.entry), "the same canonical table position on both paths");
     });
   }
@@ -344,7 +344,7 @@ describe("§50: from g back to R and to L's inference, on execution and after tr
     for (let u = 0; u < 26; u += 1) {
       const x = partsUseOf(calc.uses[u]);
       const dm = m.demands[u]!;
-      assert.deepEqual([x.index, x.visit, x.target, x.role, x.member, x.entry, x.rows],
+      assert.deepEqual([x.index, x.visit, x.target, x.role, x.member, x.entry, x.rowCount],
         [dm.index, dm.visit, dm.targetIndex, dm.roleIndex, dm.slot, m.entryOf[u], dm.rows.length], `use ${u}`);
       const q = basisRequest(item, x.entry);
       assert.deepEqual([q.name, q.index], [dm.comp, dm.index]);

@@ -114,7 +114,7 @@ describe("§§1–5: published controls", () => {
   test("S and K alone pass with one use and a completed miss; the covered hit and its generation-3 Header pass", () => {
     for (const s of [S_SPEC, S_K_SPEC]) {
       const c = calculated(item(s), R_GRAPH());
-      assert.deepEqual([c.reads.length, c.uses.length, useOf(c.uses[0], "read")], [1, 1, { kind: "read", read: 0, key: 0, member: 0, component: 0, entry: 0, rows: 0 }]);
+      assert.deepEqual([c.reads.length, c.uses.length, useOf(c.uses[0], "read")], [1, 1, { kind: "read", read: 0, key: 0, member: 0, component: 0, entry: 0, rowCount: 0 }]);
       const q = c.entries[0]!.question;
       // L at 53, boundary 50, history; qualification 2 ("unknown", §2); every accepted issuer kept.
       assert.equal(q.issuers.length, s === S_SPEC ? 2 : 1);
@@ -123,7 +123,7 @@ describe("§§1–5: published controls", () => {
     const hit = item(HIT_SPEC);
     assert.deepEqual([unhex(hit).length, sha(hit)], [462, "062022e75b272295da0855fc2ad59269c2bddf32ca2b8b784f4fec6312af2701"]);
     const c = calculated(hit, R_GRAPH());
-    assert.deepEqual([useOf(c.uses[0], "read").rows, c.reads[0]!.rows.length], [1, 1]);
+    assert.deepEqual([useOf(c.uses[0], "read").rowCount, c.reads[0]!.rows.length], [1, 1]);
     const gen3 = item({ ...HIT_SPEC, requests: [entry({ issuers: [[K, true]], response: pair(BODY_T, ar(ar(refKey(A_REF), header(A_REF, BODY_A, { generation: ar("03", "01") })))) })] });
     assert.deepEqual([unhex(gen3).length, sha(gen3)], [462, "47baf2189a6a75f418a01bacc6aaedb0de77558187cceaa32cf8079aacebab83"]);
     assert.equal(stage(gen3, R_GRAPH()), "pass");
@@ -244,7 +244,7 @@ describe("§15 under the calculation", () => {
       }
       const c = calculated(headerClaim(l, m), R_GRAPH());
       // One read of key A over (L, M): two uses, L's entry then M's, each its own response.
-      assert.deepEqual([0, 1].map((u) => [c.uses[u]!.entry, useOf(c.uses[u], "read").rows]), [[0, l === 0 ? 0 : 1], [1, m === 0 ? 0 : 1]]);
+      assert.deepEqual([0, 1].map((u) => [c.uses[u]!.entry, useOf(c.uses[u], "read").rowCount]), [[0, l === 0 ? 0 : 1], [1, m === 0 ? 0 : 1]]);
       n += 1;
     }
     assert.equal(n, 7);

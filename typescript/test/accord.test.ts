@@ -237,7 +237,7 @@ function checkCalculation(basis: string, m: Model, o: AccordRun, program = ACCOR
     assert.equal(pair.decision, decisionRows(m)[e]);
     assert.notEqual(pair.sites[0]![0]!.kind, "exists");
     const site = siteOf(pair.sites[0]![0], "correlate");
-    assert.deepEqual([site.operand, site.link, site.sourceRows.length, site.operandRows.length], [2, { kind: "parameter", parameter: 2 }, p.rows.length, (o.grants ?? G_ROWS).length]);
+    assert.deepEqual([site.operand, site.link, site.sourceRowCount, site.operandRowCount], [2, { kind: "parameter", parameter: 2 }, p.rows.length, (o.grants ?? G_ROWS).length]);
     assert.equal(pairHex(site.rows), grantsHex(o.grants));
     assert.equal(site.read, pair.sourceRead);
     assert.deepEqual(site.combinations, p.combinations);
@@ -246,7 +246,7 @@ function checkCalculation(basis: string, m: Model, o: AccordRun, program = ACCOR
     assert.equal(letterAt(hex(read.ref)), p.source);
     assert.ok(read.pairs.includes(e));
     p.rows.forEach((x, i) => {
-      const at = site.sourceRows[i]!;
+      const at = site.sourceRow(i)!;
       assert.deepEqual([pairHex(at.key), at.group, at.hits], [keyPair(x.key), x.group, x.hits]);
       const copies = read.rows[i]!.contributors;
       assert.equal(copies.length, x.copies);
@@ -257,9 +257,10 @@ function checkCalculation(basis: string, m: Model, o: AccordRun, program = ACCOR
       }
     });
     (o.grants ?? [0, 1, 2, 3, 4, 5, 6]).forEach((g, jj) => {
-      assert.equal(pairHex(site.operandRows[jj]!.key), keyPair(letterAt(G_ROWS[g]![2])));
+      assert.equal(pairHex(site.operandRow(jj)!.key), keyPair(letterAt(G_ROWS[g]![2])));
     });
-    assert.equal(site.sourceRows[p.rows.length], undefined);
+    assert.equal(site.sourceRow(p.rows.length), undefined);
+    assert.equal(site.operandRow((o.grants ?? G_ROWS).length), undefined);
   });
 }
 

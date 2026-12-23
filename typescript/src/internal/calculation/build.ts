@@ -21,8 +21,8 @@ import type {
   BasisCalculation, CalculationCause, CalculationContributor, CalculationCorrection,
   CalculationDiscovery, CalculationEndpointRead, CalculationEntry, CalculationInstance,
   CalculationInstruction, CalculationPair, CalculationPairField, CalculationPartsTarget,
-  CalculationPartsVisit, CalculationProbe, CalculationRead, CalculationSourceRead, CalculationUse,
-  CalculationVertex, EndpointField,
+  CalculationPartsVisit, CalculationProbe, CalculationQuestion, CalculationRead,
+  CalculationSourceRead, CalculationUse, CalculationVertex, EndpointField,
 } from "./types.ts";
 
 /** One executed instruction. A read names its read; a call its child, arguments and ports. */
@@ -199,6 +199,16 @@ function copyCheckedLink(l: CheckedLink): CheckedLink {
     : { kind: "instruction", instruction: l.instruction, label: l.label, port: l.port };
 }
 
+function sliceContributors(
+  first: number, starts: Uint32Array, demands: Uint32Array, rows: Uint32Array, row: number,
+): CalculationContributor[] {
+  const out: CalculationContributor[] = [];
+  for (let p = starts[row]!; p < starts[row + 1]!; p += 1) {
+    out.push({ use: first + demands[p]!, row: rows[p]! });
+  }
+  return out;
+}
+
 export function buildCalculation(s: CalculationState): BasisCalculation {
   const inputs = inputsState(s.inputs);
 
@@ -244,17 +254,15 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
   });
 
   const entryCount = s.entryStarts.length - 1;
-  const entryForms: ("rows" | "commitment" | "unavailable")[] = new Array(entryCount);
   const at = basisAt(inputs.basis);
-  const entries: CalculationEntry[] = Array.from({ length: entryCount }, (_, e) => {
-    const component = inputs.entries[e]!;
-    const comp = inputs.components[component]!;
-    const q = basisRequest(inputs.basis, e);
-    entryForms[e] = q.response.form;
-    const schema = keyResponseType(q.index, q.key)!;
-    return {
-      uses: Array.from(s.entryUses.subarray(s.entryStarts[e]!, s.entryStarts[e + 1]!)),
-      question: {
+  const entries: CalculationEntry[] = Array.from({ length: entryCount }, (_, e) => ({
+    get uses() { return Array.from(s.entryUses.subarray(s.entryStarts[e]!, s.entryStarts[e + 1]!)); },
+    get question(): CalculationQuestion {
+      const component = inputs.entries[e]!;
+      const comp = inputs.components[component]!;
+      const q = basisRequest(inputs.basis, e);
+      const schema = keyResponseType(q.index, q.key)!;
+      return {
         component,
         name: comp.name,
         source: copy(comp.source),
@@ -267,9 +275,9 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
         schema,
         issuers: q.issuers,
         qualification: q.qualification,
-      },
-    };
-  });
+      };
+    },
+  }));
 
   const reads: CalculationRead[] = s.reads.map((read) => {
     const u = read.union;
@@ -277,13 +285,10 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
       start: u.ranges[i]!,
       end: u.ranges[i + 1]!,
     }));
-    const rows = Array.from({ length: u.starts.length - 1 }, (_, row) => {
-      const contributors: CalculationContributor[] = [];
-      for (let p = u.starts[row]!; p < u.starts[row + 1]!; p += 1) {
-        contributors.push({ use: read.first + u.demands[p]!, row: u.rows[p]! });
-      }
-      return { contributors };
-    });
+    // Keep contributor objects lazy: one Basis response reused across many demands can reach millions of contributors.
+    const rows = Array.from({ length: u.starts.length - 1 }, (_, row) => ({
+      get contributors() { return sliceContributors(read.first, u.starts, u.demands, u.rows, row); },
+    }));
     return {
       instance: read.instance,
       instruction: read.instruction,
@@ -317,13 +322,9 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
   });
 
   const discoveries: CalculationDiscovery[] = s.discoveries.map((k) => {
-    const rows = Array.from({ length: k.union.starts.length - 1 }, (_, r) => {
-      const contributors: CalculationContributor[] = [];
-      for (let p = k.union.starts[r]!; p < k.union.starts[r + 1]!; p += 1) {
-        contributors.push({ use: k.first + k.pairDemands[p]!, row: k.union.rows[p]! });
-      }
-      return { contributors };
-    });
+    const rows = Array.from({ length: k.union.starts.length - 1 }, (_, r) => ({
+      get contributors() { return sliceContributors(k.first, k.union.starts, k.pairDemands, k.union.rows, r); },
+    }));
     const misses = k.misses.map((p) => k.first + p);
     const missesByIndex = k.byIndex === null
       ? { pointers: [], incoming: misses.slice() }
@@ -360,15 +361,11 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
       const tEnd = p.targetStarts[v + 1]!;
       const targets: CalculationPartsTarget[] = Array.from({ length: tEnd - tStart }, (_, t) => {
         const g = tStart + t;
-        const contributors: CalculationContributor[] = [];
-        for (let i = p.exposeStarts[g]!; i < p.exposeStarts[g + 1]!; i += 1) {
-          contributors.push({ use: k.first + p.exposeDemands[i]!, row: p.exposeRows[i]! });
-        }
         return {
           visit: v,
           target: t,
           position: p.positions[g]!,
-          contributors,
+          get contributors() { return sliceContributors(k.first, p.exposeStarts, p.exposeDemands, p.exposeRows, g); },
           first: k.first + p.visitStarts[v]! + w + t * k.roleCount * w,
         };
       });
@@ -392,13 +389,10 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
     const endpointReads: CalculationEndpointRead[] = k.endpointReads.map((read) => {
       const u = read.union;
       const p = read.projection;
-      const rows = Array.from({ length: u.starts.length - 1 }, (_, row) => {
-        const contributors: CalculationContributor[] = [];
-        for (let q = u.starts[row]!; q < u.starts[row + 1]!; q += 1) {
-          contributors.push({ use: read.first + u.demands[q]!, row: u.rows[q]! });
-        }
-        return { element: p.rowElements[row]!, contributors };
-      });
+      const rows = Array.from({ length: u.starts.length - 1 }, (_, row) => ({
+        element: p.rowElements[row]!,
+        get contributors() { return sliceContributors(read.first, u.starts, u.demands, u.rows, row); },
+      }));
       const elements = Array.from({ length: p.starts.length - 1 }, (_, el) =>
         Array.from(p.rows.subarray(p.starts[el]!, p.starts[el + 1]!)),
       );
@@ -422,13 +416,10 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
     const S = k.components[0]!;
     const sourceReads: CalculationSourceRead[] = k.sourceReads.map((read) => {
       const u = read.union;
-      const rows = Array.from({ length: u.starts.length - 1 }, (_, row) => {
-        const contributors: CalculationContributor[] = [];
-        for (let q = u.starts[row]!; q < u.starts[row + 1]!; q += 1) {
-          contributors.push({ use: read.first + u.demands[q]!, row: u.rows[q]! });
-        }
-        return { pointer: read.source.pointers[row]!, contributors };
-      });
+      const rows = Array.from({ length: u.starts.length - 1 }, (_, row) => ({
+        pointer: read.source.pointers[row]!,
+        get contributors() { return sliceContributors(read.first, u.starts, u.demands, u.rows, row); },
+      }));
       return {
         ref: copy(read.ref),
         slot: k.S,
@@ -453,7 +444,8 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
         reachedBy: by < 0 ? null : by,
         visited,
         first: visited ? k.visitFirst[v]! : k.first,
-        uses: visited ? per : 0,
+        // An unvisited vertex occurs only when roleCount is 0, so per is already 0.
+        uses: per,
         pairsStart: visited ? k.visitPairs[v]! : 0,
         pairsEnd: visited ? k.visitPairs[v + 1]! : 0,
         cause: k.vertexCause[v]!,
@@ -479,7 +471,6 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
       };
     });
 
-    const operandRowCache = new Map<number, readonly { readonly row: Value; readonly key: Value }[]>();
     const pairs: CalculationPair[] = k.pairs.map((r, p) => {
       const sv = k.pairSource[p]!;
       const pairReads = Array.from(k.pairFields.subarray(4 * p, 4 * p + 4), (e) => (e < 0 ? null : e));
@@ -489,14 +480,16 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
           : { selected: true, field: FIELDS[f]!, read: er, value: k.endpointReads[er]!.projection.value },
       );
       const sourceRead = k.pairSources[p]! < 0 ? null : k.pairSources[p]!;
-      const members = Array.from({ length: r.judged.members.length }, (_, m) => {
-        const contributors: CalculationContributor[] = [];
-        for (let i = r.judged.starts[m]!; i < r.judged.starts[m + 1]!; i += 1) {
-          contributors.push({ use: r.uses[i]!, row: r.judged.rows[i]! });
-        }
-        return { pointer: r.judged.members[m]!, contributors };
-      });
-      const sites = buildCalculationSites(k.rule, r.judged, k.operands, k.relations, sourceRead, operandRowCache);
+      const members = Array.from({ length: r.judged.members.length }, (_, m) => ({
+        pointer: r.judged.members[m]!,
+        get contributors(): readonly CalculationContributor[] {
+          const out: CalculationContributor[] = [];
+          for (let i = r.judged.starts[m]!; i < r.judged.starts[m + 1]!; i += 1) {
+            out.push({ use: r.uses[i]!, row: r.judged.rows[i]! });
+          }
+          return out;
+        },
+      }));
       const place = { correction: c, pair: p, instance: k.instance, instruction: k.instruction };
       const judged = r.judged;
       const rule = k.rule;
@@ -511,7 +504,7 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
         sourceRead,
         members,
         tests: judged.outcomes.slice(),
-        sites,
+        get sites() { return buildCalculationSites(rule, judged, k.operands, k.relations, sourceRead); },
         winner: judged.winner < 0 ? null : judged.winner,
         disposition: judged.disposition,
         admitted: judged.disposition !== "ignore",
@@ -539,7 +532,12 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
       roles: k.roles,
       rule: k.rule,
       parameters: k.parameters(),
-      mask: k.mask,
+      selectedFields: {
+        sourceHeader: (k.mask & 1) !== 0,
+        sourceSigners: (k.mask & 2) !== 0,
+        targetHeader: (k.mask & 4) !== 0,
+        targetSigners: (k.mask & 8) !== 0,
+      },
       pointers: k.pointers,
       seedCount: k.seedCount,
       visits: k.visits,
@@ -555,6 +553,7 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
     };
   });
 
+  const probeForms = new Map<number, "rows" | "commitment" | "unavailable">();
   const uses: CalculationUse[] = Array.from({ length: s.useEntry.length }, (_, u): CalculationUse => {
     const kind = s.useKind[u]!;
     const entry = s.useEntry[u]!;
@@ -571,7 +570,7 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
           member,
           component: read.members[member]!,
           entry,
-          rows: read.union.sizes[key * read.members.length + member]!,
+          rowCount: read.union.sizes[key * read.members.length + member]!,
         };
       }
       case 1: {
@@ -580,10 +579,6 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
         const local = u - k.first;
         const start = k.rowStarts[local]!;
         const end = k.rowStarts[local + 1]!;
-        const rows = Array.from({ length: end - start }, (_, i) => ({
-          pair: k.rowPair[start + i]!,
-          member: k.rowMember[start + i]!,
-        }));
         return {
           kind: "incoming",
           correction: cIndex,
@@ -595,7 +590,12 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
           member,
           component: k.components[0]![member]!,
           entry,
-          rows,
+          get rows() {
+            return Array.from({ length: end - start }, (_, i) => ({
+              pair: k.rowPair[start + i]!,
+              member: k.rowMember[start + i]!,
+            }));
+          },
         };
       }
       case 2: {
@@ -603,10 +603,6 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
         const k = s.corrections[cIndex]!;
         const readIndex = s.useKey[u]!;
         const r = k.endpointReads[readIndex]!;
-        const rows = Array.from(r.unionRows[member]!, (unionRow) => ({
-          unionRow,
-          element: r.projection.rowElements[unionRow]!,
-        }));
         return {
           kind: "endpoint",
           correction: cIndex,
@@ -618,7 +614,12 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
           member,
           component: r.components[member]!,
           entry,
-          rows,
+          get rows() {
+            return Array.from(r.unionRows[member]!, (unionRow) => ({
+              unionRow,
+              element: r.projection.rowElements[unionRow]!,
+            }));
+          },
         };
       }
       case 3: {
@@ -636,7 +637,7 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
           member,
           component: k.components[0]![member]!,
           entry,
-          rows: Array.from(r.unionRows[member]!),
+          get rows() { return Array.from(r.unionRows[member]!); },
         };
       }
       case 4: {
@@ -657,7 +658,7 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
             member,
             component: k.components[member]!,
             entry,
-            rows: k.union.sizes[demand]!,
+            rowCount: k.union.sizes[demand]!,
           };
         }
         const p = k.parts;
@@ -668,10 +669,6 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
         if (offset < w) {
           const kk = v * w + offset;
           const targets = built.mode === "whole-and-parts" ? built.visits[v]!.targets : [];
-          const exposed = Array.from(
-            p.rowTargets.subarray(p.rowStarts[kk]!, p.rowStarts[kk + 1]!),
-            (g) => targets[g - p.targetStarts[v]!]!,
-          );
           return {
             kind: "discovery",
             mode: "whole-and-parts",
@@ -686,8 +683,13 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
             member: offset,
             component: k.components[offset]!,
             entry,
-            rows: k.sizes[demand]!,
-            exposed,
+            rowCount: k.sizes[demand]!,
+            get exposed() {
+              return Array.from(
+                p.rowTargets.subarray(p.rowStarts[kk]!, p.rowStarts[kk + 1]!),
+                (g) => targets[g - p.targetStarts[v]!]!,
+              );
+            },
           };
         }
         const o = offset - w;
@@ -709,7 +711,7 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
           member: m,
           component: k.components[m]!,
           entry,
-          rows: k.sizes[demand]!,
+          rowCount: k.sizes[demand]!,
           exposed: null,
         };
       }
@@ -717,6 +719,11 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
         const pIndex = s.useRead[u]!;
         const r = s.probes[pIndex]!;
         const key = s.useKey[u]!;
+        let form = probeForms.get(entry);
+        if (form === undefined) {
+          form = basisRequest(inputs.basis, entry).response.form;
+          probeForms.set(entry, form);
+        }
         return {
           kind: "probe",
           probe: pIndex,
@@ -724,7 +731,7 @@ export function buildCalculation(s: CalculationState): BasisCalculation {
           member,
           component: r.members[member]!,
           entry,
-          form: entryForms[entry]!,
+          form,
           report: r.rowOf[key * r.members.length + member]!,
         };
       }

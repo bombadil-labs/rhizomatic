@@ -8,7 +8,7 @@ import { element, typeEqual } from "./order.ts";
 import { D_REF, POINTER_TY } from "./types.ts";
 import {
   type Binding, EXISTS_SITE, MATCHING_SITE, type Node, POINTER_SITE,
-  type SharedBindings, type Site,
+  type SharedBindings,
 } from "./plan.ts";
 import { ENDPOINTS } from "./expression.ts";
 import {
@@ -87,63 +87,80 @@ export function buildCalculationSites(
   operands: readonly CheckedLink[],
   relations: readonly Value[],
   sourceRead: number | null,
-  operandRowCache: Map<number, readonly { readonly row: Value; readonly key: Value }[]>,
 ): CalculationSite[][] {
   const p = openRule(plan);
   const found = calculationFound.get(pair)!;
-  const operandRowsOf = (flat: number, x: Site, index: ExistsFound["index"]) => {
-    let cached = operandRowCache.get(flat);
-    if (cached !== undefined) return cached;
-    const rowTy = siteRelation(p, x.relation).row;
-    const keyTy = x.left!.ty;
-    cached = index.rows.map((row, j) => ({ row: construct(rowTy, row), key: construct(keyTy, index.keys[j]!) }));
-    operandRowCache.set(flat, cached);
-    return cached;
-  };
   return p.sites.map((testSites, t) =>
     testSites.map((x, s): CalculationSite => {
       const flat = p.base[t]! + s;
-      const hits = pair.hits[flat]!.slice();
-      if (x.kind === MATCHING_SITE) return { kind: "matching", hits };
-      if (x.kind === POINTER_SITE) return { kind: "pointer", hits };
+      const rawHits = pair.hits[flat]!;
+      if (x.kind === MATCHING_SITE) {
+        return {
+          kind: "matching",
+          get hits() { return rawHits.slice(); },
+        };
+      }
+      if (x.kind === POINTER_SITE) {
+        return {
+          kind: "pointer",
+          get hits() { return rawHits.slice(); },
+        };
+      }
       const operand = x.relation - p.decls.names.length;
+      const rowTy = siteRelation(p, x.relation).row;
+      const keyTy = x.left!.ty;
       if (x.kind === EXISTS_SITE) {
         const f = found[flat] as ExistsFound;
+        const ix = f.index;
         return {
           kind: "exists",
-          hits,
+          get hits() { return rawHits.slice(); },
           operand: 2 + operand,
           link: copyCheckedLink(operands[2 + operand]!),
           rows: relations[operand]!,
-          key: construct(x.left!.ty, f.key),
-          group: f.group < 0 ? [] : f.index.sorted.slice(f.index.starts[f.group]!, f.index.starts[f.group + 1]!),
-          operandRows: operandRowsOf(flat, x, f.index),
+          get key() { return construct(keyTy, f.key); },
+          get group() {
+            return f.group < 0 ? [] : ix.sorted.slice(ix.starts[f.group]!, ix.starts[f.group + 1]!);
+          },
+          operandRowCount: ix.rows.length,
+          operandRow(position: number) {
+            const row = ix.rows[position];
+            return row === undefined ? undefined : { row: construct(rowTy, row), key: construct(keyTy, ix.keys[position]!) };
+          },
         };
       }
       const f = found[flat] as CorrelateFound;
-      const combinations: [number, number][] = [];
-      for (const i of hits) {
-        for (let y = f.starts[i]!; y < f.starts[i + 1]!; y += 1) combinations.push([i, f.positions[y]!]);
-      }
       const ix = f.index;
-      const sourceRows = f.keys.map((key, i) => {
-        const g = f.groups[i]!;
-        return {
-          key: construct(x.left!.ty, key),
-          group: g < 0 ? [] : ix.sorted.slice(ix.starts[g]!, ix.starts[g + 1]!),
-          hits: Array.from(f.positions.subarray(f.starts[i]!, f.starts[i + 1]!)),
-        };
-      });
       return {
         kind: "correlate",
-        hits,
+        get hits() { return rawHits.slice(); },
         operand: 2 + operand,
         link: copyCheckedLink(operands[2 + operand]!),
         rows: relations[operand]!,
         read: sourceRead!,
-        combinations,
-        sourceRows,
-        operandRows: operandRowsOf(flat, x, ix),
+        get combinations() {
+          const out: [number, number][] = [];
+          for (const i of rawHits) {
+            for (let y = f.starts[i]!; y < f.starts[i + 1]!; y += 1) out.push([i, f.positions[y]!]);
+          }
+          return out;
+        },
+        sourceRowCount: f.keys.length,
+        sourceRow(position: number) {
+          const key = f.keys[position];
+          if (key === undefined) return undefined;
+          const g = f.groups[position]!;
+          return {
+            key: construct(keyTy, key),
+            group: g < 0 ? [] : ix.sorted.slice(ix.starts[g]!, ix.starts[g + 1]!),
+            hits: Array.from(f.positions.subarray(f.starts[position]!, f.starts[position + 1]!)),
+          };
+        },
+        operandRowCount: ix.rows.length,
+        operandRow(position: number) {
+          const row = ix.rows[position];
+          return row === undefined ? undefined : { row: construct(rowTy, row), key: construct(keyTy, ix.keys[position]!) };
+        },
       };
     }),
   );

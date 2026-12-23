@@ -296,7 +296,7 @@ describe("§18 which second questions follow from the first read?", () => {
         assert.equal(r.uses.length, m.uses.length);
         m.uses.forEach((u, i) => {
           const f = useOf(r.uses[i], "read");
-          assert.deepEqual([f.entry, f.rows], [positionOf(d, u.name, u.key), u.digit === 2 ? 1 : 0], `${d.join("")} use ${i}`);
+          assert.deepEqual([f.entry, f.rowCount], [positionOf(d, u.name, u.key), u.digit === 2 ? 1 : 0], `${d.join("")} use ${i}`);
         });
         totals.reads += r.reads.length;
         totals.uses += r.uses.length;
@@ -306,7 +306,7 @@ describe("§18 which second questions follow from the first read?", () => {
           totals.rows += f.rows.length;
           totals.contributions += f.contributions;
         }
-        for (let u = 0; u < r.uses.length; u += 1) if (useOf(r.uses[u], "read").rows === 0) totals.misses += 1;
+        for (let u = 0; u < r.uses.length; u += 1) if (useOf(r.uses[u], "read").rowCount === 0) totals.misses += 1;
       }
     }
     assert.deepEqual(totals, { reads: 98, uses: 364, entries: 280, misses: 154, rows: 154, contributions: 210 });
@@ -326,7 +326,7 @@ describe("§18 which second questions follow from the first read?", () => {
     assert.equal(h.rows.length, 1);
     assert.deepEqual(c.reads[0]!.rows[0]!.contributors, [{ use: 0, row: 0 }, { use: 1, row: 0 }]);
     assert.deepEqual([c.reads[0]!.ranges[0]!, c.reads[0]!.ranges[1]!], [{ start: 0, end: 1 }, { start: 1, end: 1 }]);
-    assert.deepEqual([useOf(c.uses[2], "read").rows, useOf(c.uses[3], "read").rows], [0, 0]);
+    assert.deepEqual([useOf(c.uses[2], "read").rowCount, useOf(c.uses[3], "read").rowCount], [0, 0]);
     // v: both aa and x contribute b.
     assert.deepEqual(c.reads[1]!.rows[0]!.contributors, [{ use: 4, row: 0 }, { use: 5, row: 0 }]);
     // Position 0 (aa at b) has two uses at two sites, in execution order.
@@ -540,7 +540,7 @@ describe("§19 how many paths really return n?", () => {
         let entries = 0;
         for (let e = 0; e < model.entries; e += 1) if (r.entries[e]!.uses.length > 0) entries += 1;
         totals.entries += entries;
-        for (let u = 0; u < r.uses.length; u += 1) if (useOf(r.uses[u], "read").rows === 0) totals.misses += 1;
+        for (let u = 0; u < r.uses.length; u += 1) if (useOf(r.uses[u], "read").rowCount === 0) totals.misses += 1;
         for (let x = 0; x < r.reads.length; x += 1) totals.rows += r.reads[x]!.rows.length;
         // Read sites in execution order, by the instance path and instruction.
         const sites = Array.from({ length: r.reads.length }, (_, x) => {
