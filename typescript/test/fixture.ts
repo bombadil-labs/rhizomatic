@@ -2,12 +2,8 @@
 // The fixture shape is a test interface: this file reads trusted, committed vectors only.
 
 import { readFileSync } from "node:fs";
-import {
-  evaluateCorrections,
-  indexIncoming,
-  type CorrectionResult,
-  type Disposition,
-} from "../src/corrections.ts";
+
+export type Disposition = "allow" | "dispute";
 
 export interface ExampleInput {
   readonly candidates: readonly string[];
@@ -75,42 +71,6 @@ export function loadSuite(path: URL | string): Example[] {
       },
       expected: expectation(example.expected, name),
     };
-  });
-}
-
-/** Runs one example through the index conversion and the evaluator. */
-export function run(input: ExampleInput): CorrectionResult {
-  const relation = indexIncoming({
-    evidence: input.evidence,
-    complete: input.complete,
-    pointers: input.pointers.map(([source, role, kind, target]) => ({ source, role, kind, target })),
-    decisions: input.decisions.map(([source, target, disposition]) => ({
-      source,
-      target,
-      disposition,
-    })),
-  });
-  return evaluateCorrections(input.candidates, relation);
-}
-
-/** The compact conformance output. Fixture IDs are ASCII, so the default sort is ASCII order. */
-export function encode(result: CorrectionResult): string {
-  if (result.outcome !== "ok") return JSON.stringify([result.outcome]);
-  const causes = [...result.causes]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([target, { suppressors, disputes }]) => [
-      target,
-      [...suppressors].sort(),
-      [...disputes].sort(),
-    ]);
-  return JSON.stringify(["ok", [...result.survivors].sort(), causes]);
-}
-
-/** Every mismatch of a suite, as "name: expected … got …". The list is empty when all pass. */
-export function mismatches(examples: readonly Example[]): string[] {
-  return examples.flatMap(({ name, input, expected }) => {
-    const actual = encode(run(input));
-    return actual === expected ? [] : [`${name}: expected ${expected} got ${actual}`];
   });
 }
 

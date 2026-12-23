@@ -116,27 +116,6 @@ export class Frontier {
   }
 }
 
-export function walkLinks(seeds: readonly string[], links: (name: string) => readonly string[], guard: number): {
-  readonly visits: readonly string[];
-  readonly occurrences: readonly (readonly [string, string])[];
-} {
-  const enc = (x: string) => new Uint8Array(Buffer.from(x, "latin1"));
-  const dec = (b: Uint8Array) => Buffer.from(b).toString("latin1");
-  const frontier = new Frontier(seeds.map(enc), () => {});
-  const visits: string[] = [];
-  const occurrences: [string, string][] = [];
-  for (let t = frontier.next(); t !== null; t = frontier.next()) {
-    if (visits.length >= guard) throw new Error("the walk exceeded its guard");
-    const name = dec(t);
-    visits.push(name);
-    for (const citer of links(name)) {
-      occurrences.push([name, citer]);
-      frontier.encounter(enc(citer));
-    }
-  }
-  return { visits, occurrences };
-}
-
 function readSlot(slot: unknown, columns: number, what: string, budget: Budget): readonly number[] {
   if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
   const w = slot.length;

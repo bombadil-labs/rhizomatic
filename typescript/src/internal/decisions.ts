@@ -2,16 +2,15 @@
 
 import { type Acquisition, askAnswer, askPins, prepare } from "./acquire.ts";
 import {
-  bindKeys, buildQuestion, questionOctets, type Request, requestSuffix,
+  buildQuestion, questionOctets, type Request, requestSuffix,
 } from "./request.ts";
 import { Budget } from "./budget.ts";
 import {
   type CheckedColumns, type Plan, prepareCheckedStepwise, prepareSequence, prepareStepwise,
   questionIndex, type SequenceColumns, type SequenceEntry, type SequenceRun, type Use,
 } from "./sequence.ts";
-import { incomingTargetKeys, pointersKeys, seedRefs } from "./value/discovery.ts";
 import { startRule, startSourceRule } from "./value/rule-session.ts";
-import { demandsPerRef, Frontier, prepareDiscovery, prepareEndpoints } from "./discover.ts";
+import { prepareDiscovery, prepareEndpoints } from "./discover.ts";
 import type { State as CoverageState } from "./coverage.ts";
 import { type Demand, type Snap, snapshot } from "./demands.ts";
 import { openCoverage } from "./decisions/coverage.ts";
@@ -21,8 +20,7 @@ import {
   responseRows, type Traverse, type UseKind,
 } from "./decisions/position.ts";
 import {
-  askBatch, buildBatch, closureRows, type DiscoveryRun, explore, exposedPositions,
-  newBatch, type PartsRun, type PartsVisit, walkWhole,
+  askBatch, closureRows, newBatch, walkWhole,
 } from "./decisions/discovery.ts";
 import {
   type CorrectionPair, type CorrectionRun, type Fallback, FALLBACKS, followPairs, groupPairs,
@@ -45,7 +43,7 @@ export {
 export {
   type Acquirer, type BatchPart, type Failure, type Position, responseRows, type UseKind,
 } from "./decisions/position.ts";
-export type { DiscoveryRun, DiscoveryVisit, PartsRun, PartsVisit } from "./decisions/discovery.ts";
+export type { DiscoveryRun, DiscoveryVisit } from "./decisions/discovery.ts";
 export type { CorrectionPair, CorrectionRun, Fallback } from "./decisions/correction.ts";
 export {
   type EndpointPlan, type EndpointRead, type EndpointRun, type SourceRead,
@@ -493,80 +491,6 @@ function traverseOf(
     c: plan.c, prefixes: plan.prefixes, routes: plan.routes, budget: plan.budget,
     comparison: new Comparison(label),
   };
-}
-
-export function runDiscover(
-  seeds: unknown,
-  roles: unknown,
-  at: unknown,
-  slot: unknown,
-  label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  budget: Budget = new Budget(),
-): DiscoveryRun | { readonly outcome: "passed" } {
-  const plan = prepareDiscovery(seeds, roles, at, slot, budget);
-  const x = traverseOf(plan, label);
-  const result = walkWhole(plan, x, explore);
-  if (label !== null && result.outcome === "passed") return { outcome: "passed" };
-  return result;
-}
-
-export function runDiscoverParts(
-  seeds: unknown,
-  roles: unknown,
-  at: unknown,
-  slot: unknown,
-  label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  budget: Budget = new Budget(),
-): PartsRun | { readonly outcome: "passed" } {
-  const plan = prepareDiscovery(seeds, roles, at, slot, budget, "whole-and-parts");
-  const { r, c } = plan;
-  const x = traverseOf(plan, label);
-
-  const perRef = demandsPerRef("whole-and-parts", r, c);
-  const visits: PartsVisit[] = [];
-  const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds), () => {
-    budget.spendKeyColumns(perRef);
-  }, budget);
-  let failed = false;
-  const settle = (positions: readonly Position[]): boolean => {
-    const outcome = x.comparison.outcome(positions);
-    if (outcome === "incomplete") failed = true;
-    return outcome === "identity-conflict";
-  };
-  for (let t = frontier.next(); t !== null; t = frontier.next()) {
-    const pointersBinding = bindKeys("pointers", pointersKeys(t));
-    if (pointersBinding === null) throw new Error("a pointers key has an exact key schema");
-    const pointersBatch = newBatch();
-    buildBatch(x, pointersBinding, 1, pointersBatch);
-    const pointers = askBatch(x, pointersBatch);
-    if (settle(pointers)) return { outcome: "identity-conflict" };
-
-    const { exposed, contributors } = exposedPositions(pointers);
-    const more = exposed.length * r * c;
-    budget.spendKeyColumns(more);
-
-    const incomingBatch = newBatch();
-    for (let i = -1; i < exposed.length; i += 1) {
-      const keys = incomingTargetKeys(plan.roles, t, i < 0 ? null : exposed[i]!, budget);
-      const binding = bindKeys("incoming", keys);
-      if (binding === null) throw new Error("incoming keys of a target have an exact key schema");
-      buildBatch(x, binding, r, incomingBatch);
-    }
-    const incoming = askBatch(x, incomingBatch);
-    visits.push(Object.freeze({
-      ref: t, positions: Object.freeze([...pointers, ...incoming]), exposed: Object.freeze(exposed),
-      contributors: Object.freeze(contributors.map((g) => Object.freeze(g))),
-    }));
-    if (settle(incoming)) return { outcome: "identity-conflict" };
-
-    explore(incoming, frontier);
-  }
-  if (failed || x.comparison.disagreement) return { outcome: "incomplete" };
-
-  if (!closureRows(visits.flatMap((v) => v.positions))) return { outcome: "incomplete" };
-
-  if (label !== null) return { outcome: "passed" };
-  return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
 }
 
 export function runCorrect(

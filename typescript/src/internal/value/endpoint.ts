@@ -2,12 +2,10 @@
 
 import { Budget } from "../budget.ts";
 import {
-  construct, NONE, open, type P, payloadNodes, SCALARS, SET, type Ty, typeNodes, type Value,
+  construct, NONE, open, type P, SCALARS, SET, type Ty, type Value,
 } from "./rep.ts";
 import { element, typeEqual } from "./order.ts";
-import { HEADER_TY, PAIR_TY, recordTy, REF, SEED_TY } from "./types.ts";
-import { ENDPOINTS } from "./expression.ts";
-import { setOf } from "./discovery.ts";
+import { HEADER_TY, recordTy, REF, SEED_TY } from "./types.ts";
 import { type CheckedRule, ENDPOINT_TYPES, openRule } from "./rule.ts";
 
 /** Proof of 04 §2, fields in Text order: proof, ref, signer. */
@@ -109,78 +107,4 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
 /** Endpoint bitmask: sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8. */
 export function ruleEndpointMask(plan: CheckedRule): number {
   return openRule(plan).shape.mask;
-}
-
-/** Key i's field Values of one prepared read: the read's K and one Value per key. */
-export interface EndpointInputs {
-  readonly keys: Value;
-  readonly values: readonly Value[];
-}
-
-/** The position of the Ref payload in a checked Set({ref Ref}) by binary search, or -1. */
-function refKeyPosition(keys: readonly P[], ref: P): number {
-  let lo = 0;
-  let hi = keys.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    const c = element(REF, (keys[mid] as readonly P[])[0]!, ref);
-    if (c === 0) return mid;
-    if (c < 0) lo = mid + 1;
-    else hi = mid;
-  }
-  return -1;
-}
-
-export function endpointPair(
-  plan: CheckedRule,
-  narrow: Value,
-  header: EndpointInputs | null,
-  signers: EndpointInputs | null,
-  budget: Budget = new Budget(),
-): { readonly pair: Value; readonly keys: readonly number[] } {
-  const shape = openRule(plan).shape;
-  const n = open(narrow);
-  if (!typeEqual(PAIR_TY, n.type)) throw new TypeError("expected a narrow {source Ref, target Ref} pair");
-  const ends = n.payload as readonly P[];
-  const inputs: [(readonly P[]) | null, readonly Value[] | null][] = [];
-  for (const input of [header, signers]) {
-    if (input === null) {
-      inputs.push([null, null]);
-      continue;
-    }
-    const s = open(input.keys);
-    if (!setOf(s, SEED_TY)) throw new TypeError("the keys must be a Set({ref Ref})");
-    const values = input.values;
-    if (!Array.isArray(values) || values.length !== (s.payload as readonly P[]).length) {
-      throw new TypeError("expected one field Value per key");
-    }
-    inputs.push([s.payload as readonly P[], values]);
-  }
-  const keys = [-1, -1, -1, -1];
-  // Header and signer projections already read for the source, if selected.
-  const source: (P | undefined)[] = [];
-  const payload: P[] = [ends[0]!];
-  for (let e = 0; e < 4; e += 1) {
-    if (e === 2) payload.push(ends[1]!);
-    if ((shape.mask & (1 << e)) === 0) continue;
-    const [k, values] = inputs[e & 1]!;
-    if (k === null) throw new TypeError(`${ENDPOINTS[e]} needs the ${e & 1 ? "proof" : "body"} read`);
-    const at = refKeyPosition(k, ends[e < 2 ? 0 : 1]!);
-    if (at < 0) throw new TypeError(`the ${e < 2 ? "source" : "target"} Ref of ${ENDPOINTS[e]} is outside K`);
-    // Two uses of the same key in the same slot share one value, even on a direct call.
-    const shared = e >= 2 && keys[e - 2] === at;
-    if (shared) {
-      payload.push(source[e - 2]!);
-    } else {
-      const v = open(values![at]);
-      if (!typeEqual(ENDPOINT_TYPES[e]!, v.type)) throw new TypeError(`${ENDPOINTS[e]} needs a Value of its field type`);
-      if (e < 2) source[e] = v.payload;
-      payload.push(v.payload);
-    }
-    keys[e] = at;
-  }
-  Object.freeze(payload);
-  const nodes = typeNodes(shape.ty) + payloadNodes(shape.ty, payload);
-  budget.checkValueNodes(nodes, "resolved pair");
-  return { pair: construct(shape.ty, payload), keys: Object.freeze(keys) };
 }

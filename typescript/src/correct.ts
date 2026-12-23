@@ -1,7 +1,7 @@
 // Authorized correction traversal and decision links: spec/alg2/08-discovery.md §§1 and 3–7.
 
 import type { Demands } from "./demands.ts";
-import type { Contribution } from "./discover.ts";
+import { type Contribution, contributionsOf } from "./internal/links.ts";
 import type { Standing } from "./standing.ts";
 import type { BoundRule, RuleJudgment, SourcePointers, Value } from "./value.ts";
 import type { Column } from "./internal/acquire.ts";
@@ -12,7 +12,6 @@ import {
 } from "./internal/correct.ts";
 import type { Fallback } from "./internal/decisions.ts";
 import { namedPosition } from "./internal/host.ts";
-import { contributionsOf } from "./internal/links.ts";
 
 export { Correction, type CorrectionResult } from "./internal/correct.ts";
 export type { Fallback } from "./internal/decisions.ts";
