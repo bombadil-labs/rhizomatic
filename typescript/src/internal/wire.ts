@@ -1,7 +1,7 @@
 // Shortest-form CBOR sizing and writing: spec/alg2/02-assertion-bytes.md §1.
 
-import { width } from "../assertion.ts";
-import { Writer } from "../restricted.ts";
+import { width } from "./assertion.ts";
+import { Writer } from "./restricted.ts";
 
 export const TWO_64 = 1n << 64n;
 const utf8 = new TextEncoder();

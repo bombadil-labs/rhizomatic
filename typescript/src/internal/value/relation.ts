@@ -1,6 +1,6 @@
 // Values item checking and execution: spec/alg2/07-relations.md §§1–2 and 6.
 
-import { Unimplemented } from "../../restricted.ts";
+import { Unimplemented } from "../../limits.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { construct, type P, SET, type Ty, typeNodes, type Value, type ValueType } from "./rep.ts";
 import { typeEqual } from "./order.ts";

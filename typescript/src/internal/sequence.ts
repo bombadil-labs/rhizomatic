@@ -2,7 +2,7 @@
 import {
   bindKeys, isIndexName,
   type ColumnPrefix, type IndexName, type KeyBinding, type Request,
-} from "../request.ts";
+} from "./request.ts";
 import { setSize, type Value } from "../value.ts";
 import { distinctNames, readColumn, readRoutes, type Access, type Route } from "./acquire.ts";
 import { Budget } from "./budget.ts";

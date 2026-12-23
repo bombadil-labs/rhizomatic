@@ -1,18 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  correctionFields, correctionMisses, correctionOccurrences, correctionRead, correctionReadContributors, correctionReadMisses, correctionReadOf,
-  correctionReadUses, correctionRow, correctionStanding, inspectCorrection,
-} from "../src/correct.ts";
-import { encodeRequest } from "../src/request.ts";
-import {
-  sharedDemands, sharedEntries, sharedEntry, sharedEntryFields, sharedStep, sharedSteps, sharedUseCount, sharedUses,
-} from "../src/shared.ts";
-import { standingDecision, standingTarget } from "../src/standing.ts";
+import { correctionFields, correctionMisses, correctionOccurrences, correctionRead, correctionReadContributors, correctionReadMisses, correctionReadOf, correctionReadUses, correctionRow, correctionStanding, inspectCorrection } from "../src/internal/correct-api.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { sharedDemands, sharedEntries, sharedEntry, sharedEntryFields, sharedStep, sharedSteps, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { standingDecision, standingTarget } from "../src/internal/standing-handle.ts";
 import { setSize, type Value } from "../src/value.ts";
-import {
-  checkProgram, programInstruction, programPin, runCall, runCorrection, runDecision, runDecisions, runDemandSlot, runEntries, runEntry, runInstance, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runResults, runSequence, runShared, runStepInstance, runStepInstruction, runStepKind, runStepSlot, runStepSlots, type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
-} from "../src/program.ts";
+import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { runCall, runCorrection, runDecision, runDecisions, runDemandSlot, runEntries, runEntry, runInstance, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runSequence, runShared, runStepInstance, runStepInstruction, runStepKind, runStepSlot, runStepSlots, type RunProgramResult } from "../src/internal/program.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { graphOf, lazyValue, ran, refusal, value } from "./restrictions-helpers.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";
@@ -66,7 +60,7 @@ const usedQuestions = (run: ProgramRun, lab: Lab): number[] => {
   }
   return out2;
 };
-import { sharedUse } from "../src/shared.ts";
+import { sharedUse } from "../src/internal/shared-api.ts";
 import { EXPECTED, GRAPHS, NINE, ONE, TRACE_T, TWO, type Name } from "./helpers/snapshots.ts";
 import { enc } from "./helpers/values.ts";
 const sharedUseOf = (shared: ReturnType<typeof runShared>, u: number) => sharedUse(shared, u).entry;

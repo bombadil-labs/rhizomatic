@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisComponent, basisRequest, basisRestriction, decodeBasis } from "../src/basis.ts";
+import { basisComponent, basisRequest, basisRestriction, decodeBasis } from "../src/replay.ts";
 import {
   ar, basisHex, basisItems, bs, clean, decoded, E_DIGEST, entry, hd, int, K_PUB, M64, NULL, outcome, pair, Q_ARG, rebuild,
   rec, S_SPEC, sha, T_SPEC, tx, unhex, V_SPEC, type BasisSpec, type Component4,

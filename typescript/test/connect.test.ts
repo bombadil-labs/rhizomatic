@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  correctionFields, correctionMisses, correctionOccurrences, correctionReadContributors, correctionReadMisses, correctionStanding, inspectCorrection,
-} from "../src/correct.ts";
+import { correctionFields, correctionMisses, correctionOccurrences, correctionReadContributors, correctionReadMisses, correctionStanding, inspectCorrection } from "../src/internal/correct-api.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import { rowEvidence } from "../src/response.ts";
-import { encodeRequest } from "../src/request.ts";
-import { sharedEntry, sharedEntryFields, sharedSteps, sharedUseCount, sharedUses } from "../src/shared.ts";
-import { standingDecision, standingTarget } from "../src/standing.ts";
-import { contributorsAt, strictMisses } from "../src/strict.ts";
+import { rowEvidence } from "../src/coverage.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { sharedEntry, sharedEntryFields, sharedSteps, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { standingDecision, standingTarget } from "../src/internal/standing-handle.ts";
+import { contributorsAt, strictMisses } from "../src/coverage.ts";
 import type { Value } from "../src/value.ts";
-import {
-  checkProgram, programInstruction, programPin, runCorrection, runDemandSlot, runInstanceInstruction, runProgramContext, runProgramSlots, runResults, runShared, runStepInstruction, runStepKind, type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
-} from "../src/program.ts";
+import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { runCorrection, runDemandSlot, runInstanceInstruction, runProgramContext, runProgramSlots, runShared, runStepInstruction, runStepKind, type RunProgramResult } from "../src/internal/program.ts";
 import { arrayItems } from "./computed-fixture.ts";
 import { graphOf, lazyValue, oracle, ran, refusal, value } from "./restrictions-helpers.ts";
 import {

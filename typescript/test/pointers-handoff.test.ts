@@ -1,19 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes, basisRequest } from "../src/basis.ts";
-import {
-  calculateBasis, calculationCause, calculationCorrection, calculationDecision, calculationMember, calculationPair, calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationVertex,
-} from "../src/calculation.ts";
-import {
-  correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceRead, correctionSources,
-  correctionStanding, inspectCorrection,
-} from "../src/correct.ts";
-import { checkBasisInputs } from "../src/inputs.ts";
-import { runCorrection, runShared } from "../src/program.ts";
-import { linkPosition } from "../src/produce.ts";
-import { selectionGraph } from "../src/publication.ts";
-import { sharedUse, sharedUseCount } from "../src/shared.ts";
-import { inspectStanding, standingTarget } from "../src/standing.ts";
+import { basisBytes, basisRequest } from "../src/replay.ts";
+import { calculateBasis, calculationCause, calculationCorrection, calculationDecision, calculationMember, calculationPair, calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationVertex } from "../src/replay.ts";
+import { correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceRead, correctionSources, correctionStanding, inspectCorrection } from "../src/internal/correct-api.ts";
+import { checkBasisInputs } from "../src/replay.ts";
+import { runCorrection, runShared } from "../src/internal/program.ts";
+import { linkPosition } from "../src/replay.ts";
+import { selectionGraph } from "../src/program.ts";
+import { sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
+import { inspectStanding, standingTarget } from "../src/internal/standing-handle.ts";
 import { inspectJudgment, judgmentEntry, judgmentSite, judgmentSiteKind, ruleTest, type Value } from "../src/value.ts";
 import { ar, bodyHex, bs, J, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, type BodySpec } from "./hand.ts";
 import { calculated, concatenation, fresh, produce } from "./calculation-fixture.ts";

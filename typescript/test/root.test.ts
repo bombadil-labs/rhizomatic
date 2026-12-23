@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { compareObservations } from "../src/observation.ts";
+import { compareObservations } from "../src/result.ts";
 import { makeValue } from "../src/value.ts";
 import { runProgramObserved, type Decision } from "../src/program.ts";
-import { decodeInvocation, identityBytes, invocationPin } from "../src/invocation.ts";
-import {
-  compareRoot, isRootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection, type RootBinding,
-} from "../src/root.ts";
-import { selectionGraph as selectionGraphOf, selectionLinks } from "../src/publication.ts";
+import { decodeInvocation, identityBytes, invocationPin } from "../src/program.ts";
+import { compareRoot, isRootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection, type RootBinding } from "../src/program.ts";
+import { selectionGraph as selectionGraphOf, selectionLinks } from "../src/program.ts";
 import {
   A_DIGEST, A_PUBLISHED, A_SPEC, B_DIGEST, B_PUBLISHED, B_SPEC, C_DIGEST, C_PUBLISHED, C_SPEC, COMP_A, COMP_B, CONNECT_SPEC, E_DIGEST,
   E_PUBLISHED, E_RESTRICTION, E_SPEC, EIGHT, EIGHT_SPECS, gArg, K_PUB, ONE_PUB, rebuild, refArg, rootHex, ROSTER_1, ROSTER_2, SEVEN,

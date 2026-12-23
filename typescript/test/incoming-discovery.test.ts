@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculationCause, calculationCorrection, calculationDecision, calculationHits, calculationIncomingRow,
-  calculationIncomingUse, calculationMember, calculationPair, calculationQuestion, calculationVertex,
-  type BasisCalculation,
-} from "../src/calculation.ts";
+import { calculationCause, calculationCorrection, calculationDecision, calculationHits, calculationIncomingRow, calculationIncomingUse, calculationMember, calculationPair, calculationQuestion, calculationVertex, type BasisCalculation } from "../src/replay.ts";
 import { encodeValue, inspectRule, type Value } from "../src/value.ts";
 import { ar, bs, hex, m, ma, mb, n, POINTER_T, rec, sha, tx } from "./hand.ts";
 import { decl, HEAD, opd, program, standalone, X } from "./policy-fixture.ts";

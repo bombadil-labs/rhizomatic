@@ -1,7 +1,7 @@
 // Program publication admission and import selection: spec/alg2/11-program-bytes.md §§5–6 and 13-invocations.md §§1, 4.
 
-import { sha256, type DecodeRefusal, width } from "../assertion.ts";
-import { equal } from "../restricted.ts";
+import { sha256, type DecodeRefusal, width } from "./assertion.ts";
+import { equal } from "./restricted.ts";
 import { decodeAssertionIn } from "./assertion.ts";
 import { Budget } from "./budget.ts";
 import {

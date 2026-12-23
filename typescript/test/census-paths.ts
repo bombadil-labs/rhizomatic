@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
-import { demandAt } from "../src/demands.ts";
-import { inspectReports, reportAt } from "../src/probe.ts";
-import { linkEntry, linkPosition, type BasisLinks } from "../src/produce.ts";
-import { runInstanceInstruction, runProbe, runShared, runStepKind, type ProgramRun } from "../src/program.ts";
-import { sharedDemands, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
-import { contributorsAt, inspectStrict, strictDemand } from "../src/strict.ts";
-import {
-  calculationContributors, calculationEntryUses, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbeUse, calculationRead,
-  calculationUse, calculationUseKind, calculationUses, type BasisCalculation,
-} from "../src/calculation.ts";
+import { demandAt } from "../src/coverage.ts";
+import { inspectReports, reportAt } from "../src/coverage.ts";
+import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
+import { runInstanceInstruction, runProbe, runShared, runStepKind } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
+import { sharedDemands, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { contributorsAt, inspectStrict, strictDemand } from "../src/coverage.ts";
+import { calculationContributors, calculationEntryUses, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbeUse, calculationRead, calculationUse, calculationUseKind, calculationUses, type BasisCalculation } from "../src/replay.ts";
 
 /** Instruction ordinals of one Census instance: the probe, the strict read and the project. */
 export interface CensusOrdinals { readonly check: number; readonly fetch: number; readonly refs: number }

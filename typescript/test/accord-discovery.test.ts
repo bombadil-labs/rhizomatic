@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionJudgment, correctionSourceRead, correctionSources, inspectCorrection } from "../src/correct.ts";
-import { checkProgram, runCorrection, runProgramSlots, runResults, type ProgramRun } from "../src/program.ts";
-import {
-  encodeValue, inspectValue, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentPair, sourcePointer,
-  type CorrelateFields, type RuleJudgment, type Value, type ValueType,
-} from "../src/value.ts";
+import { correctionJudgment, correctionSourceRead, correctionSources, inspectCorrection } from "../src/internal/correct-api.ts";
+import { checkProgram, runResults, type ProgramRun } from "../src/program.ts";
+import { runCorrection, runProgramSlots } from "../src/internal/program.ts";
+import { encodeValue, inspectValue, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentPair, sourcePointer, type CorrelateFields, type RuleJudgment, type Value, type ValueType } from "../src/value.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import {

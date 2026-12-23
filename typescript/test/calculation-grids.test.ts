@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculateBasis, calculationArgument, calculationContributors, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationRange, calculationRead, calculationReads, calculationResult, calculationUse, calculationUses, type BasisCalculation,
-} from "../src/calculation.ts";
-import { inputsInstance, inputsInstances } from "../src/inputs.ts";
+import { calculateBasis, calculationArgument, calculationContributors, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationRange, calculationRead, calculationReads, calculationResult, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { inputsInstance, inputsInstances } from "../src/replay.ts";
 import { encodeValuePair, setSize } from "../src/value.ts";
 import { inspectedSpec, K, pair, withdrawalMember, type BasisSpec, type Component4, type Entry } from "./basis-fixture.ts";
 import { ar, bs, header, hex, mb, MB_SPEC, n as N_REF, REF_KEY_T, refKey, sha, tg, POINTER_T, pointer, rec } from "./hand.ts";

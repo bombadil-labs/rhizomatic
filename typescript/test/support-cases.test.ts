@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { makeValue, type Value } from "../src/value.ts";
 import { runProgramObserved } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes, type PortableResult } from "../src/result.ts";
-import { compareSupport } from "../src/support.ts";
+import { compareSupport } from "../src/result.ts";
 import { answerItem, candidatesItem, refusalItem, type HandField } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";

@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/demands.ts";
-import { encodeRequest } from "../src/request.ts";
-import { rowEvidence } from "../src/response.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
-import { contributorsAt, inspectStrict, strictMisses } from "../src/strict.ts";
+import { demandAt } from "../src/coverage.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
+import { contributorsAt, inspectStrict, strictMisses } from "../src/coverage.ts";
 import { decodeValue, encodeValue, makeValue, Value, type ValueType } from "../src/value.ts";
 import { checkProgramOperation } from "../src/internal/value/operation.ts";
 import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
-import {
-  checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, ProgramPlan, runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction, type CheckProgramResult, type RunProgramResult,
-} from "../src/program.ts";
+import { checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, ProgramPlan, runArgument, runPlan, runResult, runResults, runSelection, type CheckProgramResult } from "../src/program.ts";
+import { runInstruction, runOperand, runProgram, runSequence, runStepInstruction, type RunProgramResult } from "../src/internal/program.ts";
 import {
   a, A, A_SPEC, ar, b, B, B_SPEC, bs, C, clean, hex, J, K, O1, o1, O1_PROOF, O1_SPEC, P as PROOF_P, P2, PROOF_T, Q as PROOF_Q,
   REF_KEY_T, rec, sha, tx, unhex,

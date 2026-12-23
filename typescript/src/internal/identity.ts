@@ -1,5 +1,5 @@
 // Encountered identity comparison: one representative per address (spec/alg2/01-values.md §4, 04-coverage.md §4).
-import { compareBytes } from "../restricted.ts";
+import { compareBytes } from "./restricted.ts";
 import { latin1 } from "./octets.ts";
 
 export type Encounter = "new" | "repeat" | "conflict";

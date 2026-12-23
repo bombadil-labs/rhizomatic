@@ -7,7 +7,7 @@ import { R_PROGRAM } from "./produce-fixture.ts";
 import { rootHex, type RootSpec } from "./invocation-fixture.ts";
 import { C_BODY, C_REF, G, H_PAIR, O_BODY, O_REF, Q, TWO_SPEC, X, Y, type EvaluationSpec } from "./replay-fixture.ts";
 import { emptyContext, type RetainInputs } from "./retain-fixture.ts";
-import { runReplay } from "../src/retain.ts";
+import { runReplay } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
 import { makeValue, type Value } from "../src/value.ts";
 import type { Decision } from "../src/program.ts";

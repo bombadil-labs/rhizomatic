@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDiscoveryUse } from "../src/calculation.ts";
+import { calculationDiscoveryUse } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
-import { sharedDiscoveryDemand } from "../src/shared.ts";
-import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "../src/program.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import type { Column } from "../src/acquire.ts";
+import { sharedDiscoveryDemand } from "../src/internal/shared-api.ts";
+import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "../src/internal/program.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import type { Column } from "../src/coverage.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";
 import { accordTable, itemsOf } from "./accord-fixture.ts";

@@ -1,22 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage } from "../src/coverage.ts";
-import {
-  correctByRule, correctEndpoints, correctionJudgment, correctionOccurrences, correctionSource, correctionSourceContributors,
-  correctionSourceMisses, correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSources, correctionSourceUses,
-  correctionVisit, inspectCorrection, type Correction,
-} from "../src/correct.ts";
-import { demandCount, type Demands } from "../src/demands.ts";
+import { correctByRule, correctEndpoints, correctionJudgment, correctionOccurrences, correctionSource, correctionSourceContributors, correctionSourceMisses, correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSources, correctionSourceUses, correctionVisit, inspectCorrection, type Correction } from "../src/internal/correct-api.ts";
+import { demandCount, type Demands } from "../src/coverage.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runEndpoints } from "../src/internal/decisions.ts";
 import type { Limits } from "../src/limits.ts";
-import { encodeRequest } from "../src/request.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
-import { standingDecision } from "../src/standing.ts";
-import {
-  checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectSource, inspectValue, judgeRule, judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, prepareSource, ruleCorrelate, ruleExists, rulePair, ruleSite, sourcePointer, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type SourcePointers, type Value,
-} from "../src/value.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
+import { standingDecision } from "../src/internal/standing-handle.ts";
+import { checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectSource, inspectValue, judgeRule, judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, prepareSource, ruleCorrelate, ruleExists, rulePair, ruleSite, sourcePointer, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type SourcePointers, type Value } from "../src/value.ts";
 import { startEndpointRule, startRule, startSourceRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
 import {

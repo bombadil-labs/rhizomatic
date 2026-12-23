@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Column } from "../src/acquire.ts";
-import { calculateBasis, calculationDiscoveryMisses, calculationPartsExposed, calculationPartsUse } from "../src/calculation.ts";
+import type { Column } from "../src/coverage.ts";
+import { calculateBasis, calculationDiscoveryMisses, calculationPartsExposed, calculationPartsUse } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
-import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "../src/program.ts";
-import { encodeRequest, isRequest } from "../src/request.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed } from "../src/shared.ts";
+import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "../src/internal/program.ts";
+import { encodeRequest, isRequest } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed } from "../src/internal/shared-api.ts";
 import { itemsOf } from "./accord-fixture.ts";
 import { calc, inputsOf } from "./calculation-fixture.ts";
 import { ECHOES, echoRun } from "./echoes-fixture.ts";

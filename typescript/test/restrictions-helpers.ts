@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
-import { demandAt } from "../src/demands.ts";
-import { encodeRequest } from "../src/request.ts";
-import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
-import { strictMisses } from "../src/strict.ts";
+import { demandAt } from "../src/coverage.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
+import { strictMisses } from "../src/coverage.ts";
 import { setSize, type Value } from "../src/value.ts";
-import {
-  runInstance, runInstanceInstruction, runProgramContext, runResults, runSequence, runSlot, runStepInstance, runStepInstruction,
-  runStepSlot, type Assignment, type ContextColumn, type Decision, type ProgramGraph, type ProgramRun, type Restriction, type RunProgramResult,
-} from "../src/program.ts";
+import { runInstance, runInstanceInstruction, runProgramContext, runSequence, runSlot, runStepInstance, runStepInstruction, runStepSlot, type RunProgramResult } from "../src/internal/program.ts";
+import { runResults, type Assignment, type ContextColumn, type Decision, type ProgramGraph, type ProgramRun, type Restriction } from "../src/program.ts";
 import { hex, Q_BN, sha, unhex, type Call, type Store } from "./slots-fixture.ts";
 import { A, COMPARE, D, declared, E, five, M, PARENT, R, tableOf, WINDOW, type Five, type Meta } from "./restrictions-fixture.ts";
 import { graphOf, lazyValue, ran } from "./helpers/programs.ts";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { hex, unhex } from "./hand.ts";
 import { E_SPEC, rootHex, type Component, type RootSpec } from "./invocation-fixture.ts";
-import { decodeInvocation, invocationComponent, invocationRestriction } from "../src/invocation.ts";
+import { decodeInvocation, invocationComponent, invocationRestriction } from "../src/program.ts";
 
 const reason = (spec: RootSpec) => {
   const d = decodeInvocation("root", unhex(rootHex(spec)));

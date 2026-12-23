@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { calculationInstruction } from "../src/calculation.ts";
-import { resolveProgram, runCall, runInstanceInstruction, runInstruction, type ProgramRun } from "../src/program.ts";
-import {
-  CheckedOperation, checkOperation, encodeValuePair, inspectItems, inspectKey, inspectPredicate, operationType, runOperation, type Binding, type OperationRun, type ParameterDeclaration, type Value,
-} from "../src/value.ts";
+import { calculationInstruction } from "../src/replay.ts";
+import { resolveProgram, type ProgramRun } from "../src/program.ts";
+import { runCall, runInstanceInstruction, runInstruction } from "../src/internal/program.ts";
+import { CheckedOperation, checkOperation, encodeValuePair, inspectItems, inspectKey, inspectPredicate, operationType, runOperation, type Binding, type OperationRun, type ParameterDeclaration, type Value } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { selectionOf } from "./root-fixture.ts";

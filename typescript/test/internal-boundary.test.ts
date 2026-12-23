@@ -15,8 +15,14 @@ describe("the package surface", () => {
   test("the exports map lists every public module and nothing internal", async () => {
     const { name, exports } = JSON.parse(read("package.json")) as { name: string; exports: Record<string, string> };
     assert.deepEqual(exports, Object.fromEntries(surface.sort().map((module) => [`./${module}`, `./src/${module}.ts`])));
-    assert.equal(await import(`${name}/value`), await load("src/value.ts"));
-    for (const path of ["internal/value/rep", "internal/value/rep.ts", "src/internal/value/rep.ts"]) {
+    for (const module of surface) {
+      assert.equal(await import(`${name}/${module}`), await load(`src/${module}.ts`), `public module ${module}`);
+    }
+    for (const path of [
+      "internal/value/rep", "internal/value/rep.ts", "src/internal/value/rep.ts",
+      "internal/restricted", "internal/ed25519", "internal/proof", "internal/correct-api", "internal/shared-api",
+      "restricted", "ed25519", "proof", "correct", "shared", "sequence", "demands", "strict", "probe", "standing", "question", "listed",
+    ]) {
       await assert.rejects(import(`${name}/${path}`), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
     }
   });

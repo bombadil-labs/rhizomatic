@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes as basisBytesOf, basisRequests } from "../src/basis.ts";
-import {
-  calculateBasis, calculationArgument, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation,
-} from "../src/calculation.ts";
-import { inputsBasis, inputsInstance, inputsInstances } from "../src/inputs.ts";
-import { linkEntry } from "../src/produce.ts";
-import {
-  runCall, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runStepInstance, runStepInstruction, type ProgramRun,
-} from "../src/program.ts";
-import { selectionGraph } from "../src/publication.ts";
+import { basisBytes as basisBytesOf, basisRequests } from "../src/replay.ts";
+import { calculateBasis, calculationArgument, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { inputsBasis, inputsInstance, inputsInstances } from "../src/replay.ts";
+import { linkEntry } from "../src/replay.ts";
+import { runCall, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runStepInstance, runStepInstruction } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
+import { selectionGraph } from "../src/program.ts";
 import {
   A_REF, BODY_T, DIRECT_PROGRAM, DIRECT_SPEC, E_DIGEST, E_PAIR, EMPTY_RECORD, entry, inspectedSpec, J, K, KEEP_BOTH, L, O_EMPTY, O_ONE, P_SPEC,
   pair, PK_SPEC, PUBLISHED, R_ARG, R_T, responseT, S_K_SPEC, S_SPEC, withdrawalMember, type BasisSpec, type Component4,

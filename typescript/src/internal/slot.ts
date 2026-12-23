@@ -1,7 +1,8 @@
 // Shared checks for flattened-slot probe and strict read assembly.
 
-import { demandAt, demandCount, isDemands, type DemandEntry, type Demands } from "../demands.ts";
-import { keySetResponseType, requestQuestion, sameScope, type IndexName, type Request } from "../request.ts";
+import { type DemandEntry, type Demands } from "./demands.ts";
+import { demandAt, demandCount, isDemands } from "./demands-api.ts";
+import { keySetResponseType, requestQuestion, sameScope, type IndexName, type Request } from "./request.ts";
 import { isValue, setSize, type Value, type ValueType } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { readTextNames, sameElement, type TextNames } from "./value/probe-report.ts";

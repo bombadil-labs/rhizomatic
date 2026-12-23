@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
-import { decodeBasis, type BasisItem } from "../src/basis.ts";
-import { decodeInvocation, type InvocationIdentity } from "../src/invocation.ts";
+import { decodeBasis, type BasisItem } from "../src/replay.ts";
+import { decodeInvocation, type InvocationIdentity } from "../src/program.ts";
 import { decodeReplayItem, type ReplayItem } from "../src/replay.ts";
-import { encodeRequest } from "../src/request.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import {
-  isReplayQuestion, matchReplayQuestion, questionBasis, questionEvaluation, questionInvocation, questionReplay, questionRequest, questionRequests,
-  questionRevisionColumn, questionRevisions, questionRoot, type MatchQuestionResult, type ReplayQuestion,
-} from "../src/question.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { rootBindingBytes } from "../src/program.ts";
+import { isReplayQuestion, questionBasis, questionEvaluation, questionInvocation, questionReplay, questionRequest, questionRequests, questionRevisionColumn, questionRevisions, questionRoot, type MatchQuestionResult, type ReplayQuestion } from "../src/internal/question.ts";
+import { matchReplayQuestion } from "../src/internal/calls.ts";
 import type { Limits } from "../src/limits.ts";
 import type { Decision } from "../src/program.ts";
 import type { Value } from "../src/value.ts";
@@ -16,7 +14,7 @@ import type { Claim } from "./helpers/claims.ts";
 export { claimOf, type Claim } from "./helpers/claims.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
 import { emptyContext, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
-import { basisBytes } from "../src/basis.ts";
+import { basisBytes } from "../src/replay.ts";
 import { rootHex, R_ARG, type Component, type RootSpec } from "./invocation-fixture.ts";
 import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf } from "./root-fixture.ts";
 

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { reportsValue } from "../src/probe.ts";
-import { runProbe, runProgramContext } from "../src/program.ts";
-import { runReplay } from "../src/retain.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { reportsValue } from "../src/coverage.ts";
+import { runProbe, runProgramContext } from "../src/internal/program.ts";
+import { runReplay } from "../src/replay.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { claimOfItems, itemsOf } from "./accord-fixture.ts";
 import { calc } from "./calculation-fixture.ts";
 import { allBodies, allResp, CENSUS, censusInputs, censusRun, holdAt, qAll, storesAt, unavailableAt, type CensusRun } from "./census-fixture.ts";

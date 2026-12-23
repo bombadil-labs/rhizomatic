@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
-import { demandAt } from "../src/demands.ts";
-import { inspectReports, reportAt } from "../src/probe.ts";
-import { linkEntry, linkPosition, type BasisLinks } from "../src/produce.ts";
-import { runProbe, runShared, runStepKind, runInstanceInstruction, type ProgramRun } from "../src/program.ts";
-import { sharedDemands, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
-import { contributorsAt, inspectStrict, strictDemand, type StrictRead } from "../src/strict.ts";
-import {
-  calculationContributors, calculationEntryUses, calculationProbe, calculationProbeReport, calculationProbeUse, calculationProbes, calculationRead,
-  calculationReads, calculationUse, calculationUseKind, calculationUses, type BasisCalculation,
-} from "../src/calculation.ts";
+import { demandAt } from "../src/coverage.ts";
+import { inspectReports, reportAt } from "../src/coverage.ts";
+import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
+import { runProbe, runShared, runStepKind, runInstanceInstruction } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
+import { sharedDemands, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { contributorsAt, inspectStrict, strictDemand, type StrictRead } from "../src/coverage.ts";
+import { calculationContributors, calculationEntryUses, calculationProbe, calculationProbeReport, calculationProbeUse, calculationProbes, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, type BasisCalculation } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 
 /** The steps of one Ready instance: its probe step and its strict step (−1 when fetch is idle). */

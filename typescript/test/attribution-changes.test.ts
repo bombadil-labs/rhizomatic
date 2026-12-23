@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage } from "../src/coverage.ts";
-import { demandAt } from "../src/demands.ts";
-import { runInstruction, runProbe } from "../src/program.ts";
-import { encodeRequest } from "../src/request.ts";
-import { checkResponse, rowEvidence } from "../src/response.ts";
+import { demandAt } from "../src/coverage.ts";
+import { runInstruction, runProbe } from "../src/internal/program.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { checkResponse, rowEvidence } from "../src/coverage.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { inspectStrict, strictMisses } from "../src/strict.ts";
+import { inspectStrict, strictMisses } from "../src/coverage.ts";
 import { itemsOf } from "./accord-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import {

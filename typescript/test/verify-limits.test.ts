@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { compareSupport, SupportReport } from "../src/support.ts";
-import { verifySupport, type ExpectedSide } from "../src/verify.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { compareSupport, SupportReport } from "../src/result.ts";
+import { verifySupport, type ExpectedSide } from "../src/result.ts";
 import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import { measure } from "./support-fixture.ts";

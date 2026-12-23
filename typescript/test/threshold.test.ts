@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/demands.ts";
-import { encodeRequest } from "../src/request.ts";
-import { sequenceStep, sequenceSteps } from "../src/sequence.ts";
-import { contributorsAt, inspectStrict, strictValue } from "../src/strict.ts";
+import { demandAt } from "../src/coverage.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
+import { contributorsAt, inspectStrict, strictValue } from "../src/coverage.ts";
 import { setSize, type Value } from "../src/value.ts";
-import {
-  checkProgram, programInstruction, programPin, runCall, runChild, runInstance, runInstanceInstruction, runInstances, runOperand, runProgramContext, runProgramSlots, runResults, runSequence, type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
-} from "../src/program.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { runCall, runChild, runInstance, runInstanceInstruction, runInstances, runOperand, runProgramContext, runProgramSlots, runSequence, type RunProgramResult } from "../src/internal/program.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runContextIn } from "../src/internal/program.ts";
 import type { Limits } from "../src/limits.ts";

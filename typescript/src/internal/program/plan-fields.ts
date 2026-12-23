@@ -1,10 +1,10 @@
 // Inspection of checked plans and resolved graphs: spec/alg2/11-program-bytes.md.
 
-import type { IndexName } from "../../request.ts";
+import type { IndexName } from "../request.ts";
 import type { CheckedRule, MatchMode, ParameterKind, ValueType } from "../../value.ts";
 import {
   type Body, type DiscoverMode, type ExpressionSpan, type GraphState, type Link, openGraph,
-  openPlan, type OperandLink, type Operation, type ProgramGraph, type ProgramPlan, type ProgramRun,
+  openPlan, type OperandLink, type Operation, type ProgramGraph, type ProgramPlan,
 } from "./state.ts";
 
 

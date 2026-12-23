@@ -1,5 +1,5 @@
 // Preflight and queue for whole and whole-and-parts discovery: spec/alg2/08-discovery.md §2.
-import type { ColumnPrefix } from "../request.ts";
+import type { ColumnPrefix } from "./request.ts";
 import { hasType, isValue, setSize, type Value, type ValueType } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { reachedNodes } from "./value/discovery.ts";

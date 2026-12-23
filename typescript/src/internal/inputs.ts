@@ -3,7 +3,7 @@
 import { setElement, setSize, type Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { hasField, matchesLocation, recordField, sameCanonical, scalarOctets } from "./value/row-match.ts";
-import type { IndexName } from "../request.ts";
+import type { IndexName } from "./request.ts";
 import {
   basisArgument, basisArguments, basisComponent, basisComponents, basisField, basisFields, basisPin, basisPublication, basisPublications,
   basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, isBasis, type BasisItem,

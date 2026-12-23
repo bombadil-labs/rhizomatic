@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { decodeValue } from "../src/value.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { projectEndpoints } from "../src/internal/value/endpoint.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import {
   a, A_SPEC, ar, b, B_SPEC, bs, C, clean, header, HEADER_T, J, K, opt, optP, P, P2, PROOF_T, proofRow, Q, REF_KEY_T, refKey, response, row, sha,
   unhex,

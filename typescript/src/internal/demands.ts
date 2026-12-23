@@ -1,5 +1,5 @@
 // Shared input state across positions of one demand comparison.
-import { isRequest, requestOctets, type Request } from "../request.ts";
+import { isRequest, requestOctets, type Request } from "./request.ts";
 import { Budget } from "./budget.ts";
 import { snapshotRoster, type Entry, type Lookup, type RosterEntry } from "./coverage.ts";
 import { snapshotResponse, type Supplied } from "./response.ts";

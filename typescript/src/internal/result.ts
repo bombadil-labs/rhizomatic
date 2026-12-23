@@ -1,7 +1,7 @@
 // Portable result encoding and decoding: spec/alg2/12-result-bytes.md §§1, 2 and 4.
 
-import { sha256 } from "../assertion.ts";
-import { Reader, Writer } from "../restricted.ts";
+import { sha256 } from "./assertion.ts";
+import { Reader, Writer } from "./restricted.ts";
 import type { Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { labelOrder, readResultRecord, writeResultRecords, type RecordField } from "./value/bytes.ts";

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import type { BasisItem } from "../src/basis.ts";
-import { calculateBasis, type BasisCalculation, type CalculateBasis } from "../src/calculation.ts";
+import type { BasisItem } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation, type CalculateBasis } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
-import { checkBasisInputs, type BasisInputs } from "../src/inputs.ts";
+import { checkBasisInputs, type BasisInputs } from "../src/replay.ts";
 import type { ProgramGraph } from "../src/program.ts";
 import { produce as runProducer, type Inputs } from "./produce-fixture.ts";
 import { fresh } from "./inputs-fixture.ts";

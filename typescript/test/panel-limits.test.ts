@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { checkProgram, runProgramContext, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
-import {
-  checkOperation, checkSummary, inspectGrouping, inspectOrder, inspectPredicate, inspectReducer,
-  runOperation, runSummary, setElement, type ParameterDeclaration, type SummaryRun,
-} from "../src/value.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { checkProgram, type ProgramGraph } from "../src/program.ts";
+import { runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+import { checkOperation, checkSummary, inspectGrouping, inspectOrder, inspectPredicate, inspectReducer, runOperation, runSummary, setElement, type ParameterDeclaration, type SummaryRun } from "../src/value.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";

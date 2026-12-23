@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes, basisDigest, basisField, basisFields, basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/basis.ts";
+import { basisBytes, basisDigest, basisField, basisFields, basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/replay.ts";
 import { resultBytes } from "../src/result.ts";
 import { inspectValue } from "../src/value.ts";
 import {

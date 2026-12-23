@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { graphPrograms, graphProgram, programPin } from "../src/program.ts";
-import { selectionGraph, selectionLinks, selectPublications, type SelectionRefusal, type SelectResult } from "../src/publication.ts";
-import {
-  decodeResult, encodeSelectionRefusal, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength,
-  resultRefusal, type PortableResult,
-} from "../src/result.ts";
+import { selectionGraph, selectionLinks, selectPublications, type SelectionRefusal, type SelectResult } from "../src/program.ts";
+import { decodeResult, encodeSelectionRefusal, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength, resultRefusal, type PortableResult } from "../src/result.ts";
 import {
   at, BODY, choice, COLUMN, GRID, gridCase, H, hex, itemOf, KP, KP3, KP3_CUT, KP3_G3, P, P3, parentOf, PIN, PINNED, PMISSING, PNULL, Q, ROWS, rootOf, S,
   sha, table, tx, unhex, W, ZERO32, type Choice, type Refusal,

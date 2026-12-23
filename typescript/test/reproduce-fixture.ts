@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { encodeRequest, type Request } from "../src/request.ts";
-import { verifyReplay, type VerifyResult } from "../src/reproduce.ts";
+import { encodeRequest, type Request } from "../src/coverage.ts";
+import { verifyReplay, type VerifyResult } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
 import type { RosterEntry } from "../src/coverage.ts";
 import type { Decision } from "../src/program.ts";

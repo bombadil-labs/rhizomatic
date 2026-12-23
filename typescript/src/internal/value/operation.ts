@@ -1,6 +1,6 @@
 // Relation operation checking: spec/alg2/07-relations.md §§1–6.
 
-import { Unimplemented } from "../../restricted.ts";
+import { Unimplemented } from "../../limits.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { LIST, OPTION, RECORD, SET, type Ty, type ValueType } from "./rep.ts";
 import { compareText, typeEqual } from "./order.ts";

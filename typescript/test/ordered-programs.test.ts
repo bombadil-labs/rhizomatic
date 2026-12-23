@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationInstruction, calculationResult } from "../src/calculation.ts";
-import { runCall, runInstanceInstruction, runInstruction, runResults, type ProgramGraph } from "../src/program.ts";
+import { calculationArgument, calculationInstruction, calculationResult } from "../src/replay.ts";
+import { runCall, runInstanceInstruction, runInstruction } from "../src/internal/program.ts";
+import { runResults, type ProgramGraph } from "../src/program.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";

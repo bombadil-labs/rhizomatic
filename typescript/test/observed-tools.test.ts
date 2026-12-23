@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionMisses, correctionStanding } from "../src/correct.ts";
-import { inspectStanding } from "../src/standing.ts";
+import { correctionMisses, correctionStanding } from "../src/internal/correct-api.ts";
+import { inspectStanding } from "../src/internal/standing-handle.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import { encodeRequest } from "../src/request.ts";
-import { rowEvidence } from "../src/response.ts";
-import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
-import { contributorsAt } from "../src/strict.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { rowEvidence } from "../src/coverage.ts";
+import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { contributorsAt } from "../src/coverage.ts";
 import { encodeValue, inspectValue, type Value, type ValueInput } from "../src/value.ts";
-import {
-  programInstruction, runCandidate, runCorrection, runInstanceInstruction, runPlan, runProgramContext, runProgramObserved, runResults, runShared, runStepInstruction, type Decision, type ObservedResult, type ProgramGraph, type ProgramRun,
-} from "../src/program.ts";
-import { compareObservations, observationField, observationFields, observationForm, projectObservation, type Observation } from "../src/observation.ts";
+import { programInstruction, runCandidate, runPlan, runProgramObserved, runResults, type Decision, type ObservedResult, type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { runCorrection, runInstanceInstruction, runProgramContext, runShared, runStepInstruction } from "../src/internal/program.ts";
+import { compareObservations, observationField, observationFields, observationForm, projectObservation, type Observation } from "../src/result.ts";
 import { arrayItems } from "./computed-fixture.ts";
 import { fresh } from "./computed-fixture.ts";
 import { hd } from "./hand.ts";

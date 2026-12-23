@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
+import { basisBytes } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import { verifyReplay } from "../src/reproduce.ts";
+import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
+import { verifyReplay } from "../src/replay.ts";
 import { A as A_BODY, clean, hex, J, K, sha, unhex } from "./hand.ts";
 import { C_BODY, evaluationHex, O_BODY, O_REF, X } from "./replay-fixture.ts";
 import { H, nineInputs, nineRoot, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, X2 } from "./retain-cases.ts";

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Decision, Restriction } from "../src/program.ts";
-import { selectPublications } from "../src/publication.ts";
-import { decodeInvocation } from "../src/invocation.ts";
-import { bindRoot, compareRoot, isRootBinding, rootBindingBytes } from "../src/root.ts";
+import { selectPublications } from "../src/program.ts";
+import { decodeInvocation } from "../src/program.ts";
+import { bindRoot, compareRoot, isRootBinding, rootBindingBytes } from "../src/program.ts";
 import {
   A_PUBLISHED, A_SPEC, C_PUBLISHED, C_SPEC, D_PUBLISHED, E_PUBLISHED, E_SPEC, rootHex, rootItems, R_ARG, callHex, C_DIGEST, ar,
   type RootSpec,

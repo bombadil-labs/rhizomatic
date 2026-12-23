@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisRequest, basisRequests } from "../src/basis.ts";
+import { basisRequest, basisRequests } from "../src/replay.ts";
 import { encodeFile } from "../src/file.ts";
 import type { Decision } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { replayRecordBasis } from "../src/retain.ts";
+import { replayRecordBasis } from "../src/replay.ts";
 import { encodeValue, encodeValuePair } from "../src/value.ts";
 import { questionParts } from "./retain-fixture.ts";
 import {

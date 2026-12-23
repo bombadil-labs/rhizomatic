@@ -1,8 +1,8 @@
 // Coverage traversal for one pinned question: spec/alg2/06-receipts.md §§2–4.
 import { decodeEvidenceIn, type DecodeEvidenceResult, type Qualification } from "./evidence.ts";
-import { checkProof } from "../proof.ts";
-import { isRequest, sameRequest, type Request } from "../request.ts";
-import { compareBytes, equal } from "../restricted.ts";
+import { checkProof } from "./proof.ts";
+import { isRequest, sameRequest, type Request } from "./request.ts";
+import { compareBytes, equal } from "./restricted.ts";
 import { Budget } from "./budget.ts";
 import { latin1 } from "./octets.ts";
 

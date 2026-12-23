@@ -1,7 +1,7 @@
 // Portable comparisons of declared support: spec/alg2/10-observations.md §4 and 12-result-bytes.md §§3–4.
 
-import { sha256 } from "../assertion.ts";
-import { equal, Reader } from "../restricted.ts";
+import { sha256 } from "./assertion.ts";
+import { equal, Reader } from "./restricted.ts";
 import type { Value, ValueType } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { labelOrder } from "./value/bytes.ts";

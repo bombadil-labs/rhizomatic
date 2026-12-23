@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
-import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
+import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import { runInstruction } from "../src/internal/program.ts";
+import { runResults, type ProgramRun } from "../src/program.ts";
 import { inspectValue, makeValue, type OperationRun } from "../src/value.ts";
 import { positionsOf, type Path } from "./reach-paths.ts";
 import { calculated, stage } from "./calculation-fixture.ts";

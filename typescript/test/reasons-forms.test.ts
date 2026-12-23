@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import * as calculationModule from "../src/calculation.ts";
+import * as calculationModule from "../src/replay.ts";
 import * as internalCalculation from "../src/internal/calculation.ts";
-import { calculationSiteItems, calculationTestItems, type BasisCalculation } from "../src/calculation.ts";
-import { correctionJudgment } from "../src/correct.ts";
-import { runCorrection } from "../src/program.ts";
+import { calculationSiteItems, calculationTestItems, type BasisCalculation } from "../src/replay.ts";
+import { correctionJudgment } from "../src/internal/correct-api.ts";
+import { runCorrection } from "../src/internal/program.ts";
 import { ItemInspection, judgmentSiteItems, judgmentTestItems, type RuleJudgment } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";

@@ -1,6 +1,6 @@
 // Individually valid response and sealed rows: spec/alg2/04-coverage.md §4 and 06-receipts.md §4.
 
-import { isRequest, type Request } from "../../request.ts";
+import { isRequest, type Request } from "../request.ts";
 import type { Value } from "../../value.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { type Answer, implied } from "../implied.ts";

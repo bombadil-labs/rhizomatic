@@ -1,6 +1,6 @@
 // Reproducing a prior report from recipient choices: spec/alg2/15-replay.md §4.
 
-import { encodeRequest, type Request } from "../request.ts";
+import { encodeRequest, type Request } from "./request.ts";
 import { registerGate } from "./acquire.ts";
 import type { Candidates } from "./coverage.ts";
 import { listedEvidence } from "./listed.ts";

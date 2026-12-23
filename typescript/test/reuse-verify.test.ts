@@ -1,22 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisField, basisFields, basisRequest, basisRestriction, decodeBasis, projectBasis } from "../src/basis.ts";
-import {
-  calculateBasis, calculationField, calculationContributors, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses,
-} from "../src/calculation.ts";
-import { decodeEvidence } from "../src/evidence.ts";
+import { basisField, basisFields, basisRequest, basisRestriction, decodeBasis, projectBasis } from "../src/replay.ts";
+import { calculateBasis, calculationField, calculationContributors, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
+import { decodeEvidence } from "../src/coverage.ts";
 import { encodeFile } from "../src/file.ts";
-import { checkBasisInputs, inputsChild } from "../src/inputs.ts";
-import { linkPosition } from "../src/produce.ts";
-import { runCandidate, runInstanceInstruction, runResult, runShared, runStepInstance, runStepInstruction } from "../src/program.ts";
-import { rowEvidence } from "../src/response.ts";
-import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount } from "../src/shared.ts";
-import { contributorsAt, strictValue } from "../src/strict.ts";
+import { checkBasisInputs, inputsChild } from "../src/replay.ts";
+import { linkPosition } from "../src/replay.ts";
+import { runCandidate, runResult } from "../src/program.ts";
+import { runInstanceInstruction, runShared, runStepInstance, runStepInstruction } from "../src/internal/program.ts";
+import { rowEvidence } from "../src/coverage.ts";
+import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
+import { contributorsAt, strictValue } from "../src/coverage.ts";
 import { encodeValue, inspectValue, setElement } from "../src/value.ts";
-import { selectionGraph } from "../src/publication.ts";
+import { selectionGraph } from "../src/program.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, replayItemBytes } from "../src/replay.ts";
-import { identityBytes as invocationBytes } from "../src/invocation.ts";
-import { basisBytes } from "../src/basis.ts";
+import { identityBytes as invocationBytes } from "../src/program.ts";
+import { basisBytes } from "../src/replay.ts";
 import { resultBytes } from "../src/result.ts";
 import { fieldOf, Lookups, rowRefs } from "../trials/handoff/check.ts";
 import { membersOf } from "./export-fixture.ts";

@@ -1,6 +1,6 @@
 // Sealed observations at Answer and Candidates levels: spec/alg2/10-observations.md §1 and 12-result-bytes.md §§1–2.
 
-import { Unimplemented } from "../restricted.ts";
+import { Unimplemented } from "../limits.ts";
 import { type Value } from "../value.ts";
 import { compareValuesIn } from "./value/inspect.ts";
 import { freshBudget, type Limits } from "./budget.ts";

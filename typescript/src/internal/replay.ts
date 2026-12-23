@@ -1,7 +1,7 @@
 // Standalone evaluation and Replay items: spec/alg2/15-replay.md §§1–3 and 5.
 
-import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
-import { Reader } from "../restricted.ts";
+import { isIndexName, keyResponseType, type IndexName } from "./request.ts";
+import { Reader } from "./restricted.ts";
 import type { Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import {

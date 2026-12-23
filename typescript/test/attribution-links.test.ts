@@ -1,23 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeAssertion } from "../src/assertion.ts";
-import { basisRequest } from "../src/basis.ts";
-import {
-  calculationContributors, calculationEntryUses, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbes, calculationProbeUse, calculationQuestion,
-  calculationRange, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses,
-} from "../src/calculation.ts";
+import { basisRequest } from "../src/replay.ts";
+import { calculationContributors, calculationEntryUses, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbes, calculationProbeUse, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import { demandAt } from "../src/demands.ts";
-import { inspectReports, reportAt } from "../src/probe.ts";
-import { linkCount, linkEntry, linkPosition } from "../src/produce.ts";
-import { verifyProof } from "../src/proof.ts";
-import { runInstruction, runProbe, runShared, runStepKind } from "../src/program.ts";
+import { demandAt } from "../src/coverage.ts";
+import { inspectReports, reportAt } from "../src/coverage.ts";
+import { linkCount, linkEntry, linkPosition } from "../src/replay.ts";
+import { verifyProof } from "../src/assertion.ts";
+import { runInstruction, runProbe, runShared, runStepKind } from "../src/internal/program.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests } from "../src/replay.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { encodeRequest } from "../src/request.ts";
-import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/retain.ts";
-import { sharedEntries, sharedEntry, sharedEntryFields, sharedUseCount, sharedUses } from "../src/shared.ts";
-import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
+import { sharedEntries, sharedEntry, sharedEntryFields, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/coverage.ts";
 import { encodeValuePair } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { proofOf, refKey, unhex } from "./hand.ts";

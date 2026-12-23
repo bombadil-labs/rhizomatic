@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import { replayRecordRoot } from "../src/retain.ts";
-import {
-  authenticationBody, authenticationOccurrence, authenticationOccurrences, bodyAuthentication, bodyOccurrence, checkListedCoverage, isListedCoverage, ListedCoverage, listedBody, listedEntry, listedIssuer, listedOccurrence, listedQuestion,
-} from "../src/listed.ts";
-import { isRequest } from "../src/request.ts";
+import { basisBytes } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
+import { replayRecordRoot } from "../src/replay.ts";
+import { authenticationBody, authenticationOccurrence, authenticationOccurrences, bodyAuthentication, bodyOccurrence, checkListedCoverage, isListedCoverage, ListedCoverage, listedBody, listedEntry, listedIssuer, listedOccurrence, listedQuestion } from "../src/internal/listed.ts";
+import { isRequest } from "../src/coverage.ts";
 import { A as A_BODY } from "./hand.ts";
 import { C_BODY, C_REF, evaluationHex, O_BODY, O_REF, TWO_SPEC, X, Y } from "./replay-fixture.ts";
 import { retain, valueOf } from "./retain-fixture.ts";

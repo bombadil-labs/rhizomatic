@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Column, StrictAnswer } from "../src/acquire.ts";
+import type { Column, StrictAnswer } from "../src/coverage.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
-import { encodeRequest, isRequest } from "../src/request.ts";
+import { encodeRequest, isRequest } from "../src/coverage.ts";
 import {
   ar, author, bs, clean, COVERAGE, HEADER_T, hex, J, K, NULL, OBSERVATION, observation, PROOF_T, proofRow, qHex, rec, receipt,
   REF_KEY_T, refKey, response, row, sha, tx, unhex, VECTORS, wrap, header, type BodySpec,

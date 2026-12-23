@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { observationField, observationForm, observationLabels } from "../src/observation.ts";
+import { observationField, observationForm, observationLabels } from "../src/result.ts";
 import { runResults, type Decision } from "../src/program.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { ask, checkMatch, itemsOf } from "./question-fixture.ts";
 import { answersOf, type Verified } from "./reproduce-fixture.ts";

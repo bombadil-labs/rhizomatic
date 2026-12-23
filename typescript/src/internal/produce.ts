@@ -1,8 +1,8 @@
 // Producing a Basis from one authorized success: spec/alg2/14-basis.md §§1–2.
 
-import type { DemandEntry } from "../demands.ts";
-import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
-import { equal, Writer } from "../restricted.ts";
+import type { DemandEntry } from "./demands.ts";
+import { requestQuestion, prefixItems, type ColumnPrefix } from "./request.ts";
+import { equal, Writer } from "./restricted.ts";
 import { type Value } from "../value.ts";
 import { encodeValuePairIn } from "./value/bytes.ts";
 import { Budget } from "./budget.ts";

@@ -1,8 +1,8 @@
 // Inspection of a run's instances, instructions, slots, steps and entries: spec/alg2/09-programs.md.
 
-import type { IndexName } from "../../request.ts";
-import type { Sequence } from "../../sequence.ts";
-import type { StrictRead } from "../../strict.ts";
+import type { IndexName } from "../request.ts";
+import type { Sequence } from "../sequence-api.ts";
+import type { StrictRead } from "../strict.ts";
 import {
   type ItemInspection, type OperationRun, ruleCorrelateOperand, ruleOperand,
   type SummaryRun, type Value, type ValuesRun,
@@ -10,8 +10,8 @@ import {
 import { prepareArgumentItems } from "../value/item.ts";
 import {
   type Correction, correctionDemandOf, correctionRead, correctionReadOf, correctionSourceReadOf,
-} from "../../correct.ts";
-import { sharedEntries, type SharedKind, type SharedRun } from "../../shared.ts";
+} from "../correct-api.ts";
+import { sharedEntries, type SharedKind, type SharedRun } from "../shared-api.ts";
 import {
   boundByName, type DiscoverMode, type InstanceState, type InstructionRun, openRun,
   type OperandLink, type ProgramGraph, type ProgramPlan, type ProgramRun, type RunState,
@@ -267,7 +267,7 @@ export function runStepKind(run: ProgramRun, step: number): "read" | "correct" |
 
 export function runProbe(run: ProgramRun, step: number): {
   readonly index: IndexName; readonly keys: Value; readonly slot: number; readonly columns: number[]; readonly names: string[];
-  readonly demands: import("../../demands.ts").Demands; readonly reports: import("../../probe.ts").ProbeReports; readonly entries: number[];
+  readonly demands: import("../demands.ts").Demands; readonly reports: import("../probe.ts").ProbeReports; readonly entries: number[];
 } {
   const r = openRun(run);
   if (Object.is(step, -0)) throw new RangeError("a probe step cannot be negative zero");

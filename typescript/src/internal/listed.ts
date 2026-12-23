@@ -3,13 +3,13 @@
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, type ReplayItem } from "./replay.ts";
 import { isReplayQuestion, questionEvaluation, questionRequest, type ReplayQuestion } from "./question.ts";
 import { snapshotRoster, type Candidates, type Disposition, type Entry, type Kept, type Lookup, type RosterEntry } from "./coverage.ts";
-import { Budget } from "./budget.ts";
+import { Budget, freshBudget, type Limits } from "./budget.ts";
 import { runListedJoint } from "./decisions.ts";
 import type { Snap } from "./demands.ts";
-import type { Qualification } from "../evidence.ts";
-import { checkProof } from "../proof.ts";
-import { requestOctets, type Request } from "../request.ts";
-import { equal } from "../restricted.ts";
+import type { Qualification } from "./evidence.ts";
+import { checkProof } from "./proof.ts";
+import { requestOctets, type Request } from "./request.ts";
+import { equal } from "./restricted.ts";
 import { copy, latin1, sameOctets } from "./octets.ts";
 import { position } from "./host.ts";
 
@@ -337,4 +337,8 @@ function slot(proof: Uint8Array, at: number, expected: Uint8Array): boolean {
   if (proof.length !== 167) return false;
   for (let i = 0; i < 32; i += 1) if (proof[at + i] !== expected[i]) return false;
   return true;
+}
+
+export function checkListedCoverage(description: ReplayQuestion, roster: Roster, resolve: Resolve, limits?: Limits): ListedResult {
+  return checkListedIn(description, roster, resolve, freshBudget(limits));
 }

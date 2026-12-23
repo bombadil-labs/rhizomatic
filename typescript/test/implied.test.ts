@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
-import {
-  checkImplied, compareDemands, type Demand, demandAt, demandCount, Demands,
-} from "../src/demands.ts";
+import { checkImplied, compareDemands, type Demand } from "../src/internal/demands-api.ts";
+import { demandAt, demandCount, Demands } from "../src/coverage.ts";
 import { runImplied } from "../src/internal/decisions.ts";
-import { inspectRequest, makeRequest, requestScope } from "../src/request.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
+import { inspectRequest, makeRequest } from "../src/coverage.ts";
+import { requestScope } from "../src/internal/request.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
 import {
   A, A_SPEC, ALL_KEY, ALL_KEY_T, AUTHOR_KEY_T, B, B_SPEC, C, C1, C2, CBOR, COVERAGE, E, HEADER_T, INCOMING_T,
   J, K, L, LOCATION_KEY_T, M, MA, MA_SPEC, MB, MB_SPEC, M_SPEC, N, N_SPEC, NULL, O1, O1_PROOF, O1_SPEC, OBSERVATION, P, P2, POINTER_T,

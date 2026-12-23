@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { makeValue, type Value, type ValueType } from "../src/value.ts";
-import { decodeInvocation } from "../src/invocation.ts";
-import { runProgram, runResults as runResultsOf, type Decision } from "../src/program.ts";
-import { selectionGraph as selectionGraphOf } from "../src/publication.ts";
-import { compareRoot, rootBindingBytes } from "../src/root.ts";
+import { decodeInvocation } from "../src/program.ts";
+import { runProgram } from "../src/internal/program.ts";
+import { runResults as runResultsOf, type Decision } from "../src/program.ts";
+import { selectionGraph as selectionGraphOf } from "../src/program.ts";
+import { compareRoot, rootBindingBytes } from "../src/program.ts";
 import { E_SPEC, R_ARG, rootHex, int, type RootSpec } from "./invocation-fixture.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import {

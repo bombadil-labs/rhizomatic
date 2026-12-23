@@ -1,7 +1,7 @@
 // Shared comparison across supplied reads, discoveries, probes and corrections.
-import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../request.ts";
-import { type StrictRead } from "../strict.ts";
-import { type ProbeReports } from "../probe.ts";
+import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "./request.ts";
+import { type StrictRead } from "./strict.ts";
+import { type ProbeReports } from "./probe.ts";
 import { hasType, isValue, setSize, type BoundRule, type Value } from "../value.ts";
 import { assembleStrictIn } from "./strict.ts";
 import { assembleReportsIn } from "./probe.ts";

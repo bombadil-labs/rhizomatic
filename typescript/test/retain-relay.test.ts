@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import { rootBindingBytes, rootBindingSelection } from "../src/root.ts";
+import { basisBytes } from "../src/replay.ts";
+import { rootBindingBytes, rootBindingSelection } from "../src/program.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
+import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/replay.ts";
 import { graphProgram, graphPrograms, programBytes } from "../src/program.ts";
-import { publicationBytes, selectionGraph, selectionLinks, selectionPath, selectionPublication } from "../src/publication.ts";
+import { publicationBytes, selectionGraph, selectionLinks, selectionPath, selectionPublication } from "../src/program.ts";
 import { ar, bs, hex, sha, tx, unhex } from "./hand.ts";
 import {
   choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, quiet, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf,

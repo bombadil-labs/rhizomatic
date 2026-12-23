@@ -6,10 +6,8 @@ import {
   BODY, BR, choice, DEST_PIN, digitChoice, generation3, H, ORIGINAL, P, PATHS, PIN, publish, Q, REF, table, THREE, W, withImports, ZERO32,
   type Choice,
 } from "./publication-fixture.ts";
-import {
-  isSelection, publicationContents, publicationRef, selectionArrivals, selectionBody, selectionGraph, selectionLink, selectionLinks, selectionPath, selectionPublication, selectPublications, type SelectResult,
-} from "../src/publication.ts";
-import { decodeInvocation, invocationPublication, invocationPublications } from "../src/invocation.ts";
+import { isSelection, publicationContents, publicationRef, selectionArrivals, selectionBody, selectionGraph, selectionLink, selectionLinks, selectionPath, selectionPublication, selectPublications, type SelectResult } from "../src/program.ts";
+import { decodeInvocation, invocationPublication, invocationPublications } from "../src/program.ts";
 import { graphImport, graphProgram, graphPrograms, programBytes, programPin } from "../src/program.ts";
 
 const u = unhex;

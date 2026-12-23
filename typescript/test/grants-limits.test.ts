@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { checkProgram, programInstruction, runProgramContext, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
+import { checkProgram, programInstruction, type ProgramGraph } from "../src/program.ts";
+import { runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
 import { bindRule, ruleOperands, type Value } from "../src/value.ts";
 import { bindProgramRule } from "../src/internal/value/rule.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { labOf, tableOf } from "./handoff-fixture.ts";
-import { calculationExists, calculationPair } from "../src/calculation.ts";
+import { calculationExists, calculationPair } from "../src/replay.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { retain, valueOf } from "./retain-fixture.ts";
 import { HEADER_T as HEADER_T_HEX, tx } from "./hand.ts";

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type CallTrace } from "../src/calls.ts";
-import { calculationInstruction } from "../src/calculation.ts";
+import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type CallTrace } from "../src/program.ts";
+import { calculationInstruction } from "../src/replay.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { runCall, runInstances, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { runCall, runInstances } from "../src/internal/program.ts";
+import { type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";

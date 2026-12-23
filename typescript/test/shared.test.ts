@@ -1,18 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionReadContributors, correctionReadOf, correctionReadRow,
-  correctionVisit, inspectCorrection, type Correction,
-} from "../src/correct.ts";
-import { demandAt, demandCount } from "../src/demands.ts";
-import { encodeRequest } from "../src/request.ts";
-import { inspectResponse } from "../src/response.ts";
-import {
-  acquireShared, isSharedRun, sharedDemands, sharedEntries, sharedEntry, sharedEntryFields, sharedNames, sharedStep, sharedSteps, sharedUse,
-  sharedUseCount, sharedUses, type SharedResult, type SharedRun, type SharedStep,
-} from "../src/shared.ts";
-import { inspectStanding, standingDecision } from "../src/standing.ts";
-import { strictValue } from "../src/strict.ts";
+import { correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionReadContributors, correctionReadOf, correctionReadRow, correctionVisit, inspectCorrection, type Correction } from "../src/internal/correct-api.ts";
+import { demandAt, demandCount } from "../src/coverage.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { inspectResponse } from "../src/coverage.ts";
+import { acquireShared, isSharedRun, sharedDemands, sharedEntries, sharedEntry, sharedEntryFields, sharedNames, sharedStep, sharedSteps, sharedUse, sharedUseCount, sharedUses, type SharedResult, type SharedRun, type SharedStep } from "../src/internal/shared-api.ts";
+import { inspectStanding, standingDecision } from "../src/internal/standing-handle.ts";
+import { strictValue } from "../src/coverage.ts";
 import { inspectJudgment } from "../src/value.ts";
 import { section } from "./slots-fixture.ts";
 import { guarded } from "./threshold-fixture.ts";

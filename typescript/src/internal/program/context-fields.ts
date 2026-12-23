@@ -1,6 +1,6 @@
 // Inspection of a run's context, decisions and observed level: spec/alg2/09-programs.md.
 
-import { type Cutoff, inspectPrefix } from "../../request.ts";
+import { type Cutoff, inspectPrefix } from "../request.ts";
 import type { Value } from "../../value.ts";
 import {
   type ContextState, type DeclaredState, type ObservedState, openRun, type OperandLink,

@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import {
-  decodeAssertion,
-  encodeAssertion,
-  type AssertionBody,
-  type Pointer,
-  type Target,
-} from "../src/assertion.ts";
+import { decodeAssertion, encodeAssertion, type AssertionBody, type Pointer, type Target } from "../src/assertion.ts";
 import { corpusRows, dir, inventoryFailures, raw, runner, suite, write, type Row } from "./claim-corpus.ts";
 import { A_REF, B_REF, h } from "./helpers/cbor.ts";
 import { hex } from "./hand.ts";

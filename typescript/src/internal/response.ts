@@ -1,9 +1,9 @@
 // Individual response check: spec/alg2/04-coverage.md §4.
 import { decodeAssertionIn, GENERATION, PROFILE, type AssertionBody, type Target } from "./assertion.ts";
 import type { Coverage, CoverageFields } from "./decisions/coverage.ts";
-import { checkProof } from "../proof.ts";
-import { inspectRequest, responseType, sameRequest, type Request } from "../request.ts";
-import { equal } from "../restricted.ts";
+import { checkProof } from "./proof.ts";
+import { inspectRequest, responseType, sameRequest, type Request } from "./request.ts";
+import { equal } from "./restricted.ts";
 import { inspectValue, type Value, type ValueInput } from "../value.ts";
 import { decodeValueIn } from "./value/bytes.ts";
 import { Budget } from "./budget.ts";

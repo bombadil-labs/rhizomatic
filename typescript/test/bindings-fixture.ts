@@ -1,12 +1,12 @@
-import { runCalls, traceEntries, traceRoot } from "../src/calls.ts";
-import type { CallTrace } from "../src/calls.ts";
-import { basisBytes, type BasisItem } from "../src/basis.ts";
-import { runBasis, type BasisLinks } from "../src/produce.ts";
+import { runCalls, traceEntries, traceRoot } from "../src/program.ts";
+import type { CallTrace } from "../src/program.ts";
+import { basisBytes, type BasisItem } from "../src/replay.ts";
+import { runBasis, type BasisLinks } from "../src/replay.ts";
 import type { Decision, ProgramRun, Restriction } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import type { Observation } from "../src/observation.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import { replayRecordRoot } from "../src/retain.ts";
+import type { Observation } from "../src/result.ts";
+import { rootBindingBytes } from "../src/program.ts";
+import { replayRecordRoot } from "../src/replay.ts";
 import { basisHex, EMPTY_RECORD, type Component4, type Entry } from "./basis-fixture.ts";
 import { ar, clean, hex, K, sha, tx } from "./hand.ts";
 import {

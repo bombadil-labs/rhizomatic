@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import { replayRecordRoot } from "../src/retain.ts";
-import { bodyAuthentication, listedBody, listedEntry, listedIssuer } from "../src/listed.ts";
+import { basisBytes } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
+import { replayRecordRoot } from "../src/replay.ts";
+import { bodyAuthentication, listedBody, listedEntry, listedIssuer } from "../src/internal/listed.ts";
 import { response, INCOMING_T, POINTER_T, OBSERVATION, observation, wrap, author } from "./hand.ts";
 import { bodyResp, proofResp } from "./policy-fixture.ts";
 import { FIVE, handoffFile } from "./replay-fixture.ts";

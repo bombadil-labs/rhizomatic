@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses, calculationHits, calculationInputs, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, calculationVertex, isBasisCalculation, type BasisCalculation,
-} from "../src/calculation.ts";
-import { inputsComponent, inputsMember } from "../src/inputs.ts";
+import { calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses, calculationHits, calculationInputs, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, calculationVertex, isBasisCalculation, type BasisCalculation } from "../src/replay.ts";
+import { inputsComponent, inputsMember } from "../src/replay.ts";
 import { bindRule, checkRule, encodeValue, judgeRule, makeValue, setSize, type Value } from "../src/value.ts";
 import { ar, bs, hex, INCOMING_T, K, sha, tg, tx } from "./hand.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";

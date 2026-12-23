@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { acquire, type Column } from "../src/acquire.ts";
+import { acquire, type Column } from "../src/coverage.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import { demandAt, demandCount } from "../src/demands.ts";
+import { demandAt, demandCount } from "../src/coverage.ts";
 import * as decisions from "../src/internal/decisions.ts";
 import { runSequence } from "../src/internal/decisions.ts";
-import { assembleReports, inspectReports, reportAt, reportsValue } from "../src/probe.ts";
-import { encodeRequest, type Request } from "../src/request.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  acquireSequence, isSequence, type SequenceResult, type SequenceStep,
-  sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps, type Sequence,
-} from "../src/sequence.ts";
-import { assembleStrict, type StrictRead, strictMisses } from "../src/strict.ts";
+import { assembleReports } from "../src/internal/probe.ts";
+import { inspectReports, reportAt, reportsValue } from "../src/coverage.ts";
+import { encodeRequest, type Request } from "../src/coverage.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { acquireSequence, isSequence, type SequenceResult, type SequenceStep, sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps, type Sequence } from "../src/internal/sequence-api.ts";
+import { assembleStrict } from "../src/internal/strict.ts";
+import { type StrictRead, strictMisses } from "../src/coverage.ts";
 import type { Value, ValueInput } from "../src/value.ts";
 import {
   a, A, ALL_KEY, ALL_KEY_T, ar, author, B, b, clean, COVERAGE, HEADER_T, hex, INCOMING_T, incomingKey, J, K, lab, LOCATION_KEY_T,

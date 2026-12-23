@@ -1,7 +1,7 @@
 // AT JSON record carriage for one member: spec/alg2/17-at-records.md §§1–3 and 5.
 
-import { ExecutionLimit } from "./restricted.ts";
-import { resolveLimits, type Limits } from "./internal/budget.ts";
+import { ExecutionLimit } from "../limits.ts";
+import { resolveLimits, type Limits } from "./budget.ts";
 import {
   blobRecord,
   checkRecord,

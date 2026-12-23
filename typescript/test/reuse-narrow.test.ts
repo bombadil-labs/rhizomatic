@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes, basisField, basisRequest, decodeBasis } from "../src/basis.ts";
-import { calculateBasis, calculationProbeUse, calculationUse, calculationUseKind, calculationUses } from "../src/calculation.ts";
-import { runCalls, traceDigest, traceEntries } from "../src/calls.ts";
-import { checkBasisInputs } from "../src/inputs.ts";
-import { selectionGraph } from "../src/publication.ts";
-import { replayRecordBasis, replayRecordReplay } from "../src/retain.ts";
+import { basisBytes, basisField, basisRequest, decodeBasis } from "../src/replay.ts";
+import { calculateBasis, calculationProbeUse, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
+import { runCalls, traceDigest, traceEntries } from "../src/program.ts";
+import { checkBasisInputs } from "../src/replay.ts";
+import { selectionGraph } from "../src/program.ts";
+import { replayRecordBasis, replayRecordReplay } from "../src/replay.ts";
 import { decodeReplayItem, evaluationRequest, replayItemBytes, replayItemDigest } from "../src/replay.ts";
 import { encodeValue, inspectValue, type ValueInput } from "../src/value.ts";
 import { fieldOf, Lookups } from "../trials/handoff/check.ts";
@@ -16,7 +16,7 @@ import { CALLS, choiceOf, committed, exportWith, FILES, pinsAt, policyOf, qBytes
 import {
   emptyRecord, type Grant, LIMITS, type Logged, type NarrowChoice, narrowTable, receive, ReuseWork, runNarrow, verifyReceived, type Verified,
 } from "./reuse-recipient.ts";
-import { exportReplay } from "../src/export.ts";
+import { exportReplay } from "../src/file.ts";
 
 const exportOf = (x: Case): Uint8Array => {
   const r = exportWith(succeed(x).record).r;

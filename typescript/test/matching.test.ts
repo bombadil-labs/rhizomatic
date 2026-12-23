@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import {
-  bindRule, BoundRule, checkExpression, checkOperation, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentTest, RuleJudgment, rulePair, ruleParameter, ruleTest, Value, type Binding, type ParameterDeclaration, type RuleDisposition,
-} from "../src/value.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { type Target } from "../src/assertion.ts";
+import { bindRule, BoundRule, checkExpression, checkOperation, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentTest, RuleJudgment, rulePair, ruleParameter, ruleTest, Value, type Binding, type ParameterDeclaration, type RuleDisposition } from "../src/value.ts";
 import { ar, bs, int, opt, rec, sha, tg, tx } from "./hand.ts";
 import { caseOf, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
 import { bindTo, invalidRule, rulePlan } from "./helpers/rules.ts";

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
+import { basisBytes } from "../src/replay.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import { B as B_BODY, hex, J, K, sha, unhex } from "./hand.ts";
 import { E_DIGEST } from "./basis-fixture.ts";
 import { C_BODY, C_REF, evaluationHex, O_BODY, O_REF, ONE, TWO, TWO_SPEC, X, Y } from "./replay-fixture.ts";
@@ -11,7 +11,7 @@ import { H, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
 import { retain } from "./retain-fixture.ts";
 import { claimOf, type Claim } from "./question-fixture.ts";
 import { clean, pin, sized } from "./listed-fixture.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { answersOf, collection, heldOf, nothing, verifyClaim, type Held } from "./reproduce-fixture.ts";
 
 

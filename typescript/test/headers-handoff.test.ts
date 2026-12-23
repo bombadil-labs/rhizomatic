@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import {
-  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationUseKind, calculationUses, calculationVertex,
-} from "../src/calculation.ts";
-import { correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionStanding, correctionVisit, inspectCorrection } from "../src/correct.ts";
-import { inspectStanding, standingTarget } from "../src/standing.ts";
-import { checkBasisInputs } from "../src/inputs.ts";
-import { runCorrection, runShared } from "../src/program.ts";
-import { linkPosition } from "../src/produce.ts";
-import { selectionGraph } from "../src/publication.ts";
-import { sharedUse, sharedUseCount } from "../src/shared.ts";
+import { basisBytes } from "../src/replay.ts";
+import { calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationUseKind, calculationUses, calculationVertex } from "../src/replay.ts";
+import { correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionStanding, correctionVisit, inspectCorrection } from "../src/internal/correct-api.ts";
+import { inspectStanding, standingTarget } from "../src/internal/standing-handle.ts";
+import { checkBasisInputs } from "../src/replay.ts";
+import { runCorrection, runShared } from "../src/internal/program.ts";
+import { linkPosition } from "../src/replay.ts";
+import { selectionGraph } from "../src/program.ts";
+import { sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
 import { inspectJudgment } from "../src/value.ts";
 import { hex, sha, withdrawalMember } from "./basis-fixture.ts";
 import { ma, mb, m as M_REF, n as N_REF } from "./hand.ts";

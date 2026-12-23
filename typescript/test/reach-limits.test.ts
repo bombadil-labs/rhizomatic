@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { runCall, runInstanceInstruction, runProgramContext, type ProgramRun } from "../src/program.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { runCall, runInstanceInstruction, runProgramContext } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { checkOperation, makeValue, runOperation, type CheckedOperation, type OperationRun } from "../src/value.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { B, bool, list, num, record, set, T, text, type Ty } from "./helpers/types.ts";

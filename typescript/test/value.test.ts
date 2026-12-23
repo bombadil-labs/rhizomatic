@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import {
-  compareValues, inspectValue, makeValue, memberOf, sameType, Value, type Ordering,
-} from "../src/value.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { type Target } from "../src/assertion.ts";
+import { compareValues, inspectValue, makeValue, memberOf, sameType, Value, type Ordering } from "../src/value.ts";
 import { B, bool, list, N, none, num, option, record, set, some, T, target, text, tuple, type Ty } from "./helpers/types.ts";
 
 const octets = (...values: number[]): Uint8Array => Uint8Array.from(values);

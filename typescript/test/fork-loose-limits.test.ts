@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { basisRequest } from "../src/basis.ts";
+import { basisRequest } from "../src/replay.ts";
 import { evaluationRequest } from "../src/replay.ts";
 import {
   choices, claimOf, connectRun, deliver, EXTRA, extraFile, FILES, grantFor, GRANTS, LOOSE, pinRows, TOOLS, unassigned, unhex,
@@ -269,8 +269,8 @@ describe("what the recipient can reach", () => {
     }
     const names = [...seen.values()].map((u) => u.pathname.replace(/^.*\/typescript\//, ""));
     assert.deepEqual(names.filter((n) => n.startsWith("test/")).sort(), ["test/fork-loose-recipient.ts", "test/reuse-recipient.ts"]);
-    assert.ok(names.includes("src/retain.ts") && names.includes("src/reproduce.ts"));
-    assert.ok(!names.includes("src/export.ts"));
+    assert.ok(names.includes("src/replay.ts") && names.includes("src/internal/retain.ts") && names.includes("src/internal/calls.ts"));
+    assert.ok(!names.some((n) => n.includes("fixture") || n.includes("sender")));
     assert.deepEqual([...outside].sort(), ["@noble/ed25519", "node:buffer", "node:crypto"], "hashing and signatures alone");
   });
   test("no choice names Loose's file, its Replay or its results", () => {

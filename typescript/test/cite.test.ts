@@ -1,22 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisRequest } from "../src/basis.ts";
+import { basisRequest } from "../src/replay.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
-import {
-  calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation,
-} from "../src/calculation.ts";
-import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance } from "../src/calls.ts";
-import {
-  runCall, runChild, runEntries, runEntry, runInstanceInstruction, runInstances, runInstruction, runResults, runSequence, runStepInstance,
-  type ProgramRun,
-} from "../src/program.ts";
+import { calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance } from "../src/program.ts";
+import { runCall, runChild, runEntries, runEntry, runInstanceInstruction, runInstances, runInstruction, runSequence, runStepInstance } from "../src/internal/program.ts";
+import { runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { rowEvidence } from "../src/response.ts";
-import { contributorsAt } from "../src/strict.ts";
-import { demandAt } from "../src/demands.ts";
-import { sequenceStep } from "../src/sequence.ts";
-import { linkPosition } from "../src/produce.ts";
-import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/retain.ts";
+import { rowEvidence } from "../src/coverage.ts";
+import { contributorsAt } from "../src/coverage.ts";
+import { demandAt } from "../src/coverage.ts";
+import { sequenceStep } from "../src/internal/sequence-api.ts";
+import { linkPosition } from "../src/replay.ts";
+import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
 import type { OperationRun, Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";

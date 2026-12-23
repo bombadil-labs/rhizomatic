@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationCorrection, calculationSourceRead } from "../src/calculation.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { calculateBasis, calculationCorrection, calculationSourceRead } from "../src/replay.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import type { Ptr } from "./incoming-fixture.ts";

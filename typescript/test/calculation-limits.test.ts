@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  BasisCalculation, calculateBasis, calculationArgument, calculationContributors, calculationEntryUses, calculationField,
-  calculationInputs, calculationInstruction, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationResult,
-  calculationUse, calculationUses, isBasisCalculation,
-} from "../src/calculation.ts";
+import { BasisCalculation, calculateBasis, calculationArgument, calculationContributors, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationResult, calculationUse, calculationUses, isBasisCalculation } from "../src/replay.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { programEvaluator } from "../src/internal/value/evaluator.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { checkOperation, makeValue, runOperation } from "../src/value.ts";
 import { entry, inspectedSpec, pair, S_SPEC, withdrawalMember, type Component4, type Entry } from "./basis-fixture.ts";
 import { calculated, calculateLowered, fresh, inputsOf, stage } from "./calculation-fixture.ts";

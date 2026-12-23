@@ -1,15 +1,12 @@
 // Fresh run of the same bound question on the same local evidence under a separate grant.
 
-import type { StrictAnswer } from "../../src/acquire.ts";
-import { type BasisItem, basisRequest, basisRequests } from "../../src/basis.ts";
-import type { Candidates } from "../../src/coverage.ts";
-import type { ContextColumn, Decision } from "../../src/program.ts";
-import type { Selection } from "../../src/publication.ts";
-import { evaluationAuthentication, evaluationAuthentications, replayItemDigest } from "../../src/replay.ts";
-import { encodeRequest, makeRequest, type Request } from "../../src/request.ts";
+import { type Candidates, encodeRequest, makeRequest, type Request, type StrictAnswer } from "../../src/coverage.ts";
+import type { ContextColumn, Decision, RootColumn, Selection } from "../../src/program.ts";
+import {
+  type BasisItem, basisRequest, basisRequests, evaluationAuthentication, evaluationAuthentications, replayItemDigest,
+  type ReplayRecord, replayRecordReplay, runReplay,
+} from "../../src/replay.ts";
 import { encodeObservation, type PortableResult, resultBytes, resultDigest } from "../../src/result.ts";
-import { type ReplayRecord, replayRecordReplay, runReplay } from "../../src/retain.ts";
-import type { RootColumn } from "../../src/root.ts";
 import type { Value } from "../../src/value.ts";
 import type { Choices } from "./choices.ts";
 import {

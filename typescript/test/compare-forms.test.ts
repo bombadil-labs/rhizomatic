@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { runCalls } from "../src/calls.ts";
-import { checkProgram, resolveProgram, runInstruction, type ProgramRun } from "../src/program.ts";
-import { selectPublications } from "../src/publication.ts";
+import { runCalls } from "../src/program.ts";
+import { checkProgram, resolveProgram, type ProgramRun } from "../src/program.ts";
+import { runInstruction } from "../src/internal/program.ts";
+import { selectPublications } from "../src/program.ts";
 import { inspectItems, type OperationRun } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal, value as valueOf } from "./restrictions-helpers.ts";
 import { lookupOf, selectionOf } from "./root-fixture.ts";
 import { iface, imp, port, table } from "./calls-fixture.ts";
-import { calculationInstruction } from "../src/calculation.ts";
+import { calculationInstruction } from "../src/replay.ts";
 import { standalone } from "./policy-fixture.ts";
 import { ar, clean, decl, enc, fld, itemsOf, keyP, OFFERS_T, opd, sha, tx, unhex, X } from "./prefer-fixture.ts";
 import {

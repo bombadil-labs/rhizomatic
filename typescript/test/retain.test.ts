@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { basisBytes } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import { decodeReplayItem, replayItemBytes } from "../src/replay.ts";
-import { replayRecordOccurrences, replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
+import { replayRecordOccurrences, replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/replay.ts";
 import { P as P_BYTES } from "./publication-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import { A as A_BODY, hex, SEED_J, sha, signBy, unhex } from "./hand.ts";

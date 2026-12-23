@@ -1,9 +1,6 @@
 // Calculations: the trace of uses and a hand decision over the windows.
 
-import {
-  calculationEndpointUse, calculationIncomingUse, calculationSourceUse, calculationUse, calculationUseKind, calculationUses,
-  type BasisCalculation,
-} from "../../src/calculation.ts";
+import { calculationEndpointUse, calculationIncomingUse, calculationSourceUse, calculationUse, calculationUseKind, calculationUses, type BasisCalculation } from "../../src/replay.ts";
 
 /** Every use's kind and table position, in global use order. */
 export function trace(c: BasisCalculation): [string, number][] {

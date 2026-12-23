@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeRequest } from "../src/request.ts";
+import { decodeRequest } from "../src/coverage.ts";
 import { CheckWork, Lookups, Questions } from "../trials/handoff/check.ts";
 import { author, hex, sha, unhex } from "./hand.ts";
 import { DEEP_VALUE, NUMBER_ONE } from "./members-fixture.ts";

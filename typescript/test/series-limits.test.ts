@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationSiteItems } from "../src/calculation.ts";
+import { calculationSiteItems } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
-import { runCorrection, runInstruction, runProgramContext, type ProgramRun } from "../src/program.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  checkOperation, judgmentPair, judgmentSiteItems, makeValue, runOperation,
-  type RuleJudgment, type Value, type ValueType,
-} from "../src/value.ts";
-import { correctionJudgment } from "../src/correct.ts";
+import { runCorrection, runInstruction, runProgramContext } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { checkOperation, judgmentPair, judgmentSiteItems, makeValue, runOperation, type RuleJudgment, type Value, type ValueType } from "../src/value.ts";
+import { correctionJudgment } from "../src/internal/correct-api.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { accordTable, PARAM_NAMES, storesOf } from "./accord-fixture.ts";

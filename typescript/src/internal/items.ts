@@ -1,7 +1,7 @@
 // Shared standalone item decoding steps; order is normative: host checks, framing, domain, binding, payload, digest.
 
-import { bound, readHead, sha256 } from "../assertion.ts";
-import { equal, type Reader } from "../restricted.ts";
+import { bound, readHead, sha256 } from "./assertion.ts";
+import { equal, type Reader } from "./restricted.ts";
 import type { Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { readEmbeddedPair } from "./value/bytes.ts";

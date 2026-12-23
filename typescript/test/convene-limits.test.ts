@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { runArgumentItems, runProgramContext, type RunProgramResult } from "../src/program.ts";
+import { runArgumentItems, runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
 import { setElement, type ItemInspection } from "../src/value.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, value } from "./restrictions-helpers.ts";

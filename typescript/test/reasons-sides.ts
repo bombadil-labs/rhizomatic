@@ -1,15 +1,9 @@
 import assert from "node:assert/strict";
-import {
-  calculationCorrection, calculationCorrelate, calculationCorrelatePointer, calculationDecision, calculationExists, calculationMember, calculationPair,
-  calculationSite, calculationSiteItems, calculationSourceRow, calculationTestItems, type BasisCalculation,
-} from "../src/calculation.ts";
-import { correctionJudgment, correctionSource } from "../src/correct.ts";
-import { runCorrection, type ProgramRun } from "../src/program.ts";
-import {
-  inspectJudgment, judgmentCorrelate, judgmentCorrelatePointer, judgmentEntry, judgmentExists, judgmentPair,
-  judgmentSiteItems, judgmentSiteKind, judgmentSource, judgmentTestItems, setElement, sourcePointer, type ItemInspection,
-  type RuleJudgment, type RuleRoot, type SiteKind, type Value,
-} from "../src/value.ts";
+import { calculationCorrection, calculationCorrelate, calculationCorrelatePointer, calculationDecision, calculationExists, calculationMember, calculationPair, calculationSite, calculationSiteItems, calculationSourceRow, calculationTestItems, type BasisCalculation } from "../src/replay.ts";
+import { correctionJudgment, correctionSource } from "../src/internal/correct-api.ts";
+import { runCorrection } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
+import { inspectJudgment, judgmentCorrelate, judgmentCorrelatePointer, judgmentEntry, judgmentExists, judgmentPair, judgmentSiteItems, judgmentSiteKind, judgmentSource, judgmentTestItems, setElement, sourcePointer, type ItemInspection, type RuleJudgment, type RuleRoot, type SiteKind, type Value } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { HEAD } from "./rows-fixture.ts";
 import { ar, bs, clean, REF } from "./accord-fixture.ts";

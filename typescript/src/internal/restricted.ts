@@ -1,16 +1,7 @@
 // Restricted CBOR framing and layout reading shared by assertions, proofs and files: spec/alg2/02-assertion-bytes.md §1.
 
-import { scanItem } from "./internal/framing.ts";
-
-/** A recognized form needs a check this witness does not implement. */
-export class Unimplemented extends Error {
-  override name = "Unimplemented";
-}
-
-/** Execution stopped at a host limit. This is not a semantic outcome. */
-export class ExecutionLimit extends Error {
-  override name = "ExecutionLimit";
-}
+import { ExecutionLimit } from "../limits.ts";
+import { scanItem } from "./framing.ts";
 
 /** 02 §4: an encoding of at least 2^61 octets lies outside the SHA-256 message domain. */
 export const MAX_OCTETS = 2 ** 61;

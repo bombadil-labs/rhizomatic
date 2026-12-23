@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { freshBudget } from "../src/internal/budget.ts";
 import { bindRootIn, graphProgram, programPin } from "../src/internal/program.ts";
 import { selectionChoices } from "../src/internal/publication.ts";
-import { makePrefix, prefixItems } from "../src/request.ts";
+import { makePrefix, prefixItems } from "../src/internal/request.ts";
 import { sizeArgumentPairs } from "../src/internal/value/bytes.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import { choiceOf, col, FILTER, FILTER_PIN, hex, K_FILTER, K_FILTER_REF, pairValue, selectionOf } from "./root-fixture.ts";

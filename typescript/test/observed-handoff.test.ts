@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Value } from "../src/value.ts";
-import { runCandidate, runCorrection, runProgramObserved, type Decision, type ObservedResult, type ProgramGraph } from "../src/program.ts";
-import {
-  compareObservations, observationField, observationFields, observationRefusal, type Observation,
-} from "../src/observation.ts";
-import { standingDecision } from "../src/standing.ts";
-import { correctionStanding } from "../src/correct.ts";
+import { runCandidate, runProgramObserved, type Decision, type ObservedResult, type ProgramGraph } from "../src/program.ts";
+import { runCorrection } from "../src/internal/program.ts";
+import { compareObservations, observationField, observationFields, observationRefusal, type Observation } from "../src/result.ts";
+import { standingDecision } from "../src/internal/standing-handle.ts";
+import { correctionStanding } from "../src/internal/correct-api.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";

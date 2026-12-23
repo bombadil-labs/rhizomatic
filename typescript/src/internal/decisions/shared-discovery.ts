@@ -1,6 +1,6 @@
 // Discovery step inside a shared run: spec/alg2/08-discovery.md §2 and 09-programs.md §5.
 
-import { bindKeys } from "../../request.ts";
+import { bindKeys } from "../request.ts";
 import { type Value } from "../../value.ts";
 import { incomingRefKeys, incomingTargetKeys, pointersKeys, seedRefs } from "../value/discovery.ts";
 import { demandsPerRef, Frontier, sortPositions } from "../discover.ts";

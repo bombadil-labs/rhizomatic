@@ -2,14 +2,13 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Column, StrictAnswer } from "../src/acquire.ts";
+import type { Column, StrictAnswer } from "../src/coverage.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
-import { checkProgram, runProgram, runShared, type ProgramRun, type RunProgramResult } from "../src/program.ts";
-import { encodeRequest, isRequest } from "../src/request.ts";
-import { rowEvidence } from "../src/response.ts";
-import {
-  sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryMisses, sharedDiscoveryVisit, sharedEntry, sharedEntryFields, sharedStep,
-} from "../src/shared.ts";
+import { checkProgram, type ProgramRun } from "../src/program.ts";
+import { runProgram, runShared, type RunProgramResult } from "../src/internal/program.ts";
+import { encodeRequest, isRequest } from "../src/coverage.ts";
+import { rowEvidence } from "../src/coverage.ts";
+import { sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryMisses, sharedDiscoveryVisit, sharedEntry, sharedEntryFields, sharedStep } from "../src/internal/shared-api.ts";
 import { ECHOES } from "./echoes-fixture.ts";
 import { ar, author, bs, clean, hex, M, m, mb, N, n, pointer, POINTER_T, qHex, rec, response, row, sha, tg, unhex } from "./hand.ts";
 import { calls, coords, GUARD, offer, offerFresh, plain, stipulated, store, type Call, type Coords, type Store } from "./helpers/columns.ts";

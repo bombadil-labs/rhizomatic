@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  correctionJudgment, correctionOccurrences, correctionRow, correctionSourceContributors, correctionSourceRow, inspectCorrection,
-} from "../src/correct.ts";
-import { encodeRequest } from "../src/request.ts";
-import { Unimplemented } from "../src/restricted.ts";
-import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
+import { correctionJudgment, correctionOccurrences, correctionRow, correctionSourceContributors, correctionSourceRow, inspectCorrection } from "../src/internal/correct-api.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { Unimplemented } from "../src/limits.ts";
+import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
 import { judgmentSite, rulePair, type Value } from "../src/value.ts";
-import {
-  checkProgram, programInstruction, runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runResults, runShared, runStepSlots, type Decision, type ProgramRun,
-} from "../src/program.ts";
+import { checkProgram, programInstruction, runResults, type Decision, type ProgramRun } from "../src/program.ts";
+import { runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runShared, runStepSlots } from "../src/internal/program.ts";
 import { D_PARAM, decl, I_, I_T, opd, program, qValue, standalone } from "./policy-fixture.ts";
 import { ran, refusal, value } from "./restrictions-helpers.ts";
 import { causesHex, decisionsHex, survivorsHex } from "./shared-fixture.ts";

@@ -1,6 +1,6 @@
 // Pair judgment under a bound correction rule: spec/alg2/08-discovery.md §§3–4.
 
-import { Unimplemented } from "../../restricted.ts";
+import { Unimplemented } from "../../limits.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { construct, NONE, type Num, open, type P, type Some, type Tgt, type Value } from "./rep.ts";
 import { element, typeEqual } from "./order.ts";

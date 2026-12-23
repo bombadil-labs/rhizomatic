@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes, basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/basis.ts";
+import { basisBytes, basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/replay.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { runShared, runStepInstruction, runStepInstance, runInstance } from "../src/program.ts";
-import { sharedEntryFields, sharedUses } from "../src/shared.ts";
-import { encodeRequest } from "../src/request.ts";
+import { runShared, runStepInstruction, runStepInstance, runInstance } from "../src/internal/program.ts";
+import { sharedEntryFields, sharedUses } from "../src/internal/shared-api.ts";
+import { encodeRequest } from "../src/coverage.ts";
 import { encodeValuePair } from "../src/value.ts";
-import { linkEntry, linkPosition } from "../src/produce.ts";
+import { linkEntry, linkPosition } from "../src/replay.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { selectionOf, choiceOf } from "./root-fixture.ts";
 import { JONE, PIN, POLICY } from "./publication-fixture.ts";
@@ -275,7 +275,7 @@ describe("§12: which two empty answers did Loose need?", () => {
   });
 });
 
-import { runCorrection } from "../src/program.ts";
+import { runCorrection } from "../src/internal/program.ts";
 import { inspectValue } from "../src/value.ts";
 import { tool } from "./loose-fixture.ts";
 import { ELEVEN, ONE, TWO } from "./helpers/snapshots.ts";

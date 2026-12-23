@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeInvocation } from "../src/invocation.ts";
+import { decodeInvocation } from "../src/program.ts";
 import {
   A_DIGEST, A_PUBLISHED, A_SPEC, ar, bs, C_DIGEST, callItems, clean, COMP_A, COMP_B, component, cutoffs, D_PUBLISHED, E_SPEC, hd, hex,
   I_T, int, NINE, pair, R_ARG, rootHex, rootItems, sha, SPARSE_SPEC, tx, unhex, type RootSpec,

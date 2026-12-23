@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDecision, calculationInstruction, calculationPair, calculationTestItems } from "../src/calculation.ts";
-import { correctionJudgment } from "../src/correct.ts";
+import { calculationDecision, calculationInstruction, calculationPair, calculationTestItems } from "../src/replay.ts";
+import { correctionJudgment } from "../src/internal/correct-api.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { startEndpointRule } from "../src/internal/value/rule-session.ts";
 import type { Limits } from "../src/limits.ts";
-import { runCorrection, runInstanceInstruction, runInstruction, runProgramContext, runShared, type ProgramRun } from "../src/program.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  bindRule, checkExpression, checkOperation, checkRule, inspectItems, inspectJudgment, inspectPredicate, judgmentPair, judgmentTestItems, makeValue,
-  runExpression, runOperation, type OperationRun, type ParameterDeclaration, type Value,
-} from "../src/value.ts";
+import { runCorrection, runInstanceInstruction, runInstruction, runProgramContext, runShared } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { bindRule, checkExpression, checkOperation, checkRule, inspectItems, inspectJudgment, inspectPredicate, judgmentPair, judgmentTestItems, makeValue, runExpression, runOperation, type OperationRun, type ParameterDeclaration, type Value } from "../src/value.ts";
 import {
   a, accordTable, ACCORD_FORM, argHexes, correctOf, f, OUTPUTS as ACCORD_OUTPUTS, PARAM_NAMES, PARAMS as ACCORD_PARAMS, ruleOf, slotOf, storesOf,
 } from "./accord-fixture.ts";

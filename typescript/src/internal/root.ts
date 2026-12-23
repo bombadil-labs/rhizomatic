@@ -1,7 +1,7 @@
 // Authorized root binding of a question: spec/alg2/13-invocations.md §§1–2, 4 and 09-programs.md §4.
 
-import { sha256 } from "../assertion.ts";
-import { prefixItems } from "../request.ts";
+import { sha256 } from "./assertion.ts";
+import { type Cutoff, prefixItems } from "./request.ts";
 import { Budget } from "./budget.ts";
 import { sizeArgumentPairs, type SizedArguments } from "./value/bytes.ts";
 import { compareRootBytes } from "./invocation.ts";
@@ -259,3 +259,14 @@ export function compareRootIn(binding: unknown, identity: unknown): boolean {
 }
 
 export type { RootLevel };
+
+export interface RootColumn {
+  readonly name: string;
+  readonly source: Uint8Array;
+  readonly revision: Uint8Array;
+  readonly boundary: Uint8Array;
+  readonly cutoffs: readonly Cutoff[];
+  readonly generation: number;
+  readonly profile: string;
+  readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array };
+}

@@ -3,9 +3,9 @@
 
 import { closeSync, openSync, readSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { projectBasis } from "../../src/basis.ts";
+import { invocationPin } from "../../src/program.ts";
+import { projectBasis } from "../../src/replay.ts";
 import { decodeResult, type PortableResult, resultDigest, resultLength } from "../../src/result.ts";
-import { invocationPin } from "../../src/invocation.ts";
 import { type Choices, KEY_J, KEY_K, T, TWO, type TwoChoices } from "./choices.ts";
 import {
   admit, checkAdmitted, CheckWork, type Context, fieldOf, hexOf, interruption, type Intake, LIMITS, type Options, type Report, sameBytes, sha256,

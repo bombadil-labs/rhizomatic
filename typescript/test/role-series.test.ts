@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculationArgument, calculationCorrelate, calculationDecision, calculationHits, calculationIncomingUse, calculationMember, calculationPair,
-  calculationSite, calculationSiteItems, calculationSourceRow, calculationSourceUse,
-} from "../src/calculation.ts";
-import { correctionJudgment } from "../src/correct.ts";
-import { checkProgram, resolveProgram, runArgument, runCorrection, type ProgramRun } from "../src/program.ts";
+import { calculationArgument, calculationCorrelate, calculationDecision, calculationHits, calculationIncomingUse, calculationMember, calculationPair, calculationSite, calculationSiteItems, calculationSourceRow, calculationSourceUse } from "../src/replay.ts";
+import { correctionJudgment } from "../src/internal/correct-api.ts";
+import { checkProgram, resolveProgram, runArgument, type ProgramRun } from "../src/program.ts";
+import { runCorrection } from "../src/internal/program.ts";
 import { table } from "./calls-fixture.ts";
 import { encodeValuePair, judgmentPair, judgmentSiteItems, type RuleJudgment, type Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";

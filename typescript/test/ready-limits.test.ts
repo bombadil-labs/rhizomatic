@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { runProbe, runProgramContext, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
-import { reportsValue } from "../src/probe.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { runProbe, runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+import { type ProgramGraph } from "../src/program.ts";
+import { reportsValue } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";
 import { itemsOf } from "./accord-fixture.ts";

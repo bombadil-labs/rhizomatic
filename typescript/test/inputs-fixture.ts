@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { decodeBasis, type BasisItem } from "../src/basis.ts";
-import { checkBasisInputs, type CheckInputs } from "../src/inputs.ts";
+import { decodeBasis, type BasisItem } from "../src/replay.ts";
+import { checkBasisInputs, type CheckInputs } from "../src/replay.ts";
 import type { ProgramGraph, Restriction } from "../src/program.ts";
 import { basisHex, type BasisSpec, pair } from "./basis-fixture.ts";
 import { ar, hex, sha, tx, unhex } from "./hand.ts";

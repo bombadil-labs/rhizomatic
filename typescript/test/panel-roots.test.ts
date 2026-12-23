@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationInstruction } from "../src/calculation.ts";
-import { runChild, runInstanceInstruction, runInstruction, runResults } from "../src/program.ts";
-import {
-  checkOperation, checkSummary, inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer, inspectValues, ItemInspection, makeValue, runOperation, runSummary, type OperationRun, type ParameterDeclaration, type SummaryRun, type Value,
-} from "../src/value.ts";
+import { calculationInstruction } from "../src/replay.ts";
+import { runChild, runInstanceInstruction, runInstruction } from "../src/internal/program.ts";
+import { runResults } from "../src/program.ts";
+import { checkOperation, checkSummary, inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer, inspectValues, ItemInspection, makeValue, runOperation, runSummary, type OperationRun, type ParameterDeclaration, type SummaryRun, type Value } from "../src/value.ts";
 import { recordField } from "../src/internal/value/row-match.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal, value } from "./restrictions-helpers.ts";

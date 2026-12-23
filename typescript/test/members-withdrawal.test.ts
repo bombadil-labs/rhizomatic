@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { basisDigest, basisLength } from "../src/basis.ts";
+import { basisDigest, basisLength } from "../src/replay.ts";
 import { encodeFile, inspectFile, receiveClaim, type InspectResult } from "../src/file.ts";
-import { identityDigest, identityLength, invocationPin } from "../src/invocation.ts";
+import { identityDigest, identityLength, invocationPin } from "../src/program.ts";
 import { programImport, programImportCount, programPin } from "../src/program.ts";
 import { evaluationInvocation, replayBasis, replayEvaluation, replayItemDigest, replayItemLength } from "../src/replay.ts";
 import { hex, sha } from "./hand.ts";

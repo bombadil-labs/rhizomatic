@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/demands.ts";
-import { encodeRequest } from "../src/request.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
-import { contributorsAt, inspectStrict, strictMisses } from "../src/strict.ts";
+import { demandAt } from "../src/coverage.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
+import { contributorsAt, inspectStrict, strictMisses } from "../src/coverage.ts";
 import type { Value } from "../src/value.ts";
-import {
-  checkProgram, graphImport, graphProgram, graphPrograms, programBytes, programImport, programImportCount, programInstruction, programPin, resolveProgram, runCall, runChild, runGraph, runInstance, runInstanceAt, runInstanceInstruction, runInstanceOperand, runInstances, runInstruction, runPlan, runProgram, runResults, runSequence, runStepInstance, runStepInstruction, type ProgramGraph, type ProgramRun, type RunProgramResult,
-} from "../src/program.ts";
+import { checkProgram, graphImport, graphProgram, graphPrograms, programBytes, programImport, programImportCount, programInstruction, programPin, resolveProgram, runGraph, runPlan, runResults, type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { runCall, runChild, runInstance, runInstanceAt, runInstanceInstruction, runInstanceOperand, runInstances, runInstruction, runProgram, runSequence, runStepInstance, runStepInstruction, type RunProgramResult } from "../src/internal/program.ts";
 import { resolveSymbolic, runSymbolic } from "../src/internal/program.ts";
 import type { Limits } from "../src/limits.ts";
 import { ar, bodyHex, bs, clean, e, hex, K, O1, o1, POINTER_T, rec, REF_KEY_T, sha, tg, tx, unhex } from "./hand.ts";

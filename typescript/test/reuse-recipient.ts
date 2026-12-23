@@ -1,17 +1,15 @@
-import { basisRequest, basisRequests, type BasisItem } from "../src/basis.ts";
-import type { StrictAnswer } from "../src/acquire.ts";
+import { basisRequest, basisRequests, type BasisItem } from "../src/replay.ts";
+import type { StrictAnswer } from "../src/coverage.ts";
 import type { Candidates, RosterEntry } from "../src/coverage.ts";
 import { inspectFile, type InspectedMember } from "../src/file.ts";
-import type { InvocationIdentity } from "../src/invocation.ts";
+import type { InvocationIdentity } from "../src/program.ts";
 import type { ContextColumn, Decision, Restriction } from "../src/program.ts";
-import { selectPublications, type Selection } from "../src/publication.ts";
-import {
-  evaluationAuthentication, evaluationAuthentications, evaluationInvocation, evaluationRequest, evaluationRequests, replayBasis, replayEvaluation, type ReplayItem,
-} from "../src/replay.ts";
-import { verifyReplay } from "../src/reproduce.ts";
-import { encodeRequest, makeRequest, type Request } from "../src/request.ts";
-import { type ReplayRecord, runReplay } from "../src/retain.ts";
-import type { RootColumn } from "../src/root.ts";
+import { selectPublications, type Selection } from "../src/program.ts";
+import { evaluationAuthentication, evaluationAuthentications, evaluationInvocation, evaluationRequest, evaluationRequests, replayBasis, replayEvaluation, type ReplayItem } from "../src/replay.ts";
+import { verifyReplay } from "../src/replay.ts";
+import { encodeRequest, makeRequest, type Request } from "../src/coverage.ts";
+import { type ReplayRecord, runReplay } from "../src/replay.ts";
+import type { RootColumn } from "../src/program.ts";
 import { encodeValue, makeValue, type Value } from "../src/value.ts";
 import { CheckWork, heldAt, hexOf, Index, type Location, Lookups, Questions, rowRefs, sameBytes, sha256 } from "../trials/handoff/check.ts";
 import { Answers } from "../trials/handoff/fresh.ts";

@@ -4,11 +4,9 @@ import { describe, test } from "node:test";
 import { decodeAssertion } from "../src/assertion.ts";
 import { Coverage, decideCoverage, type RosterEntry } from "../src/coverage.ts";
 import { runResponse as check } from "../src/internal/decisions.ts";
-import { type Request, responseType } from "../src/request.ts";
-import {
-  checkResponse, IndividualResponse, inspectResponse, isIndividualResponse, rowEvidence,
-} from "../src/response.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { type Request, responseType } from "../src/coverage.ts";
+import { checkResponse, IndividualResponse, inspectResponse, isIndividualResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { checkOperation, inspectValue, runOperation } from "../src/value.ts";
 import {
   A, ALL_KEY, ALL_KEY_T, AUTHOR_KEY_T, A_HEX, A_SPEC, B, B_HEX, B_SPEC, C, C1, C2, CBOR, COVERAGE, E, HEADER_T,

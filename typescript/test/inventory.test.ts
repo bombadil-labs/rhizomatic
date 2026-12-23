@@ -1,24 +1,22 @@
 import assert from "node:assert/strict";
 import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { describe, test } from "node:test";
-import { basisBytes, basisRequest } from "../src/basis.ts";
-import {
-  calculationContributors, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbeUse, calculationQuestion, calculationRead,
-  calculationUse, type BasisCalculation,
-} from "../src/calculation.ts";
-import { runCalls, traceRoot } from "../src/calls.ts";
+import { basisBytes, basisRequest } from "../src/replay.ts";
+import { calculationContributors, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbeUse, calculationQuestion, calculationRead, calculationUse, type BasisCalculation } from "../src/replay.ts";
+import { runCalls, traceRoot } from "../src/program.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import { demandAt } from "../src/demands.ts";
+import { demandAt } from "../src/coverage.ts";
 import { evaluationAuthentication } from "../src/replay.ts";
-import { reportAt } from "../src/probe.ts";
-import { linkEntry, linkPosition, runBasis, type BasisLinks } from "../src/produce.ts";
-import { runInstanceInstruction, runObserved, runProbe, runResults, runShared, type Decision, type ProgramRun } from "../src/program.ts";
-import { encodeRequest } from "../src/request.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
+import { reportAt } from "../src/coverage.ts";
+import { linkEntry, linkPosition, runBasis, type BasisLinks } from "../src/replay.ts";
+import { runInstanceInstruction, runProbe, runShared } from "../src/internal/program.ts";
+import { runObserved, runResults, type Decision, type ProgramRun } from "../src/program.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { bindRoot, rootBindingBytes } from "../src/root.ts";
-import { sharedEntry, sharedEntryFields, sharedUses } from "../src/shared.ts";
-import { contributorsAt } from "../src/strict.ts";
+import { bindRoot, rootBindingBytes } from "../src/program.ts";
+import { sharedEntry, sharedEntryFields, sharedUses } from "../src/internal/shared-api.ts";
+import { contributorsAt } from "../src/coverage.ts";
 import { itemsOf } from "./accord-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { calcCensusPositions, runCensusPositions } from "./census-paths.ts";

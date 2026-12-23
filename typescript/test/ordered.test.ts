@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  checkSummary, compareValues, runSummary, SummaryRun, summaryType, type Binding, type CheckedSummary, type ParameterDeclaration, type Value,
-} from "../src/value.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { checkSummary, compareValues, runSummary, SummaryRun, summaryType, type Binding, type CheckedSummary, type ParameterDeclaration, type Value } from "../src/value.ts";
 import { row, type X } from "./helpers/expressions.ts";
 import { checkedSummary } from "./helpers/operations.ts";
 import { B, bool, list, none, num, option, record, set, some, T, text, type Ty } from "./helpers/types.ts";

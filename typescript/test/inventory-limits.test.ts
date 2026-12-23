@@ -4,7 +4,7 @@ import { freshBudget } from "../src/internal/budget.ts";
 import { runSequence } from "../src/internal/decisions.ts";
 import type { SequenceStep } from "../src/internal/sequence.ts";
 import type { Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { allBodies, allResp, askHex, censusInputs, censusRun, evaluationOf, basisOf, invocationHex, sha, storesAt, unavailableAt, unhex } from "./census-fixture.ts";
 import { changed, COST, HOLD, newCensus, NEW_ALL, offline, OLD_ALL, PROBE_COST, Q_ALL, type Call } from "./inventory-fixture.ts";
 import { claimOf } from "./question-fixture.ts";

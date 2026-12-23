@@ -1,8 +1,8 @@
 // Program body checking from bytes: spec/alg2/11-program-bytes.md §§1–4.
 
-import { sha256 } from "../../assertion.ts";
-import { isIndexName, keySetResponseType } from "../../request.ts";
-import { Unimplemented } from "../../restricted.ts";
+import { sha256 } from "../assertion.ts";
+import { isIndexName, keySetResponseType } from "../request.ts";
+import { Unimplemented } from "../../limits.ts";
 import { type MatchMode, type Value, type ValueType } from "../../value.ts";
 import { Budget } from "../budget.ts";
 import { decodeValuePairIn, readTypeItem } from "../value/bytes.ts";

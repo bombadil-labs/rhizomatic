@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { inspectCoverage, isCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
-import {
-  compareDemands, type Demand, demandAt, demandCount, Demands, isDemands,
-} from "../src/demands.ts";
+import { compareDemands, type Demand } from "../src/internal/demands-api.ts";
+import { demandAt, demandCount, Demands, isDemands } from "../src/coverage.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runJoint as joint, type Joint } from "../src/internal/decisions.ts";
-import { inspectResponse, isIndividualResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { inspectResponse, isIndividualResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import {
   ar, author, bodyHex, bs, CBOR, clean, COVERAGE, hd, HEADER_T, hex, int, J, K, NULL, OBSERVATION, observation, POINTER_T, rec,
   receipt, REF_KEY_T, request, response, row, sha, tx, unhex, type BodySpec,

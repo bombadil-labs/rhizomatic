@@ -1,9 +1,9 @@
 // Run inputs projected into a Basis: spec/alg2/14-basis.md.
 
-import type { ColumnPrefix } from "../../request.ts";
+import type { ColumnPrefix } from "../request.ts";
 import type { Value } from "../../value.ts";
-import { sharedEntries, sharedEntryFields } from "../../shared.ts";
-import type { DemandEntry } from "../../demands.ts";
+import { sharedEntries, sharedEntryFields } from "../shared-api.ts";
+import type { DemandEntry } from "../demands.ts";
 import { openRun, type ProgramRun } from "./state.ts";
 
 export interface BasisInputs {

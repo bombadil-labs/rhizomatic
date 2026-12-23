@@ -2,7 +2,7 @@
 
 import { type Acquisition, askAnswer, askPins, prepare } from "./acquire.ts";
 import {
-  buildQuestion, questionOctets, type Request, requestSuffix,
+  buildQuestion, questionOctets, requestSuffix,
 } from "./request.ts";
 import { Budget } from "./budget.ts";
 import {
@@ -17,7 +17,7 @@ import { openCoverage } from "./decisions/coverage.ts";
 import { type IndividualResponse, runImplied } from "./decisions/response.ts";
 import {
   type Acquirer, type BatchPart, checkAt, Comparison, decideAt, type Failure, type Position,
-  responseRows, type Traverse, type UseKind,
+  type Traverse, type UseKind,
 } from "./decisions/position.ts";
 import {
   askBatch, closureRows, newBatch, walkWhole,

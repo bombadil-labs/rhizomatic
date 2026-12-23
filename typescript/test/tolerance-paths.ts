@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
-import { runInstruction, type ProgramRun } from "../src/program.ts";
+import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import { runInstruction } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
 import type { OperationRun } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { enc } from "./restrictions-helpers.ts";

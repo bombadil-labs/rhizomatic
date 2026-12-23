@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeResult } from "../src/result.ts";
-import { decodeSupport } from "../src/support.ts";
+import { decodeSupport } from "../src/result.ts";
 import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import { ar, bs, clean, int, obs, outcome, pinOf, reportHex, sha, sixSets, tripleRow, tx, unhex, verdictRow, type HandSide } from "./support-fixture.ts";

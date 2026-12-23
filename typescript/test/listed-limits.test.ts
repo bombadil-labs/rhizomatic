@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
+import { basisBytes } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { listedBodies, listedAuthentications } from "../src/listed.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { listedBodies, listedAuthentications } from "../src/internal/listed.ts";
 import { evaluationHex, C_BODY, O_BODY, O_REF, X, Y } from "./replay-fixture.ts";
 import { nineInputs, nineRoot, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, X2, Z as ZS } from "./retain-cases.ts";
 import { retain } from "./retain-fixture.ts";

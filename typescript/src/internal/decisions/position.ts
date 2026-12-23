@@ -1,6 +1,6 @@
 // Individual decision and response check at one position: spec/alg2/04-coverage.md §4.
 
-import type { Qualification } from "../../evidence.ts";
+import type { Qualification } from "../evidence.ts";
 import { type ColumnPrefix, type KeyBinding, type Request, requestInventory } from "../request.ts";
 import type { Route } from "../acquire.ts";
 import { Budget } from "../budget.ts";

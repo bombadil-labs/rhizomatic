@@ -1,18 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculationCorrections, calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationDiscoveryUse,
-  calculationDiscoveryVisit, calculationIncomingUse, calculationUse, calculationUseKind, calculationUses,
-} from "../src/calculation.ts";
+import { calculationCorrections, calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationDiscoveryUse, calculationDiscoveryVisit, calculationIncomingUse, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { runSymbolicContext } from "../src/internal/program.ts";
-import {
-  runCorrection, runDemandSlot, runDiscovery, runEntry, runInstanceInstruction, runSequence, runShared, runStepColumn, runStepKind, runStepPosition,
-  runStepSlot, runStepSlots, type Decision, type ProgramRun,
-} from "../src/program.ts";
-import {
-  sharedDemands, sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedDiscoveryVisit, sharedEntries,
-  sharedEntry, sharedStep, sharedUse, sharedUseCount, type SharedRun,
-} from "../src/shared.ts";
+import { runCorrection, runDemandSlot, runDiscovery, runEntry, runInstanceInstruction, runSequence, runShared, runStepColumn, runStepKind, runStepPosition, runStepSlot, runStepSlots } from "../src/internal/program.ts";
+import { type Decision, type ProgramRun } from "../src/program.ts";
+import { sharedDemands, sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedDiscoveryVisit, sharedEntries, sharedEntry, sharedStep, sharedUse, sharedUseCount, type SharedRun } from "../src/internal/shared-api.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";

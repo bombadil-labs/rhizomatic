@@ -23,7 +23,7 @@ import { sameCanonical } from "../value/row-match.ts";
 import { endpointUnion } from "../value/rule-session.ts";
 import { ruleNeeds } from "../value/rule.ts";
 import { buildUnion, type BuiltUnion } from "../value/strict-union.ts";
-import { type IndexName, keySetResponseType } from "../../request.ts";
+import { type IndexName, keySetResponseType } from "../request.ts";
 import { runStanding } from "../standing.ts";
 import { basisArgument, basisField, basisRequest, basisRequests } from "../basis.ts";
 import { type BasisInputs, type InputsState, inputsState } from "../inputs.ts";

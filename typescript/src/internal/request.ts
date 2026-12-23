@@ -1,6 +1,6 @@
 // Exact standalone requests: spec/alg2/06-receipts.md §§1, 4 and spec/alg2/04-coverage.md §2.
 
-import { compareBytes, framed, Reader } from "../restricted.ts";
+import { compareBytes, framed, Reader } from "./restricted.ts";
 import { hasType, isValue, setElement, type Value, type ValueType } from "../value.ts";
 import { Budget, freshBudget, type Limits } from "./budget.ts";
 import { decodeValuePairIn, encodeValuePairIn } from "./value/bytes.ts";

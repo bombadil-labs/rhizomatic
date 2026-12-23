@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculationEntryUses, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses,
-} from "../src/calculation.ts";
+import { calculationEntryUses, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses } from "../src/replay.ts";
 import { setSize } from "../src/value.ts";
 import { itemLength as lengthAt, pair, type Component4, type Entry } from "./basis-fixture.ts";
 import {

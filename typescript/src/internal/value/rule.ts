@@ -1,6 +1,6 @@
 // Correction rule checking and binding: spec/alg2/08-discovery.md §§3–4.
 
-import { Unimplemented } from "../../restricted.ts";
+import { Unimplemented } from "../../limits.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { open, type P, SCALARS, SET, type Ty, typeNodes, Value, type ValueType } from "./rep.ts";
 import { typeEqual } from "./order.ts";

@@ -1,21 +1,22 @@
 // Program checking, resolution and execution: spec/alg2/09-programs.md and 11-program-bytes.md.
 
-import { comparePrefixes, prefixOctets } from "../request.ts";
-import { compareBytes, Unimplemented } from "../restricted.ts";
-import { type StrictRead, strictValue } from "../strict.ts";
+import { comparePrefixes, prefixOctets } from "./request.ts";
+import { Unimplemented } from "../limits.ts";
+import { compareBytes } from "./restricted.ts";
+import { type StrictRead, strictValue } from "./strict.ts";
 import { isValue, setSize, type Value } from "../value.ts";
-import { Budget, INSTRUCTION_RUN_NODES } from "./budget.ts";
+import { Budget, freshBudget, INSTRUCTION_RUN_NODES, type Limits } from "./budget.ts";
 import { assembleStrictIn } from "./strict.ts";
 import { buildSharedBindings } from "./value/evaluate.ts";
 import { programEvaluator } from "./value/evaluator.ts";
 import { bindProgramRule } from "./value/rule.ts";
-import { correctionStanding } from "../correct.ts";
-import { demandAt } from "../demands.ts";
-import { inspectStanding } from "../standing.ts";
+import { correctionStanding } from "./correct-api.ts";
+import { demandAt } from "./demands-api.ts";
+import { inspectStanding } from "./standing-handle.ts";
 import type { Column } from "./acquire.ts";
 import { beginSequence } from "./session.ts";
 import { beginProgramShared, sealSharedRun } from "./shared.ts";
-import { reportsValue } from "../probe.ts";
+import { reportsValue } from "./probe.ts";
 import { demandsPerRef } from "./discover.ts";
 import {
   checkedLevel, type Observation, type ObservationLevel, sealRefusal, sealSuccess,
@@ -28,8 +29,8 @@ import {
 } from "./program/state.ts";
 import { at, GENERATION, prefixed, PROFILE, ROOT } from "./program/check.ts";
 import {
-  type Assigned, basisLevel, type Binding, type BoundRoot, type CallHook,
-  type ContextColumn, type Decision, replayLevel, type Restricted, type RootHook,
+  type Assigned, type Assignment, basisLevel, type Binding, type BoundRoot, type CallHook, type Clock,
+  type ContextColumn as BoundContextColumn, type Decision, replayLevel, type Restricted, type Restriction, type RootHook,
   type RootLevel, rootLevel, snapshotAssignments, snapshotContextColumns, snapshotRestrictions,
 } from "./program/binding.ts";
 import {
@@ -352,7 +353,7 @@ function execute(
   // A context: the restrictions, the decision function, then each column's metadata once.
   let restricted: readonly Restricted[] = [];
   let decide: ((decision: Decision) => unknown) | null = null;
-  let meta: readonly ContextColumn[] = [];
+  let meta: readonly BoundContextColumn[] = [];
   let objects: readonly object[] = [];
   if (context !== null) {
     restricted = snapshotRestrictions(context.restrictions, budget);
@@ -1097,4 +1098,47 @@ function execute(
     const exposed: ObservationLevel = level === "answer" ? "answer" : "candidates";
     return Object.freeze({ level: exposed, answer: top.requested, candidates: Object.freeze(candidates), values: Object.freeze(values) });
   }
+}
+
+export interface ContextColumn extends Column {
+  readonly generation: number;
+  readonly profile: string;
+  readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array };
+}
+
+export function runProgram(
+  plan: ProgramPlan | ProgramGraph,
+  args: readonly (readonly [name: string, value: Value])[],
+  selection: readonly string[],
+  at: bigint | null,
+  columns: readonly Column[],
+  limits?: Limits,
+): RunProgramResult {
+  return runProgramIn(plan, args, selection, at, columns, freshBudget(limits));
+}
+
+export function runProgramSlots(
+  plan: ProgramPlan | ProgramGraph,
+  args: readonly (readonly [name: string, value: Value])[],
+  selection: readonly string[],
+  at: bigint | null,
+  table: readonly Column[],
+  assignments: readonly Assignment[],
+  limits?: Limits,
+): RunProgramResult {
+  return runSlotsIn(plan, args, selection, at, table, assignments, freshBudget(limits));
+}
+
+export function runProgramContext(
+  plan: ProgramPlan | ProgramGraph,
+  args: readonly (readonly [name: string, value: Value])[],
+  selection: readonly string[],
+  clock: Clock,
+  table: readonly ContextColumn[],
+  assignments: readonly Assignment[],
+  restrictions: readonly Restriction[],
+  decide: (decision: Decision) => boolean | undefined,
+  limits?: Limits,
+): RunProgramResult {
+  return runContextIn(plan, args, selection, clock, table, assignments, restrictions, decide, freshBudget(limits));
 }

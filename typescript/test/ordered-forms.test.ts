@@ -8,7 +8,8 @@ import {
   ar, BOARD, BOARD_T, OFFERS_T, CHOICE_T, clean, COLLECT, COUNT, decl, fld, FIRST, hex, LIST, model, O, O_TERMS, PARAMS, PREF_EQ, prefer, PREFER,
   preferRun, enc, orderOf, row, sha, tx, unhex, X,
 } from "./prefer-fixture.ts";
-import { runCandidate, runInstruction } from "../src/program.ts";
+import { runCandidate } from "../src/program.ts";
+import { runInstruction } from "../src/internal/program.ts";
 
 const check = (h: string) => refusal(checkProgram(unhex(h)) as never);
 const AT0 = `invalid-program [["instructions",0]]`;

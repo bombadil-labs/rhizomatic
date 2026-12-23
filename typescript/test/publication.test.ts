@@ -6,10 +6,8 @@ import {
   BODY, BODY_PIN, DP, KP_PUBLISHED, dropLast, E0, generation3, H, JONE, JONE_PROOF, ONE, P, PIN, POLICY, program, publish, Q, REF, S, TABLE, table,
   TWO, W, ZERO32, type BodyName,
 } from "./publication-fixture.ts";
-import {
-  admitPublication, isPublication, publicationAuthor, publicationBytes, publicationContents, publicationLength, publicationPin, publicationPointer, publicationRef, selectionGraph, selectPublications, type AdmitResult, type SelectResult,
-} from "../src/publication.ts";
-import { verifyProof } from "../src/proof.ts";
+import { admitPublication, isPublication, publicationAuthor, publicationBytes, publicationContents, publicationLength, publicationPin, publicationPointer, publicationRef, selectionGraph, selectPublications, type AdmitResult, type SelectResult } from "../src/program.ts";
+import { verifyProof } from "../src/assertion.ts";
 import { graphProgram, programBytes, programPin, resolveProgram } from "../src/program.ts";
 
 const u = unhex;

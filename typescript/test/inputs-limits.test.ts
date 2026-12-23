@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeBasis } from "../src/basis.ts";
-import {
-  BasisInputs, checkBasisInputs, inputsArgument, inputsBasis, inputsChild, inputsComponent, inputsEntry, inputsField, inputsGraph,
-  inputsInstance, inputsMember, inputsPublication, inputsSlot, isBasisInputs,
-} from "../src/inputs.ts";
+import { decodeBasis } from "../src/replay.ts";
+import { BasisInputs, checkBasisInputs, inputsArgument, inputsBasis, inputsChild, inputsComponent, inputsEntry, inputsField, inputsGraph, inputsInstance, inputsMember, inputsPublication, inputsSlot, isBasisInputs } from "../src/replay.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { makeValue } from "../src/value.ts";
-import { runBasis } from "../src/produce.ts";
+import { runBasis } from "../src/replay.ts";
 import {
   A_REF, EMPTY_RECORD, entry, F_SPEC, L, pair, R_ARG, R_T, responseT, S_SPEC,
   type BasisSpec, type Component4,

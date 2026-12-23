@@ -1,18 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculationCorrection, calculationCorrelate, calculationCorrelatePointer, calculationCorrelateRow, calculationExists, calculationPair,
-  calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse,
-} from "../src/calculation.ts";
-import {
-  correctionJudgment, correctionSource, correctionSourceContributors, correctionSourceMisses, correctionSourceRead, correctionSourceReadOf,
-  correctionSourceRow, correctionSourceUses, correctionVisit, inspectCorrection,
-} from "../src/correct.ts";
-import { checkProgram, programInstruction, runCandidate, runCorrection, runCorrelateOperand, runExistsOperand, runResults, type ProgramRun } from "../src/program.ts";
-import {
-  encodeValue, encodeValuePair, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentExists, judgmentSite, judgmentSiteKind,
-  ruleCorrelate, ruleCorrelateOperand, ruleOperand, ruleOperands, type Value,
-} from "../src/value.ts";
+import { calculationCorrection, calculationCorrelate, calculationCorrelatePointer, calculationCorrelateRow, calculationExists, calculationPair, calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse } from "../src/replay.ts";
+import { correctionJudgment, correctionSource, correctionSourceContributors, correctionSourceMisses, correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSourceUses, correctionVisit, inspectCorrection } from "../src/internal/correct-api.ts";
+import { checkProgram, programInstruction, runCandidate, runResults, type ProgramRun } from "../src/program.ts";
+import { runCorrection, runCorrelateOperand, runExistsOperand } from "../src/internal/program.ts";
+import { encodeValue, encodeValuePair, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentExists, judgmentSite, judgmentSiteKind, ruleCorrelate, ruleCorrelateOperand, ruleOperand, ruleOperands, type Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, textOf, valueOf } from "./retain-fixture.ts";

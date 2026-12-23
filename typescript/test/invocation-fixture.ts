@@ -2,12 +2,7 @@ import { readFileSync } from "node:fs";
 import { ar, bs, clean, hd, hex, int, J, K, NULL, o1, e as eRef, rec, sha, tx, unhex, VECTORS } from "./hand.ts";
 import { inspectValue, type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import type { Target } from "../src/assertion.ts";
-import {
-  callInstruction, callParent, identityArgument, identityArguments, identityKind, invocationAt, invocationBatch,
-  invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin,
-  invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots,
-  type InvocationIdentity,
-} from "../src/invocation.ts";
+import { callInstruction, callParent, identityArgument, identityArguments, identityKind, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, type InvocationIdentity } from "../src/program.ts";
 
 export { ar, bs, clean, hd, hex, int, sha, tx, unhex };
 

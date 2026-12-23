@@ -1,7 +1,7 @@
 // Summaries over requested groups: spec/alg2/07-relations.md §§1, 4 and 6.
 
 import { width } from "../assertion.ts";
-import { Unimplemented } from "../../restricted.ts";
+import { Unimplemented } from "../../limits.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import {
   construct, LIST, NONE, type Num, type P, payloadNodes, RECORD, SET, sized, type Ty, typeLevels,

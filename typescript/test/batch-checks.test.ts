@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { bindRoot } from "../src/root.ts";
-import { runCalls } from "../src/calls.ts";
-import { runBasis } from "../src/produce.ts";
-import {
-  checkProgram, programImport, programInterface, resolveProgram, runProgram, runProgramContext, runProgramObserved, runProgramSlots, type Decision,
-} from "../src/program.ts";
+import { bindRoot } from "../src/program.ts";
+import { runCalls } from "../src/program.ts";
+import { runBasis } from "../src/replay.ts";
+import { checkProgram, programImport, programInterface, resolveProgram, runProgramObserved, type Decision } from "../src/program.ts";
+import { runProgram, runProgramContext, runProgramSlots } from "../src/internal/program.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src, table } from "./calls-fixture.ts";

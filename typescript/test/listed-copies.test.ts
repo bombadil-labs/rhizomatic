@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import { replayRecordEvaluation, replayRecordOccurrences, replayRecordRoot } from "../src/retain.ts";
+import { basisBytes } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
+import { replayRecordEvaluation, replayRecordOccurrences, replayRecordRoot } from "../src/replay.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import { authenticationOccurrence, authenticationOccurrences, listedAuthentications, listedBodies, listedEntries } from "../src/listed.ts";
+import { authenticationOccurrence, authenticationOccurrences, listedAuthentications, listedBodies, listedEntries } from "../src/internal/listed.ts";
 import { A as A_BODY, a as A_REF, qHex, REF_KEY_T, refKey, signBy, SEED_J, SEED_K } from "./hand.ts";
 import { C_BODY, C_REF, evaluationHex, G, H_DIGEST as TWO_H_DIGEST, O_BODY, O_REF, ONE, ONE_EVALUATION_PUBLISHED, ONE_REPLAY_PUBLISHED, TWO, TWO_SPEC, X, Y, Y8 } from "./replay-fixture.ts";
 import { CHOICES, nineInputs, p1, nineRoot, nineSpec, SILENCE, SILENCE_REF, two, X2, Z as ZS } from "./retain-cases.ts";

@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { acquire, type Column, type StrictAnswer } from "../src/acquire.ts";
+import { acquire, type Column, type StrictAnswer } from "../src/coverage.ts";
 import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
-import { demandAt } from "../src/demands.ts";
+import { demandAt } from "../src/coverage.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { compareAcquisition } from "../src/internal/comparison.ts";
-import { inspectReports, type ProbeReports, reportAt, reportsValue } from "../src/probe.ts";
-import { encodeRequest, type IndexName, type Request } from "../src/request.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { inspectStrict, type StrictRead, strictMisses, strictValue } from "../src/strict.ts";
+import { inspectReports, type ProbeReports, reportAt, reportsValue } from "../src/coverage.ts";
+import { encodeRequest, type IndexName, type Request } from "../src/coverage.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { inspectStrict, type StrictRead, strictMisses, strictValue } from "../src/coverage.ts";
 import { type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import {
   a, A, A_SPEC, ALL_KEY, bodyHex, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, clean, COVERAGE, HEADER_T, header, hex, INCOMING_T,

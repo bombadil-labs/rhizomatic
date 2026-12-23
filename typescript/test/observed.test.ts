@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
+import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 import { encodeValue, makeValue, type Value } from "../src/value.ts";
-import {
-  checkProgram, runCall, runCandidate, runDecision, runDecisions, runInstanceInstruction, runObserved, runProgramContext, runProgramObserved, runResults, type ContextColumn, type Decision, type ObservedResult, type ProgramGraph, type ProgramPlan,
-} from "../src/program.ts";
+import { checkProgram, runCandidate, runObserved, runProgramObserved, runResults, type ContextColumn, type Decision, type ObservedResult, type ProgramGraph, type ProgramPlan } from "../src/program.ts";
+import { runCall, runDecision, runDecisions, runInstanceInstruction, runProgramContext } from "../src/internal/program.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runObservedIn } from "../src/internal/program.ts";
-import {
-  compareObservations, isObservation, Observation, observationField, observationFields, observationForm, observationLabels, observationRefusal, projectObservation,
-} from "../src/observation.ts";
+import { compareObservations, isObservation, Observation, observationField, observationFields, observationForm, observationLabels, observationRefusal, projectObservation } from "../src/result.ts";
 import { arg, call, catQ, ECHO, ECHO_IFACE, iface, imp, INSPECT, INSPECT_IFACE, src, x, X_KEYS, type Cat } from "./calls-fixture.ts";
 import { decl, I_, I_T, opd, program, PROGRAM_P, PROGRAM_Q, qValue, standalone, X, type Call } from "./policy-fixture.ts";
 import { answered, graphOf } from "./restrictions-helpers.ts";

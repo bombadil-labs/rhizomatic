@@ -1,6 +1,6 @@
 // Relation operation execution and row links: spec/alg2/07-relations.md §§1–6.
 
-import { width } from "../../assertion.ts";
+import { width } from "../assertion.ts";
 import {
   construct, LIST, NONE, OPTION, type P, payloadCounts, payloadNodes, sized, type Some, type Ty,
   typeNodes, type Value,

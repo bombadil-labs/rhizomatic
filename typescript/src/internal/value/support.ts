@@ -1,6 +1,6 @@
 // Support changes and their encoding: spec/alg2/10-observations.md §4 and 12-result-bytes.md §3.
 
-import { itemEnd } from "../../restricted.ts";
+import { itemEnd } from "../restricted.ts";
 import { Budget } from "../budget.ts";
 import {
   construct, open, type P, RECORD, SET, type Ty, type Value, type ValueType,

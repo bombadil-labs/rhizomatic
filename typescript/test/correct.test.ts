@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Column } from "../src/acquire.ts";
-import {
-  correct, correctionDemand, correctionDemandOf, correctionMisses, correctionOccurrences, correctionRow, correctionStanding,
-  correctionVisit, inspectCorrection, isCorrection, type Correction, type CorrectionResult, type Fallback,
-} from "../src/correct.ts";
-import { demandAt, demandCount } from "../src/demands.ts";
+import type { Column } from "../src/coverage.ts";
+import { correct, correctionDemand, correctionDemandOf, correctionMisses, correctionOccurrences, correctionRow, correctionStanding, correctionVisit, inspectCorrection, isCorrection, type Correction, type CorrectionResult, type Fallback } from "../src/internal/correct-api.ts";
+import { demandAt, demandCount } from "../src/coverage.ts";
 import { runCorrect } from "../src/internal/decisions.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { type Limits } from "../src/limits.ts";
-import { encodeRequest } from "../src/request.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { inspectStanding, standingDecision, standingTarget } from "../src/standing.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { inspectStanding, standingDecision, standingTarget } from "../src/internal/standing-handle.ts";
 import { checkOperation, inspectValue, runOperation, type Value, type ValueInput } from "../src/value.ts";
 import {
   ar, author, bodyHex, bs, clean, hex, M, m, ma, mb, N, n, pointer, POINTER_T, qHex, response, row, sha, tg, tx, unhex, type BodySpec,

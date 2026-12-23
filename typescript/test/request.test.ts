@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { ExecutionLimit, type Target } from "../src/assertion.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { type Target } from "../src/assertion.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
-import {
-  decodeRequest, encodeRequest, inspectRequest, makeRequest, Request, responseType, sameRequest, type Cutoff, type RequestInput,
-} from "../src/request.ts";
+import { decodeRequest, encodeRequest, inspectRequest, makeRequest, Request, responseType, sameRequest, type Cutoff, type RequestInput } from "../src/coverage.ts";
 import { decodeValue, encodeValue, hasType, isValue, makeValue, Value, type ValueType } from "../src/value.ts";
 import { bs, clean, hd, hex, int, NULL, sha, tx } from "./hand.ts";
 import { A_REF } from "./helpers/cbor.ts";

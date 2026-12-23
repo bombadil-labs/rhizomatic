@@ -1,6 +1,6 @@
 // Verifying a support report against intended results: spec/alg2/12-result-bytes.md §4.
 
-import { sha256 } from "../assertion.ts";
+import { sha256 } from "./assertion.ts";
 import { Budget } from "./budget.ts";
 import {
   decodeResultIn, isPortableResult, resultForm, resultRefusal, type PortableResult, type ResultSite,

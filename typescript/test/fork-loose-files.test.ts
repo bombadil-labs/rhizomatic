@@ -3,9 +3,9 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { inspectFile } from "../src/file.ts";
-import { verifyProof } from "../src/proof.ts";
+import { verifyProof } from "../src/assertion.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import { type ReplayRecord, replayRecordEntry } from "../src/retain.ts";
+import { type ReplayRecord, replayRecordEntry } from "../src/replay.ts";
 import { membersOf, PREFIX } from "./export-fixture.ts";
 import {
   BODIES, BODY_ORDER, choices, committed, connectRun, deliver, EMPTY_RESPONSE, EXTRA, extraFile, extraMembers, extraUse, FILES, handTable, hex, hopsOf,

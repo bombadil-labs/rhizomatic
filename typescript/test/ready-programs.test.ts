@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisRequest, basisRequests } from "../src/basis.ts";
-import { calculationField, calculationProbeUse, calculationUseKind, calculationUses } from "../src/calculation.ts";
-import { demandAt } from "../src/demands.ts";
-import { inspectReports, reportAt, reportsValue } from "../src/probe.ts";
-import { linkPosition } from "../src/produce.ts";
-import { checkProgram, runInstanceInstruction, runProbe, runShared, runStepKind } from "../src/program.ts";
-import { sharedEntryFields, sharedUse, sharedUseCount } from "../src/shared.ts";
+import { basisRequest, basisRequests } from "../src/replay.ts";
+import { calculationField, calculationProbeUse, calculationUseKind, calculationUses } from "../src/replay.ts";
+import { demandAt } from "../src/coverage.ts";
+import { inspectReports, reportAt, reportsValue } from "../src/coverage.ts";
+import { linkPosition } from "../src/replay.ts";
+import { checkProgram } from "../src/program.ts";
+import { runInstanceInstruction, runProbe, runShared, runStepKind } from "../src/internal/program.ts";
+import { sharedEntryFields, sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
 import { encodeValue } from "../src/value.ts";
 import {
   a as A_REF, ar, author, bs, clean, COVERAGE, hex, HEADER_T, J, K, M, ma, mb, N, n, observation, OBSERVATION, pointer, POINTER_T,
@@ -151,7 +152,7 @@ describe("Basis §3: probe then strict read of the same input", () => {
     assert.ok(!(p.log as PolicyCall[]).some((c) => c.kind === "answer"), "never asked even though E is held");
   });
 });
-import { basisBytes as encodeBasisBytes } from "../src/basis.ts";
+import { basisBytes as encodeBasisBytes } from "../src/replay.ts";
 const encodeBasis = encodeBasisBytes;
 
 const U_INPUTS = (table: RetainInputs["table"]): RetainInputs => ({ ...rInputs(table), selection: () => selectionOf(U_PROGRAM, []) });
@@ -324,7 +325,7 @@ describe("coverage §12 as one program: fifteen uses of six entries, every resul
     assert.equal(v(0), STEP0);
   });
 });
-import { encodeRequest as encodeRequestOf } from "../src/request.ts";
+import { encodeRequest as encodeRequestOf } from "../src/coverage.ts";
 import { transport } from "./reproduce-fixture.ts";
 import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
 import { neg, ONLY_N, ROW_N, SIX } from "./helpers/strict.ts";

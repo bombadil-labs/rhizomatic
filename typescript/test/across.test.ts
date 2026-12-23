@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDiscovery, calculationDiscoveryContributors, calculationPartsTarget, calculationPartsUse, calculationUses } from "../src/calculation.ts";
-import { runCalls, traceBytes, traceDigest, traceEntries } from "../src/calls.ts";
-import { runCall, runDiscovery, runInstruction, runShared, runSlot, type Decision, type ProgramRun } from "../src/program.ts";
-import { linkPosition } from "../src/produce.ts";
-import {
-  sharedEntries, sharedPartsDemand, sharedPartsTarget, sharedUse, sharedUseCount, sharedUses,
-} from "../src/shared.ts";
+import { calculationDiscovery, calculationDiscoveryContributors, calculationPartsTarget, calculationPartsUse, calculationUses } from "../src/replay.ts";
+import { runCalls, traceBytes, traceDigest, traceEntries } from "../src/program.ts";
+import { runCall, runDiscovery, runInstruction, runShared, runSlot } from "../src/internal/program.ts";
+import { type Decision, type ProgramRun } from "../src/program.ts";
+import { linkPosition } from "../src/replay.ts";
+import { sharedEntries, sharedPartsDemand, sharedPartsTarget, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf } from "./retain-fixture.ts";

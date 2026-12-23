@@ -1,14 +1,8 @@
 // Unsigned assertion encoding and decoding: spec/alg2/01-values.md §§1–2 and spec/alg2/02-assertion-bytes.md.
 
 import { createHash } from "node:crypto";
-import {
-  equal,
-  ExecutionLimit,
-  framed,
-  MAX_OCTETS,
-  Reader,
-  Writer,
-} from "../restricted.ts";
+import { ExecutionLimit } from "../limits.ts";
+import { equal, framed, MAX_OCTETS, Reader, Writer } from "./restricted.ts";
 import { Budget, freshBudget, type Limits } from "./budget.ts";
 
 /** The only supported generation and profile. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { calculationCorrelate, calculationSourceRow } from "../src/calculation.ts";
+import { calculationCorrelate, calculationSourceRow } from "../src/replay.ts";
 import { calculated, concatenation } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";

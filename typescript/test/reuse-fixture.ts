@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
-import { exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
-import type { ReplayRecord } from "../src/retain.ts";
-import type { RootColumn } from "../src/root.ts";
-import { encodeRequest, makeRequest } from "../src/request.ts";
+import { exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/file.ts";
+import type { ReplayRecord } from "../src/replay.ts";
+import type { RootColumn } from "../src/program.ts";
+import { encodeRequest, makeRequest } from "../src/coverage.ts";
 import type { Restriction } from "../src/program.ts";
 import type { Value } from "../src/value.ts";
 import { hex, J, K, sha, unhex } from "./hand.ts";

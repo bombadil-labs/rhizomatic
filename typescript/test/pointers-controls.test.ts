@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointUse, calculationEntryUses, calculationIncomingRow, calculationIncomingUse, calculationPair, calculationSite, calculationSourceContributor, calculationQuestion, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses, calculationVertex, type BasisCalculation,
-} from "../src/calculation.ts";
+import { calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointUse, calculationEntryUses, calculationIncomingRow, calculationIncomingUse, calculationPair, calculationSite, calculationSourceContributor, calculationQuestion, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses, calculationVertex, type BasisCalculation } from "../src/replay.ts";
 import { ar, bs, hex, REF_KEY_T, sha, tx, unhex } from "./hand.ts";
 import { valuePairHex } from "./invocation-fixture.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
@@ -13,7 +11,7 @@ import { decl, opd, program } from "./policy-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "./handoff-fixture.ts";
 import type { Ptr } from "./incoming-fixture.ts";
 import { CHECK, checkDecide, worldClaim, type World } from "./headers-fixture.ts";
-import { checkBasisInputs } from "../src/inputs.ts";
+import { checkBasisInputs } from "../src/replay.ts";
 import {
   A, B, C, C_ROWS, J, K, pClaim, pEntries, pModel, pPorts, pPositions, PX, SPLIT,
   splitDecide, splitWorld, srcHex, tOcc, tRef, unionHex, Z, HOST, hostClaim, KID, type PModel, type PWorld, type SrcRow,

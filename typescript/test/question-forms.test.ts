@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import { questionRequest } from "../src/question.ts";
-import { decodeRequest, inspectRequest, responseType, makePrefix, sizeKeyQuestion } from "../src/request.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import { replayRecordRoot } from "../src/retain.ts";
+import { basisBytes } from "../src/replay.ts";
+import { questionRequest } from "../src/internal/question.ts";
+import { decodeRequest, inspectRequest, responseType } from "../src/coverage.ts";
+import { makePrefix, sizeKeyQuestion } from "../src/internal/request.ts";
+import { rootBindingBytes } from "../src/program.ts";
+import { replayRecordRoot } from "../src/replay.ts";
 import {
   a as A_REF, ALL_KEY, ALL_KEY_T, ar, AUTHOR_KEY_T, authorKey, bs, clean, hex, INCOMING_T, incomingKey, int, K, LOCATION_KEY_T, locationKey, qHex,
   REF_KEY_T, refKey, sha, tg, tx, unhex,

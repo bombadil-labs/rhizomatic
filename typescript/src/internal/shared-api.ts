@@ -1,18 +1,18 @@
 // Shared comparison across supplied reads, discoveries, probes and corrections: spec/alg2/04-coverage.md and 08-discovery.md.
 
-import type { Correction } from "./correct.ts";
+import type { Correction } from "./correct-api.ts";
 import type { DemandEntry, Demands } from "./demands.ts";
-import type { Column } from "./internal/acquire.ts";
-import { freshBudget, type Limits } from "./internal/budget.ts";
-import { KINDS, openSharedRun, runShared, sealSharedRun, type SharedRun, type SharedStep } from "./internal/shared.ts";
+import type { Column } from "./acquire.ts";
+import { freshBudget, type Limits } from "./budget.ts";
+import { KINDS, openSharedRun, runShared, sealSharedRun, type SharedRun, type SharedStep } from "./shared.ts";
 import type { IndexName, Request } from "./request.ts";
 import type { StrictRead } from "./strict.ts";
 import type { ProbeReports } from "./probe.ts";
-import type { Value } from "./value.ts";
-import { namedPosition } from "./internal/host.ts";
-import { type Contribution, contributionsOf } from "./internal/links.ts";
+import type { Value } from "../value.ts";
+import { namedPosition } from "./host.ts";
+import { type Contribution, contributionsOf } from "./links.ts";
 
-export { type SharedCorrection, type SharedRead, SharedRun, type SharedStep } from "./internal/shared.ts";
+export { type SharedCorrection, type SharedRead, SharedRun, type SharedStep } from "./shared.ts";
 
 export type SharedResult =
   | { readonly ok: true; readonly run: SharedRun }

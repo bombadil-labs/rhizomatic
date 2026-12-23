@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Column } from "../src/acquire.ts";
-import { correctEndpoints } from "../src/correct.ts";
+import type { Column } from "../src/coverage.ts";
+import { correctEndpoints } from "../src/internal/correct-api.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { startSourceRule } from "../src/internal/value/rule-session.ts";
 import type { Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  acquireShared, sharedEntries, sharedEntry, sharedEntryFields, sharedNames, sharedStep, sharedSteps, sharedUse, sharedUses,
-  type SharedResult, type SharedRun, type SharedStep,
-} from "../src/shared.ts";
-import { strictValue } from "../src/strict.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { acquireShared, sharedEntries, sharedEntry, sharedEntryFields, sharedNames, sharedStep, sharedSteps, sharedUse, sharedUses, type SharedResult, type SharedRun, type SharedStep } from "../src/internal/shared-api.ts";
+import { strictValue } from "../src/coverage.ts";
 import { bindRule, checkRule, encodeValue, makeValue } from "../src/value.ts";
 import { ar, bodyHex, hex, INCOMING_T, pointer, POINTER_T, REF_KEY_T, refKey, response, row, tg, tx } from "./hand.ts";
 import {

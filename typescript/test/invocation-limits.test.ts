@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  callInstruction, callParent, decodeInvocation, identityArgument, identityArguments, identityBytes, identityDigest, identityKind,
-  identityLength, InvocationIdentity, invocationAt, invocationComponent, invocationComponents, invocationOutputs, invocationPin,
-  invocationPublication, invocationRestriction, isInvocationIdentity,
-} from "../src/invocation.ts";
+import { callInstruction, callParent, decodeInvocation, identityArgument, identityArguments, identityBytes, identityDigest, identityKind, identityLength, InvocationIdentity, invocationAt, invocationComponent, invocationComponents, invocationOutputs, invocationPin, invocationPublication, invocationRestriction, isInvocationIdentity } from "../src/program.ts";
 import { DEFAULT_LIMITS, type Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { decodeResult } from "../src/result.ts";
 import {
   ar, C_DIGEST, callHex, clean, D_PUBLISHED, E_DIGEST, E_PUBLISHED,

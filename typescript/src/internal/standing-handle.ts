@@ -1,9 +1,11 @@
 // Standing handle and inspection: spec/alg2/08-discovery.md §§3, 5 and 6.
 
 import { isValue, type Value } from "../value.ts";
-import { Budget } from "./budget.ts";
+import { Budget, freshBudget, type Limits } from "./budget.ts";
 import { namedPosition } from "./host.ts";
-import { DISPOSITIONS, type GroupLookup, type Judged, runStanding } from "./standing.ts";
+import { type DecidedPair, DISPOSITIONS, type GroupLookup, type Judged, runStanding } from "./standing.ts";
+
+export type { DecidedPair, GroupLookup };
 
 export type Disposition = "ignore" | "dispute" | "suppress";
 
@@ -196,4 +198,8 @@ export function standingDecision(run: Standing, row: number): StandingDecisionFi
     effective: s.decEffective[k] === 1,
     sourceRow: sr < 0 ? null : sr,
   };
+}
+
+export function standing(candidates: Value, lookup: GroupLookup, limits?: Limits): StandingResult {
+  return standingIn(candidates, lookup, freshBudget(limits));
 }

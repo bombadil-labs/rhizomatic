@@ -1,8 +1,8 @@
 // Hand bytes of survivors, causes and decisions, and the inputs of a correction.
 
 import assert from "node:assert/strict";
-import { inspectCorrection, isCorrection, type Correction, type CorrectionResult } from "../../src/correct.ts";
-import { inspectStanding } from "../../src/standing.ts";
+import { inspectCorrection, isCorrection, type Correction, type CorrectionResult } from "../../src/internal/correct-api.ts";
+import { inspectStanding } from "../../src/internal/standing-handle.ts";
 import { makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
 import { ar, bodyHex, bs, clean, hex, INCOMING_T, POINTER_T, rec, response, sha, tg, tx, unhex, type BodySpec } from "../hand.ts";
 import { T_SET } from "./types.ts";

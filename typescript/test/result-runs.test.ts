@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectValue, type Value } from "../src/value.ts";
 import { runProgramObserved, type Decision, type ObservedResult, type ProgramGraph } from "../src/program.ts";
-import { compareObservations, observationField, observationLabels, projectObservation, type Observation } from "../src/observation.ts";
-import {
-  decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength,
-  type PortableResult,
-} from "../src/result.ts";
+import { compareObservations, observationField, observationLabels, projectObservation, type Observation } from "../src/result.ts";
+import { decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength, type PortableResult } from "../src/result.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";

@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { calculationArgument, calculationArgumentItems, calculationInstruction, calculationSiteItems, calculationDecision, calculationPair } from "../src/calculation.ts";
-import { checkProgram, resolveProgram, runArgumentItems, runCorrection, runInstruction } from "../src/program.ts";
-import { correctionJudgment } from "../src/correct.ts";
-import {
-  bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, inspectJudgment, judgeRule, judgeWithSource, judgmentPair, judgmentSite, judgmentSiteItems, prepareSource, rulePair, setElement, runExpression, type ItemInspection, type ParameterDeclaration, type RuleJudgment, type Value,
-} from "../src/value.ts";
+import { calculationArgument, calculationArgumentItems, calculationInstruction, calculationSiteItems, calculationDecision, calculationPair } from "../src/replay.ts";
+import { checkProgram, resolveProgram } from "../src/program.ts";
+import { runArgumentItems, runCorrection, runInstruction } from "../src/internal/program.ts";
+import { correctionJudgment } from "../src/internal/correct-api.ts";
+import { bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, inspectJudgment, judgeRule, judgeWithSource, judgmentPair, judgmentSite, judgmentSiteItems, prepareSource, rulePair, setElement, runExpression, type ItemInspection, type ParameterDeclaration, type RuleJudgment, type Value } from "../src/value.ts";
 import { recordField } from "../src/internal/value/row-match.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";

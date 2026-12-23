@@ -2,8 +2,8 @@
 
 import { isUtf8 } from "node:buffer";
 import { COLLECTION, validKey, type Delivery } from "./at.ts";
-import { ExecutionLimit } from "./restricted.ts";
-import { resolveLimits, type Limits } from "./internal/budget.ts";
+import { ExecutionLimit } from "../limits.ts";
+import { resolveLimits, type Limits } from "./budget.ts";
 
 export const MAX_REPLY = 1_048_576;
 

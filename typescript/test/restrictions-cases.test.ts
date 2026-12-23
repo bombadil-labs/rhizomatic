@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ar, rec, REF_KEY_T, refKey, qHex, tx } from "./hand.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { sequenceSteps } from "../src/sequence.ts";
-import {
-  checkProgram, runBinding, runCall, runChild, runColumns, runComponent, runDecision, runDecisions, runDeclared, runDeclaredAt, runDeclaredChild, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runRestriction, runRestrictions, runResults, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepPosition, runStepSlot, type Assignment, type ContextColumn, type Decision, type ProgramRun, type Restriction,
-} from "../src/program.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { sequenceSteps } from "../src/internal/sequence-api.ts";
+import { checkProgram, runResults, type Assignment, type ContextColumn, type Decision, type ProgramRun, type Restriction } from "../src/program.ts";
+import { runBinding, runCall, runChild, runColumns, runComponent, runDecision, runDecisions, runDeclared, runDeclaredAt, runDeclaredChild, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runRestriction, runRestrictions, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepPosition, runStepSlot } from "../src/internal/program.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runContextIn, runSymbolicContext } from "../src/internal/program.ts";
 import type { Limits } from "../src/limits.ts";

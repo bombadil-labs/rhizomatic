@@ -1,7 +1,7 @@
 // Binding an authorized root never enters it (spec/alg2/13-invocations.md §§1–3).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { selectionGraph } from "../src/publication.ts";
+import { selectionGraph } from "../src/program.ts";
 import { bindRootIn } from "../src/internal/program.ts";
 import { arm, catalogStore, ctxColumn, directSelection, ECHO16, KEYS, SCAN, type Logged } from "./entered-fixture.ts";
 

@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  basisArgument, basisBytes, basisComponent, basisDigest, basisField, basisLength, basisPin, basisPublication, basisRequest,
-  basisRestriction, BasisItem, decodeBasis, isBasis, projectBasis, sameBasis,
-} from "../src/basis.ts";
+import { basisArgument, basisBytes, basisComponent, basisDigest, basisField, basisLength, basisPin, basisPublication, basisRequest, basisRestriction, BasisItem, decodeBasis, isBasis, projectBasis, sameBasis } from "../src/replay.ts";
 import { DEFAULT_LIMITS, type Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { decodeResult, resultBytes } from "../src/result.ts";
 import {
   ar, basisHex, basisItems, bs, candidatesOf, clean, entry, hd, hex, int, J, K, K_PUB, NULL, pair, PUBLISHED, rec, S_SPEC,

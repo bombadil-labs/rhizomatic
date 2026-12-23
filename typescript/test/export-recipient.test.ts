@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { encodeFile, readFile } from "../src/file.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordReplay } from "../src/retain.ts";
+import { replayRecordReplay } from "../src/replay.ts";
 import { checkOne, type Context } from "../trials/handoff/check.ts";
 import { type Choices, T } from "../trials/handoff/choices.ts";
 import { type ForkFixture, main as forkMain } from "../trials/handoff/fork.ts";

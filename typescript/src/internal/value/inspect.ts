@@ -1,6 +1,6 @@
 // Comparison, membership and inspection of checked values: spec/alg2/01-values.md §1.
 
-import type { Target } from "../../assertion.ts";
+import type { Target } from "../assertion.ts";
 import {
   type Byt, type Int, isChecked, KINDS, LIST, NONE, type Num, type Occ, open, OPTION, type P,
   RECORD, SET, type Some, TARGET, type Tgt, type Ty, type Value, type ValueInput, type ValueType,

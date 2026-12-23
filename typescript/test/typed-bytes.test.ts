@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { encodeAssertion, ExecutionLimit, type Target } from "../src/assertion.ts";
-import {
-  compareValues, decodeValue, decodeValuePair, encodeValue, encodeValuePair, inspectValue, makeValue, memberOf, sameType, Value,
-} from "../src/value.ts";
+import { encodeAssertion, type Target } from "../src/assertion.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { compareValues, decodeValue, decodeValuePair, encodeValue, encodeValuePair, inspectValue, makeValue, memberOf, sameType, Value } from "../src/value.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { hex, sha } from "./hand.ts";
 import { A_REF, B_REF } from "./helpers/cbor.ts";

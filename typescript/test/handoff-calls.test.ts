@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { encodeRequest } from "../src/request.ts";
-import { sharedEntries, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { sharedEntries, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
 import type { Value } from "../src/value.ts";
-import {
-  runCorrection, runDecisions, runProgramContext, runResults, runShared, runStepInstance, runStepInstruction, runInstance, type Decision, type ProgramGraph, type ProgramRun, type Restriction, type RunProgramResult,
-} from "../src/program.ts";
+import { runCorrection, runDecisions, runProgramContext, runShared, runStepInstance, runStepInstruction, runInstance, type RunProgramResult } from "../src/internal/program.ts";
+import { runResults, type Decision, type ProgramGraph, type ProgramRun, type Restriction } from "../src/program.ts";
 import { runSymbolicContext } from "../src/internal/program.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, H_T, hr, I_T, I_, opd, pinOf, program, qValue, standalone } from "./policy-fixture.ts";

@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit } from "../src/assertion.ts";
-import {
-  checkExpression, checkOperation, expressionType, inspectItems, inspectValue, makeValue, runExpression, runOperation, Value, type ParameterDeclaration, type ValueInput,
-} from "../src/value.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { checkExpression, checkOperation, expressionType, inspectItems, inspectValue, makeValue, runExpression, runOperation, Value, type ParameterDeclaration, type ValueInput } from "../src/value.ts";
 import { lit, row, type X } from "./helpers/expressions.ts";
 import { bool, list, num, option, record, set, text, tuple, type Ty } from "./helpers/types.ts";
 

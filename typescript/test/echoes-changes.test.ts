@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDiscovery, calculationDiscoveryContributors, calculationUses } from "../src/calculation.ts";
-import { resolveProgram, runDiscovery, runInstruction, runShared, type ProgramRun } from "../src/program.ts";
-import { sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntryFields } from "../src/shared.ts";
+import { calculationDiscovery, calculationDiscoveryContributors, calculationUses } from "../src/replay.ts";
+import { resolveProgram, type ProgramRun } from "../src/program.ts";
+import { runDiscovery, runInstruction, runShared } from "../src/internal/program.ts";
+import { sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntryFields } from "../src/internal/shared-api.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";

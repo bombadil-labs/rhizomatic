@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runStanding } from "../src/internal/standing.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  inspectStanding, isStanding, standing, standingDecision, standingTarget, type DecidedPair, type GroupLookup, type Standing, type StandingResult,
-} from "../src/standing.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { inspectStanding, isStanding, standing, standingDecision, standingTarget, type DecidedPair, type GroupLookup, type Standing, type StandingResult } from "../src/internal/standing-handle.ts";
 import { checkOperation, inspectValue, makeValue, runOperation, setSize, type Value } from "../src/value.ts";
 import { CORRECTIONS_SUITE, loadSuite, type ExampleInput } from "./fixture.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";

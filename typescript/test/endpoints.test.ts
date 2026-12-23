@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
-import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { correctByRule } from "../src/correct.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { type Target } from "../src/assertion.ts";
+import { correctByRule } from "../src/internal/correct-api.ts";
 import { runFollow } from "../src/internal/decisions.ts";
-import { Unimplemented } from "../src/restricted.ts";
-import {
-  bindRule, checkExpression, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, rulePair, Value, type ParameterDeclaration, type RuleDisposition,
-} from "../src/value.ts";
+import { Unimplemented } from "../src/limits.ts";
+import { bindRule, checkExpression, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, rulePair, Value, type ParameterDeclaration, type RuleDisposition } from "../src/value.ts";
 import { startRule } from "../src/internal/value/rule-session.ts";
 import { ar, bodyHex, bs, HEADER_T, int, J, K, opt, POINTER_T, rec, tg, tx } from "./hand.ts";
 import { caseOf, lit, local, not, param, someOf } from "./helpers/expressions.ts";

@@ -1,6 +1,6 @@
 // Step-by-step read session for program execution across per-step slots.
 
-import { bindKeys, type IndexName } from "../request.ts";
+import { bindKeys, type IndexName } from "./request.ts";
 import { setSize, type Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { type SealedStep, stepSealer } from "./comparison.ts";

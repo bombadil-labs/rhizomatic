@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
+import { exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/file.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { ReplayRecord, replayRecordBasis } from "../src/retain.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { ReplayRecord, replayRecordBasis } from "../src/replay.ts";
 import { EXAMPLES, exportAll, FILE, oneInputs, POSITIONS, succeed, withdrawLab, type Example } from "./export-fixture.ts";
 import { ar, author, bodyHex, bs, clean, hex, J, K, lab as labQ, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex } from "./hand.ts";
 import { retain, valueOf } from "./retain-fixture.ts";

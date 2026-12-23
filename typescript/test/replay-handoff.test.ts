@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/basis.ts";
-import { decodeInvocation } from "../src/invocation.ts";
+import { basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/replay.ts";
+import { decodeInvocation } from "../src/program.ts";
 import { resultBytes } from "../src/result.ts";
-import {
-  decodeReplayItem, evaluationAuthentication, evaluationAuthentications, evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, replayBasis, replayEvaluation, sameReplayItem,
-} from "../src/replay.ts";
+import { decodeReplayItem, evaluationAuthentication, evaluationAuthentications, evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, replayBasis, replayEvaluation, sameReplayItem } from "../src/replay.ts";
 import { inspectValue } from "../src/value.ts";
 import { itemLength } from "./basis-fixture.ts";
 import { O1_PROOF, withdrawalEvidence } from "./hand.ts";

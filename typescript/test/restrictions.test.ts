@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/demands.ts";
-import { encodeRequest } from "../src/request.ts";
-import { sequenceStep } from "../src/sequence.ts";
-import { contributorsAt } from "../src/strict.ts";
+import { demandAt } from "../src/coverage.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { sequenceStep } from "../src/internal/sequence-api.ts";
+import { contributorsAt } from "../src/coverage.ts";
 import { setSize } from "../src/value.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runContextIn } from "../src/internal/program.ts";
 import { qHex, REF_KEY_T, refKey } from "./hand.ts";
 import { arg, call, ECHO, ECHO_IFACE, imp, INSPECT } from "./calls-fixture.ts";
 import { qValue } from "./policy-fixture.ts";
-import {
-  runBinding, runCall, runComponent, runDecision, runDecisions, runDeclared, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstanceDeclared, runInstanceInstruction, runInstances, runResults, runSequence, runStepInstance, runStepInstruction, runProgramContext, runStepPosition, runStepSlot, type Assignment, type Decision, type Restriction,
-} from "../src/program.ts";
+import { runBinding, runCall, runComponent, runDecision, runDecisions, runDeclared, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstanceDeclared, runInstanceInstruction, runInstances, runSequence, runStepInstance, runStepInstruction, runProgramContext, runStepPosition, runStepSlot } from "../src/internal/program.ts";
+import { runResults, type Assignment, type Decision, type Restriction } from "../src/program.ts";
 import {
   bodyAt, callsFor, clean, column, decl, EMPTY_H, I_T, opd, program, Q_PARAM, store, fileEvidence, HEADER_B, HEADERS_BN, HEADERS_N, hex, MB, mb, N, Q10, Q18, Q19, Q8, Q_BN,
   sha, unhex, type Call,

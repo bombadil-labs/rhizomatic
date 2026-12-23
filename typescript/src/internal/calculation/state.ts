@@ -9,7 +9,7 @@ import type { BuiltPointers } from "../value/discovery.ts";
 import type { CalculationPair } from "../value/judgment.ts";
 import type { CalculationSource } from "../value/source.ts";
 import type { BuiltUnion } from "../value/strict-union.ts";
-import type { IndexName } from "../../request.ts";
+import type { IndexName } from "../request.ts";
 import type { BasisInputs } from "../inputs.ts";
 import type { CheckedLink } from "../program.ts";
 

@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
-import { type Demand, demandAt, Demands } from "../src/demands.ts";
-import { assembleReports, inspectReports } from "../src/probe.ts";
-import { encodeRequest, type IndexName } from "../src/request.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  assembleStrict, contributorsAt, inspectStrict, isStrictRead, StrictRead, strictDemand, strictMisses, strictRange,
-  strictValue, type StrictResult,
-} from "../src/strict.ts";
-import {
-  checkOperation, decodeValue, inspectValue, makeValue, runOperation, type Value, type ValueInput, type ValueType,
-} from "../src/value.ts";
+import { type Demand } from "../src/internal/demands-api.ts";
+import { demandAt, Demands } from "../src/coverage.ts";
+import { assembleReports } from "../src/internal/probe.ts";
+import { inspectReports } from "../src/coverage.ts";
+import { encodeRequest, type IndexName } from "../src/coverage.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { assembleStrict, type StrictResult } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict, isStrictRead, StrictRead, strictDemand, strictMisses, strictRange, strictValue } from "../src/coverage.ts";
+import { checkOperation, decodeValue, inspectValue, makeValue, runOperation, type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { buildUnion } from "../src/internal/value/strict-union.ts";
 import {

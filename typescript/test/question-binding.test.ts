@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import { bindRoot, compareRoot, rootBindingBytes } from "../src/root.ts";
-import { replayRecordRoot } from "../src/retain.ts";
-import { decodeInvocation } from "../src/invocation.ts";
-import { encodeRequest } from "../src/request.ts";
+import { basisBytes } from "../src/replay.ts";
+import { bindRoot, compareRoot, rootBindingBytes } from "../src/program.ts";
+import { replayRecordRoot } from "../src/replay.ts";
+import { decodeInvocation } from "../src/program.ts";
+import { encodeRequest } from "../src/coverage.ts";
 import { decodeReplayItem, ReplayItem } from "../src/replay.ts";
 import { makeValue } from "../src/value.ts";
-import {
-  isReplayQuestion, matchReplayQuestion, questionRequest, questionRevisionColumn, ReplayQuestion,
-} from "../src/question.ts";
+import { isReplayQuestion, questionRequest, questionRevisionColumn, ReplayQuestion } from "../src/internal/question.ts";
+import { matchReplayQuestion } from "../src/internal/calls.ts";
 import * as internal from "../src/internal/question.ts";
 import { matchQuestionIn } from "../src/internal/calls.ts";
 import { a as A_REF, clean, hex, qHex, REF_KEY_T, refKey, sha, unhex } from "./hand.ts";

@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/demands.ts";
-import { encodeRequest } from "../src/request.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
-import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
-import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
+import { demandAt } from "../src/coverage.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
+import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
+import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/coverage.ts";
 import type { Value } from "../src/value.ts";
-import type { Column } from "../src/acquire.ts";
-import {
-  checkProgram, graphProgram, programInstruction, programInterface, programCounts, resolveProgram, runCall, runColumns, runEntries, runEntry, runInstance, runInstanceInstruction, runInstanceOperand, runInstances, runProgram, runProgramSlots, runResults, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepSlot, type Assignment, type ProgramGraph, type ProgramRun, type RunProgramResult,
-} from "../src/program.ts";
+import type { Column } from "../src/coverage.ts";
+import { checkProgram, graphProgram, programInstruction, programInterface, programCounts, resolveProgram, runResults, type Assignment, type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { runCall, runColumns, runEntries, runEntry, runInstance, runInstanceInstruction, runInstanceOperand, runInstances, runProgram, runProgramSlots, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepSlot, type RunProgramResult } from "../src/internal/program.ts";
 import { runSymbolicSlots } from "../src/internal/program.ts";
 import type { Limits } from "../src/limits.ts";
 import { bodyHex, POINTER_T, rec, REF_KEY_T, tg } from "./hand.ts";

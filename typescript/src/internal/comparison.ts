@@ -1,6 +1,6 @@
 // Checked demand handles built from passed comparisons: spec/alg2/04-coverage.md §§3–5.
 
-import type { IndexName, Request } from "../request.ts";
+import type { IndexName } from "./request.ts";
 import type { BoundRule, RuleJudgment, Value } from "../value.ts";
 import type { Acquisition } from "./acquire.ts";
 import { Budget } from "./budget.ts";

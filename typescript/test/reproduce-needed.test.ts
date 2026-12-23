@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
+import { basisBytes } from "../src/replay.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay } from "../src/retain.ts";
+import { replayRecordEvaluation, replayRecordReplay } from "../src/replay.ts";
 import { A as A_BODY } from "./hand.ts";
 import { C_BODY, evaluationHex, G, O_BODY, O_REF, TWO_SPEC, X, Y } from "./replay-fixture.ts";
 import { HA_SILENCE, H, nineInputs, nineSpec, CHOICES, SILENCE, SILENCE_REF, X2, Z } from "./retain-cases.ts";

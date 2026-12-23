@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisRequest, basisRequests, projectBasis } from "../src/basis.ts";
-import {
-  inputsArgument, inputsBasis, inputsComponent, inputsEntry, inputsField, inputsGraph, inputsInstance, inputsInstances, inputsMember, inputsPublication, inputsSlot, type BasisInputs,
-} from "../src/inputs.ts";
-import {
-  programCounts, programOutput, runBinding, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runInstances, type ProgramGraph,
-  type ProgramRun,
-} from "../src/program.ts";
-import { selectionGraph } from "../src/publication.ts";
+import { basisRequest, basisRequests, projectBasis } from "../src/replay.ts";
+import { inputsArgument, inputsBasis, inputsComponent, inputsEntry, inputsField, inputsGraph, inputsInstance, inputsInstances, inputsMember, inputsPublication, inputsSlot, type BasisInputs } from "../src/replay.ts";
+import { programCounts, programOutput, type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { runBinding, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runInstances } from "../src/internal/program.ts";
+import { selectionGraph } from "../src/program.ts";
 import { resultBytes } from "../src/result.ts";
 import {
   A_REF, BODY_T, DIRECT_PROGRAM, DIRECT_SPEC, E_DIGEST, EMPTY_RECORD, entry, F_SPEC, inspectedSpec, J, K, KEEP_TRUE, MEMBER_52, O_ONE,
