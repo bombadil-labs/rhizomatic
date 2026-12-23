@@ -90,3 +90,23 @@ when it took effect.
   before Unit 5 lab use. Myk still clears each export before real inputs.
 - **2026-12-22 · Limits (Myk).** Keep one limit for each hazard, in service to
   the product. A consumer may set the limits through one optional object.
+- **2026-12-23 · Cleanup steps 1 to 3 closed; step 4 slice 1 closed.** Source
+  went from 48,507 to 27,586 lines, tests from 158,434 to 118,718, public
+  modules from 43 to 9, public exports from 971 to 563. The work meters, the
+  per-module limits and their test seams, the defenses against a hostile
+  JavaScript runtime and the test-only entry points are gone. `Limits` in
+  `typescript/src/limits.ts` holds one field for each hazard.
+- **2026-12-23 · Which handles stay checked.** A public class keeps its brand
+  only when a later public function trusts what its construction proved, and a
+  hand-made object would give a wrong answer. 19 public handles meet this
+  rule. Internal classes are plain read-only interfaces.
+- **2026-12-23 · Where a freeze stays.** `Object.freeze` stays on shared
+  module-level constants, on a kept handle, and on any object that one call
+  returns and the library reads again in a later call. Everywhere else,
+  TypeScript `readonly` is enough. A consumer's write to a returned value must
+  never change a later answer.
+- **2026-12-23 · Proof for a slice that deletes or moves tests.** The builder
+  compares test coverage at base and head, runs mutation probes in the live
+  code that the tests exercised, and shows that each expected value from the
+  vectors is still asserted. The reviewer checks that proof and adds probes.
+  This method found each real fault of steps 2 to 4.
