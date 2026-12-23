@@ -40,7 +40,8 @@ interface Refusals<R extends string> {
   readonly unsupported: Refusal<"unsupported">;
   readonly invalid: Refusal<R>;
 }
-const refusal = <R extends string>(reason: R): Refusal<R> => ({ ok: false, reason });
+/** Frozen: every refused call returns the same object. */
+const refusal = <R extends string>(reason: R): Refusal<R> => Object.freeze({ ok: false, reason });
 export function refusals<R extends string>(invalid: R): Refusals<R> {
   return { encoding: refusal("invalid-encoding"), unsupported: refusal("unsupported"), invalid: refusal(invalid) };
 }
