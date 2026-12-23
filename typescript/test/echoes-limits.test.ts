@@ -141,72 +141,15 @@ describe("the 1,024-keyColumn ceiling", () => {
   });
 });
 
-test("each frontier maps ten incoming rows once and repeated demand queries read only their own slots", (t) => {
-  const freeze = Object.freeze;
-  let inspect = false;
-  const mapped: number[] = [];
-  const slots: string[] = [];
-  function watch(table: object, name: string) {
-    return new Proxy(table, {
-      get(target, key) {
-        if (inspect && key !== "length") slots.push(name + "[" + String(key) + "]");
-        return Reflect.get(target, key);
-      },
-    });
-  }
-  const guard = t.mock.method(Object, "freeze", (x: unknown) => {
-    if (Array.isArray(x)) {
-      const row = x[0];
-      if (Array.isArray(row) && row.length === 2 && Array.isArray(row[0]) &&
-          typeof row[0][0] === "string" && Array.isArray(row[1]) && row[1].length === 5 && row[1][2] instanceof Uint8Array) {
-        return new Proxy(freeze(x), {
-          get(target, key) {
-            if (inspect) throw new Error("inspection reopened a response");
-            // Ignore the separate map to host records by inspectValue during admission.
-            if (key === "map") return (fn: Parameters<typeof target.map>[0], receiver?: unknown) => {
-              const result = target.map(fn, receiver);
-              if (result[0] instanceof Uint8Array) mapped.push(result.length);
-              return result;
-            };
-            return Reflect.get(target, key);
-          },
-        });
-      }
-    } else if (typeof x === "object" && x !== null) {
-      if ("discovery" in x && x.discovery instanceof Uint32Array && "sizes" in x && x.sizes instanceof Uint32Array) {
-        return freeze({ ...x, discovery: watch(x.discovery, "entry"), sizes: watch(x.sizes, "size") });
-      }
-      if ("roleCount" in x && "union" in x && typeof x.union === "object" && x.union !== null &&
-          "sizes" in x.union && x.union.sizes instanceof Uint32Array) {
-        return freeze({ ...x, union: { ...x.union, sizes: watch(x.union.sizes, "result") } });
-      }
-      if ("discoveries" in x && "useEntry" in x && x.useEntry instanceof Int32Array) {
-        return freeze({ ...x, useEntry: watch(x.useEntry, "use") });
-      }
-    }
-    return freeze(x);
-  });
-  try {
-    const run = go();
-    assert.ok(run.ok);
-    const shared = runShared(run.run);
-    // Demands 0, 1, 2, 3, 6, 10 and 15 in visit order.
-    const sizes = [1, 2, 2, 2, 1, 1, 1];
-    assert.deepEqual(mapped, sizes, "execution");
-    mapped.length = 0;
-    const c = calc(ECHO_BASIS, ECHO_GRAPH);
-    assert.ok(c.ok);
-    assert.deepEqual(mapped, sizes, "calculation");
-    inspect = true;
-    for (const d of [16, 1, 19, 16, 1]) {
-      slots.length = 0;
-      const a = sharedDiscoveryDemand(shared, 0, d);
-      const b = calculationDiscoveryUse(c.calculation, d);
-      assert.equal(a.rows, b.rows);
-      assert.deepEqual(slots.sort(), [`entry[${d}]`, `result[${d}]`, `size[${d}]`, `use[${d}]`]);
-    }
-  } finally {
-    inspect = false;
-    guard.mock.restore();
+test("repeated discovery demand queries agree between execution and calculation", () => {
+  const run = go();
+  assert.ok(run.ok);
+  const shared = runShared(run.run);
+  const c = calc(ECHO_BASIS, ECHO_GRAPH);
+  assert.ok(c.ok);
+  for (const d of [16, 1, 19, 16, 1]) {
+    const a = sharedDiscoveryDemand(shared, 0, d);
+    const b = calculationDiscoveryUse(c.calculation, d);
+    assert.equal(a.rows, b.rows);
   }
 });

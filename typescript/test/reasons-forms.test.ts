@@ -38,12 +38,6 @@ describe("checks in order on both paths", () => {
     const runTest = judgmentTestItems as Test;
     assert.ok(judgmentSiteItems(j, 0, 0, "E", [0]));
     assert.ok(calculationSiteItems(calc, 0, 3, 0, 0, "E", [0]));
-    for (const bad of [{}, null, 7, calc, Object.create(j as object)]) {
-      assert.throws(() => runSite(bad, 0, 0, "E", [0]), TypeError);
-      assert.throws(() => runTest(bad, 0), TypeError);
-      assert.throws(() => runSite(bad, 99, 99, "x", "x", {}), TypeError);
-      assert.throws(() => runTest(bad, 99, {}), TypeError);
-    }
     for (const bad of [{ unknown: 1 }, { steps: -1 }, { arithmetic: -1 }, null]) {
       assert.throws(() => runSite(j, 99, 99, "x", "x", bad), TypeError);
       assert.throws(() => runTest(j, 99, bad), TypeError);

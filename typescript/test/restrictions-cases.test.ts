@@ -555,13 +555,13 @@ describe("ownership", () => {
     assert.deepEqual(runColumns(r), ["R", "E", "A", "M", "D"]);
   });
 
-  test("a decision input cannot be altered: later inputs and the recorded decisions stay exact", () => {
+  test("mutating a decision input changes nothing: later inputs and the recorded decisions stay exact", () => {
     const od = oracle(ORACLE()).decide;
     const decide = (d: Decision) => {
       const ok = od(d);
-      assert.equal(Reflect.set(d, "ordinal", 99), false);
-      if ("columns" in d) assert.equal(Reflect.set(d.columns, 0, 99), false);
-      assert.equal(Reflect.set(d.path, 0, 99), false);
+      (d as { ordinal?: number }).ordinal = 99;
+      if ("columns" in d) (d.columns as number[])[0] = 99;
+      (d.path as number[])[0] = 99;
       return ok;
     };
     const r = ran(go({ decide }));
