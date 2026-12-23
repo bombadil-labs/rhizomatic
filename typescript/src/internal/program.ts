@@ -1,11 +1,10 @@
 // Program checking, resolution and execution: spec/alg2/09-programs.md and 11-program-bytes.md.
 
 import { comparePrefixes, prefixOctets } from "./request.ts";
-import { Unimplemented } from "../limits.ts";
 import { compareBytes } from "./restricted.ts";
 import { type StrictRead, strictValue } from "./strict.ts";
 import { isValue, setSize, type Value } from "../value.ts";
-import { Budget, freshBudget, INSTRUCTION_RUN_NODES, type Limits } from "./budget.ts";
+import { Budget, INSTRUCTION_RUN_NODES } from "./budget.ts";
 import { assembleStrictIn } from "./strict.ts";
 import { buildSharedBindings } from "./value/evaluate.ts";
 import { programEvaluator } from "./value/evaluator.ts";
@@ -29,8 +28,8 @@ import {
 } from "./program/state.ts";
 import { at, GENERATION, prefixed, PROFILE, ROOT } from "./program/check.ts";
 import {
-  type Assigned, type Assignment, basisLevel, type Binding, type BoundRoot, type CallHook, type Clock,
-  type ContextColumn as BoundContextColumn, type Decision, replayLevel, type Restricted, type Restriction, type RootHook,
+  type Assigned, basisLevel, type Binding, type BoundRoot, type CallHook,
+  type Decision, replayLevel, type Restricted, type RootHook,
   type RootLevel, rootLevel, snapshotAssignments, snapshotContextColumns, snapshotRestrictions,
 } from "./program/binding.ts";
 import {
@@ -40,11 +39,11 @@ import {
 export {
   type Body as CheckedBody, boundByName, type CheckProgramResult, type DiscoverMode,
   type ExpressionSpan, type Link as CheckedLink, type OperandLink, type Operation, ProgramGraph,
-  ProgramPlan, ProgramRun, type ResolveProgramResult, type RunProgramResult, type Section,
+  ProgramPlan, ProgramRun, type ResolveProgramResult, type Section,
   type Site,
 } from "./program/state.ts";
 export { checkProgramBytes } from "./program/check.ts";
-export { resolveProgramGraph, resolveSymbolic } from "./program/resolve.ts";
+export { resolveProgramGraph } from "./program/resolve.ts";
 export type {
   Assignment, BoundRoot, CallHook, Clock, Decision, Restriction, Retained, RootHook, RootLevel,
   Union,
@@ -57,81 +56,9 @@ export {
   programInterface, programOutput, programPin,
 } from "./program/plan-fields.ts";
 export {
-  type CallRunFields, type CorrectionRunFields, type DemandSlotFields, type DiscoveryRunFields,
-  type InstanceFields, type InstructionRunFields, runArgument, runArgumentItems, runCall, runChild,
-  runColumns, runCorrection, runCorrelateOperand, runDemandSlot, runDiscovery, runEntries, runEntry,
-  runExistsOperand, runGraph, runInstance, runInstanceAt, runInstanceInstruction,
-  runInstanceOperand, runInstances, runInstruction, runOperand, runPlan, runProbe, type RunResult,
-  runResult, runResults, runSelection, runSequence, runShared, runSlot, runSlots, runStepColumn,
-  runStepInstance, runStepInstruction, runStepKind, runStepSlot, runStepSlots, type SlotFields,
+  runArgument, runGraph, runInstances, runPlan, type RunResult, runResult, runResults, runSelection,
 } from "./program/run-fields.ts";
-export {
-  type BindingFields, type ComponentFields, type DeclaredFields, runBinding, runCandidate,
-  runComponent, runDecision, runDecisions, runDeclared, runDeclaredAt, runDeclaredChild,
-  runDeclaredInstances, runDerivation, runInstanceDeclared, runObserved, runRestriction,
-  runRestrictions, runStepPosition,
-} from "./program/context-fields.ts";
-
-export function runProgramIn(
-  plan: unknown,
-  args: unknown,
-  selection: unknown,
-  clock: unknown,
-  columns: unknown,
-  budget: Budget = new Budget(),
-): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, budget, null);
-  if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
-  return r as RunProgramResult;
-}
-
-export function runSlotsIn(
-  plan: unknown,
-  args: unknown,
-  selection: unknown,
-  clock: unknown,
-  table: unknown,
-  assignments: unknown,
-  budget: Budget = new Budget(),
-): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, budget, null);
-  if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
-  return r as RunProgramResult;
-}
-
-type SymbolicResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle"; readonly site: Site };
-
-export function runSymbolic(
-  plan: unknown,
-  args: unknown,
-  selection: unknown,
-  clock: unknown,
-  columns: unknown,
-  label: (ref: Uint8Array) => Uint8Array,
-  budget: Budget = new Budget(),
-): SymbolicResult {
-  if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
-  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, budget, label);
-  return r.ok ? { ok: true } : r;
-}
-
-export function runContextIn(
-  plan: unknown,
-  args: unknown,
-  selection: unknown,
-  clock: unknown,
-  table: unknown,
-  assignments: unknown,
-  restrictions: unknown,
-  decide: unknown,
-  budget: Budget = new Budget(),
-): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null }, budget, null);
-  if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
-  return r as RunProgramResult;
-}
+export { runCandidate, runObserved } from "./program/context-fields.ts";
 
 export type ObservedResult =
   | { readonly ok: true; readonly run: ProgramRun; readonly observation: Observation }
@@ -153,14 +80,14 @@ export function runObservedIn(
   decide: unknown,
   budget: Budget = new Budget(),
 ): ObservedResult {
-  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level } },
-    budget, null);
+  const r = execute(plan, args, selection, clock, { table, assignments, restrictions, decide, observe: { candidates, level } },
+    budget);
   return observedOutcome(r);
 }
 
 function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown }): ObservedResult {
   if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(r.reason, r.site) });
-  if (r.run === null) throw new Error("a run without a label returns its run");
+  if (r.run === null) throw new Error("an executed run returns its run");
   const local = openRun(r.run);
   const o = local.observed!;
   const top = local.instances[0]!;
@@ -186,8 +113,8 @@ export function bindRootIn(
   budget: Budget = new Budget(),
 ): { readonly ok: true; readonly bound: unknown } | { readonly ok: false; readonly reason: "invalid-binding"; readonly site: Site } {
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
-  const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    budget, null);
+  const r = execute(graph, args, selection, clock, { table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
+    budget);
   if (!r.ok) {
     if (r.reason !== "invalid-binding") throw new Error("a binding refuses only invalid-binding");
     return Object.freeze({ ok: false, reason: r.reason, site: r.site });
@@ -211,8 +138,8 @@ export function runRootIn(
   budget: Budget = new Budget(),
 ): ObservedResult {
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
-  const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    budget, null, hook.calls);
+  const r = execute(graph, args, selection, clock, { table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
+    budget, hook.calls);
   return observedOutcome(r);
 }
 
@@ -235,45 +162,10 @@ export function produceRootIn(
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   if (verify !== null && replay === true) throw new Error("a verification keeps the original level");
   const capture: BasisCapture = { relations: null, demands: [], replay: replay === true, verify };
-  const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    budget, null, null, capture);
+  const r = execute(graph, args, selection, clock, { table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
+    budget, null, capture);
   const outcome = observedOutcome(r);
   return { outcome, inputs: outcome.ok ? runBasisInputs(outcome.run, capture) : null };
-}
-
-/** The collision experiment through the context entry. It returns its outcome and never a handle. */
-export function runSymbolicContext(
-  plan: unknown,
-  args: unknown,
-  selection: unknown,
-  clock: unknown,
-  table: unknown,
-  assignments: unknown,
-  restrictions: unknown,
-  decide: unknown,
-  label: (ref: Uint8Array) => Uint8Array,
-  budget: Budget = new Budget(),
-): SymbolicResult {
-  if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
-  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null },
-    budget, label);
-  return r.ok ? { ok: true } : r;
-}
-
-/** The same experiment through the general entry: a table and named root assignments. */
-export function runSymbolicSlots(
-  plan: unknown,
-  args: unknown,
-  selection: unknown,
-  clock: unknown,
-  table: unknown,
-  assignments: unknown,
-  label: (ref: Uint8Array) => Uint8Array,
-  budget: Budget = new Budget(),
-): SymbolicResult {
-  if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
-  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, budget, label);
-  return r.ok ? { ok: true } : r;
 }
 
 const hexOf = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -285,7 +177,6 @@ function execute(
   clock: unknown,
   binding: Binding,
   budget: Budget,
-  label: ((ref: Uint8Array) => Uint8Array) | null,
   // Never take a recorder from a caller-supplied binding hook.
   calls: CallHook | null = null,
   produce: BasisCapture | null = null,
@@ -299,9 +190,8 @@ function execute(
     bodies = [{ plan: plan as ProgramPlan, state: s, targets: [] }];
   }
   const s = bodies[0]!.state;
-  const context = binding.kind === "context" ? binding : null;
-  if (clock !== null && typeof clock !== "bigint" && !(context !== null && clock === "missing")) {
-    throw new TypeError(context === null ? "the clock is null or a bigint Time" : "the clock is null, a bigint Time or \"missing\"");
+  if (clock !== null && typeof clock !== "bigint" && clock !== "missing") {
+    throw new TypeError("the clock is null, a bigint Time or \"missing\"");
   }
   /** The clock of every prefix; a missing clock is refused at the root before any prefix is used. */
   const at0: bigint | null = clock === "missing" ? null : (clock as bigint | null);
@@ -329,46 +219,35 @@ function execute(
     labels.push(label);
   }
   // An observed run: the candidate list, bounded before any entry is read, then the level.
-  const observe = binding.kind === "context" ? binding.observe : null;
+  const observe = binding.observe;
   const designations: string[] = [];
-  const root = binding.kind === "context" ? binding.root ?? null : null;
-  let level: RootLevel = "answer";
-  if (observe !== null) {
-    if (!Array.isArray(observe.candidates)) throw new TypeError("the candidates must be an array");
-    budget.step(observe.candidates.length);
-    for (let i = 0; i < observe.candidates.length; i += 1) {
-      const label: unknown = observe.candidates[i];
-      if (typeof label !== "string") throw new TypeError("a candidate label is Text");
-      designations.push(label);
-    }
-    level = root === null
-      ? checkedLevel(observe.level)
-      : produce && produce.verify === null ? (produce.replay ? replayLevel(observe.level) : basisLevel(observe.level)) : rootLevel(observe.level);
+  const root = binding.root ?? null;
+  if (!Array.isArray(observe.candidates)) throw new TypeError("the candidates must be an array");
+  budget.step(observe.candidates.length);
+  for (let i = 0; i < observe.candidates.length; i += 1) {
+    const label: unknown = observe.candidates[i];
+    if (typeof label !== "string") throw new TypeError("a candidate label is Text");
+    designations.push(label);
   }
-  const columns: unknown = binding.kind === "columns" ? binding.columns : binding.table;
-  if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
+  const level: RootLevel = root === null
+    ? checkedLevel(observe.level)
+    : produce && produce.verify === null ? (produce.replay ? replayLevel(observe.level) : basisLevel(observe.level)) : rootLevel(observe.level);
+  const columns: unknown = binding.table;
+  if (!Array.isArray(columns)) throw new TypeError("the table must be an array");
   const width = columns.length;
   budget.checkKeyColumns(width);
-  const assigned = binding.kind !== "columns" ? snapshotAssignments(binding.assignments, width, budget) : null;
+  const assigned = snapshotAssignments(binding.assignments, width, budget);
   // A context: the restrictions, the decision function, then each column's metadata once.
-  let restricted: readonly Restricted[] = [];
-  let decide: ((decision: Decision) => unknown) | null = null;
-  let meta: readonly BoundContextColumn[] = [];
-  let objects: readonly object[] = [];
-  if (context !== null) {
-    restricted = snapshotRestrictions(context.restrictions, budget);
-    if (typeof context.decide !== "function") throw new TypeError("the decision lookup must be a function");
-    decide = context.decide as (decision: Decision) => unknown;
-    ({ columns: meta, objects } = snapshotContextColumns(columns, width, at0, budget));
-  }
+  const restricted = snapshotRestrictions(binding.restrictions, budget);
+  if (typeof binding.decide !== "function") throw new TypeError("the decision lookup must be a function");
+  const decide = binding.decide as (decision: Decision) => unknown;
+  let { columns: meta, objects } = snapshotContextColumns(columns, width, at0, budget);
 
   const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle", site: Site): RunProgramResult =>
     ({ ok: false, reason, site });
 
   // A standalone plan with imports has no resolved children: as with every child missing.
   if (graph === null && s.imports.length > 0) return refuse("invalid-program", at("imports", 0));
-  // The old shorthand binds at most one root slot.
-  if (assigned === null && s.slots.length > 1) throw new Unimplemented("a root with several slots needs named assignments");
 
   // Binding in 09 §4 order: the root, then each parameter in declaration order, then each root
   // slot in declaration order, unused ones included.
@@ -392,14 +271,10 @@ function execute(
   }
   // The assignments of each root slot, by name; an unknown name belongs to the root.
   const bySlot: Assigned[][] = s.slots.map(() => []);
-  if (assigned === null) {
-    if (s.slots.length === 0 && width > 0) rootFault = true;
-  } else {
-    for (const a of assigned) {
-      const j = s.slotIndex.get(a.name);
-      if (j === undefined) rootFault = true;
-      else bySlot[j]!.push(a);
-    }
+  for (const a of assigned) {
+    const j = s.slotIndex.get(a.name);
+    if (j === undefined) rootFault = true;
+    else bySlot[j]!.push(a);
   }
   const parameterFault = (): Site | null => {
     for (let i = 0; i < s.parameters.length; i += 1) {
@@ -443,7 +318,7 @@ function execute(
   }
 
   let rootMarks: Uint8Array | undefined;
-  const designated = new Uint8Array(observe === null ? 0 : s.outputs.length);
+  const designated = new Uint8Array(s.outputs.length);
   function designationFault(): boolean {
     const parameters = new Uint8Array(s.parameters.length);
     rootMarks = markDemand(s, requestedRoot, parameters);
@@ -458,23 +333,21 @@ function execute(
     return false;
   }
 
-  // A context binds before demand: decisions at every declared site of every declared instance.
+  // Binding runs before demand: decisions at every declared site of every declared instance.
   const records: DeclRecord[] = [];
   const decisions: Decision[] = [];
   /** The declared record each restriction addresses, once its path is walked. */
   const targets: number[] = new Array(restricted.length).fill(-1);
-  if (context !== null) {
-    const bindFault = bindContext();
-    if (bindFault !== null) return refuse("invalid-binding", bindFault);
-    if (root !== null) {
-      const emitted = root.emit(boundRoot());
-      if (calls === null && !produce) return { ok: true, run: null, bound: emitted };
-    }
-    if (produce?.verify) {
-      const supplied = root === null ? null : produce.verify.objects;
-      if (supplied === null || supplied.length !== objects.length) throw new Error("a verification supplies every column after its root");
-      objects = supplied;
-    }
+  const bindFault = bindContext();
+  if (bindFault !== null) return refuse("invalid-binding", bindFault);
+  if (root !== null) {
+    const emitted = root.emit(boundRoot());
+    if (calls === null && !produce) return { ok: true, run: null, bound: emitted };
+  }
+  if (produce?.verify) {
+    const supplied = root === null ? null : produce.verify.objects;
+    if (supplied === null || supplied.length !== objects.length) throw new Error("a verification supplies every column after its root");
+    objects = supplied;
   }
 
   /** The bound question of the binding just checked, in the orders of 13 §§1–2. */
@@ -575,9 +448,7 @@ function execute(
       throw new TypeError("a decision is true, false or absent");
     };
 
-    const execution: Decision = observe === null
-      ? Object.freeze({ kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()) })
-      : root === null
+    const execution: Decision = root === null
       ? Object.freeze({
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
         candidates: Object.freeze(designations.slice()),
@@ -593,7 +464,7 @@ function execute(
       });
     if (!ask(execution) || clock === "missing" || unknownPath || rootFault) return ROOT;
     // An observed run checks its designations with the other root faults, by the one root walk.
-    if (observe !== null && designationFault()) return ROOT;
+    if (designationFault()) return ROOT;
     const pf = parameterFault();
     if (pf !== null) return pf;
 
@@ -698,32 +569,6 @@ function execute(
     return walk(0);
   }
 
-  if (context === null) {
-    if (rootFault) return refuse("invalid-binding", ROOT);
-    const pf = parameterFault();
-    if (pf !== null) return refuse("invalid-binding", pf);
-  }
-  const rootSlots: SlotBinding[] = [];
-  for (let j = 0; j < s.slots.length && context === null; j += 1) {
-    let flat: readonly number[];
-    if (assigned === null) {
-      // The old shorthand: the whole column array is the sole slot, in array order.
-      if (width === 0) return refuse("invalid-binding", at("slots", 0));
-      flat = Object.freeze(Array.from({ length: width }, (_, c) => c));
-    } else {
-      const mine = bySlot[j]!;
-      if (mine.length !== 1 || mine[0]!.invalid) return refuse("invalid-binding", at("slots", j));
-      flat = mine[0]!.columns;
-    }
-    if (s.slots[j]!.mode === "batch") return refuse("invalid-binding", at("slots", j));
-    rootSlots.push(Object.freeze({ caller: -1, root: j, columns: flat, parents: null, restriction: -1 }));
-  }
-
-  // Bound expansion before allocating any instance: add child sizes per call, saturating.
-  if (context === null) {
-    budget.checkCallInstances(size(0));
-  }
-
   // Demand per instance, back from selected outputs/ports; a demanded call demands every argument producer and all its selected ports.
   const prepared: Prepared[] = [];
   const instantiate = (
@@ -733,15 +578,11 @@ function execute(
     const id = prepared.length;
     const st = bodies[b]!.state;
     const n = st.instructions.length;
-    if (declared < 0) {
-      budget.step(n);
-      budget.spendRunNodes(n, "run");
-    }
     // An observed root reuses its one walk: no second mark or edge.
     const marked = premarked ?? markDemand(st, requested);
     const children: number[] = new Array(n).fill(-1);
     prepared.push({ body: b, parent, call, path, requested, marked, children, origins, slots, declared });
-    if (declared >= 0) records[declared]!.executed = id;
+    records[declared]!.executed = id;
     for (let k = 0; k < n; k += 1) {
       const c = st.instructions[k]!.call;
       if (marked[k] !== 1 || c === null) continue;
@@ -750,20 +591,9 @@ function execute(
       c.arguments.forEach((a, j) => {
         if (a.link !== null && a.link.kind === "parameter") childOrigins[j] = origins[a.link.parameter]!;
       });
-      // A context child takes its checked bindings from its declared record; otherwise each
-      // mapping passes its caller's binding unchanged.
-      const record = declared >= 0 ? records[declared]!.children[k]! : -1;
-      let childSlots: readonly SlotBinding[];
-      if (record >= 0) {
-        childSlots = records[record]!.slots;
-      } else {
-        childSlots = Object.freeze(c.sources.map((m) => {
-          const from = slots[m.caller]!;
-          return Object.freeze({ caller: m.caller, root: from.root, columns: from.columns, parents: null, restriction: -1 });
-        }));
-      }
-      children[k] = instantiate(target, id, k, record >= 0 ? records[record]!.path : Object.freeze([...path, k]), c.selected, childOrigins,
-        childSlots, record);
+      const record = records[declared]!.children[k]!;
+      children[k] = instantiate(target, id, k, records[record]!.path, c.selected, childOrigins,
+        records[record]!.slots, record);
     }
     return id;
   };
@@ -771,12 +601,8 @@ function execute(
   s.parameters.forEach((p, i) => {
     if (p.kind === "relation") rootOrigins[i] = i;
   });
-  if (context !== null) {
-    for (const r of records) Object.freeze(r.slots);
-    instantiate(0, -1, -1, records[0]!.path, Object.freeze(requestedRoot), rootOrigins, records[0]!.slots, 0, rootMarks);
-  } else {
-    instantiate(0, -1, -1, Object.freeze([]), Object.freeze(requestedRoot), rootOrigins, Object.freeze(rootSlots), -1);
-  }
+  for (const r of records) Object.freeze(r.slots);
+  instantiate(0, -1, -1, records[0]!.path, Object.freeze(requestedRoot), rootOrigins, records[0]!.slots, 0, rootMarks);
 
   let demandedReads = 0;
   let widths = 0;
@@ -836,16 +662,15 @@ function execute(
   // the root union members plus the members retained by restrictions.
   const answering = new Set<number>();
   for (const slot of demandedSlots) for (const c of slot) answering.add(c);
-  const tableColumns: readonly Column[] = context === null ? (columns as readonly Column[]) : [];
-  const checkedColumns = context === null ? null : { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects };
+  const checkedColumns = { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects };
   const evaluator = programEvaluator(budget);
   const ordinary = corrections === 0 && discoveries === 0 && probes === 0;
   const session = ordinary
-    ? beginSequence(at0, tableColumns, demandedReads, widths, answering, known, label, budget, checkedColumns)
+    ? beginSequence(demandedReads, widths, answering, known, budget, checkedColumns)
     : null;
   const mixed = ordinary
     ? null
-    : beginProgramShared(at0, tableColumns, demandedReads, widths, answering, known, label, budget, checkedColumns,
+    : beginProgramShared(demandedReads, widths, answering, known, budget, checkedColumns,
       evaluator.rules());
   const names = session !== null ? session.names : mixed!.names;
   const chargeRows = (n: number) => {
@@ -902,9 +727,7 @@ function execute(
             }
             entryUses[e]!.push(Object.freeze([t, d] as const));
           }
-          const assembled = assembleStrictIn(f.index, f.keys, f.names, f.demands, budget);
-          if (!assembled.ok) return { reason: "incomplete", site: at("instructions", k) };
-          read = assembled.read;
+          read = assembleStrictIn(f.index, f.keys, f.names, f.demands, budget);
         } else {
           const stepped = mixed!.read(ins.index!, keys, forwarded, slot);
           if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
@@ -1051,8 +874,6 @@ function execute(
   };
   const failed = run(0, rootArgs);
   if (failed !== null) return refuse(failed.reason, failed.site);
-  // Never return a handle from a symbolic experiment.
-  if (label !== null) return { ok: true, run: null };
   const sequence = session !== null ? session.seal() : null;
   const shared = mixed !== null ? sealSharedRun(mixed.seal()) : null;
 
@@ -1069,7 +890,7 @@ function execute(
       stepKeys: Object.freeze(stepKeys),
       names,
       entries: Object.freeze(entryColumns.map((column, e) => Object.freeze({ column, uses: Object.freeze(entryUses[e]!) }))),
-      context: context === null ? null : Object.freeze({
+      context: Object.freeze({
         declared: Object.freeze(records.map((r): DeclaredState => Object.freeze({
           body: r.body, plan: bodies[r.body]!.plan, state: bodies[r.body]!.state, parent: r.parent, call: r.call, path: r.path,
           children: r.children, slots: r.slots, executed: r.executed,
@@ -1080,7 +901,7 @@ function execute(
         restrictions: Object.freeze(restricted),
         targets: Object.freeze(targets),
       }),
-      observed: observe === null ? null : observedOf(sealed[0]!),
+      observed: observedOf(sealed[0]!),
     })),
   };
 
@@ -1104,41 +925,4 @@ export interface ContextColumn extends Column {
   readonly generation: number;
   readonly profile: string;
   readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array };
-}
-
-export function runProgram(
-  plan: ProgramPlan | ProgramGraph,
-  args: readonly (readonly [name: string, value: Value])[],
-  selection: readonly string[],
-  at: bigint | null,
-  columns: readonly Column[],
-  limits?: Limits,
-): RunProgramResult {
-  return runProgramIn(plan, args, selection, at, columns, freshBudget(limits));
-}
-
-export function runProgramSlots(
-  plan: ProgramPlan | ProgramGraph,
-  args: readonly (readonly [name: string, value: Value])[],
-  selection: readonly string[],
-  at: bigint | null,
-  table: readonly Column[],
-  assignments: readonly Assignment[],
-  limits?: Limits,
-): RunProgramResult {
-  return runSlotsIn(plan, args, selection, at, table, assignments, freshBudget(limits));
-}
-
-export function runProgramContext(
-  plan: ProgramPlan | ProgramGraph,
-  args: readonly (readonly [name: string, value: Value])[],
-  selection: readonly string[],
-  clock: Clock,
-  table: readonly ContextColumn[],
-  assignments: readonly Assignment[],
-  restrictions: readonly Restriction[],
-  decide: (decision: Decision) => boolean | undefined,
-  limits?: Limits,
-): RunProgramResult {
-  return runContextIn(plan, args, selection, clock, table, assignments, restrictions, decide, freshBudget(limits));
 }

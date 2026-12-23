@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationArgument, calculationCorrelate, calculationDecision, calculationHits, calculationIncomingUse, calculationMember, calculationPair, calculationSite, calculationSiteItems, calculationSourceRow, calculationSourceUse } from "../src/replay.ts";
-import { correctionJudgment } from "../src/internal/correct-api.ts";
+
 import { checkProgram, resolveProgram, runArgument, type ProgramRun } from "../src/program.ts";
-import { runCorrection } from "../src/internal/program.ts";
+
 import { table } from "./calls-fixture.ts";
 import { encodeValuePair, type Value } from "../src/value.ts";
-import { judgmentPair, type RuleJudgment } from "../src/internal/value/judgment.ts";
-import { judgmentSiteItems } from "../src/internal/value/rule-item.ts";
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
+
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, textOf } from "./retain-fixture.ts";
@@ -23,6 +23,9 @@ import {
   roleInputs, roleInvocation, roleModel, roleReplay, roleRun, roleSeries, sha, tx, unhex, verifyRole, type RoleRun,
 } from "./role-series-fixture.ts";
 import { sized } from "./helpers/cbor.ts";
+import { judgmentPair, judgmentSiteItems } from "./helpers/value-runners.ts";
+import { correctionJudgment } from "./helpers/correct.ts";
+import { runCorrection } from "./helpers/program-run.ts";
 
 /** §37's table: [octets, SHA-256] of Invocation, Evaluation, Basis and Replay. */
 const TABLE = {

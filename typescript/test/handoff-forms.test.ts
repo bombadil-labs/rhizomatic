@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionJudgment, correctionOccurrences, correctionRow, correctionSourceContributors, correctionSourceRow, inspectCorrection } from "../src/internal/correct-api.ts";
+
 import { encodeRequest } from "../src/coverage.ts";
 import { Unimplemented } from "../src/limits.ts";
-import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { rulePair, type Value } from "../src/value.ts";
-import { judgmentSite } from "../src/internal/value/judgment.ts";
+
 import { checkProgram, programInstruction, runResults, type Decision, type ProgramRun } from "../src/program.ts";
-import { runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runShared, runStepSlots } from "../src/internal/program.ts";
+
 import { D_PARAM, decl, I_, I_T, opd, program, qValue, standalone } from "./policy-fixture.ts";
 import { ran, refusal, value } from "./restrictions-helpers.ts";
 import { causesHex, decisionsHex, survivorsHex } from "./shared-fixture.ts";
@@ -440,6 +440,10 @@ describe("binding, host inputs and inspection", () => {
 import { INCOMING_T, qHex } from "./hand.ts";
 import { aAt, mAt } from "./handoff-fixture.ts";
 import { enc } from "./helpers/values.ts";
+import { judgmentSite } from "./helpers/value-runners.ts";
+import { correctionJudgment, correctionOccurrences, correctionRow, correctionSourceContributors, correctionSourceRow, inspectCorrection } from "./helpers/correct.ts";
+import { sharedEntry, sharedUse, sharedUseCount, sharedUses } from "./helpers/shared.ts";
+import { runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runShared, runStepSlots } from "./helpers/program-run.ts";
 const INCOMING_RT = INCOMING_T.rt;
 const mAtW = () => mAt("withdraw");
 const aAtW = () => aAt("withdraw");

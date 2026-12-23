@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationDiscovery, calculationDiscoveryContributors, calculationPartsTarget, calculationPartsUse, calculationUses } from "../src/replay.ts";
 import { runCalls, traceBytes, traceDigest, traceEntries } from "../src/program.ts";
-import { runCall, runDiscovery, runInstruction, runShared, runSlot } from "../src/internal/program.ts";
+
 import { type Decision, type ProgramRun } from "../src/program.ts";
 import { linkPosition } from "../src/replay.ts";
-import { sharedEntries, sharedPartsDemand, sharedPartsTarget, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntries } from "../src/internal/shared-api.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf } from "./retain-fixture.ts";
@@ -24,6 +24,8 @@ import { calculationPartsPositions, runPartsPositions } from "./inside-paths.ts"
 import { decl, opd } from "./policy-fixture.ts";
 import { REF_KEY_T } from "./hand.ts";
 import { discoverOp, incomingResp, inside, RT, tg } from "./inside-fixture.ts";
+import { sharedPartsDemand, sharedPartsTarget, sharedUse, sharedUseCount, sharedUses } from "./helpers/shared.ts";
+import { runCall, runDiscovery, runInstruction, runShared, runSlot } from "./helpers/program-run.ts";
 
 const ITEMS = {
   answer: [493, "621c1ca28d22b62b4d9b768931ae37bdf159145029639bde04ec017f0bbf6b5b"],

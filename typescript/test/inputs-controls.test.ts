@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { basisRequest, basisRequests, projectBasis } from "../src/replay.ts";
 import { inputsArgument, inputsBasis, inputsComponent, inputsEntry, inputsField, inputsGraph, inputsInstance, inputsInstances, inputsMember, inputsPublication, inputsSlot, type BasisInputs } from "../src/replay.ts";
 import { programCounts, programOutput, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { runBinding, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runInstances } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { selectionGraph } from "../src/program.ts";
 import { resultBytes } from "../src/result.ts";
 import {
@@ -27,6 +27,7 @@ import { cases, directSelection, ECHO16, PAIR, pairInputs, SCAN } from "./entere
 import type { Call } from "./policy-fixture.ts";
 import { decl, OK_T, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
+import { runBinding, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction } from "./helpers/program-run.ts";
 
 /** Whether instruction k of a run instance executed (a call or a correction answers by throwing RangeError). */
 function executed(run: ProgramRun, x: number, k: number): boolean {

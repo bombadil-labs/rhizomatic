@@ -2,7 +2,7 @@
 import { compareBytes } from "./restricted.ts";
 import { latin1 } from "./octets.ts";
 
-export type Encounter = "new" | "repeat" | "conflict";
+type Encounter = "new" | "repeat" | "conflict";
 
 export class Encounters {
   readonly #label: ((ref: Uint8Array) => Uint8Array) | null;

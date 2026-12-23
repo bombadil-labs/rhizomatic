@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { runCall, runInstanceInstruction, runInstruction, runProgramContext } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
@@ -15,6 +15,7 @@ import {
   ar, availableAt, availableHex, CITE, clean, int, POINTED, sha, SUPPORT_T, UNIQUE, UNIQUE_CITE, UNIQUE_IFACE, UNIQUE_PARAMS, uniqueCiteInputs,
   uniqueCiteRun, uniqueInputs, uniqueRun,
 } from "./unique-fixture.ts";
+import { runCall, runInstanceInstruction, runInstruction, runProgramContext } from "./helpers/program-run.ts";
 
 const UNIQUE_GRAPH = graphOf(UNIQUE, []);
 const CITE_GRAPH = graphOf(UNIQUE_CITE, [CITE, POINTED, UNIQUE]);

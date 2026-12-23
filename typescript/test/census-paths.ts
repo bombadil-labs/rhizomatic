@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { inspectReports, reportAt } from "../src/internal/probe.ts";
 import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
-import { runInstanceInstruction, runProbe, runShared, runStepKind } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
-import { sharedDemands, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { contributorsAt, inspectStrict, strictDemand } from "../src/internal/strict.ts";
 import { calculationContributors, calculationEntryUses, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbeUse, calculationRead, calculationUse, calculationUseKind, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { sharedDemands, sharedEntry, sharedUse, sharedUseCount, sharedUses } from "./helpers/shared.ts";
+import { runInstanceInstruction, runProbe, runShared, runStepKind } from "./helpers/program-run.ts";
 
 /** Instruction ordinals of one Census instance: the probe, the strict read and the project. */
 export interface CensusOrdinals { readonly check: number; readonly fetch: number; readonly refs: number }

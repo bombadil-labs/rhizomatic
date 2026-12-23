@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { runResults, type ProgramRun } from "../src/program.ts";
 import type { OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -15,6 +15,7 @@ import {
 } from "./series-fixture.ts";
 import { readFileSync } from "node:fs";
 import { pairHex, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 const SERIES_FILE = readFileSync(new URL("../../vectors/alg2/series.cbor", import.meta.url)).toString("hex");
 const EXAMPLE = {

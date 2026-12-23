@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
 import { calculationDiscovery, calculationDiscoveryMisses, calculationDiscoveryUse, calculationUseKind, calculationUses } from "../src/replay.ts";
-import { runDiscovery, runShared, runStepKind } from "../src/internal/program.ts";
+
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { linkPosition } from "../src/replay.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
-import { sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntryFields, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
@@ -22,6 +22,8 @@ import {
   type Binding, type EchoRun, type Letter,
 } from "./echoes-fixture.ts";
 import { calculationPositions, pairHex, payloadOf, refRows, runPositions } from "./echoes-paths.ts";
+import { sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedUseCount, sharedUses } from "./helpers/shared.ts";
+import { runDiscovery, runShared, runStepKind } from "./helpers/program-run.ts";
 
 const EXAMPLE = {
   answer: [202, "5f9039152dd70b4e822aa5f7ef962adba257fc9c40ffa7b2a65e7cbd083c1958"],

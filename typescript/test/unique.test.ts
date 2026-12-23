@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculateBasis, calculationInstruction, type BasisCalculation } from "../src/replay.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { inspectKey, inspectValue, makeValue, type OperationRun, type Value } from "../src/value.ts";
@@ -20,6 +20,7 @@ import {
   verifyUnique, ASKED_ROW, ASKED_T, okModel, type AskedRow, type UniqueModel, type UniqueRun, type UniqueSuccess,
 } from "./unique-fixture.ts";
 import { pairHex, payloadOf } from "./helpers/claims.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 /** §44's example at (31,13): [octets, SHA-256]. */
 const EXAMPLE = {

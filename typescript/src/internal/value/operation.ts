@@ -1,22 +1,21 @@
 // Relation operation checking: spec/alg2/07-relations.md §§1–6.
 
 import { Unimplemented } from "../../limits.ts";
-import { Budget, freshBudget, type Limits } from "../budget.ts";
-import { LIST, OPTION, RECORD, SET, type Ty, type ValueType } from "./rep.ts";
+import { Budget } from "../budget.ts";
+import { LIST, OPTION, RECORD, SET, type Ty } from "./rep.ts";
 import { compareText, typeEqual } from "./order.ts";
 import { Build, Invalid, typeFits } from "./construct.ts";
-import { showType } from "./inspect.ts";
 import { BOOL, NUMBER, optionOf } from "./types.ts";
 import {
   type CheckedOperation, type Declarations, declType, makeOperation, type MatchMode, openContext,
-  openOperation, operationNodes, type ParameterDeclaration, type ProgramContext,
+  openOperation, operationNodes, type ProgramContext,
   type ProgramDeclaration, type ProgramState, type Right,
 } from "./plan.ts";
 import {
   checkSyntax, Compile, compile, declared, instruction, isRowType, parametersRead, relationOperand,
 } from "./expression.ts";
 
-export type CheckOperationResult =
+type CheckOperationResult =
   | { readonly ok: true; readonly operation: CheckedOperation }
   | { readonly ok: false; readonly reason: "invalid-program" };
 
@@ -33,21 +32,6 @@ const OTHER_INSTRUCTIONS = [
 
 /** Every instruction tag of 11 §3, including those handled by a separate checker. */
 export const INSTRUCTIONS: readonly string[] = ["where", "project", "match", "join", "attach", "expand", "union", "walk", ...OTHER_INSTRUCTIONS];
-
-/** A fresh copy of the inferred result type: the input Set type for where, match, union and walk, Set(S) for
- * project, Set({left R, right S}) for join, Set({left R, right Option(S)}) for attach, and for
- * expand Set({left R, value T}) or, for a List, Set({left R, position Number, value T}). */
-export function operationType(operation: CheckedOperation): ValueType {
-  return showType(openOperation(operation).result);
-}
-
-export function checkOperation(
-  item: unknown,
-  parameters: readonly ParameterDeclaration[],
-  limits?: Limits,
-): CheckOperationResult {
-  return checkOperationIn(item, parameters, undefined, freshBudget(limits));
-}
 
 export function checkProgramOperation(
   item: unknown,
@@ -66,7 +50,7 @@ export function operationParameters(operation: CheckedOperation): string[] {
 
 function checkOperationIn(
   syntax: unknown,
-  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[] | Declarations,
+  parameters: readonly ProgramDeclaration[] | Declarations,
   context: ProgramState | undefined,
   budget: Budget,
 ): CheckOperationResult {

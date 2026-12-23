@@ -4,17 +4,13 @@ import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { decodeValue, encodeValue, inspectValue, Value } from "../src/value.ts";
-import { checkExpression, expressionType } from "../src/internal/value/expression.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { checkSummary, runSummary } from "../src/internal/value/summary.ts";
-import { checkValues, runValues } from "../src/internal/value/relation.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { bin, caseOf, checkedExpression, field, lit, local, param, rec, run, someOf } from "./helpers/expressions.ts";
 import { checkedOp, opRan } from "./helpers/operations.ts";
 import { B, bool, N, none, num, option, record, set, some, T, text, time, Tm, type Ty } from "./helpers/types.ts";
 import { expectDigest, gcd, json, make, same, TRUE } from "./helpers/values.ts";
+import { checkExpression, expressionType, checkOperation, checkSummary, runSummary, checkValues, runValues, runExpression, runOperation } from "./helpers/value-runners.ts";
 
 const Num = (n: bigint | number, d: bigint | number = 1n): Value => make(num, N(n, d));
 const Time = (z: bigint | number): Value => make(time, Tm(z));

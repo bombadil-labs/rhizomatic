@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { observationField, observationForm, observationLabels } from "../src/result.ts";
-import { runComponent, runDeclaredAt } from "../src/internal/program.ts";
+
 import { runResults, type Decision } from "../src/program.ts";
 import { rootBindingBytes } from "../src/program.ts";
 import { arrayItems, checkRecord } from "./retain-fixture.ts";
@@ -15,6 +15,7 @@ import {
   basisOf, BOTH_ROWS, CHOICES, claimBy, CONTEXTS, firstDifference, hex, inherited, LEVELS, nextOn, POSITIONS, RELAY_AXES, RELAY_ROWS, relayDecisions, relayInputs, relayItems,
   relayName, retainedOf, rootOf, runAt, sha, traceEntries, TRUE_ROW, verifyRelay, type RelayRow,
 } from "./bindings-fixture.ts";
+import { runComponent, runDeclaredAt } from "./helpers/program-run.ts";
 
 const relay = (x: Partial<RelayRow> = {}): RelayRow => ({ digits: "1200", level: "replay", published: true, parent: 0, b: "11", context: "empty", ...x });
 const payload = (standalone: string) => arrayItems(standalone)[4]!;

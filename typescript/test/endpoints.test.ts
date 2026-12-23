@@ -4,15 +4,15 @@ import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { CheckedRule, encodeValue, inspectRule, rulePair, Value, type RuleDisposition } from "../src/value.ts";
-import { bindRule, checkRule } from "../src/internal/value/rule.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { inspectJudgment, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite } from "../src/internal/value/judgment.ts";
+import { checkRule } from "../src/internal/value/rule.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { ar, bodyHex, bs, HEADER_T, int, J, K, opt, POINTER_T, rec, tg, tx } from "./hand.ts";
 import { caseOf, lit, local, not, param, someOf } from "./helpers/expressions.ts";
 import { bindTo, invalidRule, rulePlan, SH, SS, TH, TS } from "./helpers/rules.ts";
 import { bool, key, list, none, num, option, record, ref, set, some, T, target, text, time, type Ty } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
+import { bindRule, checkExpression, inspectJudgment, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite } from "./helpers/value-runners.ts";
 
 /** 04 §2 Header. */
 const headerTy = record(["author", key], ["authored", option(time)], ["generation", num], ["lower", option(time)],

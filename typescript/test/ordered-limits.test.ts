@@ -3,10 +3,10 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import { type ProgramGraph } from "../src/program.ts";
 import { type SummaryRun, type Value } from "../src/value.ts";
-import { checkSummary, runSummary } from "../src/internal/value/summary.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -21,6 +21,8 @@ import {
 import { fits, stops } from "./helpers/programs.ts";
 import { bool, list, num, record, set } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { checkSummary, runSummary } from "./helpers/value-runners.ts";
+import { runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
 
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(PREFER, []));

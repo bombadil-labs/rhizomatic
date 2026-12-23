@@ -3,9 +3,7 @@ import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { inspectValue, SummaryRun, Value } from "../src/value.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkSummary, runSummary, summaryType } from "../src/internal/value/summary.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { bin, caseOf, field, lit, local, rec, someOf } from "./helpers/expressions.ts";
 import {
@@ -13,6 +11,7 @@ import {
 } from "./helpers/operations.ts";
 import { B, bool, list, N, none, num, option, record, set, some, T, text, time, Tm, typeNodeCount, type Ty } from "./helpers/types.ts";
 import { expectDigest, gcd, make, same, TRUE } from "./helpers/values.ts";
+import { checkExpression, checkSummary, runSummary, summaryType, runExpression } from "./helpers/value-runners.ts";
 
 const Num = (n: bigint | number, d: bigint | number = 1n): Value => make(num, N(n, d));
 

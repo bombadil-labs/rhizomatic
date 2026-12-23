@@ -5,10 +5,7 @@ import { type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/limits.ts";
 import { compareValues, encodeValue, inspectValue, OperationRun, Value } from "../src/value.ts";
 import { CheckedOperation, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkOperation, operationType } from "../src/internal/value/operation.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { hex, unhex } from "./hand.ts";
 import {
   bin, decoded, doubled, field, FULL, lit, mapping, MAPPING_SCHEMA, param, PREFIX, rec, row, someOf, type X,
@@ -16,6 +13,7 @@ import {
 import { checkedOp, idRow, ids, invalidOperation, project, opRan, ROWS, ticketRow, tools } from "./helpers/operations.ts";
 import { B, bool, key, list, N, none, num, option, record, set, some, T, text, time, Tm, tuple, type Ty } from "./helpers/types.ts";
 import { json, make, same, TRUE } from "./helpers/values.ts";
+import { checkExpression, checkOperation, operationType, runExpression, runOperation } from "./helpers/value-runners.ts";
 
 const K = (octet: number): Target => ({ kind: "key", key: new Uint8Array(32).fill(octet) });
 

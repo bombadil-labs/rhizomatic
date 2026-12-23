@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { checkProgram, resolveProgram, type ProgramRun } from "../src/program.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { selectPublications } from "../src/program.ts";
 import { inspectItems, type OperationRun } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
@@ -15,6 +15,7 @@ import { ar, clean, decl, enc, fld, itemsOf, keyP, OFFERS_T, opd, sha, tx, unhex
 import {
   compare, COMPARE, compareRun, ctor, DISTINCT_ROW, DISTINCT_T, DISTINCT_X, L_, model, ORDERED_ROW, ORDERED_T, OUTPUTS, R_, side, verifyCompare,
 } from "./compare-fixture.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 const check = (h: string) => refusal(checkProgram(unhex(h)) as never);
 const AT = (k: number) => `invalid-program [["instructions",${k}]]`;

@@ -3,12 +3,7 @@ import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { compareValues, decodeValue, encodeValue, makeValue, Value, type OperationRun } from "../src/value.ts";
-import { checkExpression, expressionType } from "../src/internal/value/expression.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { checkSummary, runSummary } from "../src/internal/value/summary.ts";
-import { checkValues, runValues } from "../src/internal/value/relation.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { bin, checkedExpression, field, lit, param, rec, run, someOf } from "./helpers/expressions.ts";
@@ -17,6 +12,7 @@ import {
   B, B_HEX, bool, En, entity, key, Ky, N, none, num, O_HEX, option, record, ref, refT, set, T, target, text, time, Tm, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
+import { checkExpression, expressionType, checkOperation, checkSummary, runSummary, checkValues, runValues, runExpression, runOperation } from "./helpers/value-runners.ts";
 
 const Num = (n: bigint | number, d: bigint | number = 1n): Value => make(num, N(n, d));
 

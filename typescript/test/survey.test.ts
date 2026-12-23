@@ -7,9 +7,9 @@ import { demandAt } from "../src/internal/demands-api.ts";
 import { inspectReports, reportAt } from "../src/internal/probe.ts";
 import { linkPosition } from "../src/replay.ts";
 import { graphProgram, programImport, programInterface, type ProgramRun } from "../src/program.ts";
-import { runCall, runInstanceInstruction, runProbe, runShared, runSlot, runStepKind } from "../src/internal/program.ts";
+
 import { rowEvidence } from "../src/coverage.ts";
-import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { contributorsAt } from "../src/internal/strict.ts";
 import { calculationContributors, calculationInstruction, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -433,3 +433,5 @@ describe("§55: R also holds a (08)", () => {
 });
 
 import { basisItem as basisItemOf } from "./question-fixture.ts";
+import { sharedEntry, sharedUse, sharedUseCount } from "./helpers/shared.ts";
+import { runCall, runInstanceInstruction, runProbe, runShared, runSlot, runStepKind } from "./helpers/program-run.ts";

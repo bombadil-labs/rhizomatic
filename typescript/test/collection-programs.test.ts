@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationArgument, calculationInstruction } from "../src/replay.ts";
-import { runCall, runChild, runInstanceInstruction, runInstruction } from "../src/internal/program.ts";
+
 import { runResults } from "../src/program.ts";
 import { inspectItems, ItemInspection, makeValue, rulePair, type OperationRun, type ValueType } from "../src/value.ts";
-import { bindRule, checkRule } from "../src/internal/value/rule.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { judgeRule, judgmentSite, judgmentTest } from "../src/internal/value/judgment.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+import { checkRule } from "../src/internal/value/rule.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal, value } from "./restrictions-helpers.ts";
@@ -21,6 +19,8 @@ import {
   ar, claimOfItems, clean, decl, enc, fld, itemsOf, KEY_T, keyP, maskOffers, OFFERS_T, offersHex, opd, REQ_T, requestsHex, sha, summarize, tx, X,
 } from "./prefer-fixture.ts";
 import { compareRun, ctor, model as compareModel } from "./compare-fixture.ts";
+import { bindRule, checkOperation, judgeRule, judgmentSite, judgmentTest, runOperation } from "./helpers/value-runners.ts";
+import { runCall, runChild, runInstanceInstruction, runInstruction } from "./helpers/program-run.ts";
 
 const TEXTS = ar("0d", "02");
 const ONE_T = ar("0d", ar("0e", ar()));

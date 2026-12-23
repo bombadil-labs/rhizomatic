@@ -17,7 +17,7 @@ function explore(positions: readonly Position[], frontier: Frontier): void {
   }
 }
 
-export interface DiscoveryPlan {
+interface DiscoveryPlan {
   readonly seeds: Value;
   readonly roles: Value;
   readonly r: number;

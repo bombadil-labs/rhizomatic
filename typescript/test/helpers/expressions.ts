@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { decodeValue, Value } from "../../src/value.ts";
 import { CheckedExpression, type Binding, type ParameterDeclaration } from "../../src/internal/value/plan.ts";
-import { checkExpression } from "../../src/internal/value/expression.ts";
-import { runExpression } from "../../src/internal/value/evaluate.ts";
+
 import { unhex } from "../hand.ts";
 import { option, record, set, text, type Ty } from "./types.ts";
+import { checkExpression, runExpression } from "./value-runners.ts";
 
 // Syntax builders: chapter 11 §2 arrays, with a checked Value in place of the literal pair.
 export type X = unknown[];

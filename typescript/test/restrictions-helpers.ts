@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
-import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
+
 import { strictMisses } from "../src/internal/strict.ts";
 import { setSize, type Value } from "../src/value.ts";
-import { runInstance, runInstanceInstruction, runProgramContext, runSequence, runSlot, runStepInstance, runStepInstruction, runStepSlot, type RunProgramResult } from "../src/internal/program.ts";
+
 import { runResults, type Assignment, type ContextColumn, type Decision, type ProgramGraph, type ProgramRun, type Restriction } from "../src/program.ts";
 import { hex, Q_BN, sha, unhex, type Call, type Store } from "./slots-fixture.ts";
 import { A, COMPARE, D, declared, E, five, M, PARENT, R, tableOf, WINDOW, type Five, type Meta } from "./restrictions-fixture.ts";
 import { graphOf, lazyValue, ran } from "./helpers/programs.ts";
 export { graphOf, lazyValue, ran, refusal, type Outcome } from "./helpers/programs.ts";
 import { enc, value } from "./helpers/values.ts";
+import { sequenceEntry, sequenceStep, sequenceSteps } from "./helpers/sequence.ts";
+import { runInstance, runInstanceInstruction, runProgramContext, runSequence, runSlot, runStepInstance, runStepInstruction, runStepSlot, type RunProgramResult } from "./helpers/program-run.ts";
 export { enc, value } from "./helpers/values.ts";
 
 /** The question bytes of demand d of step t. */

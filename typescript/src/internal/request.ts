@@ -573,19 +573,6 @@ export function prefixRevision(prefix: ColumnPrefix): Uint8Array {
   return p.bytes.slice(p.revision.start, p.revision.end);
 }
 
-/** Fresh copies of the coordinates and cutoffs of a checked prefix. */
-export function inspectPrefix(prefix: ColumnPrefix): {
-  readonly source: Uint8Array; readonly revision: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[];
-} {
-  const p = openPrefix(prefix);
-  return {
-    source: p.bytes.slice(p.source.start, p.source.end),
-    revision: p.bytes.slice(p.revision.start, p.revision.end),
-    boundary: p.bytes.slice(p.boundary.start, p.boundary.end),
-    cutoffs: p.cutoffs.map((c) => [c.op, c.time, c.untimed] as const),
-  };
-}
-
 export function makePrefixIn(column: Record<string, unknown>, at: bigint | null, budget: Budget): ColumnPrefix {
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   const size = new Size(budget, true);
@@ -695,7 +682,7 @@ function writeQuestion(
   }));
 }
 
-export interface KeyQuestion {
+interface KeyQuestion {
   /** The exact length of q. */
   readonly octets: number;
   /** Writes the checked q once, by the same writer as buildQuestion. */

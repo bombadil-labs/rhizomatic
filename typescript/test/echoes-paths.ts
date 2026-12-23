@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { basisRequest } from "../src/replay.ts";
 import { calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationDiscoveryVisit, calculationInstruction, type BasisCalculation } from "../src/replay.ts";
-import { runDiscovery, runInstanceInstruction, runShared } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { linkPosition, type BasisLinks } from "../src/replay.ts";
-import { sharedDemands, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryVisit, sharedEntryFields, sharedStep } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import type { OperationRun, Value } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { basisItem } from "./question-fixture.ts";
 import { ar, clean, hex, tg } from "./hand.ts";
 import { RT } from "./rows-fixture.ts";
 import { citingOf, pairHex, payloadOf } from "./helpers/claims.ts";
+import { sharedDemands, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryVisit, sharedStep } from "./helpers/shared.ts";
+import { runDiscovery, runInstanceInstruction, runShared } from "./helpers/program-run.ts";
 export { pairHex, payloadOf } from "./helpers/claims.ts";
 
 /** The rows of a checked Set({ref Ref}) as Ref hex, in typed order. */

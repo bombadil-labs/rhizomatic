@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeInvocation, type InvocationIdentity } from "../src/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { runDecision } from "../src/internal/program.ts";
+
 import { type Decision } from "../src/program.ts";
 import { rootBindingBytes } from "../src/program.ts";
 import { compareCall, instanceEntry, isCallTrace, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot, type CallTrace } from "../src/program.ts";
@@ -14,6 +14,7 @@ import {
 } from "./entered-fixture.ts";
 import { callHex, pair } from "./invocation-fixture.ts";
 import { ar, bs } from "./hand.ts";
+import { runDecision } from "./helpers/program-run.ts";
 
 const claim = (h: string): InvocationIdentity => {
   const d = decodeInvocation("call", unhex(h));

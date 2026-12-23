@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { BasisCalculation } from "../src/replay.ts";
-import { correctionJudgment } from "../src/internal/correct-api.ts";
+
 import type { Limits } from "../src/limits.ts";
-import { runCorrelateOperand, runCorrection, runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import { type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { isValue, setElement, type Value } from "../src/value.ts";
-import { judgmentEntry, judgmentSite, type RuleJudgment } from "../src/internal/value/judgment.ts";
-import { judgmentSiteItems, judgmentTestItems } from "../src/internal/value/rule-item.ts";
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
+
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";
@@ -16,6 +16,9 @@ import { accordRun, accordTable, argHexes, itemsOf, PARAM_NAMES, storesOf, type 
 import { EDITED, REASONS, reasonsModel } from "./reasons-fixture.ts";
 import { calculationRuleSide, inModelOrder, runRuleSide } from "./reasons-sides.ts";
 import { fits } from "./helpers/programs.ts";
+import { judgmentEntry, judgmentSite, judgmentSiteItems, judgmentTestItems } from "./helpers/value-runners.ts";
+import { correctionJudgment } from "./helpers/correct.ts";
+import { runCorrelateOperand, runCorrection, runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
 
 const PROGRAMS = { original: REASONS, edited: EDITED } as const;
 const graphs = new Map<string, ProgramGraph>();

@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 import { calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses, calculationHits, calculationInputs, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, calculationVertex, isBasisCalculation, type BasisCalculation } from "../src/replay.ts";
 import { inputsComponent, inputsMember } from "../src/replay.ts";
 import { encodeValue, makeValue, setSize, type Value } from "../src/value.ts";
-import { bindRule, checkRule } from "../src/internal/value/rule.ts";
-import { judgeRule } from "../src/internal/value/judgment.ts";
+import { checkRule } from "../src/internal/value/rule.ts";
+
 import { ar, bs, hex, INCOMING_T, K, sha, tg, tx } from "./hand.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
@@ -19,6 +19,7 @@ import {
   reviewModel, RESP_T, roleTest, tableOrder, Z, type Ptr, type ReviewCase,
 } from "./incoming-fixture.ts";
 import { enc } from "./helpers/values.ts";
+import { bindRule, judgeRule } from "./helpers/value-runners.ts";
 
 const GRAPH = lazyValue(() => graphOf(REVIEW, []));
 const p = (source: string, target: string, role: string, over: Partial<Ptr> = {}): Ptr => ({ source, target, role, n: 0n, d: 1n, context: null, ...over });

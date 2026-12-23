@@ -2,18 +2,18 @@
 
 import { width } from "../assertion.ts";
 import { Unimplemented } from "../../limits.ts";
-import { Budget, freshBudget, type Limits } from "../budget.ts";
+import { Budget } from "../budget.ts";
 import {
   construct, LIST, NONE, type Num, type P, payloadNodes, RECORD, SET, sized, type Ty, typeLevels,
-  typeNodes, type Value, type ValueType,
+  typeNodes, type Value,
 } from "./rep.ts";
 import { compareText, element, typeEqual } from "./order.ts";
 import { Invalid, typeFits } from "./construct.ts";
-import { at, isPosition, showType } from "./inspect.ts";
+import { at, isPosition } from "./inspect.ts";
 import { EMPTY_LIST, EMPTY_SET, NUMBER, optionOf } from "./types.ts";
 import {
   type Binding, type CheckedSummary, type Declarations, declType, makeSummary, type Node,
-  openContext, openSummary, type OrderTerm, type ParameterDeclaration, type ProgramContext,
+  openContext, openSummary, type OrderTerm, type ProgramContext,
   type ProgramDeclaration, type ProgramState, ProgramType, type ReducerTag, type SharedBindings,
   type Summ,
 } from "./plan.ts";
@@ -29,10 +29,10 @@ import { groupPositions, mergeSort, resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
 import { evaluateRows } from "./operation-run.ts";
 
-export type CheckSummaryResult =
+type CheckSummaryResult =
   | { readonly ok: true; readonly summary: CheckedSummary }
   | { readonly ok: false; readonly reason: "invalid-program" };
-export type RunSummaryResult =
+type RunSummaryResult =
   | { readonly ok: true; readonly run: SummaryRun }
   | { readonly ok: false; readonly reason: "invalid-binding" };
 
@@ -61,21 +61,6 @@ export interface OrderStorage {
   readonly positions: number;
   readonly rowVisits: number;
   readonly comparisons: number;
-}
-
-/** A fresh copy of the inferred result type: Set of key T, a Number per count, an Option(Number)
- * per sum or mean, a Set(U) per collect and a List(U) per list of a U, and an Option(R) per first
- * over rows of R, fields in name order. */
-export function summaryType(summary: CheckedSummary): ValueType {
-  return showType(openSummary(summary).result);
-}
-
-export function checkSummary(
-  item: unknown,
-  parameters: readonly ParameterDeclaration[],
-  limits?: Limits,
-): CheckSummaryResult {
-  return checkSummaryIn(item, parameters, undefined, freshBudget(limits));
 }
 
 export function checkProgramSummary(
@@ -109,7 +94,7 @@ function summaryNodes(summ: Summ): Node[] {
 
 function checkSummaryIn(
   syntax: unknown,
-  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[] | Declarations,
+  parameters: readonly ProgramDeclaration[] | Declarations,
   context: ProgramState | undefined,
   budget: Budget,
 ): CheckSummaryResult {
@@ -517,14 +502,6 @@ function groupOf(r: SummRan, g: number): number[] {
 }
 
 /** Runs a checked summary. When "key" is the first field in name order, K order already matches result order; otherwise whole rows are sorted. */
-export function runSummary(
-  summary: CheckedSummary,
-  bindings: readonly Binding[],
-  limits?: Limits,
-): RunSummaryResult {
-  return runProgramSummary(summary, bindings, freshBudget(limits));
-}
-
 export function runProgramSummary(
   summary: CheckedSummary,
   bindings: readonly Binding[] | SharedBindings,

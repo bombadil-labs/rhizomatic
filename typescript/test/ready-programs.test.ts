@@ -6,8 +6,8 @@ import { demandAt } from "../src/internal/demands-api.ts";
 import { inspectReports, reportAt, reportsValue } from "../src/internal/probe.ts";
 import { linkPosition } from "../src/replay.ts";
 import { checkProgram } from "../src/program.ts";
-import { runInstanceInstruction, runProbe, runShared, runStepKind } from "../src/internal/program.ts";
-import { sharedEntryFields, sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
+
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { encodeValue } from "../src/value.ts";
 import {
   a as A_REF, ar, author, bs, clean, COVERAGE, hex, HEADER_T, J, K, M, ma, mb, N, n, observation, OBSERVATION, pointer, POINTER_T,
@@ -330,6 +330,8 @@ import { transport } from "./reproduce-fixture.ts";
 import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
 import { neg, ONLY_N, ROW_N, SIX } from "./helpers/strict.ts";
 import { FILE } from "./helpers/withdrawal.ts";
+import { sharedUse, sharedUseCount } from "./helpers/shared.ts";
+import { runInstanceInstruction, runProbe, runShared, runStepKind } from "./helpers/program-run.ts";
 function transportAgain(evaluation: string) {
   const S = withdrawStores({});
   const t = transport([S.M, S.A], ["M", "A"], evaluation);

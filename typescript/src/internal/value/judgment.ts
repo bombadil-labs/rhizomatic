@@ -1,25 +1,22 @@
 // Pair judgment under a bound correction rule: spec/alg2/08-discovery.md §§3–4.
 
-import { Unimplemented } from "../../limits.ts";
-import { Budget, freshBudget, type Limits } from "../budget.ts";
+import { Budget } from "../budget.ts";
 import { construct, NONE, type Num, open, type P, type Some, type Tgt, type Value } from "./rep.ts";
 import { element, typeEqual } from "./order.ts";
-import { at } from "./inspect.ts";
 import { HEADER_REF, POINTER_TY, REF, REF_VARIANT } from "./types.ts";
-import { CORRELATE_SITE, EXISTS_SITE, POINTER_SITE, type Site, type SiteKind } from "./plan.ts";
+import { CORRELATE_SITE, EXISTS_SITE, POINTER_SITE, type Site } from "./plan.ts";
 import { ENDPOINTS } from "./expression.ts";
 import { type Env, evaluate } from "./evaluate.ts";
 import { findGroup, groupPositions } from "./group.ts";
 import {
-  type Bound, boundRelation, type BoundRule, openBound,
+  type Bound, type BoundRule,
   type PairShape, type RuleDisposition, type RulePlan,
-  siteKind, siteRelation,
 } from "./rule.ts";
 import {
   type CalculationSource, openSource, type SourcePointers, type SourceState,
 } from "./source.ts";
 
-export interface Judged {
+interface Judged {
   readonly bound: Bound;
   readonly rule: BoundRule;
   readonly pair: Value;
@@ -95,51 +92,6 @@ export class RuleJudgment {
   }
 }
 
-/** The outcome of one judgment, fresh on every call. */
-export interface JudgmentFields {
-  readonly disposition: RuleDisposition;
-  /** The first true test, or null when the fallback acts. */
-  readonly winner: number | null;
-  /** Every test's Bool in test order. */
-  readonly tests: boolean[];
-  /** Group entries supplied. */
-  readonly entries: number;
-}
-
-export interface SiteFields {
-  readonly matched: boolean;
-  readonly witnesses: number[];
-}
-
-export function judgeRule(
-  rule: BoundRule,
-  pair: Value,
-  group: readonly Value[],
-  limits?: Limits,
-): RuleJudgment {
-  const bound = openBound(rule);
-  refusePointers(bound);
-  return judgeResolved(bound, rule, pair, group, freshBudget(limits), null, newSession(bound.plan));
-}
-
-/** Entries without a source input stop with Unimplemented if the rule requires one. */
-function refusePointers(bound: Bound): void {
-  if (bound.plan.pointers) {
-    throw new Unimplemented("a rule with a pointer or correlate form needs a prepared source input: use judgeWithSource");
-  }
-}
-
-export function judgeWithSource(
-  rule: BoundRule,
-  pair: Value,
-  group: readonly Value[],
-  source: SourcePointers | null,
-  limits?: Limits,
-): RuleJudgment {
-  const bound = openBound(rule);
-  return judgeResolved(bound, rule, pair, group, freshBudget(limits), source, newSession(bound.plan));
-}
-
 // Both supplied pairs and pairs built during traversal must pass the same header and group checks.
 export function judgeResolved(
   bound: Bound, rule: BoundRule, pair: Value, group: readonly Value[], budget: Budget,
@@ -168,7 +120,7 @@ export function judgeResolved(
   return judgeGroup(bound, rule, pair, group, budget, session, source, s);
 }
 
-export function judgeGroup(
+function judgeGroup(
   bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, budget: Budget,
   session: RuleSession, source: SourcePointers | null = null, s: SourceState | null = null,
 ): RuleJudgment {
@@ -365,180 +317,6 @@ function correlateSite(
     witnesses: Object.freeze(witnesses),
     found: Object.freeze({ index, keys: Object.freeze(keys), groups, starts, positions: Int32Array.from(positions) }),
   };
-}
-
-export function inspectJudgment(judgment: RuleJudgment): JudgmentFields {
-  const j = openJudgment(judgment);
-  return {
-    disposition: judgmentDisposition(judgment),
-    winner: j.winner < 0 ? null : j.winner,
-    tests: [...j.outcomes],
-    entries: j.group.length,
-  };
-}
-
-/** One test's Bool, without reading any other test. */
-export function judgmentTest(judgment: RuleJudgment, test: number): boolean {
-  return at(openJudgment(judgment).outcomes, test);
-}
-
-export function judgmentSite(judgment: RuleJudgment, test: number, site: number): SiteFields {
-  const { hits } = judgedSite(judgment, test, site);
-  return { matched: hits.length > 0, witnesses: [...hits] };
-}
-
-/** One site with what the judgment kept there, read by direct index. Bad positions throw RangeError. */
-function judgedSite(judgment: RuleJudgment, test: number, site: number) {
-  const j = openJudgment(judgment);
-  const plan = j.bound.plan;
-  const x = at(at(plan.sites, test), site);
-  const flat = plan.base[test]! + site;
-  return { j, plan, x, found: j.exists[flat]!, hits: j.hits[flat]! };
-}
-
-/** The positions in G of one complete equal group, ascending. A miss, -1, has none. */
-function groupRows(index: ExistsIndex, group: number): number[] {
-  return group < 0 ? [] : index.sorted.slice(index.starts[group]!, index.starts[group + 1]!);
-}
-
-/** What one exists site of a judgment found. Fresh on every call: the lists are copies. */
-export interface ExistsFields {
-  /** The declared relation by name and by position among the declarations in name order. A program
-   * rule's exists operand has the empty name and position -1 (ruleOperand). */
-  readonly relation: string;
-  readonly position: number;
-  /** The caller's bound Value of that relation, unchanged. */
-  readonly rows: Value;
-  /** The typed key E of this judgment's pair, kept on a miss. */
-  readonly key: Value;
-  /** The zero-based positions in G of the complete group of rows whose key F equals key, in G
-   * order, and the positions among them whose predicate held, in the same order. */
-  readonly group: number[];
-  readonly hits: number[];
-}
-
-export function judgmentExists(judgment: RuleJudgment, test: number, site: number): ExistsFields | null {
-  const { j, plan, x, found, hits } = judgedSite(judgment, test, site);
-  if (x.kind !== EXISTS_SITE) return null;
-  const { index, key, group } = found as ExistsFound;
-  const g = siteRelation(plan, x.relation);
-  return {
-    relation: g.name,
-    position: g.position,
-    rows: boundRelation(j.bound, x.relation),
-    key: construct(x.left!.ty, key),
-    group: groupRows(index, group),
-    hits: [...hits],
-  };
-}
-
-export function judgmentExistsRow(
-  judgment: RuleJudgment, test: number, site: number, position: number,
-): { readonly row: Value; readonly key: Value } {
-  return relationRow(judgment, test, site, position, EXISTS_SITE);
-}
-
-function relationRow(
-  judgment: RuleJudgment, test: number, site: number, position: number, kind: number,
-): { readonly row: Value; readonly key: Value } {
-  const { plan, x, found } = judgedSite(judgment, test, site);
-  if (x.kind !== kind) throw new TypeError(`that site is not ${kind === EXISTS_SITE ? "an exists" : "a correlate"} site`);
-  const { index } = found;
-  const row = at(index.rows, position);
-  const rowTy = siteRelation(plan, x.relation).row;
-  return { row: construct(rowTy, row), key: construct(x.left!.ty, index.keys[position]!) };
-}
-
-/** What one correlate site of a judgment found. Fresh on every call: the list is a copy. */
-export interface CorrelateFields {
-  /** The declared relation G by name and by position among the declarations in name order. A program
-   * rule's correlate operand has the empty name and position -1 (ruleCorrelateOperand). */
-  readonly relation: string;
-  readonly position: number;
-  /** The caller's bound Value of G, unchanged. */
-  readonly rows: Value;
-  /** The prepared pointers(source) input whose typed rows the source indices address. */
-  readonly source: SourcePointers;
-  /** Input sizes: source rows and rows of G. */
-  readonly sources: number;
-  readonly size: number;
-  /** Every satisfying combination [i, j] in i then j order: i a source row, j a zero-based position
-   * in G. Neither counts copies in stores or offsets within a group. */
-  readonly combinations: [number, number][];
-}
-
-export function judgmentCorrelate(judgment: RuleJudgment, test: number, site: number): CorrelateFields | null {
-  const { j, plan, x, found: kept, hits } = judgedSite(judgment, test, site);
-  if (x.kind !== CORRELATE_SITE) return null;
-  const found = kept as CorrelateFound;
-  const combinations: [number, number][] = [];
-  // The stored witnesses skip every miss and every group with no hits.
-  for (const i of hits) {
-    for (let y = found.starts[i]!; y < found.starts[i + 1]!; y += 1) combinations.push([i, found.positions[y]!]);
-  }
-  const g = siteRelation(plan, x.relation);
-  return {
-    relation: g.name,
-    position: g.position,
-    rows: boundRelation(j.bound, x.relation),
-    source: j.source!,
-    sources: found.keys.length,
-    size: found.index.rows.length,
-    combinations,
-  };
-}
-
-/** What one source row of a correlate site found. Fresh on every call: the lists are copies. */
-export interface CorrelatePointerFields {
-  /** The typed key E of this source row and pair, kept on a miss. */
-  readonly key: Value;
-  /** The zero-based G positions of the complete group whose key F equals key, in G order, and the
-   * positions among them whose predicate held on this row, in the same order. */
-  readonly group: number[];
-  readonly hits: number[];
-}
-
-export function judgmentCorrelatePointer(judgment: RuleJudgment, test: number, site: number, index: number): CorrelatePointerFields {
-  const { x, found: kept } = judgedSite(judgment, test, site);
-  if (x.kind !== CORRELATE_SITE) throw new TypeError("that site is not a correlate site");
-  const found = kept as CorrelateFound;
-  const key = at(found.keys, index);
-  return {
-    key: construct(x.left!.ty, key),
-    group: groupRows(found.index, found.groups[index]!),
-    hits: Array.from(found.positions.subarray(found.starts[index]!, found.starts[index + 1]!)),
-  };
-}
-
-export function judgmentCorrelateRow(
-  judgment: RuleJudgment, test: number, site: number, position: number,
-): { readonly row: Value; readonly key: Value } {
-  return relationRow(judgment, test, site, position, CORRELATE_SITE);
-}
-
-/** The supplied Pointer Value at one group index, hit or miss. */
-export function judgmentEntry(judgment: RuleJudgment, index: number): Value {
-  return at(openJudgment(judgment).group, index);
-}
-
-/** The kind of one site by test and zero-based site in tree order, read from the plan. */
-export function judgmentSiteKind(judgment: RuleJudgment, test: number, site: number): SiteKind {
-  return siteKind(openJudgment(judgment).bound.plan, test, site);
-}
-
-/** The prepared source input this judgment used, or null when its rule has no pointer or correlate site. */
-export function judgmentSource(judgment: RuleJudgment): SourcePointers | null {
-  return openJudgment(judgment).source;
-}
-
-/** The supplied pair Value. */
-export function judgmentPair(judgment: RuleJudgment): Value {
-  return openJudgment(judgment).pair;
-}
-
-/** The bound rule this judgment used: its plan and, through ruleParameter, its Values. */
-export function judgmentRule(judgment: RuleJudgment): BoundRule {
-  return openJudgment(judgment).rule;
 }
 
 /** Read the winning disposition without copying the test results. */

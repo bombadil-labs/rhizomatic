@@ -9,13 +9,13 @@ import { demandAt } from "../src/internal/demands-api.ts";
 import { evaluationAuthentication } from "../src/replay.ts";
 import { reportAt } from "../src/internal/probe.ts";
 import { linkEntry, linkPosition, runBasis, type BasisLinks } from "../src/replay.ts";
-import { runInstanceInstruction, runProbe, runShared } from "../src/internal/program.ts";
+
 import { runObserved, runResults, type Decision, type ProgramRun } from "../src/program.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { inspectResponse, rowEvidence } from "../src/coverage.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { bindRoot, rootBindingBytes } from "../src/program.ts";
-import { sharedEntry, sharedEntryFields, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { contributorsAt } from "../src/internal/strict.ts";
 import { itemsOf } from "./accord-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -34,6 +34,8 @@ import { ask, basisItem, checkMatch, claimOf, itemsOf as decoded, type Claim, ty
 import { answersOf, transport, type Verified } from "./reproduce-fixture.ts";
 import { enc, graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, type Retained } from "./retain-fixture.ts";
+import { sharedEntry, sharedUses } from "./helpers/shared.ts";
+import { runInstanceInstruction, runProbe, runShared } from "./helpers/program-run.ts";
 
 const LEVELS = ["answer", "candidates", "basis", "replay"] as const;
 type Level = (typeof LEVELS)[number];

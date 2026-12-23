@@ -17,7 +17,7 @@ import type { EndpointProjection } from "./value/endpoint.ts";
 import type { BuiltUnion } from "./value/strict-union.ts";
 
 /** What a passed correction holds. */
-export interface CorrectionState {
+interface CorrectionState {
   readonly candidates: Value;
   readonly roles: Value;
   readonly fallback: Fallback;
@@ -69,7 +69,7 @@ interface ReadLinks {
   readonly useDecision: Uint32Array;
 }
 
-export interface Ends extends ReadLinks {
+interface Ends extends ReadLinks {
   readonly columns: readonly string[];
   readonly S: readonly number[];
   readonly H: readonly number[];
@@ -82,13 +82,13 @@ export interface Ends extends ReadLinks {
   readonly sources: Sources;
 }
 
-export interface Sources extends ReadLinks {
+interface Sources extends ReadLinks {
   readonly prepared: readonly SourcePointers[];
   /** One read per pair in encounter order, empty when the rule needs no source. */
   readonly pairRead: Int32Array;
 }
 
-export type CorrectionResult =
+type CorrectionResult =
   | { readonly ok: true; readonly run: Correction }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" | "cycle" };
 

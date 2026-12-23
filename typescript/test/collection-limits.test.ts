@@ -3,11 +3,9 @@ import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { checkProgram, type ProgramGraph } from "../src/program.ts";
-import { runInstruction, runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import { inspectValue, type Value } from "../src/value.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkValues, runValues } from "../src/internal/value/relation.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, value } from "./restrictions-helpers.ts";
@@ -20,6 +18,8 @@ import { argsOf, compare, COMPARE, ctor, DISTINCT_T, ORDERED_T } from "./compare
 import { fits } from "./helpers/programs.ts";
 import { B, bool, list, num, record, set } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { checkExpression, checkValues, runValues, runExpression } from "./helpers/value-runners.ts";
+import { runInstruction, runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
 
 const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 const graphs = new Map<string, ProgramGraph>();

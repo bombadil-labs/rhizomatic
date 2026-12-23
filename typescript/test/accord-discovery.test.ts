@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionJudgment, correctionSourceRead, correctionSources, inspectCorrection } from "../src/internal/correct-api.ts";
+
 import { checkProgram, runResults, type ProgramRun } from "../src/program.ts";
-import { runCorrection, runProgramSlots } from "../src/internal/program.ts";
+
 import { encodeValue, inspectValue, type Value, type ValueType } from "../src/value.ts";
-import { judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentPair, type CorrelateFields, type RuleJudgment } from "../src/internal/value/judgment.ts";
-import { sourcePointer } from "../src/internal/value/source.ts";
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
+
 import { decl, opd, program } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import {
@@ -19,6 +19,9 @@ import { pointer, POINTER_T, REF_KEY_T, refKey, response, row } from "./hand.ts"
 import { FALSE_LITERAL } from "./helpers/programs.ts";
 import { refT, T_SET } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentPair, type CorrelateFields, sourcePointer } from "./helpers/value-runners.ts";
+import { correctionJudgment, correctionSourceRead, correctionSources, inspectCorrection } from "./helpers/correct.ts";
+import { runCorrection, runProgramSlots } from "./helpers/program-run.ts";
 
 const RULE20 = ruleOf([[ACCORD_FORM(), "suppress"]], "dispute");
 const programOf = (rule: string) => clean(program({

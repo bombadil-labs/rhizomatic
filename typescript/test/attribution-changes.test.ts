@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { runInstruction, runProbe } from "../src/internal/program.ts";
+
 import { encodeRequest } from "../src/coverage.ts";
 import { checkResponse, rowEvidence } from "../src/coverage.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
@@ -21,6 +21,7 @@ import {
   ask, ATTRIBUTION, attributionRun, BODY, C1, callsBy, deliver, entriesAt, evidenceOf, EXPIRED, hex, itemsBy, J, K, KEYS, L, loseSilence, OMISSION, outputHex, P_OUTS, PASS,
   positionsOf, REF, rowsAt, sha, verifyAttribution, visible, withhold, type Call, type Question, type Row, type Vary,
 } from "./attribution-fixture.ts";
+import { runInstruction, runProbe } from "./helpers/program-run.ts";
 
 const GRAPH = graphOf(ATTRIBUTION, []);
 const claimBy = (o: Question): Claim => {

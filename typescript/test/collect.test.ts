@@ -3,9 +3,7 @@ import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { encodeValue, inspectValue, SummaryRun, Value } from "../src/value.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkSummary, runSummary, summaryType } from "../src/internal/value/summary.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
+
 import { type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { bin, caseOf, field, lit, local, param, rec, someOf } from "./helpers/expressions.ts";
@@ -16,6 +14,7 @@ import {
   B, bool, entity, list, N, none, num, option, record, ref, set, some, T, text, time, Tm, typeNodeCount, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
+import { checkExpression, checkSummary, runSummary, summaryType, runExpression } from "./helpers/value-runners.ts";
 
 const keyTy: Ty = { kind: "key" };
 const tuple = (n: number): Ty => ({ kind: "tuple", items: new Array<Ty>(n).fill(bool) });

@@ -5,12 +5,12 @@ import { evaluationAuthentication, evaluationAuthentications, evaluationRequest 
 import { calculationContributors, calculationInstruction, calculationRead, calculationUse, calculationUses, calculateBasis, type BasisCalculation } from "../src/replay.ts";
 import { runCalls, traceBytes, traceEntries, traceEntry, traceInstance } from "../src/program.ts";
 import { checkProgram, resolveProgram, type ProgramRun } from "../src/program.ts";
-import { runCall, runEntries, runEntry, runInstanceInstruction, runInstances, runSequence, runStepInstance } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { contributorsAt } from "../src/internal/strict.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { sequenceStep } from "../src/internal/sequence-api.ts";
+
 import { linkPosition } from "../src/replay.ts";
 import { checkBasisInputs } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
@@ -35,6 +35,8 @@ import {
   type UniqueCiteRun, type UniqueModel, type UniqueSuccess,
 } from "./unique-fixture.ts";
 import { pairHex, payloadOf } from "./helpers/claims.ts";
+import { sequenceStep } from "./helpers/sequence.ts";
+import { runCall, runEntries, runEntry, runInstanceInstruction, runSequence, runStepInstance } from "./helpers/program-run.ts";
 
 /** §45's example at (31,0,0): [octets, SHA-256]. */
 const EXAMPLE = {

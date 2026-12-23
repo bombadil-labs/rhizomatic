@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationPartsExposed, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationPartsVisit, calculationUseKind, calculationUses } from "../src/replay.ts";
-import { runSymbolicContext } from "../src/internal/program.ts";
-import { runDemandSlot, runDiscovery, runShared, runStepKind } from "../src/internal/program.ts";
+import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 
-import { sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntries, sharedPartsDemand, sharedPartsExposed, sharedPartsIncoming, sharedPartsPointers, sharedPartsTarget, sharedPartsVisit, sharedStep, sharedUse, sharedUseCount, type SharedRun } from "../src/internal/shared-api.ts";
+import { sharedEntries, type SharedRun } from "../src/internal/shared-api.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { calculated, calculateLowered, inputsOf, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -23,6 +23,8 @@ import {
 import { pairHex, payloadOf } from "./echoes-paths.ts";
 import { calculationPartsPositions, runPartsPositions } from "./inside-paths.ts";
 import { closure, standalone } from "./helpers/programs.ts";
+import { sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed, sharedPartsIncoming, sharedPartsPointers, sharedPartsTarget, sharedPartsVisit, sharedStep, sharedUse, sharedUseCount } from "./helpers/shared.ts";
+import { runDemandSlot, runDiscovery, runShared, runStepKind } from "./helpers/program-run.ts";
 
 const GRAPH = graphOf(INSIDE, []);
 const runOf = (p: ReturnType<typeof insideRun>): ProgramRun => {
@@ -104,11 +106,10 @@ function realRun(c: ConflictCase, binding: "LR" | "RL") {
   return insideRun({ program: WITH_TAIL, answers: ["citing", "tail"], candidates: [], args: tailArgs(), hold: h, binding,
     vary: all(c.vary(h), notesAtG(h.L), tailListed(h)) });
 }
+let insideSymbolicResults: Record<string, string> | null = null;
 function symbolicRun(c: ConflictCase, binding: "LR" | "RL") {
-  const h = holdOf(c);
-  const o = insideInputs({ program: WITH_TAIL, args: tailArgs(), hold: h, binding, vary: all(c.vary(h), notesAtG(h.L), tailListed(h)) });
-  const r = runSymbolicContext(graphOf(WITH_TAIL, []), o.args(), ["citing", "tail"], null, o.table([]), o.assignments, [], () => true, notesCollide);
-  return r.ok ? "ok" : r.reason;
+  insideSymbolicResults ??= runSymbolicProgramCase("inside") as Record<string, string>;
+  return insideSymbolicResults[`${c.name}|${binding}`]!;
 }
 
 describe("discovery §9: can the reader still reach a conflict at g? (through the program)", () => {

@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { correctionJudgment } from "../src/internal/correct-api.ts";
-import { judgmentExists } from "../src/internal/value/judgment.ts";
-import { runCorrection } from "../src/internal/program.ts";
+
 import { calculationCorrection, calculationExists, calculationPair } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -18,6 +16,9 @@ import {
 } from "./grants-fixture.ts";
 import { valueOf } from "./retain-fixture.ts";
 import { checkConcatenations } from "./helpers/claims.ts";
+import { judgmentExists } from "./helpers/value-runners.ts";
+import { correctionJudgment } from "./helpers/correct.ts";
+import { runCorrection } from "./helpers/program-run.ts";
 
 const CONCATENATIONS = {
   answer: [2, 8_240, "984767d30c7f3df95f7330401a6e18206fb942119ba3a2d403c981d9a83104b1"],

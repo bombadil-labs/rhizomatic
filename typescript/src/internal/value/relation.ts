@@ -1,14 +1,14 @@
 // Values item checking and execution: spec/alg2/07-relations.md §§1–2 and 6.
 
 import { Unimplemented } from "../../limits.ts";
-import { Budget, freshBudget, type Limits } from "../budget.ts";
-import { construct, type P, SET, type Ty, typeNodes, type Value, type ValueType } from "./rep.ts";
+import { Budget } from "../budget.ts";
+import { construct, type P, SET, type Ty, typeNodes, type Value } from "./rep.ts";
 import { typeEqual } from "./order.ts";
 import { checkType, Invalid, typeFits } from "./construct.ts";
-import { at, showType } from "./inspect.ts";
+import { at } from "./inspect.ts";
 import {
   type Binding, type CheckedValues, type Declarations, makeValues, openContext, openValues,
-  type ParameterDeclaration, type ProgramContext, type ProgramDeclaration, type ProgramState,
+  type ProgramContext, type ProgramDeclaration, type ProgramState,
   type SharedBindings, type Vals,
 } from "./plan.ts";
 import {
@@ -27,10 +27,10 @@ export function valuesParameters(values: CheckedValues): string[] {
   return parametersRead(vals.decls, vals.roots);
 }
 
-export type CheckValuesResult =
+type CheckValuesResult =
   | { readonly ok: true; readonly values: CheckedValues }
   | { readonly ok: false; readonly reason: "invalid-program" };
-export type RunValuesResult =
+type RunValuesResult =
   | { readonly ok: true; readonly run: ValuesRun }
   | { readonly ok: false; readonly reason: "invalid-binding" };
 
@@ -38,19 +38,6 @@ export interface ValuesLinks {
   readonly kind: "values";
   readonly expressions: number;
   readonly contributors: number[][];
-}
-
-/** A fresh copy of the inferred result type Set(R), even with no expressions. */
-export function valuesType(values: CheckedValues): ValueType {
-  return showType(openValues(values).result);
-}
-
-export function checkValues(
-  item: unknown,
-  parameters: readonly ParameterDeclaration[],
-  limits?: Limits,
-): CheckValuesResult {
-  return checkValuesIn(item, parameters, undefined, freshBudget(limits));
 }
 
 export function checkProgramValues(
@@ -64,7 +51,7 @@ export function checkProgramValues(
 
 function checkValuesIn(
   syntax: unknown,
-  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[] | Declarations,
+  parameters: readonly ProgramDeclaration[] | Declarations,
   context: ProgramState | undefined,
   budget: Budget,
 ): CheckValuesResult {
@@ -158,14 +145,6 @@ export class ValuesRun {
     const r = this.#ran;
     return { kind: "values", expressions: r.vals.roots.length, contributors: r.contributors.map((group) => [...group]) };
   }
-}
-
-export function runValues(
-  values: CheckedValues,
-  bindings: readonly Binding[],
-  limits?: Limits,
-): RunValuesResult {
-  return runProgramValues(values, bindings, freshBudget(limits));
 }
 
 export function runProgramValues(

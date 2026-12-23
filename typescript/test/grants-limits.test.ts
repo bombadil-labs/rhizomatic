@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
 import { checkProgram, programInstruction, type ProgramGraph } from "../src/program.ts";
-import { runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import { ruleOperands, type Value } from "../src/value.ts";
-import { bindRule } from "../src/internal/value/rule.ts";
+
 import { bindProgramRule } from "../src/internal/value/rule.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -18,6 +18,8 @@ import {
   refsHex, ROLES_HEX, b, unhex, verifyOn, type Items6,
 } from "./grants-fixture.ts";
 import { fits, stops } from "./helpers/programs.ts";
+import { bindRule } from "./helpers/value-runners.ts";
+import { runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
 
 const PERMIT_GRAPH = (() => {
   let g: ProgramGraph | undefined;

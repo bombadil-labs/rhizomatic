@@ -2,16 +2,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationArgument, calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationUse, type BasisCalculation } from "../src/replay.ts";
 import { runArgument, runResults, type ProgramRun } from "../src/program.ts";
-import { runEntries, runEntry, runInstruction, runSequence } from "../src/internal/program.ts";
+
 import { linkPosition } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordProof } from "../src/replay.ts";
 import { contributorsAt } from "../src/internal/strict.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { sequenceStep } from "../src/internal/sequence-api.ts";
+
 import { rowEvidence } from "../src/coverage.ts";
 import { type OperationRun, type Value, type ValueType } from "../src/value.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
+
 import { type CheckedExpression } from "../src/internal/value/plan.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -24,6 +23,9 @@ import {
   witnessesHex, witnessRowHex, CLAIMS_T, WITNESSES_T, type Items6, type PointedRun, type Question,
 } from "./pointed-fixture.ts";
 import { pairHex, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
+import { checkExpression, runExpression } from "./helpers/value-runners.ts";
+import { sequenceStep } from "./helpers/sequence.ts";
+import { runEntries, runEntry, runInstruction, runSequence } from "./helpers/program-run.ts";
 
 const EXAMPLE = {
   answer: [114, "db6ed9d4088df1c703c117925c3d369348646db1132456d4da4f8f6ffd10ec87"],

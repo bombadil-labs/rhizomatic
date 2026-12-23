@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationArgument, calculationInstruction } from "../src/replay.ts";
 import { checkProgram, programInstruction, runResults, type ProgramRun } from "../src/program.ts";
-import { runCall, runInstruction, runProgramContext } from "../src/internal/program.ts";
+
 import { encodeValue, inspectKey, OperationRun, type Value, type ValueType } from "../src/value.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { ExecutionLimit } from "../src/limits.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -108,6 +107,8 @@ import { pairHex, payloadOf } from "./helpers/claims.ts";
 import { MAPS } from "./helpers/operations.ts";
 import { B, none, option, record, set, some, T, text } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { checkOperation, runOperation } from "./helpers/value-runners.ts";
+import { runCall, runInstruction, runProgramContext } from "./helpers/program-run.ts";
 const typeOf = (v: Value) => inspectValue(v).type;
 
 const mappingKeyTy = record(["context", option(text)], ["filing", text], ["role", text]);

@@ -18,7 +18,7 @@ import {
 } from "./decisions.ts";
 import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type PartsState, POINTER_SET } from "./discover.ts";
 import {
-  prepareCheckedStepwise, prepareStepwise, type CheckedColumns,
+  prepareCheckedStepwise, type CheckedColumns,
 } from "./sequence.ts";
 
 type ReadPlan = {
@@ -55,7 +55,7 @@ interface ReadState {
 }
 
 /** One passed correction: the genuine Correction, its slots and the entry at each local demand by kind. */
-export interface CorrectionState {
+interface CorrectionState {
   readonly kind: "correct";
   readonly correction: Correction;
   readonly S: readonly number[];
@@ -110,7 +110,7 @@ export interface ProbeState {
 }
 
 /** One distinct (column, q) entry of a passed run. */
-export interface EntryState {
+interface EntryState {
   readonly column: number;
   readonly entry: DemandEntry;
 }
@@ -152,7 +152,7 @@ export class SharedRun {
   }
 }
 
-export const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"]);
+const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"]);
 
 function stepExecutor(
   stepper: SharedStepper, prepared: { readonly names: readonly string[] },
@@ -167,10 +167,9 @@ function stepExecutor(
       if (!materialize) return { ok: true, value: null };
       const names = Object.freeze(slot.map((j) => prepared.names[j]!));
       const sealed = sealer.step({ mode: "strict", index, keys, names, uses: stepped.uses });
-      const assembled = assembleStrictIn(index, keys, names, sealed.demands, budget);
-      if (!assembled.ok) return { ok: false, reason: assembled.reason, assembled: true };
+      const read = assembleStrictIn(index, keys, names, sealed.demands, budget);
       const state: ReadState = Object.freeze({
-        kind: "read", index, keys, slot, names, demands: sealed.demands, read: assembled.read, entries: Uint32Array.from(sealed.entries),
+        kind: "read", index, keys, slot, names, demands: sealed.demands, read, entries: Uint32Array.from(sealed.entries),
       });
       done.push(state);
       return { ok: true, value: state };
@@ -382,21 +381,16 @@ type ProgramStep<T> =
   | { readonly ok: false; readonly reason: Failure | "cycle"; readonly assembled?: true };
 
 export function beginProgramShared(
-  at: bigint | null,
-  columns: readonly unknown[],
   count: number,
   widths: number,
   answering: ReadonlySet<number>,
   reserved: number,
-  label: ((ref: Uint8Array) => Uint8Array) | null,
   budget: Budget,
-  checked: CheckedColumns | null,
+  checked: CheckedColumns,
   rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>,
 ) {
-  const prepared = checked === null
-    ? prepareStepwise(at, columns, count, widths, answering, reserved, budget)
-    : prepareCheckedStepwise(checked, count, widths, answering, reserved, budget);
-  const stepper = startSharedStepper(prepared, label, budget);
+  const prepared = prepareCheckedStepwise(checked, count, widths, answering, reserved, budget);
+  const stepper = startSharedStepper(prepared, budget);
   const execute = stepExecutor(stepper, prepared, rules, budget, true);
   return {
     names: prepared.names,
@@ -432,9 +426,8 @@ export function beginProgramShared(
       if (!known) stepper.reserve(s * demandsPerRef(mode, r, S.length));
       return execute.discover({ seeds, roles, r, S, mode });
     },
-    /** The passed run: every step in order. Only a complete nonsymbolic run seals. */
+    /** The passed run: every step in order. */
     seal(): SharedState {
-      if (label !== null) throw new Error("only a complete nonsymbolic run seals");
       return execute.seal(count);
     },
   };

@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { runInstruction, runProgramContext } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { type OperationRun, type Value } from "../src/value.ts";
-import { bindRule, checkRule } from "../src/internal/value/rule.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { judgeRule } from "../src/internal/value/judgment.ts";
-import { judgmentSiteItems } from "../src/internal/value/rule-item.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+import { checkRule } from "../src/internal/value/rule.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
@@ -19,6 +16,8 @@ import { CITE, citeInputs, citeRun, POINTED } from "./cite-fixture.ts";
 import { valueOf } from "./retain-fixture.ts";
 import { B, bool, list, num, record, set, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { bindRule, checkOperation, judgeRule, judgmentSiteItems, runOperation } from "./helpers/value-runners.ts";
+import { runInstruction, runProgramContext } from "./helpers/program-run.ts";
 
 const N = (n: number) => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
 const unionOf = (type: Ty) => {

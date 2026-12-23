@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationCorrections, calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationDiscoveryUse, calculationDiscoveryVisit, calculationIncomingUse, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
-import { runSymbolicContext } from "../src/internal/program.ts";
-import { runCorrection, runDemandSlot, runDiscovery, runEntry, runInstanceInstruction, runSequence, runShared, runStepColumn, runStepKind, runStepPosition, runStepSlot, runStepSlots } from "../src/internal/program.ts";
+import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
+
 import { type Decision, type ProgramRun } from "../src/program.ts";
-import { sharedDemands, sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedDiscoveryVisit, sharedEntries, sharedEntry, sharedStep, sharedUse, sharedUseCount, type SharedRun } from "../src/internal/shared-api.ts";
+import { sharedEntries, type SharedRun } from "../src/internal/shared-api.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
@@ -18,6 +18,8 @@ import {
 } from "./echoes-fixture.ts";
 import { pairHex, refRows } from "./echoes-paths.ts";
 import { claimOfItems } from "./accord-fixture.ts";
+import { sharedDemands, sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedDiscoveryVisit, sharedEntry, sharedStep, sharedUse, sharedUseCount } from "./helpers/shared.ts";
+import { runCorrection, runDemandSlot, runDiscovery, runEntry, runInstanceInstruction, runSequence, runShared, runStepColumn, runStepKind, runStepPosition, runStepSlot, runStepSlots } from "./helpers/program-run.ts";
 
 const runOf = (p: ReturnType<typeof echoRun>): ProgramRun => {
   assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
@@ -182,10 +184,6 @@ const tailListed: Vary = (s) => {
 };
 const tailRun = (vary: Vary, binding: "LR" | "RL" = "LR", seeds: string[] = ["f"]) =>
   echoRun({ program: WITH_TAIL, answers: ["citing", "tail"], candidates: [], args: tailArgs(seeds), vary: all(vary, tailListed), binding });
-const symbolic = (vary: Vary, binding: "LR" | "RL" = "LR", seeds: string[] = ["f"]) => {
-  const o = echoInputs({ program: WITH_TAIL, args: tailArgs(seeds), vary: all(vary, tailListed), binding });
-  return runSymbolicContext(graphOf(WITH_TAIL, []), o.args(), ["citing", "tail"], null, o.table([]), o.assignments, [], () => true, notesCollide);
-};
 
 describe("discovery §8: a conflict behind an omission, through the program", () => {
   test("a committed empty answer for a at L: c (from b) and d are still asked; incomplete at instructions[0]; the tail never runs", () => {
@@ -200,26 +198,20 @@ describe("discovery §8: a conflict behind an omission, through the program", ()
   test("with two unequal unused notes at R's quotes request at d: identity-conflict under the symbolic comparison, in either slot order; incomplete with real Refs", () => {
     const vary = all(committedMissAtA, notesAtD);
     for (const binding of ["LR", "RL"] as const) {
-      assert.deepEqual(symbolic(vary, binding), { ok: false, reason: "identity-conflict", site: [["instructions", 0]] }, binding);
       assert.equal(refusal(tailRun(vary, binding).r.outcome), 'incomplete [["instructions",0]]', `${binding}: real distinct bodies`);
     }
-    assert.deepEqual(symbolic(committedMissAtA), { ok: false, reason: "incomplete", site: [["instructions", 0]] }, "no notes, no conflict");
-    // The unchanged stores pass, the tail runs on its own listed answers, and no handle returns.
     const none: Vary = () => {};
-    assert.deepEqual(symbolic(none), { ok: true });
     assert.ok(tailRun(none).r.outcome.ok);
+    assert.deepEqual(runSymbolicProgramCase("echoes"), { ok: true });
   });
 
   test("a withheld answer for a: the conflict stays reachable by way of b; withheld at b too, c and d are never asked; seeding c reaches it again", () => {
-    assert.deepEqual(symbolic(all(withheldAtA, notesAtD)), { ok: false, reason: "identity-conflict", site: [["instructions", 0]] });
     const hidden = all(withheldAtA, withheldAtB, notesAtD);
-    assert.deepEqual(symbolic(hidden), { ok: false, reason: "incomplete", site: [["instructions", 0]] });
     const p = tailRun(hidden);
     assert.equal(refusal(p.r.outcome), 'incomplete [["instructions",0]]');
     for (const l of ["c", "d"]) for (const comp of ["L", "R"] as const) for (const role of ["quotes", "uses"]) assert.ok(!askedAt(p.log, comp, role, l), `${l} never asked`);
     // The failed answers named c as a candidate: it never joined the queue.
     assert.deepEqual(answersOf(p.log).length, 12, "f, a and b only");
-    assert.deepEqual(symbolic(hidden, "LR", ["f", "c"]), { ok: false, reason: "identity-conflict", site: [["instructions", 0]] }, "c as a seed");
   });
 });
 

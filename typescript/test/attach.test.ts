@@ -4,10 +4,7 @@ import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { compareValues, encodeValue, inspectValue, OperationRun } from "../src/value.ts";
 import { CheckedOperation, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkOperation, operationType } from "../src/internal/value/operation.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { hex } from "./hand.ts";
 import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import {
@@ -18,6 +15,7 @@ import {
   B, bool, entity, list, N, none, num, option, record, ref, set, some, T, text, time, Tm, tuple, typeLevelCount, typeNodeCount, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
+import { checkExpression, checkOperation, operationType, runExpression, runOperation } from "./helpers/value-runners.ts";
 
 /** The row type of an attachment of rows R and S, as 07 §3 names it. */
 const attachedRow = (r: Ty, s: Ty): Ty => record(["left", r], ["right", option(s)]);

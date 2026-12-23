@@ -68,10 +68,10 @@ const PAIR_SHAPES: readonly PairShape[] = Object.freeze(Array.from({ length: 16 
   });
 }));
 
-export type CheckRuleResult =
+type CheckRuleResult =
   | { readonly ok: true; readonly plan: CheckedRule }
   | { readonly ok: false; readonly reason: "invalid-program" };
-export type BindRuleResult =
+type BindRuleResult =
   | { readonly ok: true; readonly rule: BoundRule }
   | { readonly ok: false; readonly reason: "invalid-binding" };
 
@@ -460,7 +460,7 @@ export function ruleSite(plan: CheckedRule, test: number, site: number): SiteKin
   return siteKind(p, test, site);
 }
 
-export function siteKind(p: RulePlan, test: number, site: number): SiteKind {
+function siteKind(p: RulePlan, test: number, site: number): SiteKind {
   at(at(p.sites, test), site);
   return SITE_KINDS[p.kinds[p.base[test]! + site]!]!;
 }
@@ -537,13 +537,6 @@ export class BoundRule {
   get plan(): CheckedRule { return this.#bound.handle; }
 }
 
-export function bindRule(plan: CheckedRule, bindings: readonly Binding[]): BindRuleResult {
-  const p = openRule(plan);
-  // A program rule's relation operands have no name: only bindProgramRule supplies them.
-  if (p.operands.length > 0) return { ok: false, reason: "invalid-binding" };
-  return bindRuleTo(p, plan, bindings, []);
-}
-
 export function bindProgramRule(
   plan: CheckedRule, bindings: readonly Binding[] | SharedBindings, relations: readonly Value[],
 ): BindRuleResult {
@@ -588,12 +581,6 @@ export function relationPayloads(
   return { values: Object.freeze(values), payloads: Object.freeze(payloads) };
 }
 
-/** The bound Value of a site's relation: a declaration, or a program rule's relation operand. */
-export function boundRelation(b: Bound, relation: number): Value {
-  const n = b.plan.decls.names.length;
-  return relation < n ? b.values[relation]! : b.relations[relation - n]!;
-}
-
 /** The declared name and row type of a site's relation. A program rule's relation operand has the
  * empty name, which no declaration can carry, and position -1. */
 export function siteRelation(p: RulePlan, relation: number): { readonly name: string; readonly position: number; readonly row: Ty } {
@@ -620,9 +607,4 @@ function siteOperand(plan: CheckedRule, test: number, site: number, kind: number
 /** The number of exists and correlate operands of a program rule: 0 for a standalone rule. */
 export function ruleOperands(plan: CheckedRule): number {
   return openRule(plan).operands.length;
-}
-
-/** The bound Value at one position of the checked declarations, which are in name order. */
-export function ruleParameter(rule: BoundRule, position: number): Value {
-  return at(openBound(rule).values, position);
 }

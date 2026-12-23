@@ -1,6 +1,6 @@
 // Preflight and initial passes for fixed read/probe acquisition.
 
-import { makePrefixIn, type ColumnPrefix, type Cutoff, type Request } from "./request.ts";
+import type { Cutoff, Request } from "./request.ts";
 import { Budget } from "./budget.ts";
 import { snapshotRoster, type Lookup, type RosterEntry } from "./coverage.ts";
 import { snapshotResponse, type Supplied } from "./response.ts";
@@ -41,20 +41,6 @@ export function registerGate(object: object, gate: (q: Request) => void): void {
 function fn(value: unknown, what: string): (q: Request) => unknown {
   if (typeof value !== "function") throw new TypeError(`the ${what} must be a function`);
   return value as (q: Request) => unknown;
-}
-
-export function readColumn(columns: readonly unknown[], j: number, at: bigint | null, budget: Budget,
-  answers: boolean): { readonly name: string; readonly prefix: ColumnPrefix; readonly route: Route } {
-  const raw: unknown = columns[j];
-  if (typeof raw !== "object" || raw === null) throw new TypeError("each column must be an object");
-  const column = raw as Record<string, unknown>;
-  const name: unknown = column.name;
-  if (typeof name !== "string" || !name.isWellFormed()) throw new TypeError("a column name must be well-formed Text");
-  const prefix = makePrefixIn(column, at, budget);
-  const pins = fn(column.pins, "pin function");
-  const lookup = fn(column.lookup, "lookup") as unknown as Lookup;
-  const answer = answers ? fn(column.answer, "answer function") : null;
-  return { name, prefix, route: Object.freeze({ pins, lookup, answer }) };
 }
 
 export function readRoutes(object: object, answers: boolean): Route {

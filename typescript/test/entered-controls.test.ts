@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { compareObservations, observationForm } from "../src/result.ts";
 import { decodeInvocation, identityArgument, identityArguments } from "../src/program.ts";
 import { selectionGraph } from "../src/program.ts";
-import { runCall, runDecision, runDecisions, runInstance, runInstances } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { runProgramObserved, runResults, type ContextColumn, type Decision, type ObservedResult, type Restriction, type Assignment } from "../src/program.ts";
 import { bindRoot, rootBindingBytes, type RootColumn } from "../src/program.ts";
 import { compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type RunCallsResult } from "../src/program.ts";
@@ -38,6 +38,7 @@ import { declared } from "./threshold-fixture.ts";
 import { column } from "./policy-fixture.ts";
 import { ONE, TWO } from "./helpers/snapshots.ts";
 import { enc } from "./helpers/values.ts";
+import { runCall, runDecision, runDecisions, runInstance } from "./helpers/program-run.ts";
 
 const items = (r: RunCallsResult) => Array.from({ length: traceEntries(r.diagnostic!) }, (_, i) => hex(traceBytes(r.diagnostic!, i)));
 const paths = (r: RunCallsResult) => Array.from({ length: traceEntries(r.diagnostic!) }, (_, i) => traceEntry(r.diagnostic!, i).path);

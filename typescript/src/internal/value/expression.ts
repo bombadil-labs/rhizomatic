@@ -1,20 +1,20 @@
 // Row expression checking: spec/alg2/07-relations.md §1.
 
 import { Unimplemented } from "../../limits.ts";
-import { Budget, freshBudget, type Limits } from "../budget.ts";
+import { Budget } from "../budget.ts";
 import {
   isChecked, KINDS, LIST, NONE, type Num, open, OPTION, type P, RECORD, SCALARS, SET, TARGET, TUPLE,
-  type Ty, typeLevels, typeNodes, Value, type ValueType,
+  type Ty, typeLevels, typeNodes, Value,
 } from "./rep.ts";
 import { compareText, findName, typeEqual } from "./order.ts";
 import { Build, checkType, emptyRecord, Invalid, sequence } from "./construct.ts";
-import { isPosition, showType } from "./inspect.ts";
+import { isPosition } from "./inspect.ts";
 import {
   BOOL, BYTES, NUMBER, OCCURRENCE, OCTETS_TY, optionOf, POINTER_TY, recordTy, REF, TEXT, TIME,
 } from "./types.ts";
 import {
   type CheckedExpression, CORRELATE_SITE, type Declarations, EXISTS_SITE, makeExpression,
-  MATCHING_SITE, type Node, openContext, openExpression, openProgramType, type ParameterDeclaration,
+  MATCHING_SITE, type Node, openContext, openExpression, openProgramType,
   type ParameterKind, POINTER_SITE, type ProgramContext, type ProgramDeclaration, type ProgramState,
   type ProgramType, type Site, X_ADD, X_ADDRESS, X_AND, X_CASE, X_COMPARE, X_DIV, X_ELAPSED,
   X_EXTRACT, X_FIELD, X_IF, X_INJECT, X_IS, X_LIST, X_LITERAL, X_LOCAL, X_MEDIA, X_MEMBER, X_MUL,
@@ -22,7 +22,7 @@ import {
   X_SET, X_SOME, X_SUB,
 } from "./plan.ts";
 
-export type CheckExpressionResult =
+type CheckExpressionResult =
   | { readonly ok: true; readonly expression: CheckedExpression }
   | { readonly ok: false; readonly reason: "invalid-program" };
 export type RunExpressionResult =
@@ -38,29 +38,8 @@ const OCCURRENCE_COMPONENTS: readonly string[] = Object.freeze(["ref", "position
 /** Payload order: index equals component position. */
 const EXTERNAL_COMPONENTS: readonly string[] = Object.freeze(["scheme", "locator", "version"]);
 
-/** A fresh copy of the inferred result type. */
-export function expressionType(expression: CheckedExpression): ValueType {
-  return showType(openExpression(expression).root.ty);
-}
-
 export function isRowType(ty: Ty): boolean {
   return ty.k === RECORD || ty.k === TUPLE;
-}
-
-export function checkExpression(
-  syntax: unknown,
-  row: ValueType | undefined,
-  parameters: readonly ParameterDeclaration[],
-  limits?: Limits,
-): CheckExpressionResult {
-  const budget = freshBudget(limits);
-  return checkSyntax((b) => {
-    const rowTy = row === undefined ? undefined : checkType(b, row, 1);
-    if (rowTy !== undefined && !isRowType(rowTy)) throw new Invalid();
-    const decls = declared(b, parameters, false);
-    const root = compile(new Compile(b, rowTy, decls), syntax, 1);
-    return { ok: true, expression: makeExpression(root, rowTy, decls) };
-  }, budget);
 }
 
 type InvalidProgram = { readonly ok: false; readonly reason: "invalid-program" };
@@ -97,7 +76,7 @@ export function instruction(item: unknown): { readonly item: readonly unknown[];
 }
 
 /** Read each declaration once, check it, then sort by name and refuse a repeated name. */
-export function declarations(b: Build, input: unknown, program = false): Declarations {
+function declarations(b: Build, input: unknown, program = false): Declarations {
   // Each declaration's type takes at least one node of the shared allowance.
   const { items, count } = sequence(b, input);
   const read: { name: string; kind: ParameterKind; type: Ty }[] = [];

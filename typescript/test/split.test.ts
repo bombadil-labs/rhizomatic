@@ -6,10 +6,10 @@ import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { inspectReports, reportAt } from "../src/internal/probe.ts";
 import { linkPosition } from "../src/replay.ts";
-import { runInstanceInstruction, runProbe, runShared, runStepKind } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { rowEvidence } from "../src/coverage.ts";
-import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { contributorsAt, inspectStrict } from "../src/internal/strict.ts";
 import { calculationContributors, calculationProbe, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -25,6 +25,8 @@ import {
   SPLIT_PIN, splitAnswerHex, splitBasisOf, splitCallHex, splitCandidatesHex, splitEvaluationOf, splitInputs, splitInvocationHex, splitModel,
   splitRun, unhex, verifyReady, verifySplit, type SplitRun,
 } from "./ready-fixture.ts";
+import { sharedEntry, sharedUse, sharedUseCount, sharedUses } from "./helpers/shared.ts";
+import { runInstanceInstruction, runProbe, runShared, runStepKind } from "./helpers/program-run.ts";
 
 const EXAMPLE = {
   answer: [721, "7bb6fa18d5ddab369d820cd62a4bb1e1539234b55162a0f2d7b411bf2be59ba2"],

@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/replay.ts";
 import { calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationUseKind, calculationUses, calculationVertex } from "../src/replay.ts";
-import { correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionStanding, correctionVisit, inspectCorrection } from "../src/internal/correct-api.ts";
+import { correctionStanding } from "../src/internal/correct-api.ts";
 import { inspectStanding, standingTarget } from "../src/internal/standing-handle.ts";
 import { checkBasisInputs } from "../src/replay.ts";
-import { runCorrection, runShared } from "../src/internal/program.ts";
+
 import { linkPosition } from "../src/replay.ts";
 import { selectionGraph } from "../src/program.ts";
-import { sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
-import { inspectJudgment } from "../src/internal/value/judgment.ts";
+
 import { hex, sha, withdrawalMember } from "./basis-fixture.ts";
 import { ma, mb, m as M_REF, n as N_REF } from "./hand.ts";
 import { calculated, fresh, produce } from "./calculation-fixture.ts";
@@ -28,6 +27,10 @@ import type { Call } from "./policy-fixture.ts";
 import { ELEVEN, ONE, TWO } from "./helpers/snapshots.ts";
 import { trace } from "./helpers/calculations.ts";
 import { enc } from "./helpers/values.ts";
+import { inspectJudgment } from "./helpers/value-runners.ts";
+import { correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionVisit, inspectCorrection } from "./helpers/correct.ts";
+import { sharedUse, sharedUseCount } from "./helpers/shared.ts";
+import { runCorrection, runShared } from "./helpers/program-run.ts";
 
 const TWELVE: Record<"connect01" | "connect05" | "loose01", readonly [number, string]> = {
   connect01: [6827, "3101311e6c12da2a21e8784b9e1a9765c12ac9dcd77eebe3fba20caea847950e"],

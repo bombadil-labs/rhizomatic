@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { runCall, runInstanceInstruction, runProgramContext } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { makeValue, type OperationRun } from "../src/value.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { type CheckedOperation } from "../src/internal/value/plan.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { B, bool, list, num, record, set, T, text, type Ty } from "./helpers/types.ts";
@@ -18,6 +17,8 @@ import {
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
+import { checkOperation, runOperation } from "./helpers/value-runners.ts";
+import { runCall, runInstanceInstruction, runProgramContext } from "./helpers/program-run.ts";
 
 const kOf = (t: Ty) => set(record(["vertex", t]));
 const eOf = (t: Ty) => set(record(["from", t], ["to", t]));

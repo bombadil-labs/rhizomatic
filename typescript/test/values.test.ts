@@ -5,9 +5,7 @@ import { ExecutionLimit } from "../src/limits.ts";
 import { Unimplemented } from "../src/limits.ts";
 import { encodeValue, inspectValue, ValuesRun } from "../src/value.ts";
 import { CheckedValues, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { checkValues, runValues, valuesType } from "../src/internal/value/relation.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { hex, sha } from "./hand.ts";
 import { bin, doubled, field, lit, local, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import {
@@ -15,6 +13,7 @@ import {
   tuple, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
+import { checkOperation, checkValues, runValues, valuesType, runOperation } from "./helpers/value-runners.ts";
 
 const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));
 

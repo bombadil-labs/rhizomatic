@@ -10,19 +10,15 @@ export type Union = readonly (number | Union)[];
 /** One named root assignment: a root slot name and its ordered union. */
 export type Assignment = readonly [slot: string, union: Union];
 
-/** The root binding of one run: the old shorthand of one flattened slot, or a table and named assignments. */
-export type Binding =
-  | { readonly kind: "columns"; readonly columns: unknown }
-  | { readonly kind: "table"; readonly table: unknown; readonly assignments: unknown }
-  | {
-    readonly kind: "context";
-    readonly table: unknown;
-    readonly assignments: unknown;
-    readonly restrictions: unknown;
-    readonly decide: unknown;
-    readonly observe: { readonly candidates: unknown; readonly level: unknown } | null;
-    readonly root?: RootHook;
-  };
+/** The root binding of one run: a context table, assignments, restrictions, decisions and observation level. */
+export interface Binding {
+  readonly table: unknown;
+  readonly assignments: unknown;
+  readonly restrictions: unknown;
+  readonly decide: unknown;
+  readonly observe: { readonly candidates: unknown; readonly level: unknown };
+  readonly root?: RootHook;
+}
 
 /** The requested level of an authorized root (13 §1). */
 export type RootLevel = "answer" | "candidates" | "basis" | "replay";

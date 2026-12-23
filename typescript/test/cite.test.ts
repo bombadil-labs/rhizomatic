@@ -4,13 +4,13 @@ import { basisRequest } from "../src/replay.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
 import { calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
 import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance } from "../src/program.ts";
-import { runCall, runChild, runEntries, runEntry, runInstanceInstruction, runInstances, runInstruction, runSequence, runStepInstance } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { contributorsAt } from "../src/internal/strict.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { sequenceStep } from "../src/internal/sequence-api.ts";
+
 import { linkPosition } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
 import type { OperationRun, Value } from "../src/value.ts";
@@ -29,6 +29,8 @@ import {
   int, PAIRS, POINTED, POINTED_PIN, RESTRICTIONS, sha, tx, unhex, verifyCite, witnessesHex, WITNESSES_T, type CiteModel, type CiteRun,
 } from "./cite-fixture.ts";
 import { pairHex, payloadOf } from "./helpers/claims.ts";
+import { sequenceStep } from "./helpers/sequence.ts";
+import { runCall, runChild, runEntries, runEntry, runInstanceInstruction, runInstruction, runSequence, runStepInstance } from "./helpers/program-run.ts";
 
 /** §43's example at (0,1): [octets, SHA-256]. */
 const EXAMPLE = {

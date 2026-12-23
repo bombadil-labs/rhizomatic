@@ -1,16 +1,13 @@
 // Provenance links from correction rule checks to items: spec/alg2/08-discovery.md §§3–4.
 
-import { Budget, freshBudget, type Limits, type ResolvedLimits } from "../budget.ts";
-import { open, type P } from "./rep.ts";
+import { Budget, type ResolvedLimits } from "../budget.ts";
+import type { P } from "./rep.ts";
 import { isPosition } from "./inspect.ts";
 import { EXISTS_SITE, MATCHING_SITE, type Node, POINTER_SITE, SITE_KINDS } from "./plan.ts";
 import { evaluate, type Traced } from "./evaluate.ts";
 import { inspectionOf, type ItemInspection } from "./item.ts";
 import type { RulePlan } from "./rule.ts";
-import { openSource } from "./source.ts";
-import {
-  type CorrelateFound, type ExistsFound, type Judged, openJudgment, type RuleJudgment,
-} from "./judgment.ts";
+import type { CorrelateFound, ExistsFound } from "./judgment.ts";
 
 export type RuleRoot = "E" | "F" | "predicate";
 
@@ -134,29 +131,4 @@ export function ruleSiteRoot(
   return inspectionOf("rule", root, test, null, null, placeOf(v), node, trace, Object.freeze({
     test, site, form: SITE_KINDS[x.kind]!, coordinates: Object.freeze(coords), correction: v.correction, pair: v.pairPosition,
   }));
-}
-
-/** The view of an executed or supplied judgment: its bound parameters, pair, group and prepared source. */
-function judgmentView(j: Judged): RuleView {
-  const group = j.group;
-  return {
-    plan: j.bound.plan, params: j.bound.params, pair: open(j.pair).payload, members: group.length, member: (m) => open(group[m]).payload,
-    sources: j.source === null ? null : openSource(j.source).pointers, hits: j.hits, exists: j.exists,
-    correction: null, pairPosition: null, instance: null, instruction: null,
-  };
-}
-
-export function judgmentTestItems(
-  judgment: RuleJudgment, test: number, limits?: Limits,
-): ItemInspection<"rule"> {
-  const j = openJudgment(judgment);
-  return ruleTestRoot(judgmentView(j), test, freshBudget(limits).limits);
-}
-
-export function judgmentSiteItems(
-  judgment: RuleJudgment, test: number, site: number, root: RuleRoot, coordinates: readonly number[],
-  limits?: Limits,
-): ItemInspection<"rule"> | null {
-  const j = openJudgment(judgment);
-  return ruleSiteRoot(judgmentView(j), test, site, root, coordinates, freshBudget(limits).limits);
 }

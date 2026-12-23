@@ -7,9 +7,9 @@ import { encodeFile } from "../src/file.ts";
 import { checkBasisInputs, inputsChild } from "../src/replay.ts";
 import { linkPosition } from "../src/replay.ts";
 import { runCandidate, runResult } from "../src/program.ts";
-import { runInstanceInstruction, runShared, runStepInstance, runStepInstruction } from "../src/internal/program.ts";
+
 import { rowEvidence } from "../src/coverage.ts";
-import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { contributorsAt, strictValue } from "../src/internal/strict.ts";
 import { encodeValue, inspectValue, setElement } from "../src/value.ts";
 import { selectionGraph } from "../src/program.ts";
@@ -23,6 +23,8 @@ import { ar, bs, hex, J, K, sha, tx, unhex } from "./hand.ts";
 import { W } from "./inside-fixture.ts";
 import { CASES, choiceOf, exportWith, FILES, handTable, ITEMS, rowLetters, succeed, WIDE_EDITED, USE_SEQUENCES, type Case } from "./reuse-fixture.ts";
 import { type Attempt, receive, type Received, ReuseWork, verifyReceived, type Verified } from "./reuse-recipient.ts";
+import { sharedEntry, sharedUse, sharedUseCount } from "./helpers/shared.ts";
+import { runInstanceInstruction, runShared, runStepInstance, runStepInstruction } from "./helpers/program-run.ts";
 
 /** The generated export of a case, from a closed run with every member granted. */
 const exported = new Map<Case, Uint8Array>();

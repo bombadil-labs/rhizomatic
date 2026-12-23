@@ -67,7 +67,7 @@ export type MemberOutcome =
   | { readonly kind: "replay"; readonly item: ReplayItem }
   | MemberRefused;
 
-export interface Inspected {
+interface Inspected {
   readonly outcome: MemberOutcome;
   /** The shape of an accepted detached proof, for verification against a body later. */
   readonly shape: ProofShapeOk | null;

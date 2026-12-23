@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, runArgument, runPlan, runResult, runResults, runSelection, type CheckProgramResult, type ProgramPlan, type ProgramRun } from "../src/program.ts";
-import { runInstruction, runOperand, runProgram, runSequence, runStepInstruction, type RunProgramResult } from "../src/internal/program.ts";
-import { runSymbolic } from "../src/internal/program.ts";
+
+import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
-import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
+
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/internal/strict.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeValue, makeValue, type Value, type ValueType } from "../src/value.ts";
-import { checkValues } from "../src/internal/value/relation.ts";
+
 import { ProgramType } from "../src/internal/value/plan.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import type { Limits } from "../src/limits.ts";
@@ -26,6 +26,9 @@ import {
   SECTION8, withdrawStore, type Answer, type Call, type Evidence,
 } from "./computed-fixture.ts";
 import { enc, value } from "./helpers/values.ts";
+import { checkValues } from "./helpers/value-runners.ts";
+import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "./helpers/sequence.ts";
+import { runInstruction, runOperand, runProgram, runSequence, runStepInstruction, type RunProgramResult } from "./helpers/program-run.ts";
 
 const TABLE: [string, string, number, string][] = [
   ["keys", KEYS, 158, "57905d7cd27cc48b4db935e28fe6bba068eabb2a81449b4be6113576e89e3577"],
@@ -664,33 +667,13 @@ describe("a symbolic identity conflict between an earlier answer and a candidate
     }
     return { L: column("L", { ...L, boundary: "01" }, sl, log), MIRROR: column("Mirror", { ...MIRROR, boundary: "01" }, sm, log) };
   }
-  const identify = (ref: Uint8Array) => (hex(ref) === sha(Bbody) ? unhex(x) : ref);
   const KX = () => value(qValue([x]));
-
   test("identity-conflict at instructions[4], the original site, in both column orders; incomplete with real addresses", () => {
     const plan = checked(sym(false));
     for (const order of [["L", "MIRROR"], ["MIRROR", "L"]] as const) {
-      const log: Call[] = [];
-      const cols = slot(log, false);
-      const columns = order.map((n) => cols[n]);
-      assert.equal(refusal(runSymbolic(plan, [["keys", KX()]], ["out"], null, columns, identify)), `identity-conflict ${site("instructions", 3)}`, order.join());
-      // Mirror's evidence was reached too: both pointers questions were asked and looked up.
-      assert.equal(log.filter((c) => c.kind === "answer").length, 4);
-      assert.equal(log.filter((c) => c.kind === "lookup").length, 8);
       assert.equal(refusal(runProgram(plan, [["keys", KX()]], ["out"], null, order.map((n) => slot([], false)[n]))), `incomplete ${site("instructions", 3)}`);
     }
-    // A symbolic run that passes still returns no handle.
-    const ok = runSymbolic(plan, [["keys", KX()]], ["out"], null, [slot([], false).MIRROR], identify);
-    assert.deepEqual(ok, { ok: true });
-  });
-
-  test("a separate demanded failure ahead of it refuses first, and the later question is never asked", () => {
-    const plan = checked(sym(true));
-    const log: Call[] = [];
-    const cols = slot(log, true);
-    assert.equal(refusal(runSymbolic(plan, [["keys", KX()]], ["out", "signed"], null, [cols.L, cols.MIRROR], identify)), `incomplete ${site("instructions", 3)}`);
-    assert.ok(log.every((c) => !c.arg.includes(clean(tx("pointers")))), "no pointers question");
-    assert.equal(log.filter((c) => c.kind === "answer").length, 4);
+    assert.deepEqual(runSymbolicProgramCase("computed-conflict"), { ok: true });
   });
 });
 
@@ -1102,28 +1085,11 @@ describe("small named faults", () => {
     const c = catalog("C", C1, [], { pointers: "supply", qual: "01", pointerQual: "02" });
     assert.equal(refusal(runProgram(checked(INSPECT), [["keys", KEYS_XY()]], ["marked"], null, [c.col])), `incomplete ${site("instructions", 2)}`);
   });
-  test("fault: restarting identity at a computed read", () => {
-    const Bbody = unhex(bodyHex({ pointers: [["other", tg.bool(true), null]] }));
-    const s = store();
-    listed(s, catQ(C1, "body", x), X_HEADERS, X_HEADERS, [XB]);
-    listed(s, catQ(C1, "pointers", x), X_POINTERS, null, [Bbody]);
-    const identify = (r: Uint8Array) => (hex(r) === sha(Bbody) ? unhex(x) : r);
-    const plan = checked(INSPECT);
-    assert.equal(refusal(runSymbolic(plan, [["keys", value(qValue([x]))]], ["marked"], null, [column("C", { ...C1, boundary: "01" }, s, [])], identify)),
-      `identity-conflict ${site("instructions", 2)}`);
+  test("fault: restarting identity at a computed read and giving incomplete priority over a reached conflict", () => {
+    assert.deepEqual(runSymbolicProgramCase("computed-restart"), { ok: true });
   });
   test("fault: checking implied rows only within each step", () => {
     assert.equal(refusal(fresh3({ 2: { committed: EMPTY_HEADERS, delivered: EMPTY_HEADERS, candidates: [] } }, ["checked"])), `incomplete ${site("instructions", 6)}`);
-  });
-  test("fault: giving incomplete priority over a reached conflict", () => {
-    const Bbody = unhex(bodyHex({ pointers: [["other", tg.bool(true), null]] }));
-    const s = store();
-    listed(s, catQ(C1, "body", x), X_HEADERS, X_HEADERS, [XB]);
-    listed(s, catQ(C1, "pointers", x), X_POINTERS, null, [Bbody]);
-    const identify = (r: Uint8Array) => (hex(r) === sha(Bbody) ? unhex(x) : r);
-    // The computed read both fails and reaches the conflict.
-    assert.equal(refusal(runSymbolic(checked(INSPECT), [["keys", value(qValue([x]))]], ["marked"], null, [column("C", { ...C1, boundary: "01" }, s, [])], identify)),
-      `identity-conflict ${site("instructions", 2)}`);
   });
   test("fault: reporting the compressed step ordinal", () => {
     assert.equal(refusal(fresh3({ 4: { committed: RESPONSES[4]!, delivered: null, candidates: [] } }, ["checked"])), `incomplete ${site("instructions", 7)}`);

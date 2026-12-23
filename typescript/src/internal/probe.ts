@@ -20,7 +20,7 @@ interface State {
 }
 
 /** Fresh copies of the retained inputs and the result. Handles are immutable. */
-export interface ReportsFields {
+interface ReportsFields {
   readonly index: IndexName;
   /** The original key relation K. */
   readonly keys: Value;
@@ -34,7 +34,7 @@ export interface ReportsFields {
 }
 
 /** The positions behind one report: its input key, its component in slot order and its demand. */
-export interface ReportLinks {
+interface ReportLinks {
   readonly key: number;
   readonly component: number;
   readonly demand: number;

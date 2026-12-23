@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ar, rec, REF_KEY_T, refKey, qHex, tx } from "./hand.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { sequenceSteps } from "../src/internal/sequence-api.ts";
+
 import { checkProgram, runResults, type Assignment, type ContextColumn, type Decision, type ProgramRun, type Restriction } from "../src/program.ts";
-import { runBinding, runCall, runChild, runColumns, runComponent, runDecision, runDecisions, runDeclared, runDeclaredAt, runDeclaredChild, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runRestriction, runRestrictions, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepPosition, runStepSlot } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { freshBudget } from "../src/internal/budget.ts";
-import { runContextIn, runSymbolicContext } from "../src/internal/program.ts";
 import type { Limits } from "../src/limits.ts";
 import { listed } from "./computed-fixture.ts";
 import {
@@ -24,6 +23,8 @@ import {
   answered, ARGS, BIND, BOTH, enc, entriesOf, go, graphOf, ins, lazyValue, missesOf, oracle, ORACLE, out, permitAll, ran, refusal, RESTRICT,
   ROOT, routeColumn, sitesOf, slotAt, slotsOf, value, WINDOW_GRAPH, type Scope,
 } from "./restrictions-helpers.ts";
+import { sequenceSteps } from "./helpers/sequence.ts";
+import { runBinding, runCall, runChild, runColumns, runComponent, runDecision, runDecisions, runDeclared, runDeclaredAt, runDeclaredChild, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runProgramContext, runProgramSlots, runRestriction, runRestrictions, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepPosition, runStepSlot, runContextIn } from "./helpers/program-run.ts";
 
 const REPORT = standalone("06", bs(o1));
 const G1 = gValue(sha(LAB_FILE("roster-1.cbor")), "01", [K]);
@@ -686,13 +687,6 @@ describe("ownership", () => {
     void runColumns(r);
     void missesOf(r);
     void slotsOf(r);
-  });
-
-  test("a symbolic run through the context entry returns an outcome and never a handle", () => {
-    const cols = tableOf(five(), []);
-    assert.deepEqual(runSymbolicContext(WINDOW_GRAPH(), ARGS(), BOTH, null, cols, BIND, RESTRICT, permitAll().decide, (ref) => ref), { ok: true });
-    assert.deepEqual(runSymbolicContext(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, () => false, (ref) => ref),
-      { ok: false, reason: "invalid-binding", site: [] });
   });
 });
 

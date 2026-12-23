@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { contributorsAt } from "../src/internal/strict.ts";
 import { inspectGrouping, inspectReducer, inspectValues, type OperationRun, type SummaryRun, type ValuesRun } from "../src/value.ts";
@@ -22,6 +22,7 @@ import { chooseInputs, F, I, labOf, maskOf, withheldKey, type Snapshot } from ".
 import { model, sha, SIGNED, SIGNED_BYTES, SIGNED_FILE, SIGNED_OCTETS, SIGNED_PIN } from "./panel-fixture.ts";
 import { rowsOf } from "./helpers/claims.ts";
 import { checkDemands, signed05, SURVIVING_PAIRS } from "./helpers/signed.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(SIGNED, []));

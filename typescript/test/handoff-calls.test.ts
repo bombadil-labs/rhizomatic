@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { encodeRequest } from "../src/coverage.ts";
-import { sharedEntries, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntries, sharedEntryFields } from "../src/internal/shared-api.ts";
 import type { Value } from "../src/value.ts";
-import { runCorrection, runDecisions, runProgramContext, runShared, runStepInstance, runStepInstruction, runInstance, type RunProgramResult } from "../src/internal/program.ts";
+
 import { runResults, type Decision, type ProgramGraph, type ProgramRun, type Restriction } from "../src/program.ts";
-import { runSymbolicContext } from "../src/internal/program.ts";
+import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, H_T, hr, I_T, I_, opd, pinOf, program, qValue, standalone } from "./policy-fixture.ts";
 import { graphOf, ran, refusal, value } from "./restrictions-helpers.ts";
@@ -17,6 +17,8 @@ import {
 import { fresh } from "./computed-fixture.ts";
 import { MB_SPEC, MA_SPEC, J, K } from "./hand.ts";
 import { enc } from "./helpers/values.ts";
+import { sharedEntry, sharedUse, sharedUseCount, sharedUses } from "./helpers/shared.ts";
+import { runCorrection, runDecisions, runProgramContext, runShared, runStepInstance, runStepInstruction, runInstance, type RunProgramResult } from "./helpers/program-run.ts";
 
 /** Test 1 only when act holds: act = true is One's rule, act = false leaves n → b to the dispute fallback. */
 const ACT_RULE = ruleOf([[TEST0, "ignore"], [RX.bin("and", RX.param("act"), TEST1), "suppress"]], "dispute");
@@ -238,13 +240,7 @@ describe("a correction inside a child called twice", () => {
 
 describe("one comparison across a read and a correction", () => {
   test("a collision across a read and the correction: a label filing n and b at one address refuses identity-conflict at the correction", () => {
-    // Under the label, n's body (first met as a candidate of 13, in the first correction) collides with b's (met at the root read).
-    const label = (ref: Uint8Array) => (hex(ref) === n ? unhex(mb) : ref);
-    const r = runSymbolicContext(graph(), argsOf(), ALL, null, tableOf(labOf("withdraw"), [], { order: ["M", "A"] }), BIND, [], () => true, label);
-    assert.deepEqual(r, { ok: false, reason: "identity-conflict", site: [["instructions", 1], ["instructions", 0]] });
-    // Without the collision the symbolic run passes and returns no handle.
-    assert.deepEqual(runSymbolicContext(graph(), argsOf(), ALL, null, tableOf(labOf("withdraw"), [], { order: ["M", "A"] }), BIND, [], () => true,
-      (ref) => ref), { ok: true });
+    assert.deepEqual(runSymbolicProgramCase("handoff-calls"), { ok: true });
   });
 
   test("an omission exposed by the later step: a committed empty body of n at the root read, then the correction meets n", () => {

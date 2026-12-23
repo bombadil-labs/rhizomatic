@@ -23,14 +23,14 @@ export { hex };
 import assert from "node:assert/strict";
 import { basisBytes, basisDigest, basisLength, basisRequest, basisRequests, decodeBasis, projectBasis, sameBasis, type BasisItem } from "../src/replay.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { runDecision, runDecisions, runEntries, runEntry, runSequence, runShared } from "../src/internal/program.ts";
+
 import { runProgramObserved, runResults, type Assignment, type ContextColumn, type Decision, type ObservedResult, type ProgramRun, type Restriction } from "../src/program.ts";
-import { sharedEntries, sharedEntryFields, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntries, sharedEntryFields } from "../src/internal/shared-api.ts";
 import { selectionGraph, type Selection } from "../src/program.ts";
 import { encodeRequest, type Request } from "../src/coverage.ts";
 import { requestQuestion } from "../src/internal/request.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { sequenceStep } from "../src/internal/sequence-api.ts";
+
 import { encodeValuePair, type Value } from "../src/value.ts";
 import { linkCount, linkEntry, linkPosition, runBasis, type RunBasisResult } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
@@ -175,6 +175,9 @@ import { Q_ARG } from "./basis-fixture.ts";
 import { clean } from "./hand.ts";
 import { graphOf, lazyValue } from "./helpers/programs.ts";
 import { enc } from "./helpers/values.ts";
+import { sharedUses } from "./helpers/shared.ts";
+import { sequenceStep } from "./helpers/sequence.ts";
+import { runDecision, runDecisions, runEntries, runEntry, runSequence, runShared } from "./helpers/program-run.ts";
 export { enc } from "./helpers/values.ts";
 
 export const R_PROGRAM = clean(program({

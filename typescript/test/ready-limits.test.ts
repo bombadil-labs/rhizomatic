@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { runProbe, runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import { type ProgramGraph } from "../src/program.ts";
 import { reportsValue } from "../src/internal/probe.ts";
 import { ExecutionLimit } from "../src/limits.ts";
@@ -14,6 +14,7 @@ import { decl, opd, program } from "./policy-fixture.ts";
 import { valueNodeCount } from "./helpers/values.ts";
 import { calc } from "./calculation-fixture.ts";
 import { fits } from "./helpers/programs.ts";
+import { runProbe, runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
 
 const GRAPH = graphOf(READY, []);
 const SPLIT_GRAPH = graphOf(SPLIT, [READY]);

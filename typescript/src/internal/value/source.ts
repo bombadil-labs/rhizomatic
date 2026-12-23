@@ -1,10 +1,9 @@
 // Prepared pointers(source) inputs of correction rules: spec/alg2/08-discovery.md §4.
 
 import {
-  construct, NONE, type Num, open, type P, SET, type Some, type Tgt, type Ty, type Value,
+  NONE, type Num, open, type P, SET, type Some, type Tgt, type Ty, type Value,
 } from "./rep.ts";
 import { element, typeEqual } from "./order.ts";
-import { at } from "./inspect.ts";
 import { OCCURRENCE_VARIANT, POINTER_TY, recordTy, REF, REF_VARIANT, SEED_TY } from "./types.ts";
 
 /** The pointers response row of 04 §2: {key {ref Ref}, value Pointer}. */
@@ -82,37 +81,6 @@ export function prepareSource(ref: Value, rows: Value): SourcePointers {
     pointers.push(value);
   }
   return makeSource(Object.freeze({ ref, address, rows, payloads, pointers: Object.freeze(pointers) }));
-}
-
-export function isSourcePointers(x: unknown): x is SourcePointers {
-  try {
-    openSource(x);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** What a prepared input shows: the caller's Ref and Set, and the row count. */
-export interface SourceFields {
-  readonly ref: Value;
-  readonly rows: Value;
-  readonly count: number;
-}
-
-export function inspectSource(source: SourcePointers): SourceFields {
-  const s = openSource(source);
-  return { ref: s.ref, rows: s.rows, count: s.payloads.length };
-}
-
-/** The Pointer of one source row by zero-based typed row index, hit or miss. */
-export function sourcePointer(source: SourcePointers, index: number): Value {
-  return construct(POINTER_TY, at(openSource(source).pointers, index));
-}
-
-/** One whole row {key, value} of the supplied Set by zero-based typed row index. */
-export function sourceRow(source: SourcePointers, index: number): Value {
-  return construct(POINTERS_ROW_TY, at(openSource(source).payloads, index));
 }
 
 export interface CalculationSource {

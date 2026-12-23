@@ -4,11 +4,11 @@ import { calculationDiscovery, calculationDiscoveryUse, calculationUses } from "
 import { calculateIn } from "../src/internal/calculation.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry } from "../src/program.ts";
-import { runCall, runDiscovery, runInstruction, runShared, runSlot } from "../src/internal/program.ts";
+
 import { type Decision, type ProgramRun } from "../src/program.ts";
-import { runContextIn } from "../src/internal/program.ts";
+
 import { ExecutionLimit } from "../src/limits.ts";
-import { sharedDiscoveryDemand, sharedEntries, sharedStep, sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
+import { sharedEntries } from "../src/internal/shared-api.ts";
 import { calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf } from "./retain-fixture.ts";
@@ -23,6 +23,8 @@ import {
   SCOPES_FILE, SCOPES_PIN, scopes, sha, sized, storesOf, streamHex, tx, unhex, V_T, verifyEcho, type EchoModel, type EchoRun,
 } from "./echoes-fixture.ts";
 import { calculationPositions, pairHex, payloadOf, runPositions } from "./echoes-paths.ts";
+import { sharedDiscoveryDemand, sharedStep, sharedUse, sharedUseCount } from "./helpers/shared.ts";
+import { runCall, runDiscovery, runInstruction, runShared, runSlot, runContextIn } from "./helpers/program-run.ts";
 
 const ITEMS = {
   answer: [381, "2ed42216d8793feb459739833c6a3845d748817a72a70a44cc7346302dc9b4dd"],

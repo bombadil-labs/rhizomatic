@@ -5,10 +5,12 @@ import { callsOf, chooseUses, entriesOf, keyOfUseOf, SNAPSHOT, type labOf, type 
 import { answerOf, at, F } from "../connect-fixture.ts";
 import { usedKeys } from "../loose-fixture.ts";
 import { rowsOf } from "./claims.ts";
-import { runShared } from "../../src/internal/program.ts";
+
 import { type ProgramRun } from "../../src/program.ts";
-import { sharedEntries, sharedUseCount } from "../../src/internal/shared-api.ts";
+import { sharedEntries } from "../../src/internal/shared-api.ts";
 import { type Call } from "./columns.ts";
+import { sharedUseCount } from "./shared.ts";
+import { runShared } from "./program-run.ts";
 
 export const signed05 = (index: "body" | "proof") =>
   ([["E", "e"], ["S", "s"]] as const).map(([comp, y]) => {

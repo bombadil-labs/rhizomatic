@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkProgram, programInstruction, type ProgramGraph } from "../src/program.ts";
-import { runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { ruleOperands, type Value } from "../src/value.ts";
-import { bindRule } from "../src/internal/value/rule.ts";
+
 import { bindProgramRule } from "../src/internal/value/rule.ts";
 import { calculationCorrelate, calculationPair } from "../src/replay.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
@@ -19,6 +19,8 @@ import {
   PARAMS, sha, storesOf, tx, unhex, verifyAccord, type AccordRun, type Items6,
 } from "./accord-fixture.ts";
 import { fits } from "./helpers/programs.ts";
+import { bindRule } from "./helpers/value-runners.ts";
+import { runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
 
 const ACCORD_GRAPH = (() => {
   let g: ProgramGraph | undefined;

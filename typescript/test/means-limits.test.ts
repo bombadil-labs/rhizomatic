@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import type { Limits } from "../src/limits.ts";
 import { checkProgram, programInstruction, type ProgramGraph } from "../src/program.ts";
-import { runInstruction, runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import type { Value, ValueType } from "../src/value.ts";
 import { calculateLowered, calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -16,6 +16,7 @@ import { rec } from "./hand.ts";
 import { fits, stops } from "./helpers/programs.ts";
 import { bool, num, record, set } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { runInstruction, runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
 
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(TALLY, []));

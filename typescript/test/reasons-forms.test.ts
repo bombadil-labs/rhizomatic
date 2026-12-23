@@ -3,15 +3,17 @@ import { describe, test } from "node:test";
 import * as calculationModule from "../src/replay.ts";
 import * as internalCalculation from "../src/internal/calculation.ts";
 import { calculationSiteItems, calculationTestItems, type BasisCalculation } from "../src/replay.ts";
-import { correctionJudgment } from "../src/internal/correct-api.ts";
-import { runCorrection } from "../src/internal/program.ts";
+
 import { ItemInspection } from "../src/value.ts";
-import { judgmentSiteItems, judgmentTestItems } from "../src/internal/value/rule-item.ts";
+
 import { type RuleJudgment } from "../src/internal/value/judgment.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { accordRun, itemsOf } from "./accord-fixture.ts";
 import { REASONS } from "./reasons-fixture.ts";
+import { judgmentSiteItems, judgmentTestItems } from "./helpers/value-runners.ts";
+import { correctionJudgment } from "./helpers/correct.ts";
+import { runCorrection } from "./helpers/program-run.ts";
 
 let cached: { j: RuleJudgment; af: RuleJudgment; calc: BasisCalculation } | undefined;
 function fixture() {

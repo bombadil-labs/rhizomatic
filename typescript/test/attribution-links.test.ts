@@ -8,12 +8,12 @@ import { demandAt } from "../src/internal/demands-api.ts";
 import { inspectReports, reportAt } from "../src/internal/probe.ts";
 import { linkCount, linkEntry, linkPosition } from "../src/replay.ts";
 import { verifyProof } from "../src/assertion.ts";
-import { runInstruction, runProbe, runShared, runStepKind } from "../src/internal/program.ts";
+
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests } from "../src/replay.ts";
 import { inspectResponse, rowEvidence } from "../src/coverage.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
-import { sharedEntries, sharedEntry, sharedEntryFields, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntries, sharedEntryFields } from "../src/internal/shared-api.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/internal/strict.ts";
 import { encodeValuePair } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
@@ -27,6 +27,8 @@ import {
   R3, R_OUTS, REF, sha, SPECS, storeAt, strictPasses, tableOf, TIMES, tx, ar, type Entry, type Question, type Selected,
 } from "./attribution-fixture.ts";
 import { rowsOf } from "./helpers/claims.ts";
+import { sharedEntry, sharedUseCount, sharedUses } from "./helpers/shared.ts";
+import { runInstruction, runProbe, runShared, runStepKind } from "./helpers/program-run.ts";
 
 const BOTH = ["Reports", "Full"] as const;
 const GRAPH = graphOf(ATTRIBUTION, []);

@@ -3,13 +3,12 @@ import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { calculationCorrection, calculationCorrelate, calculationDecision, calculationPair, calculationSiteItems, calculationTestItems } from "../src/replay.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { correctionJudgment } from "../src/internal/correct-api.ts";
-import { runCall, runCorrection } from "../src/internal/program.ts";
+
 import { runCandidate, runResults, type ProgramRun } from "../src/program.ts";
 import { encodeValue, inspectRule, type ValueType } from "../src/value.ts";
-import { bindRule, checkRule, type BoundRule } from "../src/internal/value/rule.ts";
-import { judgeWithSource, type RuleJudgment } from "../src/internal/value/judgment.ts";
-import { judgmentSiteItems, judgmentTestItems } from "../src/internal/value/rule-item.ts";
+import { checkRule, type BoundRule } from "../src/internal/value/rule.ts";
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
+
 import { prepareSource, type SourcePointers } from "../src/internal/value/source.ts";
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -29,6 +28,9 @@ import { calculationRuleSide, checkSide, enc, inModelOrder, opened, pairLetters,
 import { lit } from "./helpers/expressions.ts";
 import { bool, key, recordT, refT } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
+import { bindRule, judgeWithSource, judgmentSiteItems, judgmentTestItems } from "./helpers/value-runners.ts";
+import { correctionJudgment } from "./helpers/correct.ts";
+import { runCall, runCorrection } from "./helpers/program-run.ts";
 
 const ranOf = (o: AccordRun): ProgramRun => {
   const p = accordRun(o);

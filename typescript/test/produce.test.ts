@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/replay.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { runShared, runStepInstruction, runStepInstance, runInstance } from "../src/internal/program.ts";
-import { sharedEntryFields, sharedUses } from "../src/internal/shared-api.ts";
+
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { encodeValuePair } from "../src/value.ts";
 import { linkEntry, linkPosition } from "../src/replay.ts";
@@ -275,10 +275,11 @@ describe("§12: which two empty answers did Loose need?", () => {
   });
 });
 
-import { runCorrection } from "../src/internal/program.ts";
 import { inspectValue } from "../src/value.ts";
 import { tool } from "./loose-fixture.ts";
 import { ELEVEN, ONE, TWO } from "./helpers/snapshots.ts";
+import { sharedUses } from "./helpers/shared.ts";
+import { runShared, runStepInstruction, runStepInstance, runInstance, runCorrection } from "./helpers/program-run.ts";
 
 describe("§11 at Restore: both decisions traced through the run", () => {
   test("each decision's target is an incoming question answered by its source, and its source an endpoint read, all at instruction 24", () => {

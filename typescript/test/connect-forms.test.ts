@@ -4,9 +4,9 @@ import type { Target } from "../src/assertion.ts";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 import { makeValue, type Value, type ValueType } from "../src/value.ts";
 import { checkProgram, programInstruction, resolveProgram, runResults, type ProgramGraph, type ProgramPlan, type ProgramRun } from "../src/program.ts";
-import { runInstanceInstruction, runProgram, runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import { freshBudget } from "../src/internal/budget.ts";
-import { runContextIn, runProgramIn } from "../src/internal/program.ts";
+
 import type { Limits } from "../src/limits.ts";
 import { bs, hex, int, sha, tx, unhex } from "./hand.ts";
 import { column, store, type Call, type Coords } from "./policy-fixture.ts";
@@ -18,6 +18,7 @@ import { cb, H, prog, type S, type Spec } from "./helpers/notation.ts";
 import { planOf, ran, refusal } from "./helpers/programs.ts";
 import { bool, entity, num, option, record, ref, set, text } from "./helpers/types.ts";
 import { enc } from "./helpers/values.ts";
+import { runInstanceInstruction, runProgram, runProgramContext, type RunProgramResult, runContextIn, runProgramIn } from "./helpers/program-run.ts";
 
 const T = (v: string): Target => ({ kind: "text", value: v });
 const B = (v: boolean): Target => ({ kind: "bool", value: v });

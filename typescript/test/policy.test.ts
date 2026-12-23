@@ -4,13 +4,13 @@ import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
+
 import { contributorsAt, inspectStrict, strictMisses } from "../src/internal/strict.ts";
 import { decodeValue, encodeValue, makeValue, Value, type ValueType } from "../src/value.ts";
 import { checkProgramOperation } from "../src/internal/value/operation.ts";
 import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
 import { checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, ProgramPlan, runArgument, runPlan, runResult, runResults, runSelection, type CheckProgramResult } from "../src/program.ts";
-import { runInstruction, runOperand, runProgram, runSequence, runStepInstruction, type RunProgramResult } from "../src/internal/program.ts";
+
 import {
   a, A, A_SPEC, ar, b, B, B_SPEC, bs, C, clean, hex, J, K, O1, o1, O1_PROOF, O1_SPEC, P as PROOF_P, P2, PROOF_T, Q as PROOF_Q,
   REF_KEY_T, rec, sha, tx, unhex,
@@ -23,6 +23,8 @@ import {
 import { enc, value } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
 import { ROOT } from "./restrictions-helpers.ts";
+import { sequenceEntry, sequenceStep, sequenceSteps } from "./helpers/sequence.ts";
+import { runInstruction, runOperand, runProgram, runSequence, runStepInstruction, type RunProgramResult } from "./helpers/program-run.ts";
 
 const REFS = [1, 2, 3].map((i) => sha(LAB(`roster-${i}.cbor`))) as [string, string, string];
 const [r1, r2, r3] = REFS;

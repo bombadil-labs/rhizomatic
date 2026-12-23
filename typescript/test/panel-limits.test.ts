@@ -3,11 +3,9 @@ import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { checkProgram, type ProgramGraph } from "../src/program.ts";
-import { runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import { inspectGrouping, inspectOrder, inspectPredicate, inspectReducer, setElement, type SummaryRun } from "../src/value.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { checkSummary, runSummary } from "../src/internal/value/summary.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -18,6 +16,8 @@ import { argsOf, calcSites, execSites, panel, PANEL, unhex, type Variant } from 
 import { fits } from "./helpers/programs.ts";
 import { B, bool, list, num, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { checkOperation, checkSummary, runSummary, runOperation } from "./helpers/value-runners.ts";
+import { runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
 
 const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 const graphs = new Map<string, ProgramGraph>();

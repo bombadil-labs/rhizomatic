@@ -2,10 +2,11 @@
 
 import assert from "node:assert/strict";
 import { CheckedRule } from "../../src/value.ts";
-import { bindRule, BoundRule, checkRule } from "../../src/internal/value/rule.ts";
+import { BoundRule, checkRule } from "../../src/internal/value/rule.ts";
 import { type Binding, type ParameterDeclaration } from "../../src/internal/value/plan.ts";
 import { key, option, recordT, T_SET, type Ty } from "./types.ts";
 import { make } from "./values.ts";
+import { bindRule } from "./value-runners.ts";
 
 // The §18 rule as program bytes, by hand from discovery §§14, 16 and 18 (as in ./pointers-handoff.test.ts).
 export const SH = "sourceHeader";

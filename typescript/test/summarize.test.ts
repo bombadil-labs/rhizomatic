@@ -5,18 +5,14 @@ import { type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/limits.ts";
 import { compareValues, encodeValue, inspectValue, SummaryRun, Value, type OperationRun } from "../src/value.ts";
 import { CheckedSummary, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { checkSummary, runSummary, summaryType } from "../src/internal/value/summary.ts";
-import { checkValues, runValues } from "../src/internal/value/relation.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { bin, doubled, field, lit, not, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import { checkedSummary, invalidSummary, invalidSummaryBinding, summaryRan } from "./helpers/operations.ts";
 import {
   B, B_HEX, bool, En, entity, key, Ky, list, N, num, O_HEX, record, ref, refT, set, T, text, time, Tm, tuple, typeNodeCount, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
+import { checkExpression, checkOperation, checkSummary, runSummary, summaryType, checkValues, runValues, runExpression, runOperation } from "./helpers/value-runners.ts";
 
 const ifThen = (c: unknown, a: unknown, b: unknown): X => ["if", c, a, b];
 const COUNT = ["count"];

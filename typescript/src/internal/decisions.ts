@@ -6,7 +6,7 @@ import {
 } from "./request.ts";
 import { Budget } from "./budget.ts";
 import {
-  type CheckedColumns, type Plan, prepareCheckedStepwise, prepareStepwise,
+  type CheckedColumns, type Plan, prepareCheckedStepwise,
   questionIndex, type SequenceColumns, type SequenceEntry, type Use,
 } from "./sequence.ts";
 import type { State as CoverageState } from "./coverage.ts";
@@ -26,18 +26,18 @@ export {
 export {
   checkResponse, IndividualResponse, inspectResponse, isIndividualResponse, responseBodies,
   type ResponseFields, type ResponseResult, responseValue, type RowEvidence,
-  rowEvidence, runImplied, runResponse,
+  rowEvidence,
 } from "./decisions/response.ts";
 export {
-  type Acquirer, type BatchPart, type Failure, type Position, responseRows, type UseKind,
+  type Acquirer, type Failure, type Position, responseRows, type UseKind,
 } from "./decisions/position.ts";
-export type { CorrectionPair, CorrectionRun, DiscoveryVisit, Fallback } from "./decisions/correction.ts";
+export type { CorrectionPair, CorrectionRun, Fallback } from "./decisions/correction.ts";
 export {
-  type EndpointPlan, type EndpointRead, type EndpointRun, type SourceRead,
-  type SourceRun, traverseEndpoints,
+  type EndpointRead, type EndpointRun, type SourceRead,
+  traverseEndpoints,
 } from "./decisions/endpoints.ts";
 export {
-  type DiscoveryPlan, type PartsVisitRun, traverseDiscovery, traverseDiscoveryParts,
+  type PartsVisitRun, traverseDiscovery, traverseDiscoveryParts,
 } from "./decisions/shared-discovery.ts";
 
 export function runListedJoint(
@@ -88,15 +88,15 @@ class Stepper {
   /** Whether the current correction has added an entry. */
   #added = false;
 
-  private constructor(columns: SequenceColumns, label: ((ref: Uint8Array) => Uint8Array) | null, budget: Budget) {
+  private constructor(columns: SequenceColumns, budget: Budget) {
     this.#columns = columns;
     this.#budget = budget;
-    this.#comparison = new Comparison(label);
+    this.#comparison = new Comparison(null);
     this.#intern = questionIndex();
   }
 
-  static start(columns: SequenceColumns, label: ((ref: Uint8Array) => Uint8Array) | null, budget: Budget): Stepper {
-    return new Stepper(columns, label, budget);
+  static start(columns: SequenceColumns, budget: Budget): Stepper {
+    return new Stepper(columns, budget);
   }
 
   /** The distinct (column, q) entries so far. */
@@ -376,25 +376,19 @@ export interface SharedStepper extends CorrectionStepper {
 
 export function startSharedStepper(
   columns: SequenceColumns,
-  label: ((ref: Uint8Array) => Uint8Array) | null,
   budget: Budget = new Budget(),
 ): SharedStepper {
-  return Stepper.start(columns, label, budget);
+  return Stepper.start(columns, budget);
 }
 
 export function startSequence(
-  at: bigint | null,
-  columns: readonly unknown[],
   count: number,
   widths: number,
   answering: ReadonlySet<number>,
   reserved: number,
-  label: ((ref: Uint8Array) => Uint8Array) | null,
   budget: Budget,
-  checked: CheckedColumns | null = null,
+  checked: CheckedColumns,
 ) {
-  const prepared = checked === null
-    ? prepareStepwise(at, columns, count, widths, answering, reserved, budget)
-    : prepareCheckedStepwise(checked, count, widths, answering, reserved, budget);
-  return { names: prepared.names, stepper: Stepper.start(prepared, label, budget) };
+  const prepared = prepareCheckedStepwise(checked, count, widths, answering, reserved, budget);
+  return { names: prepared.names, stepper: Stepper.start(prepared, budget) };
 }

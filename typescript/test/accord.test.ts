@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationCorrection, calculationCorrelate, calculationCorrelatePointer, calculationCorrelateRow, calculationExists, calculationPair, calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse } from "../src/replay.ts";
-import { correctionJudgment, correctionSource, correctionSourceContributors, correctionSourceMisses, correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSourceUses, correctionVisit, inspectCorrection } from "../src/internal/correct-api.ts";
+
 import { checkProgram, programInstruction, runCandidate, runResults, type ProgramRun } from "../src/program.ts";
-import { runCorrection, runCorrelateOperand, runExistsOperand } from "../src/internal/program.ts";
+
 import { encodeValue, encodeValuePair, ruleCorrelate, ruleCorrelateOperand, ruleOperand, ruleOperands, type Value } from "../src/value.ts";
-import { judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentExists, judgmentSite, judgmentSiteKind } from "../src/internal/value/judgment.ts";
+
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, textOf, valueOf } from "./retain-fixture.ts";
@@ -17,6 +17,9 @@ import {
   handEvaluation, handInvocation, hex, itemsOf, K, letterOf, model, REF, sha, sized, tx, unhex, verifyAccord, type AccordRun, type Items6, type Model,
 } from "./accord-fixture.ts";
 import { OPT_REF } from "./helpers/claims.ts";
+import { judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentExists, judgmentSite, judgmentSiteKind } from "./helpers/value-runners.ts";
+import { correctionJudgment, correctionSource, correctionSourceContributors, correctionSourceMisses, correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSourceUses, correctionVisit, inspectCorrection } from "./helpers/correct.ts";
+import { runCorrection, runCorrelateOperand, runExistsOperand } from "./helpers/program-run.ts";
 
 const PUBLISHED = {
   uses: {

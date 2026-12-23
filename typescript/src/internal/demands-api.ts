@@ -2,8 +2,6 @@
 
 import { type DemandEntry, type Demands, openDemands } from "./comparison.ts";
 
-export { type DemandEntry, Demands } from "./comparison.ts";
-
 export function isDemands(x: unknown): x is Demands {
   try {
     openDemands(x);

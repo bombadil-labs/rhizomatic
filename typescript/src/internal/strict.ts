@@ -3,10 +3,9 @@
 import type { IndexName } from "./request.ts";
 import type { Value } from "../value.ts";
 import { Budget } from "./budget.ts";
-import { type Demands, openDemands } from "./comparison.ts";
-import { responseValue, runImplied } from "./decisions.ts";
+import type { Demands } from "./comparison.ts";
+import { responseValue } from "./decisions.ts";
 import { namedPosition } from "./host.ts";
-import { type Contribution, contributionsOf } from "./links.ts";
 import { checkSlot } from "./slot.ts";
 import { makeValueIn } from "./value/construct.ts";
 import { textNames, type TextNames } from "./value/probe-report.ts";
@@ -32,7 +31,7 @@ interface State {
 }
 
 /** Fresh copies of the retained inputs and the result. Handles are immutable. */
-export interface StrictFields {
+interface StrictFields {
   readonly index: IndexName;
   /** The original key relation K. */
   readonly keys: Value;
@@ -48,20 +47,16 @@ export interface StrictFields {
 }
 
 /** One key's half-open result range. Empty at the insertion position for a key with no rows. */
-export interface StrictRange {
+interface StrictRange {
   readonly start: number;
   readonly end: number;
 }
 
 /** The demand of one key and component, and the size of its own response. */
-export interface StrictDemandLink {
+interface StrictDemandLink {
   readonly demand: number;
   readonly rows: number;
 }
-
-export type StrictResult =
-  | { readonly ok: true; readonly read: StrictRead }
-  | { readonly ok: false; readonly reason: "incomplete" };
 
 const sealed = Symbol("assembled strict read");
 let construct: (state: State) => StrictRead;
@@ -86,24 +81,15 @@ export class StrictRead {
   }
 }
 
-const INCOMPLETE = Object.freeze({ ok: false, reason: "incomplete" } as const);
-
 export function assembleStrictIn(
   index: IndexName,
   keys: Value,
   names: readonly string[],
   demands: Demands,
   budget: Budget,
-): StrictResult {
+): StrictRead {
   const { names: slot, keys: k, components: c, entries, responseType } =
     checkSlot("strict", index, keys, names, demands, budget);
-
-  // Must run implied-row consistency before union assembly; a Demands handle does not record whether it ran.
-  const positions = openDemands(demands).map((e) => ({
-    request: e.request,
-    response: e.mode === "strict" ? e.response : null,
-  }));
-  if (!runImplied(positions, budget)) return INCOMPLETE;
 
   // The exact result type, even for empty K: the index's response schema for this key type.
   const empty = makeValueIn(responseType, [], budget);
@@ -120,14 +106,11 @@ export function assembleStrictIn(
   for (let d = 0; d < k * c; d += 1) if (built.sizes[d] === 0) missCount += 1;
   const misses = new Uint32Array(missCount);
   for (let d = 0, t = 0; d < k * c; d += 1) if (built.sizes[d] === 0) misses[t++] = d;
-  return {
-    ok: true,
-    read: construct(Object.freeze({
-      index, keys, names: slot, demands, value: built.value, components: c,
-      ranges: built.ranges, starts: built.starts, pairDemands: built.demands, pairRows: built.rows,
-      sizes: built.sizes, misses,
-    })),
-  };
+  return construct(Object.freeze({
+    index, keys, names: slot, demands, value: built.value, components: c,
+    ranges: built.ranges, starts: built.starts, pairDemands: built.demands, pairRows: built.rows,
+    sizes: built.sizes, misses,
+  }));
 }
 
 /** The checked union. */
@@ -169,8 +152,12 @@ export function strictMisses(read: StrictRead): number[] {
   return Array.from(open(read).misses);
 }
 
-export function contributorsAt(read: StrictRead, row: number): Contribution[] {
+export function contributorsAt(read: StrictRead, row: number): { readonly demand: number; readonly row: number }[] {
   const s = open(read);
   const r = namedPosition(row, s.starts.length - 1, "a result position");
-  return contributionsOf(s.starts, s.pairDemands, s.pairRows, r);
+  const out: { readonly demand: number; readonly row: number }[] = [];
+  for (let p = s.starts[r]!; p < s.starts[r + 1]!; p += 1) {
+    out.push(Object.freeze({ demand: s.pairDemands[p]!, row: s.pairRows[p]! }));
+  }
+  return out;
 }

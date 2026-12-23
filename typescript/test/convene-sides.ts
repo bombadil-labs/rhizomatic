@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { calculationArgument, calculationArgumentItems, calculationInputs, calculationInstruction, type BasisCalculation } from "../src/replay.ts";
 import { inputsChild, inputsInstance } from "../src/replay.ts";
 import { checkProgram, programInstruction, programOutput, type ProgramPlan, type ProgramRun } from "../src/program.ts";
-import { runArgumentItems, runCall, runInstance, runInstanceAt, runInstanceInstruction } from "../src/internal/program.ts";
+
 import { inspectValues, setElement, setSize, type ItemInspection, type OperationRun, type SummaryRun, type Value, type ValuesRun } from "../src/value.ts";
 import { recordField } from "../src/internal/value/row-match.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { enc } from "./prefer-fixture.ts";
 import { CARD, CONVENE, DESK, keyListHex, keySetHex, tx, ar, type ConveneModel, type DeskModel } from "./convene-fixture.ts";
 import { unhex } from "./hand.ts";
+import { runArgumentItems, runCall, runInstance, runInstanceAt, runInstanceInstruction } from "./helpers/program-run.ts";
 
 /** One path: a landed run or a calculation, with instances numbered by that path. */
 export interface Side {

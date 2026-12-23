@@ -4,14 +4,14 @@ import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { inspectValue, makeValue, sameType, Value } from "../src/value.ts";
 import { CheckedExpression, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
-import { checkExpression, expressionType } from "../src/internal/value/expression.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
+
 import {
   bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, not, param, PREFIX, rec, row, run, type X,
 } from "./helpers/expressions.ts";
 import { unhex } from "./hand.ts";
 import { B, bool, key, list, N, none, num, option, record, set, some, T, target, text, time, tuple, type Ty } from "./helpers/types.ts";
 import { same } from "./helpers/values.ts";
+import { checkExpression, expressionType, runExpression } from "./helpers/value-runners.ts";
 
 const bytes: Ty = { kind: "bytes" };
 
