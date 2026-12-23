@@ -7,7 +7,7 @@ import { freshBudget } from "../src/internal/budget.ts";
 import { projectEndpoints } from "../src/internal/value/endpoint.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import {
-  a, A_SPEC, ar, b, B_SPEC, bs, C, clean, header, HEADER_T, J, K, opt, optP, P, P2, PROOF_T, proofRow, Q, REF_KEY_T, refKey, response, row, sha,
+  a, A_SPEC, ar, b, B_SPEC, bs, C, clean, header, HEADER_T, J, K, opt, optP, P, P2, PROOF_T, proofRow, Q, rec, REF_KEY_T, refKey, response, row, sha,
   unhex,
 } from "./hand.ts";
 import { headerTy } from "./helpers/rules.ts";
@@ -24,6 +24,12 @@ const signersP = (...ks: string[]) => ar(...ks.map(bs));
 const keysHex = (...refs: string[]) => HEAD + ar("0d", REF_KEY_T) + ar(...refs.map(refKey));
 const optionHex = (h: string | null) => HEAD + OPT_H + optP(h);
 const signersHex = (...ks: string[]) => HEAD + SET_K + signersP(...ks);
+/** A pair record: source, then each selected endpoint field, around target. */
+function pairHex(s: string, t: string, e: { sh: string | null; ss: string[]; th: string | null; ts: string[] }): string {
+  const types: [string, string][] = [["source", "06"], ["sourceHeader", OPT_H], ["sourceSigners", SET_K], ["target", "06"], ["targetHeader", OPT_H], ["targetSigners", SET_K]];
+  const items = [bs(s), optP(e.sh), signersP(...e.ss), bs(t), optP(e.th), signersP(...e.ts)];
+  return HEAD + rec(...types) + ar(...items);
+}
 const PR = (r: string, p: string, s: string) => row(refKey(r), proofRow(p, r, s));
 const H_UNION = response(REF_KEY_T, HEADER_T, [row(refKey(b), HB), row(refKey(a), HA)]);
 const P_UNION = response(REF_KEY_T, PROOF_T, [PR(b, Q, K), PR(a, C, J), PR(a, P, K), PR(a, P2, K)]);
@@ -40,6 +46,10 @@ const TABLE: [string, string, number, string][] = [
   ["Signers at B", signersHex(K), 67, "4e180ff565e479ba36d677c85ff6657a07a4493fcf7db324399b318eaf2a3ea7"],
   ["Signers at X", signersHex(), 33, "2bd570ecc15c6368c27e62e31f4cf11faf259a4004136b53fd1a1074cae07888"],
   ["Signers at A", signersHex(J, K), 101, "7dc3dd99731783aa813f9650c7a7478163c98089859b053b14136c5012ba5b37"],
+  ["A → B", pairHex(a, b, { sh: HA, ss: [J, K], th: HB, ts: [K] }), 614, "0be64ad760b38416df4345a15d998a561d2ccaeb463ead611740c7022cda1fb0"],
+  ["B → X", pairHex(b, X, { sh: HB, ss: [K], th: null, ts: [] }), 461, "c5b1ebeefad59fd14687a7ddf260423250e4d33662e3c1a2a14132c2779cdd9d"],
+  ["A → A", pairHex(a, a, { sh: HA, ss: [J, K], th: HA, ts: [J, K] }), 645, "c40bdf6ea61a4db05de58d69bb8c21e83cae0cc0496c4e34e625fe07b10e6573"],
+  ["A → B without C", pairHex(a, b, { sh: HA, ss: [K], th: HB, ts: [K] }), 580, "53ddbb732752be5b9613d04fc45ba2aa29145db7dd0365f91654be8d976a09d5"],
   ["P union without P2", P_NO_P2, 958, "44c373913e0ef29d66ac52744e3d88eb0918c3545c1f4f872a96eee10e1a21c0"],
   ["P union without C", P_NO_C, 958, "a8b769faae1f101ce08abb496491accf54307c82fd742a1f8421f8351e0df0d9"],
 ];

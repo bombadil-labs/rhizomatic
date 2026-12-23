@@ -488,9 +488,14 @@ describe("the shared correction vectors through standing", () => {
   test("all 26 fixtures are read", () => assert.equal(examples.length, 26));
   for (const { name, input, expected } of examples) {
     test(name, () => {
-      const { d, groups } = adapt(input);
-      const got = asFixture(standing(d, keyed(groups).lookup));
-      assert.equal(got, expected);
+      const lists = (change: <T>(items: readonly T[]) => readonly T[]): ExampleInput => ({
+        candidates: change(input.candidates), evidence: change(input.evidence), complete: change(input.complete),
+        pointers: change(input.pointers), decisions: change(input.decisions),
+      });
+      for (const each of [input, lists((x) => [...x].reverse()), lists((x) => [...x, ...x])]) {
+        const { d, groups } = adapt(each);
+        assert.equal(asFixture(standing(d, keyed(groups).lookup)), expected);
+      }
     });
   }
   test("a disputed counter leaves its target standing while suppressing the downstream target", () => {
