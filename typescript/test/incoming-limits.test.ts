@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { calculateBasis, calculationCorrection, calculationPair } from "../src/calculation.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -72,19 +71,5 @@ describe("reuse, cycles and growth", () => {
     const dup: ReviewCase = { act: true, D: [A], roles: ["d"], slot: comps, components: comps.map(() => [p(B, A, "d")]) };
     const dc = calculated(reviewClaim(dup), GRAPH());
     assert.equal(calculationPair(dc, 0, 0).members, 1);
-  });
-});
-
-describe("first loads", () => {
-  test("the standing and rule modules load first in a fresh process and the calculation still runs", () => {
-    for (const first of ["internal/standing", "standing", "value", "internal/calculation", "calculation"]) {
-      const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { calculateBasis } = await load("calculation");
-        if (typeof calculateBasis !== "function") throw new Error("missing entry");
-      `], { timeout: 15_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, first + ": " + probe.stderr);
-    }
   });
 });

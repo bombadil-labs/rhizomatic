@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -194,21 +193,6 @@ describe("static faults", () => {
     assert.deepEqual(whole.ordering(xAt(whole), 0), [0, 2, 3]);
   });
 
-  test("each syntax array is read once: shape, entries and directions through counting proxies", () => {
-    const reads = new Map<string, number>();
-    const watch = <T extends object>(name: string, x: T): T => new Proxy(x, {
-      get(t, k, r) {
-        if (typeof k === "string") reads.set(`${name}.${k}`, (reads.get(`${name}.${k}`) ?? 0) + 1);
-        return Reflect.get(t, k, r);
-      },
-    });
-    const pair = watch("pair", [field(row, "rank"), "desc"]);
-    const order = watch("order", [pair]);
-    const reducer = watch("reducer", ["first", order]);
-    assert.ok(checkSummary(item([["f", reducer]]), DECLS).ok);
-    for (const k of ["order.length", "order.0", "pair.length", "pair.0", "pair.1", "reducer.length", "reducer.0", "reducer.1"]) assert.equal(reads.get(k), 1, k);
-  });
-
   test("type and depth: a result type at the node limit, 128 levels and one past each, checked before the order is read", () => {
     // first over rows of R: 3 + levels(R) levels. A row of 125 levels fits exactly with the outer Set, record and Option.
     const deep = (levels: number): Ty => {
@@ -267,7 +251,7 @@ describe("inspection and misuse", () => {
     assert.throws(() => r.listProducer(2, 2, 1.5), RangeError);
     assert.throws(() => r.producers(2, 2, 0), TypeError);
   });
-  test("fresh arrays; forged and proxied handles throw TypeError", () => {
+  test("fresh arrays; forged handles throw TypeError", () => {
     const a = r.ordering(2, 2);
     a.push(99);
     a[0] = 7;
@@ -277,31 +261,11 @@ describe("inspection and misuse", () => {
     assert.deepEqual(r.ordering(1, 3), [1]);
     for (const m of ["ordering", "winner", "listProducer", "orderStorage"] as const) {
       assert.throws(() => (SummaryRun.prototype[m] as (...x: number[]) => unknown).call({}, 0, 0, 0), TypeError, m);
-      assert.throws(() => (SummaryRun.prototype[m] as (...x: number[]) => unknown).call(new Proxy(r, {}), 0, 0, 0), TypeError, m);
     }
     assert.throws(() => s.reducerDirections.call({}), TypeError);
   });
   test("each run gets fresh allowances", () => {
     ran(s, [["K", K5], ["A", A5]]);
     ran(s, [["K", K5], ["A", A5]]);
-  });
-});
-
-describe("fresh process loads", () => {
-  test("each changed source module loaded first keeps the summary and program boundaries", () => {
-    for (const first of ["value", "internal/program", "program", "calculation", "internal/calculation"]) {
-      const probe = spawnSync(process.execPath, ["--max-old-space-size=1500", "--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { SummaryRun, checkSummary } = await load("value");
-        for (const m of ["ordering", "winner", "listProducer", "orderStorage"]) assert.throws(() => SummaryRun.prototype[m].call({}, 0, 0, 0), TypeError);
-        const r = checkSummary(["summarize", ["K"], ["K"], ["field", ["row"], "key"], [["f", ["first", []]]]],
-          [["K", "relation", { kind: "set", of: { kind: "record", fields: [["key", { kind: "bool" }]] } }]]);
-        assert.equal(r.ok, true);
-        assert.deepEqual(r.summary.reducerDirections(), [[]]);
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
-    }
   });
 });

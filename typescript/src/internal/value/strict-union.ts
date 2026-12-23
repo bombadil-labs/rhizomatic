@@ -58,7 +58,6 @@ export function buildUnion(
   const sets: (readonly P[])[] = new Array(k * c);
   const sizes = new Uint32Array(k * c);
   for (let d = 0; d < k * c; d += 1) {
-    if (!Object.hasOwn(responses, d)) throw new TypeError("a response is missing");
     const x: unknown = responses[d];
     if (typeof x !== "object" || x === null || !isChecked(x)) throw new TypeError("each response must be a checked Value");
     const r = open(x);

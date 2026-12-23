@@ -42,8 +42,8 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
   }
   const rows = u.payload as readonly (readonly P[])[];
   if (!Array.isArray(bounds)) throw new TypeError("the bounds must be an array");
-  const count: unknown = bounds.length;
-  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1) {
+  const count = bounds.length;
+  if (count < 1) {
     throw new TypeError("the bounds need at least one entry");
   }
   const k = count - 1;
@@ -59,7 +59,6 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
   let g = 0;
   for (let i = 0; i < k; i += 1) {
     keyElements[i] = g;
-    // Carry the checked boundary forward. A getter must never supply it twice.
     const start = end;
     end = bounds[i + 1]!;
     if (!Number.isSafeInteger(end) || end < start || end > rows.length) {

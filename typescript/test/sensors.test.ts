@@ -530,27 +530,6 @@ describe("refusals before binding and execution", () => {
     const c = checkedExpression(OVERSIZED_ADD(), undefined, [["unused", "value", num]]);
     assert.deepEqual(runExpression(c, undefined, []), { ok: false, reason: "invalid-binding" });
   });
-
-  test("checking reads each operand slot once per appearance", () => {
-    for (const tag of ["add", "sub", "div"]) {
-      let reads = 0;
-      const e: unknown[] = [tag];
-      const one = lit(Num(1));
-      for (const i of [1, 2]) {
-        Object.defineProperty(e, i, {
-          get() {
-            reads += 1;
-            return one;
-          },
-          enumerable: true,
-        });
-      }
-      const shared = checkedExpression(bin("eq", e, e), undefined, []);
-      assert.equal(reads, 4, tag);
-      same(run(shared, undefined, []), TRUE);
-      assert.equal(reads, 4, `${tag}: running reads no syntax`);
-    }
-  });
 });
 
 // Evidence 3. F = X(1023)/(X(256)+1) and G(w) = X(w)/(X(256)+1). Powers of 256 over an odd
@@ -695,34 +674,6 @@ describe("many operations share one allowance", () => {
     // Three occurrences per left key and five per right key.
     report(t, "match 512/512", ` ${ms.toFixed(1)} ms unmetered storage ${json(r.storage())}`);
     assert.throws(() => runOperation(op, [["a", rowsOf(512)], ["b", rowsOf(513, 1000)]], ARITH_CAP), ExecutionLimit);
-  });
-
-  test("a nested public run during binding cannot pool its charges with the outer call", () => {
-    const full = checkedExpression(add(lit(F()), lit(G(252))), undefined, []);
-    let nested = 0;
-    const bindings: unknown[] = [];
-    Object.defineProperty(bindings, 0, {
-      get() {
-        run(full, undefined, []);
-        nested += 1;
-        return ["p", Num(0)];
-      },
-      enumerable: true,
-    });
-    const outer = checkedExpression(add(add(lit(F()), lit(G(252))), param("p")), undefined, [["p", "value", num]]);
-    assert.throws(() => runExpression(outer, undefined, bindings as Binding[], ARITH_CAP), ExecutionLimit);
-    assert.equal(nested, 1);
-    const op = checkedOp(["project", ["r"], rec(["s", add(lit(Num(X(254))), lit(Num(1)))])], [["r", "relation", I_ROWS]]);
-    const opBindings: unknown[] = [];
-    Object.defineProperty(opBindings, 0, {
-      get() {
-        run(full, undefined, []);
-        return ["r", rowsOf(1024)];
-      },
-      enumerable: true,
-    });
-    const r = runOperation(op, opBindings as Binding[]);
-    assert.ok(r.ok);
   });
 
   test("values roots and summary keys draw on the same allowance as products", () => {

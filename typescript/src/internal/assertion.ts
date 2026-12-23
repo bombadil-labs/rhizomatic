@@ -7,7 +7,6 @@ import {
   framed,
   MAX_OCTETS,
   Reader,
-  stableBytes,
   Writer,
 } from "../restricted.ts";
 import { Budget, freshBudget, type Limits } from "./budget.ts";
@@ -122,7 +121,7 @@ export function encodeAssertionIn(body: AssertionBody, budget: Budget): EncodeRe
     const pointers = value.pointers;
     if (!Array.isArray(pointers)) throw new Invalid();
     const count = pointers.length;
-    if (!Number.isSafeInteger(count) || count < 1) throw new Invalid();
+    if (count < 1) throw new Invalid();
     budget.step(count);
     out.head(4, count);
     for (let i = 0; i < count; i += 1) encodePointer(out, pointers[i], budget);
@@ -273,8 +272,6 @@ export function decodeAssertionIn(bytes: Uint8Array, expectedRef: Uint8Array | u
   }
   checkSize(bytes);
   budget.checkItemOctets(bytes.length, "assertion");
-  bytes = stableBytes(bytes);
-  if (expectedRef !== undefined) expectedRef = stableBytes(expectedRef);
   const head = readHead(bytes);
   if (!head.ok || head.domain !== DOMAIN) return { ok: false, reason: "invalid-encoding" };
   if (!bound(head.reader, head.count)) return { ok: false, reason: "unsupported" };

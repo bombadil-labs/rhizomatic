@@ -5,7 +5,7 @@ import { equal, type Reader } from "../restricted.ts";
 import type { Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { readEmbeddedPair } from "./value/bytes.ts";
-import { compareOctets, suppliedView } from "./octets.ts";
+import { compareOctets, requireBytes } from "./octets.ts";
 
 /** One item and the 32-octet digest it is expected to have, or null. */
 export interface ItemInput {
@@ -15,8 +15,8 @@ export interface ItemInput {
 
 /** Uncopied views of the host arguments, so that a reader can bound the item before it copies. */
 export function itemInput(bytes: unknown, expected: unknown): ItemInput {
-  const item = suppliedView(bytes, "the input");
-  const want = expected === undefined ? null : suppliedView(expected, "an expected digest");
+  const item = requireBytes(bytes, "the input");
+  const want = expected === undefined ? null : requireBytes(expected, "an expected digest");
   if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
   return { item, expected: want };
 }

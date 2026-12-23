@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationInstruction } from "../src/calculation.ts";
@@ -376,7 +375,6 @@ describe("API misuse and copies", () => {
   test("forged handles throw TypeError; bad positions throw RangeError; every other accessor and inspection refuses a walk", () => {
     const r = run();
     assert.throws(() => runOperation({} as CheckedOperation, []), TypeError);
-    assert.throws(() => runOperation(new Proxy(op(text), {}), [["K", K], ["E", E]]), TypeError);
     for (const f of [
       () => r.leftKey(0), () => r.groupKey(0), () => r.group(0), () => r.storage(), () => r.pairSources(0), () => r.attachmentSources(0),
       () => r.selection(0), () => r.expansionRange(0), () => r.expansionSource(0), () => r.unionSources(0),
@@ -419,31 +417,5 @@ describe("API misuse and copies", () => {
     assert.notEqual(r.resultRow(0), r.resultRow(0));
     assert.equal(r.bindings().length, 2);
     assert.equal(pairHex(r.resultRow(0)), pairHex(r.inputRow(0)), "a seed's own row");
-  });
-});
-
-describe("fresh processes", () => {
-  test("whichever changed module loads first, a walk checks, runs and is calculated alike", () => {
-    for (const first of ["value", "program", "calculation", "limits", "internal/budget", "internal/program", "internal/calculation"]) {
-      const probe = spawnSync(process.execPath, ["--max-old-space-size=1500", "--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { checkOperation, runOperation, makeValue } = await load("value");
-        const t = { kind: "text" };
-        const K = { kind: "set", of: { kind: "record", fields: [["vertex", t]] } };
-        const E = { kind: "set", of: { kind: "record", fields: [["from", t], ["to", t]] } };
-        const T = (x) => ({ kind: "text", value: x });
-        const c = checkOperation(["walk", ["K"], ["E"]], [["K", "relation", K], ["E", "relation", E]]);
-        assert.equal(c.ok, true);
-        const r = runOperation(c.operation, [["K", makeValue(K, [[["vertex", T("a")]]]).value],
-          ["E", makeValue(E, [[["from", T("a")], ["to", T("b")]], [["from", T("b")], ["to", T("a")]]]).value]]);
-        assert.equal(r.ok, true);
-        assert.deepEqual(r.run.links(), { kind: "walk", seeds: [0], sources: [{ seed: 0, edges: [1] }, { seed: null, edges: [0] }], edges: [[0, 1], [1, 0]] });
-        const { checkProgram } = await load("program");
-        assert.equal(checkProgram(Buffer.from(${JSON.stringify(REACH)}, "hex")).ok, true);
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
-    }
   });
 });

@@ -468,47 +468,6 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
     assert.deepEqual(prepared.record, P_RECORD);
   });
 
-  test("the payload and descriptor digest come from the exact view hashed for the CID", () => {
-    const record = cat("00", A_RECORD, "ff").subarray(1, 1 + A_RECORD.length);
-    Object.defineProperty(record, "subarray", { value: () => P });
-    assert.equal(reason(checkCarrier(deliver(record, P_KEY, A_CID))), "member-mismatch");
-    const checked = checkCarrier(deliver(record, A_REF, A_CID));
-    assert.ok(checked.ok);
-    assert.deepEqual(checked.candidate, A);
-
-    const descriptor = new Uint8Array(B_RECORD);
-    Object.defineProperty(descriptor, "subarray", { value: () => h(I_KEY) });
-    assert.equal(reason(checkCarrier(deliver(descriptor, I_KEY, B_CID))), "member-mismatch");
-  });
-
-  test("reject an oversized shared record before taking a snapshot", () => {
-    const record = new Uint8Array(new SharedArrayBuffer(32_810));
-    Object.defineProperty(record, "buffer", { get() { assert.fail("accessed the oversized backing store"); } });
-    assert.equal(reason(checkCarrier(deliver(record, A_REF, A_CID))), "invalid-record");
-  });
-
-  test("shared storage: a record and blob in a SharedArrayBuffer give owned results", () => {
-    const shared = (bytes: Uint8Array): Uint8Array => {
-      const view = new Uint8Array(new SharedArrayBuffer(bytes.length));
-      view.set(bytes);
-      return view;
-    };
-    const record = shared(B_RECORD);
-    const blob = shared(B);
-    const checked = checkCarrier(deliver(record, B_KEY, B_CID, { blob }));
-    assert.ok(checked.ok);
-    blob.fill(0);
-    record.fill(0);
-    assert.ok(!(checked.candidate.buffer instanceof SharedArrayBuffer));
-    assert.deepEqual(checked.candidate, B);
-    const inlineShared = checkCarrier(deliver(shared(A_RECORD), A_REF, A_CID));
-    assert.ok(inlineShared.ok);
-    assert.ok(!(inlineShared.candidate.buffer instanceof SharedArrayBuffer));
-    const prepared = prepareRecord(shared(P));
-    assert.ok(prepared.ok);
-    assert.deepEqual(prepared.record, P_RECORD);
-  });
-
   test("a prepared blob is owned and separate from the caller's member", () => {
     const large = cat(`${HEAD("02")} 82 02 79 7fb1`, xs(32_689), "f6");
     const prepared = prepareRecord(large);
@@ -537,21 +496,6 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
       assert.throws(() => inspectDelivery(input as Delivery), TypeError);
     }
     assert.throws(() => prepareRecord([1] as unknown as Uint8Array), TypeError);
-  });
-
-  test("each field is read once, before any check", () => {
-    let reads = 0;
-    const good = deliver(A_RECORD, A_REF, A_CID);
-    const counted = {
-      ...good,
-      get record() {
-        reads += 1;
-        return reads === 1 ? A_RECORD : new Uint8Array(0);
-      },
-    };
-    const checked = checkCarrier(counted);
-    assert.equal(reads, 1);
-    assert.ok(checked.ok);
   });
 
   test("route costs: one record hash, one member copy and one member hash", () => {

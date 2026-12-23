@@ -674,19 +674,6 @@ describe("misuse", () => {
     assert.throws(() => assembleStrict("body", KA(), "MA" as unknown as string[], d), TypeError);
   });
 
-  test("single reads and hostile array methods", () => {
-    const d = twoA();
-    const reads: string[] = [];
-    const proxy = new Proxy(["M", "A"], { get(tg_, key, r) { reads.push(String(key)); return Reflect.get(tg_, key, r); } });
-    assert.equal(assembleStrict("body", KA(), proxy, d).ok, true);
-    assert.deepEqual(reads, ["length", "0", "1"]);
-    const list = ["M", "A"];
-    for (const method of ["map", "sort", "slice", "forEach", "includes", "indexOf", "entries", "values", Symbol.iterator] as const) {
-      Object.defineProperty(list, method, { value: () => assert.fail(`called ${String(method)}`) });
-    }
-    assert.deepEqual(inspectStrict(strictOk(assembleStrict("body", KA(), list, d))).names, ["M", "A"]);
-  });
-
   test("bad positions throw RangeError; forged runs throw TypeError", () => {
     const run = strictOk(assembleStrict("body", KA(), ["M", "A"], twoA()));
     for (const p of [-1, 1, 1.5, NaN, Infinity, "0", null]) {

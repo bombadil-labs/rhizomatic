@@ -1,8 +1,8 @@
 // Offline getRecord reply parsing before AT JSON checks: spec/alg2/17-at-records.md §3.
 
 import { isUtf8 } from "node:buffer";
-import { boundedView, COLLECTION, validKey, type Delivery } from "./at.ts";
-import { ExecutionLimit, stableBytes } from "./restricted.ts";
+import { COLLECTION, validKey, type Delivery } from "./at.ts";
+import { ExecutionLimit } from "./restricted.ts";
 import { resolveLimits, type Limits } from "./internal/budget.ts";
 
 export const MAX_REPLY = 1_048_576;
@@ -20,11 +20,10 @@ export function readRecordReply(did: string, key: string, reply: Uint8Array, lim
   if (typeof did !== "string" || did === "") throw new TypeError("the DID must be a nonempty string");
   if (typeof key !== "string" || !validKey(key)) throw new TypeError("the record key must be 64 lowercase hex digits");
   if (!(reply instanceof Uint8Array)) throw new TypeError("the reply must be a Uint8Array");
-  // Step 1: fix the extent once and bound it before any copy or parse.
+  // Step 1: bound the reply before any parse.
   const maxReply = Math.min(MAX_REPLY, resolved.itemOctets);
-  const view = boundedView(reply, 0, maxReply);
-  if (!view) throw new ExecutionLimit(`a getRecord reply above the local ceiling of ${maxReply} octets`);
-  const bytes = stableBytes(view);
+  if (reply.length > maxReply) throw new ExecutionLimit(`a getRecord reply above the local ceiling of ${maxReply} octets`);
+  const bytes = reply;
   // Step 2: one complete UTF-8 JSON object with exactly uri, cid and value.
   if (!isUtf8(bytes)) return UNAVAILABLE;
   const reader = new ReplyReader(bytes);
@@ -38,7 +37,7 @@ export function readRecordReply(did: string, key: string, reply: Uint8Array, lim
   // Step 3: the exact requested location. No rewriting and no fallback to the returned path.
   if (fields.uri !== `at://${did}/${COLLECTION}/${key}`) return UNAVAILABLE;
   // Step 4: the caller's location, the decoded cid and an owned copy of the exact value token.
-  const record = bytes.slice(fields.start, fields.end);
+  const record = new Uint8Array(bytes.subarray(fields.start, fields.end));
   return { ok: true, delivery: { did, collection: COLLECTION, key, record, cid: fields.cid } };
 }
 

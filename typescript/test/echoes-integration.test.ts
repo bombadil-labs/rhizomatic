@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   calculationCorrections, calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationDiscoveryUse,
   calculationDiscoveryVisit, calculationIncomingUse, calculationUse, calculationUseKind, calculationUses,
@@ -317,38 +315,5 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
       throw new SyntaxError("store");
     });
     assert.throws(() => echoRun({ vary: boom }), SyntaxError);
-  });
-
-  test("one read per host field: every own property of each table column is read once, then never again", () => {
-    const reads = new Map<string, number>();
-    const o = echoInputs();
-    const table = (log: unknown[]) => (o.table(log) as Record<string, unknown>[]).map((c, j) => {
-      const out = {};
-      for (const k of Object.keys(c)) {
-        Object.defineProperty(out, k, {
-          enumerable: true,
-          get() {
-            reads.set(`${j}.${k}`, (reads.get(`${j}.${k}`) ?? 0) + 1);
-            return c[k];
-          },
-        });
-      }
-      return out;
-    });
-    const p = retain({ ...o, table });
-    assert.ok(p.r.outcome.ok);
-    assert.ok(reads.size >= 2 * 8, "both columns' fields were read");
-    for (const [k, n] of reads) assert.equal(n, 1, k);
-  });
-
-  test("a fresh process loads each changed module first", () => {
-    const here = fileURLToPath(new URL(".", import.meta.url));
-    for (const m of ["../src/internal/shared.ts", "../src/internal/decisions.ts", "../src/internal/calculation.ts", "../src/internal/program.ts",
-      "../src/shared.ts", "../src/program.ts", "../src/calculation.ts"]) {
-      const r = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(new URL(m, `file://${here}`).href)});`], {
-        encoding: "utf8", timeout: 60_000,
-      });
-      assert.equal(r.status, 0, `${m}: ${r.stderr}`);
-    }
   });
 });

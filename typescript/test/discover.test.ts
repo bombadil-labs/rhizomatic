@@ -778,15 +778,6 @@ describe("checks before any call out, host shapes and ownership", () => {
     assert.throws(() => buildPointerUnion(empty.value, [other.value]), TypeError);
   });
 
-  test("reached Refs reject a false length and inherited entries", () => {
-    const seeds = dOf(f);
-    const bad = new Proxy([], { get: () => -1 });
-    assert.throws(() => reachedRefs(seeds, bad), TypeError);
-    const hole = new Array<Uint8Array>(1);
-    Object.setPrototypeOf(hole, [unhex(a)]);
-    assert.throws(() => reachedRefs(seeds, hole), TypeError);
-  });
-
   test("direct incoming key construction checks the expanded size before mapping roles", () => {
     // Four type nodes, one Set payload and three nodes for each {role, target}.
     // 5 + 3 × 21,843 = 65,534. One more role gives 65,537.
@@ -816,16 +807,6 @@ describe("checks before any call out, host shapes and ownership", () => {
       isType(() => discover(s, r, null, [good("L"), noAnswer as Column]), "no answer function");
       isType(() => discover(s, r, null, [good("L"), , good("R")] as Column[]), "a hole");
     }
-  });
-
-  test("hostile getters: each column field is read once, in order, and a getter's own error propagates", () => {
-    const reads: string[] = [];
-    const base = column("L", coords("4c", "01"), store(), []);
-    const counted = new Proxy(base, { get: (t, k, r) => { reads.push(String(k)); return Reflect.get(t, k, r); } });
-    assert.ok(ok(discover(dOf(), rolesOf("uses"), null, [counted])));
-    assert.deepEqual(reads, ["name", "source", "revision", "boundary", "cutoffs", "pins", "lookup", "answer"]);
-    const thrower = new Proxy(base, { get: (t, k, r) => { if (k === "answer") throw boom; return Reflect.get(t, k, r); } });
-    assert.throws(() => discover(dOf(), rolesOf(), null, [thrower]), (e) => e === boom);
   });
 
   test("distinct routes at equal coordinates: each name asks its own route at the same q", () => {

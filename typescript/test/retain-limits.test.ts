@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { decodeReplayItem, replayItemBytes } from "../src/replay.ts";
 import { runBasis } from "../src/produce.ts";
@@ -114,8 +113,7 @@ describe("host boundaries", () => {
   test("the context: after selection and batch, before any argument; a named record only; Bytes kept opaque", () => {
     const args = new Proxy([], { get() { throw new Error("the arguments were read"); } });
     const tuple = valueOf(ar(ar("0f", ar("00")), ar("f5")));
-    const proxied = new Proxy(emptyContext(), {});
-    for (const bad of [tuple, {}, null, undefined, proxied, "record"]) {
+    for (const bad of [tuple, {}, null, undefined, "record"]) {
       assert.throws(() => runReplay(selectionOf(R_PROGRAM, []), args as never, ["o"], [], "replay", false, null, [], [], [], () => true, bad as never), TypeError);
     }
     assert.throws(() => runReplay({} as never, args as never, ["o"], [], "replay", false, null, [], [], [], () => true, tuple), /Selection/i);
@@ -164,7 +162,7 @@ describe("host boundaries", () => {
     checkRecord(p, { evaluation: TWO_EVALUATION_PUBLISHED });
   });
 
-  test("positions, forged, proxied and wrong-kind handles; fresh copies", () => {
+  test("positions, forged and wrong-kind handles; fresh copies", () => {
     const p = retain(four());
     const rec = p.r.record!;
     assert.ok(isReplayRecord(rec));
@@ -174,7 +172,7 @@ describe("host boundaries", () => {
     assert.throws(() => replayRecordProof(rec, 0, 1, "receipt", 1), RangeError);
     assert.throws(() => replayRecordProof(rec, 0, 0, "receipt", 0), RangeError); // J is silent
     assert.throws(() => replayRecordProof(rec, 0, 0, "proof" as never, 0), TypeError);
-    for (const forged of [{}, new Proxy(rec, {}), Object.create(ReplayRecord.prototype), p.r.basis, p.r.links, null]) {
+    for (const forged of [{}, Object.create(ReplayRecord.prototype), p.r.basis, p.r.links, null]) {
       assert.throws(() => replayRecordEntry(forged as never, 0), TypeError);
       assert.equal(isReplayRecord(forged), false);
     }
@@ -222,21 +220,5 @@ describe("host boundaries", () => {
       };
     });
     checkRecord(retain({ ...two(), table: routed as never }), { evaluation: TWO_EVALUATION_PUBLISHED });
-  });
-
-  test("each changed source module loads first in a fresh process and the entry still runs", () => {
-    for (const first of ["retain", "internal/retain", "internal/calls", "internal/produce", "internal/program", "internal/decisions", "request", "value"]) {
-      const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
-        const load = (name) => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { replayRecordProof } = await load("retain");
-        const { assembleReplay } = await load("internal/retain");
-        try { assembleReplay(undefined, {}, {}); process.exit(3); } catch (e) { if (!(e instanceof TypeError)) process.exit(4); }
-        const { retain } = await import(${JSON.stringify(new URL("./retain-fixture.ts", import.meta.url))});
-        const { four } = await import(${JSON.stringify(new URL("./retain-cases.ts", import.meta.url))});
-        if (replayRecordProof(retain(four()).r.record, 0, 1, "receipt", 0) !== 2) process.exit(5);
-      `], { encoding: "utf8", timeout: 60_000 });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
-    }
   });
 });

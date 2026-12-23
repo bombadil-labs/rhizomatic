@@ -19,7 +19,6 @@ import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type Part
 import {
   prepareCheckedStepwise, prepareStepwise, readColumns, type CheckedColumns,
 } from "./sequence.ts";
-import { arrayLength } from "./host.ts";
 
 /** An indexed strict read: its index, checked key Set and slot of distinct table positions. */
 export interface SharedRead {
@@ -64,14 +63,13 @@ type CorrectionPlan = {
 
 function readSlot(slot: unknown, c: number, what: string, budget: Budget, uses: (w: number) => number): readonly number[] {
   if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
-  const w = arrayLength(slot);
+  const w = slot.length;
   budget.step(w);
   budget.spendKeyColumns(uses(w));
   if (w === 0) throw new TypeError(`${what} names at least one column`);
   const out: number[] = [];
   const seen = new Set<number>();
   for (let x = 0; x < w; x += 1) {
-    if (!Object.hasOwn(slot, x)) throw new TypeError(`an entry of ${what} is missing`);
     const v: unknown = slot[x];
     if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v >= c) throw new TypeError(`an entry of ${what} must be a position in the column array`);
     if (seen.has(v)) throw new TypeError(`${what} names each column once`);
@@ -84,16 +82,15 @@ function readSlot(slot: unknown, c: number, what: string, budget: Budget, uses: 
 function prepare(at: unknown, columns: unknown, steps: unknown, budget: Budget) {
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
-  const c = arrayLength(columns);
+  const c = columns.length;
   budget.checkKeyColumns(c);
   if (!Array.isArray(steps)) throw new TypeError("the steps must be an array");
-  const n = arrayLength(steps);
+  const n = steps.length;
   budget.step(n);
 
   const plans: (ReadPlan | CorrectionPlan)[] = [];
   const answering = new Set<number>();
   for (let s = 0; s < n; s += 1) {
-    if (!Object.hasOwn(steps, s)) throw new TypeError("a step is missing");
     const raw: unknown = steps[s];
     if (typeof raw !== "object" || raw === null) throw new TypeError("each step must be an object");
     const step = raw as Record<string, unknown>;

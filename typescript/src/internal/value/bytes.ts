@@ -1,6 +1,5 @@
 // Canonical typed bytes and records built from them: spec/alg2/05-typed-bytes.md, 12-result-bytes.md §1, 13-invocations.md §1, 14-basis.md and 15-replay.md §§1–2.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { reducedWithWidths, sha256, width } from "../assertion.ts";
 import { framed, itemEnd } from "../../restricted.ts";
 import { Budget, ExecutionLimit, freshBudget, type Limits } from "../budget.ts";
@@ -13,7 +12,6 @@ import { compareText, element, typeEqual } from "./order.ts";
 import { Build, expectedType, Invalid } from "./construct.ts";
 import { showType } from "./inspect.ts";
 import { argumentOf, envelope, headSize, ItemWriter, TWO_64 } from "../wire.ts";
-import { realLength, realView } from "../octets.ts";
 
 export type ValueDecodeRefusal = "invalid-encoding" | "unsupported" | "invalid-value" | "type-mismatch";
 export type PairDecodeRefusal = "invalid-encoding" | "invalid-value" | "type-mismatch";
@@ -341,14 +339,11 @@ export function decodeValuePairIn(bytes: Uint8Array, expected: ValueType | undef
   return typedItem(c, want, budget);
 }
 
-/** The real extent of a Uint8Array or Buffer, bounded first. Shared storage is copied once. */
+/** Checks that bytes is a Uint8Array within the item octet limit. */
 export function snapshot(bytes: unknown, budget?: Budget): Uint8Array {
-  if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
-  const length = realLength(bytes);
-  if (budget !== undefined) budget.checkItemOctets(length, "typed value item");
-  const view = realView(bytes, length);
-  if (!isSharedArrayBuffer(view.buffer)) return view;
-  return new Uint8Array(view);
+  if (!(bytes instanceof Uint8Array)) throw new TypeError("the input must be a Uint8Array");
+  if (budget !== undefined) budget.checkItemOctets(bytes.length, "typed value item");
+  return bytes;
 }
 
 /** The type and payload items, then the expected type. The cursor is framed and positioned. */
@@ -411,7 +406,7 @@ export class Cursor {
     if (n === null) return null;
     const start = this.at;
     this.at += Number(n);
-    return this.bytes.slice(start, this.at);
+    return new Uint8Array(this.bytes.subarray(start, this.at));
   }
   integer(): bigint | null {
     const major = this.major();
@@ -778,10 +773,9 @@ export function sizeArgumentPairs(
     total: sizer.total,
     nodes,
     write(bytes: Uint8Array, at: number): number {
-      if (!isUint8Array(bytes)) throw new TypeError("the destination must be a Uint8Array");
-      const length = realLength(bytes);
-      if (!Number.isSafeInteger(at) || at < 0 || at > length) throw new RangeError("invalid argument offset");
-      const out = new Out(realView(bytes, length).subarray(at));
+      if (!(bytes instanceof Uint8Array)) throw new TypeError("the destination must be a Uint8Array");
+      if (!Number.isSafeInteger(at) || at < 0 || at > bytes.length) throw new RangeError("invalid argument offset");
+      const out = new Out(bytes.subarray(at));
       for (const x of opened) out.pair(x);
       return at + out.to.at;
     },
@@ -811,8 +805,8 @@ export function sizeSegments(
     | { readonly kind: 2; readonly fields: readonly OpenedField[] }
   )[] = [];
   for (const segment of segments) {
-    if (isUint8Array(segment)) {
-      opened.push({ kind: 0, raw: realView(segment) });
+    if (segment instanceof Uint8Array) {
+      opened.push({ kind: 0, raw: segment });
     } else if ("pair" in segment) {
       opened.push({ kind: 1, pair: openPair(segment.pair) });
     } else {

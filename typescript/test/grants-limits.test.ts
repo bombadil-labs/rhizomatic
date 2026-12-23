@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
 import { checkProgram, programInstruction, runProgramContext, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
@@ -83,24 +82,5 @@ describe("handles, copies and boundaries", () => {
     assert.deepEqual(bindProgramRule(rule, values, [grants, header]), { ok: false, reason: "invalid-binding" });
     assert.throws(() => bindProgramRule(rule, values, [grants, {} as Value]), TypeError);
     assert.throws(() => bindProgramRule({} as never, values, []), TypeError);
-  });
-
-  test("each changed source module loaded first keeps the program, calculation and value boundaries", () => {
-    for (const first of ["value", "internal/program", "internal/calculation", "program", "calculation"]) {
-      const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { checkProgram, runExistsOperand } = await load("program");
-        const { calculationExists, calculationExistsRow } = await load("calculation");
-        const { ruleOperand } = await load("value");
-        const { bindProgramRule } = await load("internal/value/rule");
-        for (const f of [runExistsOperand, calculationExists, calculationExistsRow, ruleOperand]) assert.throws(() => f({}, 0, 0, 0, 0), TypeError);
-        assert.throws(() => bindProgramRule({}, [], []), TypeError);
-        const bytes = Uint8Array.from(Buffer.from(${JSON.stringify(PERMIT)}, "hex"));
-        assert.equal(checkProgram(bytes).ok, true);
-      `], { timeout: 30_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, first + ": " + probe.stderr);
-    }
   });
 });

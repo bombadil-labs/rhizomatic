@@ -564,23 +564,7 @@ describe("bindings and stops", () => {
     // First row runs if, gt, field, row, param, some, field, row. The second stops after param.
   });
 
-  test("one read per supplied slot, caller errors propagated, API misuse a TypeError", () => {
-    function once<T extends readonly unknown[]>(items: T): T {
-      const seen = new Set<PropertyKey>();
-      return new Proxy(items, { get(t, k, receiver) {
-        assert.ok(!seen.has(k), `second read of ${String(k)}`);
-        seen.add(k);
-        return Reflect.get(t, k, receiver);
-      } });
-    }
-    const rowTy = record(["s", set(num)]);
-    const op = checkedOp(once(["expand", once(["A"]), once(field(once(row), "s"))]), once([once<ParameterDeclaration>(["A", "relation", set(rowTy)])]));
-    const r = opRan(op, once([once<Binding>(["A", make(set(rowTy), [[["s", [N(1)]]]])])]));
-    assert.equal(r.resultSize, 1);
-    const failure = new Error("input unavailable");
-    const bad = Object.defineProperty([], 0, { get() { throw failure; } });
-    assert.throws(() => checkOperation(["expand", bad, row], []), (e) => e === failure);
-    assert.throws(() => runOperation(op, bad), (e) => e === failure);
+  test("forged operation handle throws TypeError", () => {
     assert.throws(() => runOperation({} as CheckedOperation, []), TypeError);
   });
 });

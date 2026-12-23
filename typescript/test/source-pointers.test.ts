@@ -543,22 +543,6 @@ describe("checking pointer forms", () => {
       }
     }
   });
-
-  test("each syntax field is read once per appearance", () => {
-    const reads = new Map<string, number>();
-    const watch = <T extends object>(name: string, o: T): T => new Proxy(o, {
-      get(t, k, r) {
-        const id = `${name}.${String(k)}`;
-        reads.set(id, (reads.get(id) ?? 0) + 1);
-        return Reflect.get(t, k, r);
-      },
-    });
-    const predicate = watch("pred", eq(field(P, "role"), lit(txt("quotes"))));
-    const e = watch("e", or(watch("pt", Pt(predicate)), M(predicate)));
-    rulePlan([[[e, "suppress"]], "ignore"]);
-    for (const k of ["e.0", "e.1", "e.2", "pt.0", "pt.1", "pt.length"]) assert.equal(reads.get(k), 1, k);
-    assert.equal(reads.get("pred.0"), 2, "one read per appearance");
-  });
 });
 
 describe("preparing a source input", () => {
@@ -615,12 +599,10 @@ describe("preparing a source input", () => {
     }
   });
 
-  test("forged and proxied handles and meters", () => {
+  test("forged handles throw TypeError", () => {
     const r = bindTo(rulePlan(one(Pt(lit(TRUE)))));
     assert.throws(() => judgeWithSource(r, AF, groupAF, Object.create(SourcePointers.prototype)), TypeError);
-    assert.throws(() => judgeWithSource(r, AF, groupAF, new Proxy(SRC_FULL, {})), TypeError);
     assert.throws(() => judgeWithSource(r, AF, groupAF, {} as SourcePointers), TypeError);
-    assert.throws(() => inspectSource(new Proxy(SRC_FULL, {})), TypeError);
     assert.throws(() => judgeWithSource(Object.create(BoundRule.prototype), AF, groupAF, SRC_FULL), TypeError);
     assert.throws(() => new (SourcePointers as unknown as new (t: symbol, s: object) => SourcePointers)(Symbol("x"), {}), TypeError);
     assert.equal(isSourcePointers({}), false);
@@ -643,23 +625,6 @@ describe("preparing a source input", () => {
     assert.equal(ruleNeeds(PLAN17).pointers, true);
     judgmentSite(j, 3, 1).witnesses.push(9);
     assert.deepEqual(witnesses(j, 3, 1), [0, 1, 2]);
-  });
-
-  test("a nested judgment inside a group read leaves both answers intact on one meter", () => {
-    let nested: RuleJudgment | undefined;
-    const group = [...groupAF];
-    Object.defineProperty(group, 0, {
-      get() {
-        nested = judge17(groupQuotes, SRC_EMPTY);
-        return groupAF[0];
-      },
-      enumerable: true,
-    });
-    const j = judge17(group, SRC_FULL);
-    assert.equal(inspectJudgment(j).winner, 2);
-    assert.equal(inspectJudgment(nested!).winner, null);
-    // 164 for the outer judgment and, for the nested one on one quote entry and no rows: test 0
-    // 5 + 1 = 6, test 1 1, test 2 5 + and 1 + P 1 = 7, test 3 5 + or 1 + M 1 + P 1 = 8, test 4 2: 24.
   });
 
   test("missing and extra inputs are TypeErrors before the pair or group is read", () => {

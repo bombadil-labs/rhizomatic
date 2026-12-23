@@ -9,7 +9,6 @@ import { isValue, setSize, type Value } from "../value.ts";
 import { snapshotRoster, type Lookup, type RosterEntry } from "./coverage.ts";
 import type { Snap } from "./demands.ts";
 import { snapshotResponse, type Supplied } from "./response.ts";
-import { arrayLength } from "./host.ts";
 
 /** The slot's declared access. Batch access permits all seven indexes; indexed access excludes all. */
 export type Access = "indexed" | "batch";
@@ -47,8 +46,6 @@ export function registerGate(object: object, gate: (q: Request) => void): void {
   gates.set(object, gate);
 }
 
-const isWellFormed = String.prototype.isWellFormed;
-
 function fn(value: unknown, what: string): (q: Request) => unknown {
   if (typeof value !== "function") throw new TypeError(`the ${what} must be a function`);
   return value as (q: Request) => unknown;
@@ -56,12 +53,11 @@ function fn(value: unknown, what: string): (q: Request) => unknown {
 
 export function readColumn(columns: readonly unknown[], j: number, at: bigint | null, budget: Budget,
   answers: boolean): { readonly name: string; readonly prefix: ColumnPrefix; readonly route: Route } {
-  if (!Object.hasOwn(columns, j)) throw new TypeError("a column is missing");
   const raw: unknown = columns[j];
   if (typeof raw !== "object" || raw === null) throw new TypeError("each column must be an object");
   const column = raw as Record<string, unknown>;
   const name: unknown = column.name;
-  if (typeof name !== "string" || !isWellFormed.call(name)) throw new TypeError("a column name must be well-formed Text");
+  if (typeof name !== "string" || !name.isWellFormed()) throw new TypeError("a column name must be well-formed Text");
   const prefix = makePrefixIn(column, at, budget);
   const pins = fn(column.pins, "pin function");
   const lookup = fn(column.lookup, "lookup") as unknown as Lookup;
@@ -94,7 +90,7 @@ export function askAnswer(answer: (q: Request) => unknown, q: Request, budget: B
   const reply: unknown = answer(q);
   if (typeof reply !== "object" || reply === null) throw new TypeError("a strict answer is an object with response and candidates");
   const fields = reply as Record<string, unknown>;
-  return snapshotResponse(fields.response, () => fields.candidates, budget);
+  return snapshotResponse(fields.response, fields.candidates, budget);
 }
 
 export interface Acquisition {
@@ -117,7 +113,7 @@ export function prepare({ mode, index, keys, access, at, slot }: Acquisition, bu
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
 
   if (!Array.isArray(slot)) throw new TypeError("the slot must be an array of columns");
-  const c = arrayLength(slot);
+  const c = slot.length;
   const k = setSize(keys);
   budget.spendKeyColumns(Math.max(c, k * c));
   if (c === 0) throw new TypeError("a slot names at least one column");

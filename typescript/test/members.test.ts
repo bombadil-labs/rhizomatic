@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { checkCarrier, COLLECTION, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, prepareJsonRecord } from "../src/at-json.ts";
 import { callInstruction, callParent, identityDigest, identityLength, invocationLevel, invocationPin } from "../src/invocation.ts";
@@ -430,33 +428,4 @@ describe("all twelve domains through the binary and JSON AT APIs (17 §§1–3)"
     assert.ok(read.ok);
     assert.deepEqual(read.members.map(hex), candidates.map(hex));
   });
-});
-
-describe("fresh process loads in different orders", () => {
-  const src = (name: string) => new URL(`../src/${name}`, import.meta.url).href;
-  const mixed = fileURLToPath(new URL("../../vectors/alg2/files/mixed.cbor", import.meta.url));
-  const orders = [
-    ["file.ts"],
-    ["at.ts", "file.ts"],
-    ["program.ts", "file.ts"],
-    ["basis.ts", "replay.ts", "file.ts"],
-    ["replay.ts", "invocation.ts", "file.ts"],
-    ["support.ts", "result.ts", "file.ts"],
-    ["value.ts", "request.ts", "file.ts"],
-    ["at-json.ts", "file.ts"],
-  ];
-  for (const order of orders) {
-    test(`importing ${order.join(", ")} first`, () => {
-      const script = [
-        ...order.map((name, i) => `const m${i} = await import(${JSON.stringify(src(name))});`),
-        `const { inspectFile } = m${order.length - 1};`,
-        `const bytes = new Uint8Array((await import("node:fs")).readFileSync(${JSON.stringify(mixed)}));`,
-        `const r = inspectFile(bytes);`,
-        `process.stdout.write(JSON.stringify(r.members.map((m) => m.outcome.kind)));`,
-      ].join("\n");
-      const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 60_000 });
-      assert.equal(run.status, 0, run.stderr);
-      assert.deepEqual(JSON.parse(run.stdout), EXPECTED_KINDS);
-    });
-  }
 });

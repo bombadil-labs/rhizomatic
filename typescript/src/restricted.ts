@@ -1,6 +1,5 @@
 // Restricted CBOR framing and layout reading shared by assertions, proofs and files: spec/alg2/02-assertion-bytes.md §1.
 
-import { isSharedArrayBuffer } from "node:util/types";
 import { scanItem } from "./internal/framing.ts";
 
 /** A recognized form needs a check this witness does not implement. */
@@ -90,12 +89,6 @@ export class Writer {
     }
     return bytes;
   }
-}
-
-/** Check and retain the same bytes even if another worker writes during verification.
- * Callers still need synchronization for an atomic handoff from a writer. */
-export function stableBytes(bytes: Uint8Array): Uint8Array {
-  return isSharedArrayBuffer(bytes.buffer) ? new Uint8Array(bytes) : bytes;
 }
 
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });

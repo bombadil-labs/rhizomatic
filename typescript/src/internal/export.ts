@@ -33,7 +33,6 @@ export type ExportReplayResult =
   | { readonly ok: false; readonly reason: "unavailable" };
 
 const UNAVAILABLE: ExportReplayResult = Object.freeze({ ok: false, reason: "unavailable" } as const);
-const apply = Reflect.apply;
 
 /** The 28 octets of [ "rhizomatic.file", 2, "preview.1", before the items array head. */
 const PREFIX = envelope(4, "rhizomatic.file");
@@ -118,7 +117,7 @@ export function exportReplayIn(record: unknown, policy: unknown, budget: Budget 
   for (let p = 0; p < members.length; p += 1) {
     const m = members[p]!;
     const metadata: MemberDisclosure = Object.freeze({ replay: association, position: p, count: members.length, octets: m.length, digest: hexOf(sha256(m)) });
-    if (apply(ask, undefined, [metadata]) !== true) return UNAVAILABLE;
+    if (ask(metadata) !== true) return UNAVAILABLE;
   }
 
   // 6. Write once into a fresh buffer of the sized length, then hash the whole file once.

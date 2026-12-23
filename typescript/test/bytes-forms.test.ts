@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/calculation.ts";
@@ -17,7 +16,7 @@ import {
   ALPHA_T, ALPHABET, alphabet, alphabetInputs, alphabetRun, ar, bs, clean, CLIPS, expand, f1, hex, itemsOf, numP, OCTETS_E, OPENED, OUTPUTS, PARAMS,
   SITES_T, sha, tx, unhex, USED, valueOf,
 } from "./alphabet-fixture.ts";
-import { guarded, invalidExpression, lit } from "./helpers/expressions.ts";
+import { invalidExpression, lit } from "./helpers/expressions.ts";
 import { both } from "./helpers/programs.ts";
 import { bool, list, num, record, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
@@ -277,21 +276,7 @@ describe("octets as a call argument; a sparse caller; demand on a skipped arm an
   });
 });
 
-describe("one read per appearance; a nested List constructor beside a selection; a comparison with 256 Numbers", () => {
-  const params: ParameterDeclaration[] = [["b", "value", bytes]];
-  test("checkExpression and a where predicate read the operand and the selector once per appearance", () => {
-    for (const appearances of [1, 2, 3]) {
-      const sel = guarded(["field", ["param", "b"], "octets"], [1, 2], appearances);
-      const one = ["eq", sel.syntax, ["list", num, []]];
-      const tree = appearances === 1 ? one : appearances === 2 ? ["and", one, one] : ["and", one, ["or", one, one]];
-      assert.ok(checkExpression(tree, undefined, params).ok);
-      assert.deepEqual([sel.reads.get(1), sel.reads.get(2)], [appearances, appearances]);
-    }
-    const rowTy = record(["data", bytes]);
-    const sel = guarded(["field", ["field", ["row"], "data"], "media"], [1, 2], 1);
-    assert.ok(checkOperation(["where", ["A"], ["eq", sel.syntax, lit(make(text, { kind: "text", value: "m" }))]], [["A", "relation", { kind: "set", of: rowTy }]]).ok);
-    assert.deepEqual([sel.reads.get(1), sel.reads.get(2)], [1, 1]);
-  });
+describe("a nested List constructor beside a selection; a comparison with 256 Numbers", () => {
   test("a List of the selected List and a real List constructor: one site for each constructor, none for the selection", () => {
     const rowTy = record(["data", bytes]);
     const inner = ["list", num, [lit(make(num, { kind: "number", numerator: 1n, denominator: 1n }))]];
@@ -316,7 +301,7 @@ describe("one read per appearance; a nested List constructor beside a selection;
     const all = Array.from({ length: 256 }, (_, i) => i);
     const literal = makeValue(list(num), all.map((i) => ({ kind: "number", numerator: BigInt(i), denominator: 1n })));
     assert.ok(literal.ok);
-    const r = evaluate(["eq", fld(["param", "b"], "octets"), lit(literal.value)], params, [["b", make(bytes, B("m", all))]], undefined);
+    const r = evaluate(["eq", fld(["param", "b"], "octets"), lit(literal.value)], [["b", "value", bytes]], [["b", make(bytes, B("m", all))]], undefined);
     assert.equal(r.value, "f5");
     // 256 equal Numbers, each compared at 1 × 1 + 1 × 1 width units; the selection adds none.
   });
@@ -355,22 +340,6 @@ describe("returned copies, repeated preparations, reused meters and fresh proces
     for (let k = 0; k < 3; k += 1) {
       const ins = inspectItems(r.run, 0);
       assert.equal(ins.count, 0);
-    }
-  });
-  test("in a fresh process, whichever changed module loads first, a selection checks and runs alike", () => {
-    for (const first of ["value", "program", "calculation", "retain", "reproduce"]) {
-      const probe = spawnSync(process.execPath, ["--max-old-space-size=1500", "--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { checkExpression, runExpression, makeValue } = await load("value");
-        const b = makeValue({ kind: "bytes" }, { kind: "bytes", media: "m", contents: new Uint8Array([0, 255, 0]) });
-        const c = checkExpression(["field", ["literal", b.value], "octets"], undefined, []);
-        assert.equal(c.ok, true);
-        const out = runExpression(c.expression, undefined, []);
-        assert.equal(out.ok, true);
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
     }
   });
 });

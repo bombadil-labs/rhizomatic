@@ -209,7 +209,7 @@ describe("probes: digests and limits", () => {
     assert.throws(() => drive(p1(), { itemOctets: 97 }), ExecutionLimit);
   });
   test("probe: accept a forged record", () => {
-    for (const forged of [{}, Object.create(ReplayRecord.prototype), new Proxy(retain(two()).r.record!, {})]) {
+    for (const forged of [{}, Object.create(ReplayRecord.prototype)]) {
       assert.throws(() => replayRecordEntry(forged as never, 0), TypeError);
     }
   });

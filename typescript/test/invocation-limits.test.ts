@@ -33,7 +33,7 @@ const identity = (domain: Domain, h: string | Uint8Array, expected?: Uint8Array)
 const E = clean(E_PUBLISHED);
 
 describe("host arguments and ownership", () => {
-  test("offset, shadowed, subclassed and shared views: the identity owns one snapshot", () => {
+  test("offset and overlapping views: the identity owns one snapshot", () => {
     const item = unhex(E);
     const slab = Buffer.alloc(item.length + 64, 0xa5);
     slab.set(item, 20);
@@ -41,28 +41,15 @@ describe("host arguments and ownership", () => {
     slab.fill(0);
     assert.equal(hex(identityBytes(r1)), E);
     assert.deepEqual(invocationComponent(r1, 0, 0).source, unhex("53"));
-    const shadow = unhex(E);
-    Object.defineProperty(shadow, "length", { value: 3 });
-    Object.defineProperty(shadow, "byteOffset", { value: 7 });
-    Object.defineProperty(shadow, "buffer", { value: new ArrayBuffer(2) });
-    assert.equal(hex(identityBytes(identity("root", shadow))), E);
-    class Sly extends Uint8Array {
-      override get length(): number { throw new Error("a caller getter ran"); }
-    }
-    assert.equal(hex(identityBytes(identity("root", new Sly(unhex(E))))), E);
-    const sab = new SharedArrayBuffer(item.length + 32);
-    const both = new Uint8Array(sab);
-    both.set(item, 0);
-    both.set(unhex(E_DIGEST), item.length);
-    const r2 = identity("root", new Uint8Array(sab, 0, item.length), new Uint8Array(sab, item.length, 32));
-    both.fill(0xff);
-    assert.equal(hex(identityBytes(r2)), E);
-    assert.equal(hex(identityDigest(r2)), E_DIGEST);
-    assert.deepEqual(invocationRestriction(r2, 0).retained[0], { parent: 1n, name: "C", boundary: unhex("03"), cutoffs: [[1n, -1n, false]] });
     const buf = new Uint8Array(item.length + 32);
     buf.set(item, 0);
     buf.set(unhex(E_DIGEST), item.length);
-    assert.ok(decodeInvocation("root", buf.subarray(0, item.length), buf.subarray(item.length)).ok);
+    const r2 = identity("root", buf.subarray(0, item.length), buf.subarray(item.length));
+    buf.fill(0xff);
+    assert.equal(hex(identityBytes(r2)), E);
+    assert.equal(hex(identityDigest(r2)), E_DIGEST);
+    assert.deepEqual(invocationRestriction(r2, 0).retained[0], { parent: 1n, name: "C", boundary: unhex("03"), cutoffs: [[1n, -1n, false]] });
+    buf.set(item, 0);
     const overlap = decodeInvocation("root", buf.subarray(0, item.length), buf.subarray(item.length - 32, item.length));
     assert.deepEqual(overlap, { ok: false, reason: "address-mismatch" });
   });
@@ -116,7 +103,7 @@ describe("host arguments and ownership", () => {
     assert.equal(hex(callParent(call)), C_DIGEST);
   });
 
-  test("TypeError for misuse: domain, input, digest length, detached views, invalid limits", () => {
+  test("TypeError for misuse: domain, input, digest length, invalid limits", () => {
     const item = unhex(E);
     for (const domain of ["Root", "invocation", "", undefined, null, 0]) {
       assert.throws(() => decodeInvocation(domain as never, item), TypeError);
@@ -126,25 +113,18 @@ describe("host arguments and ownership", () => {
     }
     for (const n of [0, 31, 33, 64]) assert.throws(() => decodeInvocation("root", item, new Uint8Array(n)), TypeError);
     assert.throws(() => decodeInvocation("root", item, "00".repeat(32) as never), TypeError);
-    const detached = unhex(E);
-    structuredClone(detached.buffer, { transfer: [detached.buffer as ArrayBuffer] });
-    assert.throws(() => decodeInvocation("root", detached), TypeError);
-    const digest = unhex(E_DIGEST);
-    structuredClone(digest.buffer, { transfer: [digest.buffer as ArrayBuffer] });
-    assert.throws(() => decodeInvocation("root", item, digest), TypeError);
     assert.throws(() => withLimits("root", E, { itemOctets: 10 }, "00"), TypeError);
     assert.throws(() => decodeInvocation("root", item, undefined, { itemOctets: -1 }), TypeError);
   });
 
-  test("forged and proxied handles, the wrong kind of handle, wrong accessors and bad positions", () => {
+  test("forged handles, the wrong kind of handle, wrong accessors and bad positions", () => {
     const root = identity("root", E);
     const call = identity("call", D_PUBLISHED);
     const forged = Object.create(InvocationIdentity.prototype) as InvocationIdentity;
-    const proxied = new Proxy(root, {});
     const result = decodeResult(unhex(ar(tx("rhizomatic.result"), "02", tx("preview.1"), tx("refusal"), tx("unsupported"), "80")));
     assert.ok(result.ok);
     const other = result.result;
-    for (const h of [forged, proxied, other, {}, null, E]) {
+    for (const h of [forged, other, {}, null, E]) {
       assert.equal(isInvocationIdentity(h), false);
       assert.throws(() => identityKind(h as never), TypeError);
       assert.throws(() => identityBytes(h as never), TypeError);

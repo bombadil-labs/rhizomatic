@@ -10,7 +10,7 @@ import {
 } from "../src/value.ts";
 import { startRule } from "../src/internal/value/rule-session.ts";
 import { ar, bodyHex, bs, HEADER_T, int, J, K, opt, POINTER_T, rec, tg, tx } from "./hand.ts";
-import { caseOf, countedReads, lit, local, not, param, someOf } from "./helpers/expressions.ts";
+import { caseOf, lit, local, not, param, someOf } from "./helpers/expressions.ts";
 import { bindTo, invalidRule, rulePlan, SH, SS, TH, TS } from "./helpers/rules.ts";
 import { bool, key, list, none, num, option, record, ref, set, some, T, target, text, time, type Ty } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
@@ -508,18 +508,7 @@ describe("discovery §14: direct selections and aliases", () => {
   });
 });
 
-describe("handles, single reads and the 3.31 route", () => {
-  test("ordinary none reads its declared type once outside rule resolution", () => {
-    const expression = ["none"];
-    let reads = 0;
-    Object.defineProperty(expression, 1, { get() {
-      reads += 1;
-      return reads === 1 ? bool : null;
-    } });
-    assert.ok(checkExpression(expression, undefined, []).ok);
-    assert.equal(reads, 1);
-  });
-
+describe("handles and the 3.31 route", () => {
   test("forged plans and pairs are TypeErrors; inspection copies are fresh", () => {
     isType(() => rulePair({} as CheckedRule));
     isType(() => rulePair(Object.create(CheckedRule.prototype) as CheckedRule));
@@ -531,59 +520,10 @@ describe("handles, single reads and the 3.31 route", () => {
     assert.deepEqual(rulePair(p), { type: pairTy(7), endpoints: [SH, SS, TH] });
   });
 
-  test("each syntax index and nested type is read once per appearance; later mutation changes nothing", () => {
-    const { reads, watch } = countedReads();
-    const selection = watch("sel", field(watch("pair", field(row, "pair")), TS));
-    const boolType = watch("type", { kind: "option", of: watch("of", { kind: "bool" }) });
-    const e = watch("e", or(M(eq(selection, selection)), eq(noneOf(boolType), noneOf(boolType))));
-    const rule = watch("rule", [watch("tests", [watch("test", [e, "ignore"])]), "dispute"]);
-    const p = rulePlan(rule, []);
-    for (const k of ["rule.0", "rule.1", "rule.length", "tests.0", "tests.length", "test.0", "test.1", "test.length", "e.0", "e.1", "e.2", "e.length"]) {
-      assert.equal(reads.get(k), 1, k);
-    }
-    for (const k of ["sel.0", "sel.1", "sel.2", "pair.1", "pair.2", "type.kind", "type.of", "of.kind"]) assert.equal(reads.get(k), 2, `${k} per appearance`);
-    assert.deepEqual(rulePair(p).endpoints, [TS]);
-    (selection as unknown[])[2] = SH;
-    (boolType as { of: unknown }).of = { kind: "text" };
-    assert.deepEqual(rulePair(p).endpoints, [TS]);
-    assert.deepEqual(inspectJudgment(judgeRule(bindTo(p), pairOf(A, F, { ts: [] }), GROUP_A)).tests, [true]);
-  });
-
-  test("typing uses what resolution read, not a later state of the caller's arrays", () => {
-    // Reading the disposition rewrites the already read E. Typing must not see the rewrite.
-    const e = self(sel(SS));
-    const test0: unknown[] = [e];
-    Object.defineProperty(test0, 1, {
-      enumerable: true,
-      get() {
-        e[1] = lit(TRUE);
-        e[2] = lit(n(1));
-        return "ignore";
-      },
-    });
-    const p = rulePlan([[test0], "dispute"]);
-    assert.deepEqual(rulePair(p).endpoints, [SS]);
-    // A nested type rewritten after its read is kept as read.
-    const type: { kind: string; of: unknown } = { kind: "option", of: { kind: "bool" } };
-    const test1: unknown[] = [eq(noneOf(type), noneOf({ kind: "option", of: { kind: "bool" } }))];
-    Object.defineProperty(test1, 1, { enumerable: true, get() { type.of = { kind: "text" }; return "ignore"; } });
-    rulePlan([[test1], "dispute"]);
-  });
-
-  test("a cycle through a field selection is invalid; host errors propagate; nested checks on one meter stay separate", () => {
+  test("a cycle through a field selection is invalid", () => {
     const loop: S = ["field", null, SS];
     loop[1] = loop;
     invalidRule(one(eq(loop, loop)));
-    const boom = new Error("host");
-    const hostile: unknown[] = [self(sel(SS))];
-    Object.defineProperty(hostile, 1, { enumerable: true, get() { throw boom; } });
-    assert.throws(() => checkRule([[hostile], "dispute"], []), (x) => x === boom);
-    let inner: CheckedRule | undefined;
-    const outerTest: unknown[] = [self(sel(TS))];
-    Object.defineProperty(outerTest, 1, { enumerable: true, get() { inner = rulePlan(one(self(sel(SH))), []); return "ignore"; } });
-    const outer = rulePlan([[outerTest], "dispute"], []);
-    assert.deepEqual(rulePair(outer).endpoints, [TS]);
-    assert.deepEqual(rulePair(inner!).endpoints, [SH]);
   });
 
   const SEEDS_T = set(record(["ref", ref]));
@@ -705,12 +645,6 @@ describe("faults", () => {
     const p = rulePlan(RULE_W, [EXPECTED_W]);
     assert.equal(inspectJudgment(judgeRule(bindTo(p, [["expected", W]]), W, GROUP_A)).winner, 0);
     assert.equal(inspectJudgment(judgeRule(bindTo(p, [["expected", W0]]), W, GROUP_A)).winner, 2);
-  });
-  test("fault: read syntax again during typing", () => {
-    const e = self(sel(SS));
-    const t: unknown[] = [e];
-    Object.defineProperty(t, 1, { enumerable: true, get() { e[1] = lit(TRUE); e[2] = lit(n(1)); return "ignore"; } });
-    assert.deepEqual(rulePair(rulePlan([[t], "dispute"])).endpoints, [SS]);
   });
   test("fault: reset the step allowance per test", () => {
     const length = Math.floor(65_536 / 5) + 1;

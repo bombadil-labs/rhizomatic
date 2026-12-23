@@ -174,8 +174,7 @@ function checkRuleIn(
     if (length !== 2) throw new Invalid();
     const tests: unknown = rule[0];
     if (!Array.isArray(tests)) throw new Invalid();
-    const count: number = tests.length;
-    if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
+    const count = tests.length;
     const r = new Resolve(b, context, operand);
     r.requireOccurrences(count);
     const snapshots: Snap[] = [];

@@ -480,16 +480,6 @@ describe("static refusals and bindings", () => {
     invalidOperation(attachOf("A", "B", field(row, "a"), field(row, "a")), crossed, "the left field on the right");
   });
 
-  test("each operation field is read once per appearance", () => {
-    let reads = 0;
-    const item: unknown[] = [];
-    for (const [i, x] of ["attach", ["tools"], ["mappings"], KEY, F].entries()) {
-      Object.defineProperty(item, i, { get: () => { reads += 1; return x; }, enumerable: true });
-    }
-    checkedOp(item, DECLS);
-    assert.equal(reads, 5);
-  });
-
   test("a missing or mistyped binding wins with zero executions, even against a stopping key", () => {
     // Key evaluation would stop on its first row: y/1 against 1/y for y = 2^8192.
     const y = 1n << 8192n;
@@ -518,24 +508,6 @@ const flagRows = (...counts: number[]) => make(set(flagRow), counts.map((n) => [
 const II: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(idRow)]];
 
 describe("evaluation order and shared allowances", () => {
-  test("an inherited reason cannot return the internal rows in place of a successful run", () => {
-    const id = field(row, "id");
-    const op = checkedOp(attachOf("A", "B", id, id), II);
-    const args: Binding[] = [["A", ids(2)], ["B", ids(1)]];
-    const prior = Object.getOwnPropertyDescriptor(Object.prototype, "reason");
-    let result;
-    try {
-      Object.defineProperty(Object.prototype, "reason", { configurable: true, value: "ambiguous" });
-      result = runOperation(op, args);
-    } finally {
-      if (prior) Object.defineProperty(Object.prototype, "reason", prior);
-      else Reflect.deleteProperty(Object.prototype, "reason");
-    }
-    assert.deepEqual(Object.keys(result).sort(), ["ok", "run"]);
-    assert.ok(result.ok);
-    assert.deepEqual(rights(result.run), [0, null]);
-  });
-
   test("every left key runs before any right key; a bad binding wins with zero executions", () => {
     // y/1 against 1/y for y = 2^8192: the comparison exceeds the lowered arithmetic limit.
     const y = 1n << 8192n;

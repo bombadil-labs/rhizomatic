@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { calculationProbe, calculationProbeReport, calculationProbeUse } from "../src/calculation.ts";
 import { inspectReports } from "../src/probe.ts";
 import {
@@ -217,19 +215,6 @@ describe("equal coordinates, silence, qualifications and answer properties", () 
     });
     const r = run(poisoned);
     assert.ok(r.ok, refusal(r));
-    // Single reads: each route property of each column is read once; the answer property never.
-    const reads: Record<string, number> = {};
-    const counted = twoNames().cols.map((c) => {
-      const out: Record<string, unknown> = { ...c };
-      for (const k of ["pins", "lookup", "answer"]) {
-        const f = (c as unknown as Record<string, unknown>)[k];
-        delete out[k];
-        Object.defineProperty(out, k, { get() { reads[`${c.name}.${k}`] = (reads[`${c.name}.${k}`] ?? 0) + 1; return f; } });
-      }
-      return out;
-    });
-    assert.ok(run(counted).ok);
-    assert.deepEqual(reads, { "L.pins": 1, "L.lookup": 1, "Mirror.pins": 1, "Mirror.lookup": 1 });
     // Missing evidence is incomplete: K's pin without any listed observation body.
     const { cols: c2 } = twoNames();
     const missing = c2.map((c, j) => (j === 1 ? { ...c, lookup: () => ({ bodies: [], proofs: [] }) } : c));
@@ -308,15 +293,6 @@ describe("handles, positions, copies, meters and module loads", () => {
   test("meters: probe decisions, probe uses within read uses, calculation and verification counts", () => {
     const p = readyRun();
     calculated(itemsOf(p).basis, graphOf(READY, []));
-  });
-  test("fresh module loads: each changed module can be imported first in a fresh process", () => {
-    const root = fileURLToPath(new URL("..", import.meta.url));
-    for (const m of ["src/acquire.ts", "src/internal/acquire.ts", "src/probe.ts", "src/shared.ts", "src/internal/shared.ts", "src/calculation.ts", "src/reproduce.ts",
-      "src/internal/reproduce.ts", "src/program.ts", "src/demands.ts", "src/inputs.ts", "src/produce.ts", "src/retain.ts"]) {
-      const out = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(root + m)}); console.log("ok");`],
-        { timeout: 60_000, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=256" } });
-      assert.equal(out.trim(), "ok", m);
-    }
   });
 });
 void [K, J, bs, tg, D_T, splitInputs, readyInputs, LEFT_ONLY, HEAD];

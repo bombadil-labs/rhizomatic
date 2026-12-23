@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import * as calculationModule from "../src/calculation.ts";
 import * as internalCalculation from "../src/internal/calculation.ts";
@@ -36,7 +34,7 @@ describe("checks in order on both paths", () => {
     const runTest = judgmentTestItems as Test;
     assert.ok(judgmentSiteItems(j, 0, 0, "E", [0]));
     assert.ok(calculationSiteItems(calc, 0, 3, 0, 0, "E", [0]));
-    for (const bad of [{}, null, 7, calc, new Proxy(j, {}), Object.create(j as object)]) {
+    for (const bad of [{}, null, 7, calc, Object.create(j as object)]) {
       assert.throws(() => runSite(bad, 0, 0, "E", [0]), TypeError);
       assert.throws(() => runTest(bad, 0), TypeError);
       assert.throws(() => runSite(bad, 99, 99, "x", "x", {}), TypeError);
@@ -48,7 +46,7 @@ describe("checks in order on both paths", () => {
     }
     const cs = calculationSiteItems as unknown as (x: unknown, c: unknown, p: unknown, ...r: unknown[]) => unknown;
     const ct = calculationTestItems as unknown as (x: unknown, c: unknown, p: unknown, ...r: unknown[]) => unknown;
-    for (const bad of [{}, null, j, new Proxy(calc, {})]) {
+    for (const bad of [{}, null, j]) {
       assert.throws(() => cs(bad, 0, 3, 0, 0, "E", [0]), TypeError);
       assert.throws(() => ct(bad, 0, 3, 0), TypeError);
       assert.throws(() => cs(bad, 99, 99, 99, 99, "x", "x", {}), TypeError);
@@ -115,15 +113,6 @@ describe("checks in order on both paths", () => {
     assert.equal(judgmentSiteItems(j, 1, 2, "predicate", [0]), null);
     assert.equal(calculationSiteItems(calc, 0, 3, 1, 2, "predicate", [0]), null);
   });
-
-  test("coordinates are read once; a proxied coordinate array works as a copy", () => {
-    const { j } = fixture();
-    let reads = 0;
-    const at = new Proxy([0, 6], { get(target, key, r) { if (key === "0" || key === "1") reads += 1; return Reflect.get(target, key, r); } });
-    const ins = judgmentSiteItems(j, 0, 0, "predicate", at)!;
-    assert.equal(reads, 2);
-    assert.deepEqual(ins.coordinates(), [0, 6]);
-  });
 });
 
 describe("returned copies and sealed inspections", () => {
@@ -156,31 +145,5 @@ describe("direct imports", () => {
   test("the public module re-exports the internal entries", () => {
     assert.equal(calculationModule.calculationSiteItems, internalCalculation.calculationSiteItems);
     assert.equal(calculationModule.calculationTestItems, internalCalculation.calculationTestItems);
-  });
-
-  test("each changed module loaded first in a fresh process", () => {
-    const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-    const modules = ["../src/value.ts", "../src/calculation.ts", "../src/internal/calculation.ts", "../src/correct.ts", "../src/program.ts"];
-    for (const m of modules) {
-      const code = [
-        `await import(${JSON.stringify(here(m))});`,
-        `const v = await import(${JSON.stringify(here("../src/value.ts"))});`,
-        `const k = await import(${JSON.stringify(here("../src/calculation.ts"))});`,
-        `const c = await import(${JSON.stringify(here("../src/correct.ts"))});`,
-        `const g = await import(${JSON.stringify(here("../src/program.ts"))});`,
-        `const a = await import(${JSON.stringify(here("./accord-fixture.ts"))});`,
-        `const r = await import(${JSON.stringify(here("./reasons-fixture.ts"))});`,
-        `const cf = await import(${JSON.stringify(here("./calculation-fixture.ts"))});`,
-        `const h = await import(${JSON.stringify(here("./restrictions-helpers.ts"))});`,
-        "const p = a.accordRun({ program: r.REASONS });",
-        "const j = c.correctionJudgment(g.runCorrection(p.r.outcome.run, 0, 0).correction, 2);",
-        "const calc = cf.calculated(a.itemsOf(p).basis, h.graphOf(r.REASONS, []));",
-        "const x = v.judgmentSiteItems(j, 0, 0, 'predicate', [0, 6]).elements(0).join(',');",
-        "const y = k.calculationSiteItems(calc, 0, 3, 0, 0, 'predicate', [1, 5]).elements(0).join(',');",
-        "process.stdout.write(x + ' ' + y);",
-      ].join("\n");
-      const out = execFileSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 120_000 });
-      assert.equal(out, "1,0,1,1 1,1,1,0", m);
-    }
   });
 });

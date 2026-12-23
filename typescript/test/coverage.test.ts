@@ -762,48 +762,23 @@ describe("order, repetition, ownership and reentry", () => {
     assert.deepEqual([hex(second.issuers[1]!.receipt!.bytes), hex(second.issuers[0]!.observation.ref)], [hex(Z), sha(SJ)]);
   });
 
-  test("each caller field and entry is read once", () => {
-    const reads = new Map<string, number>();
-    const counted = <T extends object>(name: string, o: T): T =>
-      new Proxy(o, {
-        get(target, key, receiver) {
-          const k = `${name}.${String(key)}`;
-          reads.set(k, (reads.get(k) ?? 0) + 1);
-          return Reflect.get(target, key, receiver);
-        },
-      });
-    const r = roster().map((e, i) => counted(`entry${i}`, { issuer: e.issuer, pin: e.pin === null ? null : counted(`pin${i}`, { ...e.pin }) }));
-    const held = deliver([P, Z, SJ]);
-    const lookup: Lookup = (ref) => {
-      const h = held.get(hex(ref))!;
-      return counted(`reply${hex(ref).slice(0, 4)}`, { bodies: counted(`bodies${hex(ref).slice(0, 4)}`, [...h.bodies]), proofs: counted(`proofs${hex(ref).slice(0, 4)}`, [...h.proofs]) });
-    };
-    assert.deepEqual(summary(decideCoverage(qa, counted("roster", r), lookup)), expected);
-    for (const [k, n] of reads) {
-      if (/\.(length|0|1|2|issuer|pin|observer|observation|bodies|proofs)$/.test(k)) assert.equal(n, 1, k);
-    }
-    assert.equal(reads.get("roster.length"), 1);
-  });
-
-  test("shared memory and offset views as keys, Refs, bodies and proofs", () => {
-    const view = (b: Uint8Array, shared: boolean) => {
-      const buffer = shared ? new SharedArrayBuffer(b.length + 7) : new ArrayBuffer(b.length + 7);
+  test("offset views as keys, Refs, bodies and proofs", () => {
+    const view = (b: Uint8Array) => {
+      const buffer = new ArrayBuffer(b.length + 7);
       const v = new Uint8Array(buffer, 5, b.length);
       v.set(b);
       return v;
     };
-    for (const shared of [false, true]) {
-      const r: RosterEntry[] = roster().map((e) => ({
-        issuer: view(e.issuer, shared),
-        pin: e.pin === null ? null : { observer: view(e.pin.observer, shared), observation: view(e.pin.observation, shared) },
-      }));
-      const held = deliver([P, Z, SJ]);
-      for (const h of held.values()) {
-        h.bodies = h.bodies.map((b) => view(b, shared));
-        h.proofs = h.proofs.map((p) => (shared ? view(p, shared) : Buffer.concat([Buffer.alloc(3), p]).subarray(3)));
-      }
-      assert.deepEqual(summary(decide(r, held).result), expected);
+    const r: RosterEntry[] = roster().map((e) => ({
+      issuer: view(e.issuer),
+      pin: e.pin === null ? null : { observer: view(e.pin.observer), observation: view(e.pin.observation) },
+    }));
+    const held = deliver([P, Z, SJ]);
+    for (const h of held.values()) {
+      h.bodies = h.bodies.map((b) => view(b));
+      h.proofs = h.proofs.map((p) => Buffer.concat([Buffer.alloc(3), p]).subarray(3));
     }
+    assert.deepEqual(summary(decide(r, held).result), expected);
   });
 
   test("a lookup receives no private call as its receiver", () => {
@@ -814,22 +789,6 @@ describe("order, repetition, ownership and reentry", () => {
     });
     assert.deepEqual(summary(result), expected);
     assert.deepEqual(rec.calls, [sha(SJ), sha(P), z]);
-  });
-
-  test("invalid array lengths cannot cancel other deliveries or hide a roster", () => {
-    for (const length of [-1, NaN, 0.5, "1", { valueOf: () => 1 }]) {
-      const invalid = new Proxy([], {
-        get(_, key) {
-          if (key === "length") return length;
-          assert.fail("entry read before validating the length");
-        },
-      });
-      const never = () => assert.fail("lookup before validating the roster");
-      assert.throws(() => decideCoverage(qa, invalid, never), TypeError);
-      for (const bad of [{ bodies: invalid, proofs: [] }, { bodies: [], proofs: invalid }]) {
-        assert.throws(() => decideCoverage(qa, roster(), () => bad), TypeError);
-      }
-    }
   });
 
   test("a fresh call gets fresh limits and its own cache", () => {
@@ -876,7 +835,6 @@ describe("order, repetition, ownership and reentry", () => {
     ]) {
       assert.throws(() => decideCoverage(qa, bad as never, never), TypeError);
     }
-    const trap = [{ get issuer() { return assert.fail("read before the meter check"); }, pin: null }];
     assert.ok(!isCoverage({}));
     assert.throws(() => inspectCoverage({} as Coverage), TypeError);
     void held;

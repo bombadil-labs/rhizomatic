@@ -70,34 +70,3 @@ export const matchingOf = (p: unknown) => ["matching", p];
 export const pointerOf = (p: unknown) => ["pointer", p];
 export const not = (e: unknown) => ["not", e];
 export const or = (x: unknown, y: unknown) => ["or", x, y];
-
-/** An array whose listed indexes may each be read `allowed` times; every read is counted. */
-export function guarded(items: readonly unknown[], indexes: readonly number[], allowed: number) {
-  const reads = new Map<number, number>();
-  const out: unknown[] = [...items];
-  for (const i of indexes) {
-    Object.defineProperty(out, i, {
-      enumerable: true,
-      get() {
-        const n = (reads.get(i) ?? 0) + 1;
-        reads.set(i, n);
-        if (n > allowed) throw new Error(`index ${i} read ${n} times`);
-        return items[i];
-      },
-    });
-  }
-  return { syntax: out, reads };
-}
-
-/** Proxies that count each property read under `name.key`. */
-export function countedReads() {
-  const reads = new Map<string, number>();
-  const watch = <T extends object>(name: string, o: T): T => new Proxy(o, {
-    get(t, k, r) {
-      const key = `${name}.${String(k)}`;
-      reads.set(key, (reads.get(key) ?? 0) + 1);
-      return Reflect.get(t, k, r);
-    },
-  });
-  return { reads, watch };
-}

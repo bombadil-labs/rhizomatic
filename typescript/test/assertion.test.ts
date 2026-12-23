@@ -215,19 +215,6 @@ describe("caller memory", () => {
     assert.equal(hex(result.ref), B_REF);
   });
 
-  test("a shared body supplies the same bytes to the reader and the hash", (t) => {
-    const input = new Uint8Array(new SharedArrayBuffer(A.length));
-    input.set(A);
-    const decode = TextDecoder.prototype.decode;
-    t.mock.method(TextDecoder.prototype, "decode", function (this: InstanceType<typeof TextDecoder>, bytes: Uint8Array) {
-      const text = decode.call(this, bytes);
-      if (text === "x") input[0] = 0;
-      return text;
-    });
-    assert.equal(outcome(input), `ok ${A_REF}`);
-    assert.equal(input[0], 0);
-  });
-
   test("a Buffer input is copied, not viewed", () => {
     const input = Buffer.from(B);
     const result = decodeAssertion(input);

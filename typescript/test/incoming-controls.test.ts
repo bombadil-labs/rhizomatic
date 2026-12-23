@@ -304,11 +304,10 @@ describe("a correction in a child", () => {
 });
 
 describe("handles, copies and positions", () => {
-  test("RangeError for bad positions, TypeError for forged or proxied handles; copies are fresh", () => {
+  test("RangeError for bad positions, TypeError for forged handles; copies are fresh", () => {
     const c = calculated(reviewClaim(gridCase(true, "2020")), GRAPH());
     const forged = Object.create(Object.getPrototypeOf(c)) as BasisCalculation;
-    const proxied = new Proxy(c, {});
-    for (const h of [forged, proxied, {} as BasisCalculation]) {
+    for (const h of [forged, {} as BasisCalculation]) {
       assert.throws(() => calculationCorrection(h, 0), TypeError);
       assert.throws(() => calculationPair(h, 0, 0), TypeError);
       assert.equal(isBasisCalculation(h), false);

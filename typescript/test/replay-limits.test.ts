@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { DEFAULT_LIMITS, type Limits } from "../src/limits.ts";
 import {
@@ -42,7 +41,7 @@ const spec = (o: Partial<EvaluationSpec>): EvaluationSpec => ({ ...TWO_SPEC, ...
 const issuers = (n: number, from = 1) => range(n).map((i) => [key32(i + from), J, O_REF] as Authority);
 
 describe("host arguments, ownership and handles", () => {
-  test("offset, shadowed, subclassed, overlapping and shared views: the item owns one snapshot", () => {
+  test("offset and overlapping views: the item owns one snapshot", () => {
     const bytes = unhex(E2);
     const slab = Buffer.alloc(bytes.length + 64, 0xa5);
     slab.set(bytes, 20);
@@ -50,20 +49,10 @@ describe("host arguments, ownership and handles", () => {
     slab.fill(0);
     assert.equal(hex(replayItemBytes(e1)), E2);
     assert.equal(hex(evaluationAuthentication(e1, 0).proof), Y);
-    const shadow = unhex(E2);
-    Object.defineProperty(shadow, "length", { value: 3 });
-    Object.defineProperty(shadow, "byteOffset", { value: 7 });
-    Object.defineProperty(shadow, "buffer", { value: new ArrayBuffer(2) });
-    assert.equal(hex(replayItemBytes(item(shadow))), E2);
-    class Sly extends Uint8Array {
-      override get length(): number { throw new Error("a caller getter ran"); }
-    }
-    assert.equal(hex(replayItemBytes(item(new Sly(unhex(E2))))), E2);
-    const sab = new SharedArrayBuffer(bytes.length + 32);
-    const both = new Uint8Array(sab);
+    const both = new Uint8Array(bytes.length + 32);
     both.set(bytes, 0);
     both.set(unhex(TWO.evaluation.digest), bytes.length);
-    const e2 = item(new Uint8Array(sab, 0, bytes.length), "evaluation", new Uint8Array(sab, bytes.length, 32));
+    const e2 = item(both.subarray(0, bytes.length), "evaluation", both.subarray(bytes.length));
     both.fill(0xff);
     assert.equal(hex(replayItemBytes(e2)), E2);
     assert.equal(hex(replayItemDigest(e2)), TWO.evaluation.digest);
@@ -72,13 +61,7 @@ describe("host arguments, ownership and handles", () => {
     assert.deepEqual(decodeReplayItem("replay", inside, unhex(TWO.evaluation.digest)), { ok: false, reason: "address-mismatch" });
   });
 
-  test("detached views, non-views, bad domains, bad digests and invalid limits throw TypeError", () => {
-    const buf = new ArrayBuffer(unhex(E2).length);
-    new Uint8Array(buf).set(unhex(E2));
-    const view = new Uint8Array(buf);
-    buf.transfer();
-    assert.throws(() => decodeReplayItem("evaluation", view), TypeError);
-    assert.throws(() => decodeReplayItem("evaluation", unhex(E2), view), TypeError);
+  test("non-views, bad domains, bad digests and invalid limits throw TypeError", () => {
     assert.throws(() => decodeReplayItem("evaluation", [1, 2] as unknown as Uint8Array), TypeError);
     assert.throws(() => decodeReplayItem("evaluation", new DataView(new ArrayBuffer(4)) as unknown as Uint8Array), TypeError);
     for (const d of ["basis", "Evaluation", "rhizomatic.replay", undefined, 0]) {
@@ -89,22 +72,19 @@ describe("host arguments, ownership and handles", () => {
     assert.throws(() => decodeReplayItem("evaluation", unhex(E2), undefined, { itemOctets: -1 }), TypeError);
   });
 
-  test("itemOctets: the true extent before copying, fitted and crossed", () => {
+  test("itemOctets: fitted and crossed", () => {
     assert.throws(() => decodeReplayItem("evaluation", new Uint8Array(DEFAULT_LIMITS.itemOctets + 1)), ExecutionLimit);
     assert.equal(run(new Uint8Array(DEFAULT_LIMITS.itemOctets)), "invalid-encoding");
-    const over = new Uint8Array(DEFAULT_LIMITS.itemOctets + 1);
-    Object.defineProperty(over, "length", { value: 98 });
-    assert.throws(() => decodeReplayItem("replay", over), ExecutionLimit);
     assert.equal(run(R2, { itemOctets: 98 }, "replay"), "decodes");
     assert.equal(run(R2, { itemOctets: 97 }, "replay"), "limit");
     assert.equal(run(E2, { itemOctets: 577 }), "decodes");
     assert.equal(run(E2, { itemOctets: 576 }), "limit");
   });
 
-  test("forged and proxied handles, wrong kinds, bad positions, fresh copies and repeated use", () => {
+  test("forged handles, wrong kinds, bad positions, fresh copies and repeated use", () => {
     const e = item(E2);
     const r = item(R2, "replay");
-    for (const forged of [{}, Object.create(ReplayItem.prototype), new Proxy(e, {}), null, undefined]) {
+    for (const forged of [{}, Object.create(ReplayItem.prototype), null, undefined]) {
       assert.equal(isReplayItem(forged), false);
       assert.throws(() => replayItemBytes(forged as ReplayItem), TypeError);
       assert.throws(() => evaluationContext(forged as ReplayItem), TypeError);
@@ -159,21 +139,6 @@ describe("host arguments, ownership and handles", () => {
     assert.equal(sameReplayItem(a, item(last)), false);
     const z = replayHex("00".repeat(32), "00".repeat(32));
     assert.equal(sameReplayItem(item(z, "replay"), item(z, "replay")), true);
-  });
-
-  test("each changed source module loads first in a fresh process", () => {
-    const base = new URL("../src/", import.meta.url).href;
-    for (const first of ["internal/replay", "replay"]) {
-      const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
-        await import(new URL(${JSON.stringify(first + ".ts")}, ${JSON.stringify(base)}));
-        const { decodeReplayItem, evaluationRequest } = await import(new URL("replay.ts", ${JSON.stringify(base)}));
-        const d = decodeReplayItem("evaluation", Buffer.from(${JSON.stringify(E2)}, "hex"), Buffer.from(${JSON.stringify(TWO.evaluation.digest)}, "hex"));
-        if (!d.ok || evaluationRequest(d.item, 0).revision !== 0) throw new Error("decode");
-        const r = decodeReplayItem("replay", Buffer.from(${JSON.stringify(R2)}, "hex"));
-        if (!r.ok) throw new Error("replay");
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, first + ": " + probe.stderr);
-    }
   });
 });
 

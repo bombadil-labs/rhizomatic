@@ -1,10 +1,8 @@
 // Standing traversal and judgment over decided pairs: spec/alg2/08-discovery.md §§3, 5 and 6.
-import { isUint8Array } from "node:util/types";
 import { inspectValue, type Value, type ValueInput, type ValueType } from "../value.ts";
 import { makeValueIn } from "./value/construct.ts";
 import { Budget } from "./budget.ts";
 import { seedRefs } from "./value/discovery.ts";
-import { realLength, realView } from "./octets.ts";
 
 /** A decided pair as the lookup supplies it. A null disposition is a missing required input. */
 export interface DecidedPair {
@@ -49,11 +47,11 @@ function keyOf(ref: Uint8Array): string {
   return String.fromCharCode(...ref);
 }
 
-/** A private copy of a caller's 32-octet view, by its actual extent, taken once. */
+/** A private copy of a caller's 32-octet view. */
 function copyRef(x: unknown): Uint8Array {
-  if (!isUint8Array(x)) throw new TypeError("a source must be a Uint8Array");
-  if (realLength(x) !== 32) throw new TypeError("a source Ref is 32 octets");
-  return new Uint8Array(realView(x, 32));
+  if (!(x instanceof Uint8Array)) throw new TypeError("a source must be a Uint8Array");
+  if (x.length !== 32) throw new TypeError("a source Ref is 32 octets");
+  return new Uint8Array(x);
 }
 
 export function runStanding(candidates: Value, lookup: GroupLookup, budget: Budget = new Budget()): RunStandingResult {
@@ -74,16 +72,11 @@ export function runStanding(candidates: Value, lookup: GroupLookup, budget: Budg
   const seenAt = new Map<string, number>();
 
   for (let t = 0; t < refs.length; t += 1) {
-    const reply: unknown = Reflect.apply(lookup, undefined, [new Uint8Array(refs[t]!)]);
+    const reply: unknown = lookup(new Uint8Array(refs[t]!));
     if (reply === null) return { ok: false, reason: "incomplete" };
     if (!Array.isArray(reply)) throw new TypeError("a group must be an array or null");
-    const count: unknown = reply.length;
-    if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 0xffff_ffff) {
-      throw new TypeError("invalid array length");
-    }
-    budget.step(count);
-    for (let i = 0; i < count; i += 1) {
-      if (!Object.hasOwn(reply, i)) throw new TypeError("a group entry is missing");
+    budget.step(reply.length);
+    for (let i = 0; i < reply.length; i += 1) {
       const entry: unknown = reply[i];
       if (typeof entry !== "object" || entry === null || Array.isArray(entry)) throw new TypeError("a group entry must be a record");
       const source = copyRef((entry as { source: unknown }).source);

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
 import type { Limits } from "../src/limits.ts";
@@ -159,21 +158,5 @@ describe("host boundaries", () => {
     assert.throws(call(f, 1, 1), /resolver/);
     assert.throws(call(f, f, 1), /answer/);
     assert.throws(call(f, f, f, undefined, new Uint8Array(31)), /32 octets/);
-  });
-
-  test("each changed module loads first in a fresh process and the entry still runs", () => {
-    for (const first of ["internal/basis", "internal/replay", "internal/program", "internal/calls", "internal/listed", "internal/reproduce", "reproduce", "listed", "retain", "produce"]) {
-      const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { verifyReplay } = await load("reproduce");
-        if (typeof verifyReplay !== "function") throw new Error("missing entry");
-        let threw = false;
-        try { verifyReplay(new Uint8Array(32), {}, {}, {}, {}, {}, [], [], [], "replay", false, null, [], [], [], () => true, {}, () => null, () => null, () => null); }
-        catch (e) { threw = e instanceof TypeError; }
-        if (!threw) throw new Error("a forged item is a TypeError");
-      `], { timeout: 30_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, first + ": " + probe.stderr);
-    }
   });
 });

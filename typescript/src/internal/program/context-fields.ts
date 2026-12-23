@@ -6,7 +6,7 @@ import {
   type ContextState, type DeclaredState, type ObservedState, openRun, type OperandLink,
   type ProgramPlan, type RunState, type SlotBinding,
 } from "./state.ts";
-import { arrayLength, type Decision } from "./binding.ts";
+import type { Decision } from "./binding.ts";
 import { copyLink, position, type Run } from "./plan-fields.ts";
 import { readStep } from "./run-fields.ts";
 
@@ -89,10 +89,8 @@ export function runDeclaredChild(run: Run, declared: number, instruction: number
 export function runDeclaredAt(run: Run, path: readonly number[]): number {
   const c = contextOf(run);
   if (!Array.isArray(path)) throw new TypeError("a path is an array of instruction positions");
-  const n = arrayLength(path);
   let d = 0;
-  for (let i = 0; i < n; i += 1) {
-    if (!Object.hasOwn(path, i)) throw new TypeError("a path has a missing entry");
+  for (let i = 0; i < path.length; i += 1) {
     const x = c.declared[d]!;
     const child = x.children[position(path[i], x.children.length, "an instruction")]!;
     if (child < 0) throw new RangeError("the instruction is not a call");

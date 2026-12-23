@@ -61,28 +61,6 @@ describe("the intake bounds", () => {
     ]) refused([unread], limits, /invalid intake limits/);
   });
 
-  test("a changing getter is read once, for the bytes and for the handle", () => {
-    const reads = { bytes: 0, handle: 0 };
-    const d: Delivery = {
-      get handle() { reads.handle += 1; return reads.handle === 1 ? "a" : "z"; },
-      get bytes() { reads.bytes += 1; return new Uint8Array(reads.bytes === 1 ? 3 : 5); },
-    };
-    const work = new ForkWork();
-    const a = admit([d], work, small);
-    assert.ok(a.ok);
-    assert.deepEqual([reads, [...a.arrivals.keys()], work.octets], [{ bytes: 1, handle: 1 }, ["a"], 3]);
-  });
-
-  test("a false own length neither hides octets nor invents them", () => {
-    const lie = (octets: number, length: number) => ({ handle: "a", bytes: Object.defineProperty(new Uint8Array(octets), "length", { value: length }) });
-    refused([lie(5, 1)], small, /more than 4 octets/);
-    const work = new ForkWork();
-    assert.ok(admit([lie(3, 1)], work, small).ok);
-    assert.equal(work.octets, 3);
-    assert.ok(admit([lie(3, 9)], work, small).ok);
-    assert.equal(work.octets, 6);
-  });
-
   test("a repeated handle, an absent prior file and bytes that are no file", () => {
     refused([tiny("a"), tiny("a")], small, /one handle for two deliveries/);
     const absent = forkOffline(deliver(CONNECT_FILE).slice(1), choices());
@@ -293,7 +271,7 @@ describe("what the recipient can reach", () => {
     assert.deepEqual(names.filter((n) => n.startsWith("test/")).sort(), ["test/fork-loose-recipient.ts", "test/reuse-recipient.ts"]);
     assert.ok(names.includes("src/retain.ts") && names.includes("src/reproduce.ts"));
     assert.ok(!names.includes("src/export.ts"));
-    assert.deepEqual([...outside].sort(), ["@noble/ed25519", "node:buffer", "node:crypto", "node:util/types"], "hashing, signatures and byte checks alone");
+    assert.deepEqual([...outside].sort(), ["@noble/ed25519", "node:buffer", "node:crypto"], "hashing and signatures alone");
   });
   test("no choice names Loose's file, its Replay or its results", () => {
     const { run, ...rest } = choices();

@@ -8,7 +8,6 @@ import {
 import { compareText, element, typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { mergeSort } from "./group.ts";
-import { extent } from "../octets.ts";
 
 const REPORT_FIELDS: readonly string[] = Object.freeze(["component", "disposition", "key", "qualification"]);
 const DISPOSITIONS: readonly string[] = Object.freeze(["complete", "unavailable"]);
@@ -46,16 +45,12 @@ export function textNames(names: TextNames): string[] {
 
 export function readTextNames(input: unknown, budget: Budget = new Budget()): TextNames {
   if (!Array.isArray(input)) throw new TypeError("the component names must be an array");
-  const count: unknown = input.length;
-  if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 0xffff_ffff) {
-    throw new TypeError("invalid array length");
-  }
+  const count = input.length;
   if (count === 0) throw new TypeError("a slot names at least one component");
   budget.checkKeyColumns(count);
   const b = new Build(budget);
   const names: string[] = [];
   for (let i = 0; i < count; i += 1) {
-    if (!Object.hasOwn(input, i)) throw new TypeError("a component name is missing");
     const name: unknown = input[i];
     try {
       names.push(b.text(name));
@@ -122,7 +117,7 @@ export function buildReports(
   const k = items.length;
   const c = n.names.length;
   budget.checkKeyColumns(k * c);
-  if (extent(supplied) !== k * c) throw new TypeError("one code per demand");
+  if (!(supplied instanceof Uint8Array) || supplied.length !== k * c) throw new TypeError("one code per demand");
   const codes = new Uint8Array(k * c);
   codes.set(supplied);
   for (let d = 0; d < codes.length; d += 1) {

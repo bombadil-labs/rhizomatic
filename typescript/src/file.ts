@@ -1,6 +1,5 @@
 // Member file packaging and inspection: spec/alg2/16-files.md §§1–3 and 5.
 
-import { isSharedArrayBuffer } from "node:util/types";
 import {
   acceptBody, ASSERTION_DOMAIN, bound, checkSize, GENERATION, PROFILE, readHead, sha256, type AssertionBody, type DecodeRefusal,
 } from "./assertion.ts";
@@ -9,7 +8,7 @@ import type { Site } from "./internal/program.ts";
 import { checkProof, checkShape, type ProofShapeOk } from "./proof.ts";
 import { compareBytes, equal, Writer } from "./restricted.ts";
 import { Budget, freshBudget, type Limits } from "./internal/budget.ts";
-import { hexOf, suppliedView } from "./internal/octets.ts";
+import { hexOf, requireBytes } from "./internal/octets.ts";
 
 export { ExecutionLimit, Unimplemented } from "./restricted.ts";
 export { MEMBER_DOMAINS, type MemberOutcome, type MemberRefusal, type MemberRefused } from "./internal/member.ts";
@@ -100,30 +99,17 @@ function writeSet(sorted: readonly Uint8Array[], maxOctets?: number): Uint8Array
   return writer.finish();
 }
 
-// Reading a later array entry can run caller code. Take ownership of each value as it arrives.
 function snapshotList(items: readonly Uint8Array[], budget: Budget): Uint8Array[] {
   const copies: Uint8Array[] = [];
   const count = items.length;
   budget.step(count);
   for (let i = 0; i < count; i++) {
-    const item = items[i];
-    if (!(item instanceof Uint8Array)) throw new TypeError("each entry must be a Uint8Array");
-    const view = plainView(item, "each entry");
-    budget.checkItemOctets(view.length, "member");
-    copies.push(new Uint8Array(view));
+    const item = requireBytes(items[i], "each entry");
+    checkSize(item);
+    budget.checkItemOctets(item.length, "member");
+    copies.push(new Uint8Array(item));
   }
   return copies;
-}
-
-function plainView(x: unknown, what: string): Uint8Array {
-  const view = suppliedView(x, what);
-  checkSize(view);
-  return view;
-}
-
-function stable(view: Uint8Array): Uint8Array {
-  if (!isSharedArrayBuffer(view.buffer)) return view;
-  return new Uint8Array(view);
 }
 
 export function readFile(bytes: Uint8Array, expectedDigest?: Uint8Array, limits?: Limits): ReadResult {
@@ -132,15 +118,17 @@ export function readFile(bytes: Uint8Array, expectedDigest?: Uint8Array, limits?
 }
 
 function readFileIn(bytes: Uint8Array, expectedDigest: Uint8Array | undefined, budget: Budget): ReadResult {
-  const view = plainView(bytes, "the file");
+  const view = requireBytes(bytes, "the file");
+  checkSize(view);
   let pin: Uint8Array | undefined;
   if (expectedDigest !== undefined) {
-    const want = plainView(expectedDigest, "an expected file digest");
+    const want = requireBytes(expectedDigest, "an expected file digest");
+    checkSize(want);
     if (want.length !== 32) throw new TypeError("an expected file digest must be 32 octets");
-    pin = new Uint8Array(want);
+    pin = want;
   }
   budget.spendOutputOctets(view.length, "file");
-  return readStable(stable(view), pin, budget);
+  return readStable(view, pin, budget);
 }
 
 function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined, budget: Budget): ReadResult {
@@ -173,8 +161,9 @@ function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined, b
 
 export function inspectMember(bytes: Uint8Array, limits?: Limits): MemberOutcome {
   const budget = freshBudget(limits);
-  const view = plainView(bytes, "the member");
-  return inspectOwned(stable(view), budget).outcome;
+  const view = requireBytes(bytes, "the member");
+  checkSize(view);
+  return inspectOwned(view, budget).outcome;
 }
 
 export function inspectFile(bytes: Uint8Array, expectedDigest?: Uint8Array, limits?: Limits): InspectResult {
@@ -195,7 +184,8 @@ export function exportClaim(
   limits?: Limits,
 ): ExportResult {
   const budget = freshBudget(limits);
-  const view = plainView(bodyBytes, "the body");
+  const view = requireBytes(bodyBytes, "the body");
+  checkSize(view);
   budget.checkItemOctets(view.length, "body");
   const body = new Uint8Array(view);
   const head = readHead(body);
@@ -246,7 +236,8 @@ export class BodyIndex {
 
 export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, limits?: Limits): ReceiveResult {
   const budget = freshBudget(limits);
-  const refView = plainView(ref, "the requested Ref");
+  const refView = requireBytes(ref, "the requested Ref");
+  checkSize(refView);
   if (refView.length !== 32) throw new TypeError("the requested Ref must be 32 octets");
   const wanted = new Uint8Array(refView);
   if (!Array.isArray(files)) throw new TypeError("the files must be an array");

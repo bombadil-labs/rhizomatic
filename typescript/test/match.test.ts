@@ -575,16 +575,6 @@ describe("static refusals and bindings", () => {
     assert.equal(w.mode, undefined);
     assert.equal(w.rightSize, 0);
   });
-
-  test("each operation field is read once per appearance", () => {
-    let reads = 0;
-    const item: unknown[] = [];
-    for (const [i, v] of ["match", ["tools"], ["mappings"], KEY, F, "absent"].entries()) {
-      Object.defineProperty(item, i, { get: () => { reads += 1; return v; }, enumerable: true });
-    }
-    checkedOp(item, DECLS);
-    assert.equal(reads, 6);
-  });
 });
 
 describe("self matches and key shapes", () => {

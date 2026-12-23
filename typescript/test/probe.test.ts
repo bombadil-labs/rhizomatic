@@ -540,13 +540,12 @@ describe("misuse", () => {
     assert.throws(() => build({ kind: "list", of: type }), ExecutionLimit);
   });
 
-  test("the builder bounds the product before copying codes and checks their actual extent", () => {
+  test("the builder bounds the product before copying codes and checks their length", () => {
     const slot = readTextNames(["L"]);
     const build = (k: Value, codes: Uint8Array) => buildReports(k, slot, codes);
     const huge = keys(TEXT, Array.from({ length: 1_025 }, (_, i) => ({ kind: "text", value: String(i) })));
     assert.throws(() => buildReports(huge, slot, new Uint8Array(), freshBudget({ keyColumns: 1_024 })), ExecutionLimit);
-    const disguised = Object.defineProperty(new Uint8Array(0), "length", { value: 1 });
-    assert.throws(() => build(KD(), disguised), TypeError);
+    assert.throws(() => build(KD(), new Uint8Array(0)), TypeError);
     for (const bad of [3, 7, 8, 255]) assert.throws(() => build(KD(), Uint8Array.of(bad)), TypeError);
   });
 
@@ -608,31 +607,6 @@ describe("misuse", () => {
       column(lab("body", REF_KEY_T, refKey(ordered[1]!), null, [[3, 0, true]]))), TypeError, "cutoff");
     assert.throws(() => assembleReports("body", KAB(), ["L"],
       column(lab("body", REF_KEY_T, refKey(ordered[1]!), 5n))), TypeError, "at");
-  });
-
-  test("single reads: the length and each name once, in sequence; host exceptions preserved", () => {
-    const d = two();
-    const reads: string[] = [];
-    const proxy = new Proxy(["M", "A"], {
-      get(target, key, receiver) {
-        reads.push(String(key));
-        return Reflect.get(target, key, receiver);
-      },
-    });
-    assembleReports("body", KD(), proxy, d);
-    assert.deepEqual(reads, ["length", "0", "1"]);
-    const boom = new Error("host");
-    const throwing = new Proxy(["M", "A"], { get: (t, key) => { if (key === "1") throw boom; return Reflect.get(t, key); } });
-    assert.throws(() => assembleReports("body", KD(), throwing, d), (e) => e === boom);
-  });
-
-  test("hostile array methods are never called", () => {
-    const list = ["M", "A"];
-    for (const method of ["map", "sort", "slice", "forEach", "includes", "indexOf", "entries", "values", Symbol.iterator] as const) {
-      Object.defineProperty(list, method, { value: () => assert.fail(`called ${String(method)}`) });
-    }
-    const run = assembleReports("body", KD(), list, two());
-    assert.deepEqual(inspectReports(run).names, ["M", "A"]);
   });
 
   test("mutated copies and bindings change nothing; repeated calls on one meter agree", () => {

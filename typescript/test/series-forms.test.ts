@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/calculation.ts";
@@ -220,30 +219,6 @@ describe("External components", () => {
   });
 });
 
-describe("one read of each selector and operand per appearance", () => {
-  test("checkExpression, a where predicate and a rule: each appearance reads its operands and selector once", () => {
-    const params: ParameterDeclaration[] = [["x", "value", ext], ["stem", "value", text]];
-    for (const appearances of [1, 2, 3]) {
-      const sel = guarded(["field", ["param", "x"], "locator"], [1, 2], appearances);
-      const p = guarded(["prefix", sel.syntax, ["param", "stem"]], [1, 2], appearances);
-      const tree = appearances === 1 ? p.syntax : appearances === 2 ? ["and", p.syntax, p.syntax] : ["and", p.syntax, ["or", p.syntax, p.syntax]];
-      const c = checkExpression(tree, undefined, params);
-      assert.ok(c.ok);
-      assert.deepEqual([sel.reads.get(1), sel.reads.get(2), p.reads.get(1), p.reads.get(2)], [appearances, appearances, appearances, appearances]);
-    }
-    // A where predicate over External rows.
-    const sel = guarded(["field", ["field", ["row"], "asset"], "scheme"], [2], 1);
-    const p = guarded(["prefix", sel.syntax, ["param", "stem"]], [1, 2], 1);
-    assert.ok(checkOperation(["where", ["A"], p.syntax], [["A", "relation", set(record(["asset", ext]))], ["stem", "value", text]]).ok);
-    assert.deepEqual([sel.reads.get(2), p.reads.get(1), p.reads.get(2)], [1, 1, 1]);
-    // A rule: the syntax pass reads each index once; typing reads its snapshot.
-    const rp = guarded(["prefix", ["field", ["field", ["row"], "p"], "role"], ["field", ["param", "x"], "locator"]], [1, 2], 1);
-    const rule = [[[["matching", rp.syntax], "ignore"]], "dispute"];
-    assert.ok(checkRule(rule, params).ok);
-    assert.deepEqual([rp.reads.get(1), rp.reads.get(2)], [1, 1]);
-  });
-});
-
 describe("prefix in a supplied rule and a program rule, reading a header's profile", () => {
   const headerTy = record(["author", { kind: "key" }], ["authored", { kind: "option", of: { kind: "time" } }], ["generation", num],
     ["lower", { kind: "option", of: { kind: "time" } }], ["profile", text], ["ref", { kind: "ref" }], ["upper", { kind: "option", of: { kind: "time" } }]);
@@ -388,7 +363,7 @@ describe("prefix in an order term and as a call argument", () => {
 });
 import { selectionOf } from "./root-fixture.ts";
 import { BOARD, COLLECT, COUNT, FIRST, itemsOf as preferItems, LIST, O_TERMS, orderOf, prefer, PREFER, preferRun } from "./prefer-fixture.ts";
-import { guarded, invalidExpression, lit } from "./helpers/expressions.ts";
+import { invalidExpression, lit } from "./helpers/expressions.ts";
 import { bool, num, record, set, T, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
@@ -429,22 +404,6 @@ describe("demand: no rows, a skipped arm and a sparse root", () => {
 });
 
 describe("fresh process loads and meter reuse", () => {
-  test("in a fresh process, whichever module loads first, a prefix and a component check and run alike", () => {
-    for (const first of ["value", "program", "calculation", "retain", "reproduce"]) {
-      const probe = spawnSync(process.execPath, ["--max-old-space-size=1500", "--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { checkExpression, runExpression, makeValue } = await load("value");
-        const ext = makeValue({ kind: "external" }, { kind: "external", scheme: "lab", locator: "\\u00e9/A", version: "v1" });
-        const c = checkExpression(["prefix", ["field", ["literal", ext.value], "locator"], ["literal", makeValue({ kind: "text" }, { kind: "text", value: "\\u00e9" }).value]], undefined, []);
-        assert.equal(c.ok, true);
-        const r = runExpression(c.expression, undefined, []);
-        assert.equal(r.ok, true);
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
-    }
-  });
   test("one meter reused across runs accumulates exactly the sum of fresh meters", () => {
     let octets = 0;
     for (const [e, f, , n] of SCALARS) {

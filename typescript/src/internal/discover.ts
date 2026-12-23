@@ -5,7 +5,6 @@ import { Budget } from "./budget.ts";
 import { reachedNodes } from "./value/discovery.ts";
 import { distinctNames, readColumn, type Route } from "./acquire.ts";
 import { latin1 } from "./octets.ts";
-import { arrayLength } from "./host.ts";
 
 export const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
 export const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
@@ -35,7 +34,7 @@ export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, sl
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
 
   if (!Array.isArray(slot)) throw new TypeError("the slot must be an array of columns");
-  const c = arrayLength(slot);
+  const c = slot.length;
   const s = setSize(seeds);
   const r = setSize(roles);
   const seedProduct = s * demandsPerRef(mode, r, c);
@@ -140,13 +139,12 @@ export function walkLinks(seeds: readonly string[], links: (name: string) => rea
 
 function readSlot(slot: unknown, columns: number, what: string, budget: Budget): readonly number[] {
   if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
-  const w = arrayLength(slot);
+  const w = slot.length;
   budget.checkKeyColumns(w);
   if (w === 0) throw new TypeError(`${what} names at least one column`);
   const out: number[] = [];
   const seen = new Set<number>();
   for (let x = 0; x < w; x += 1) {
-    if (!Object.hasOwn(slot, x)) throw new TypeError(`an entry of ${what} is missing`);
     const v: unknown = slot[x];
     if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v >= columns) {
       throw new TypeError(`an entry of ${what} must be a position in the column array`);
@@ -167,7 +165,7 @@ export function prepareEndpoints(seeds: unknown, roles: unknown, at: unknown, co
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
 
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
-  const c = arrayLength(columns);
+  const c = columns.length;
   budget.checkKeyColumns(c);
   const S = readSlot(slotS, c, "the slot S", budget);
   const H = readSlot(slotH, c, "the slot H", budget);

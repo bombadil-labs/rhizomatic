@@ -155,11 +155,11 @@ describe("supplied data shapes", () => {
 });
 
 describe("host boundaries", () => {
-  test("misuse throws TypeError first: a forged or proxied item or graph, the arguments reversed", () => {
+  test("misuse throws TypeError first: a forged item or graph, the arguments reversed", () => {
     const s = fresh(item(S_SPEC));
     const g = R_GRAPH();
     for (const [b, gr] of [
-      [new Proxy(s, {}), g], [{}, g], [s, new Proxy(g, {})], [s, {}], [g, s],
+      [{}, g], [s, {}], [g, s],
     ] as const) {
       assert.throws(() => checkBasisInputs(b as never, gr as never), TypeError);
     }
@@ -168,9 +168,9 @@ describe("host boundaries", () => {
   test("forged descriptions, bad positions and wrong records; inspection copies", () => {
     const i = described(item(S_SPEC), R_GRAPH());
     assert.equal(isBasisInputs(i), true);
-    assert.equal(isBasisInputs(new Proxy(i, {})), false);
+    assert.equal(isBasisInputs({}), false);
     assert.throws(() => new (BasisInputs as unknown as new (t: symbol, s: object) => unknown)(Symbol("basis inputs"), {}), TypeError);
-    for (const f of [() => inputsBasis({} as never), () => inputsInstance(new Proxy(i, {}) as never, 0), () => inputsField(i, "answer" as never, 0)]) {
+    for (const f of [() => inputsBasis({} as never), () => inputsInstance({} as never, 0), () => inputsField(i, "answer" as never, 0)]) {
       assert.throws(f, TypeError);
     }
     for (const f of [

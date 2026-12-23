@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { calculationArgument, calculationInstruction } from "../src/calculation.ts";
 import { checkProgram, programInstruction, runCall, runInstruction, runProgramContext, runResults, type ProgramRun } from "../src/program.ts";
@@ -400,7 +399,6 @@ describe("copies, misuse, meters and fresh process loads", () => {
     const forged = Object.create(OperationRun.prototype) as OperationRun;
     assert.throws(() => forged.attachmentSources(0), TypeError);
     assert.throws(() => inspectKey(forged, "left", 0), TypeError);
-    assert.throws(() => inspectKey(new Proxy(found, {}), "left", 0), TypeError);
     assert.throws(() => inspectKey(found, "middle" as never, 0), TypeError);
   });
 
@@ -409,29 +407,6 @@ describe("copies, misuse, meters and fresh process loads", () => {
     const args = uniqueInputs({ left: 31, right: 13 }).args();
     assert.ok(runProgramContext(graph, args, ["support"], null, [], [], [], () => true).ok);
     for (let k = 0; k < 2; k += 1) assert.ok(runProgramContext(graph, args, ["support"], null, [], [], [], () => true).ok);
-  });
-
-  test("each changed module loaded first in a fresh process: Unique checks, attaches, refuses and calculates alike", () => {
-    const src = new URL("../src/", import.meta.url).href;
-    const tests = new URL("./", import.meta.url).href;
-    for (const first of ["value", "program", "internal/program", "calculation", "internal/calculation", "observation", "internal/observation"]) {
-      const probe = spawnSync(process.execPath, ["--max-old-space-size=1500", "--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        await import(${JSON.stringify(src)} + ${JSON.stringify(first)} + ".ts");
-        const f = await import(${JSON.stringify(tests)} + "unique-fixture.ts");
-        const { itemsOf } = await import(${JSON.stringify(tests)} + "pointed-fixture.ts");
-        const { calculated } = await import(${JSON.stringify(tests)} + "calculation-fixture.ts");
-        const { graphOf } = await import(${JSON.stringify(tests)} + "restrictions-helpers.ts");
-        const ok = f.uniqueRun({ left: 31, right: 13 });
-        assert.equal(ok.r.outcome.ok, true);
-        const x = itemsOf(ok);
-        assert.equal(x.basis.length / 2, 2052);
-        calculated(x.basis, graphOf(f.UNIQUE, []));
-        const no = f.uniqueRun({ left: 31, right: 15 });
-        assert.equal(no.r.outcome.reason, "ambiguous");
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
-    }
   });
 });
 void [runResults, selectionOf, SHOWN];

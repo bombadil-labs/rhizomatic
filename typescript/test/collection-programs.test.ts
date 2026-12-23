@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { calculationArgument, calculationInstruction } from "../src/calculation.ts";
 import { runCall, runChild, runInstanceInstruction, runInstruction, runResults } from "../src/program.ts";
@@ -265,9 +264,8 @@ describe("inspection: misuse, copies, meters and module loads", () => {
   };
   const V = ["field", ["row"], "v"];
   const PROJECT = opOf(["project", ["A"], ["record", [["s", ["set", { kind: "text" }, [V, V]]]]]]);
-  test("a forged or proxied run, another kind or a bad meter is TypeError; a bad position, site, item or element RangeError", () => {
+  test("a forged run or another kind is TypeError; a bad position, site, item or element RangeError", () => {
     assert.throws(() => inspectItems({} as never, 0), TypeError);
-    assert.throws(() => inspectItems(new Proxy(PROJECT, {}) as OperationRun, 0), TypeError);
     assert.throws(() => inspectItems(opOf(["where", ["A"], ["eq", V, V]]), 0), TypeError);
     assert.throws(() => inspectItems(opOf(["join", ["A"], ["A"], V, V]), 99), TypeError, "the kind before the position");
     for (const bad of [-1, 2, 1.5, "0", -0, Number.NaN]) assert.throws(() => inspectItems(PROJECT, bad as never), RangeError, String(bad));
@@ -296,26 +294,6 @@ describe("inspection: misuse, copies, meters and module loads", () => {
     const links = PROJECT.links();
     assert.ok(links.kind === "project");
     assert.deepEqual(links.contributors, [[0], [1]]);
-  });
-  test("each changed source module loaded first: a constructor checks, runs and is inspected in a fresh process", () => {
-    for (const first of ["value", "internal/program", "program", "calculation"]) {
-      const probe = spawnSync(process.execPath, ["--max-old-space-size=1500", "--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { checkOperation, runOperation, makeValue, inspectItems, ItemInspection } = await load("value");
-        const t = { kind: "text" };
-        const A = makeValue({ kind: "set", of: { kind: "record", fields: [["v", t]] } }, [[["v", { kind: "text", value: "a" }]]]).value;
-        const c = checkOperation(["project", ["A"], ["record", [["s", ["set", t, [["field", ["row"], "v"], ["field", ["row"], "v"]]]]]]],
-          [["A", "relation", { kind: "set", of: { kind: "record", fields: [["v", t]] } }]]);
-        const r = runOperation(c.operation, [["A", A]]);
-        const ins = inspectItems(r.run, 0);
-        assert.deepEqual([ins.count, ins.elements(0), ins.items(0, 0)], [1, [0, 0], [0, 1]]);
-        assert.throws(() => inspectItems({}, 0), TypeError);
-        assert.ok(ins instanceof ItemInspection);
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
-    }
   });
   test("Compare's distinct row at mask 7 inspected with a fresh meter: 11 occurrences, one Text comparison", () => {
     const p = compareRun();

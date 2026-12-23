@@ -9,7 +9,7 @@ import {
   compareSupportIn, isSupportReport, sameReportBytes, sideEquals,
   type SideObservation, type SideStatus, type SupportReport, type SupportSide,
 } from "./support.ts";
-import { hexOf, sameOctets, suppliedView } from "./octets.ts";
+import { hexOf, requireBytes, sameOctets } from "./octets.ts";
 
 export type Verification = "verified" | "failed" | "unverified" | "identity-conflict";
 
@@ -42,7 +42,7 @@ interface Owned {
 }
 
 function pinOf(x: unknown, what: string): Uint8Array {
-  const e = suppliedView(x, what);
+  const e = requireBytes(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
   return new Uint8Array(e);
 }
@@ -110,14 +110,9 @@ function gather(
   for (let i = 0; i < slots.length; i += 1) {
     const reply = ask(i);
     if (!Array.isArray(reply)) throw new TypeError("a lookup returns an array of byte views");
-    const n: unknown = reply.length;
-    if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) throw new TypeError("a lookup's reply has a valid length");
-    budget.spendCandidates(n);
-    for (let j = 0; j < n; j += 1) {
-      const d = Reflect.getOwnPropertyDescriptor(reply, j);
-      if (d === undefined) throw new TypeError("a lookup's reply is dense, with own entries");
-      const v: unknown = "value" in d ? d.value : d.get === undefined ? undefined : Reflect.apply(d.get, reply, []);
-      const e = suppliedView(v, "a candidate");
+    budget.spendCandidates(reply.length);
+    for (let j = 0; j < reply.length; j += 1) {
+      const e = requireBytes(reply[j], "a candidate");
       budget.checkItemOctets(e.length, "candidate");
       budget.spendSuppliedOctets(e.length);
       const snapshot = new Uint8Array(e);
@@ -174,10 +169,7 @@ export function verifySupportIn(report: unknown, before: unknown, after: unknown
     }
     return { level: o.form, slot, digest: o.digest };
   });
-  gather(slots, (i) => {
-    const copy = new Uint8Array(digests[i]!);
-    return Reflect.apply(lookup, undefined, [copy]);
-  }, (s) => hexOf(sha256(s)), budget);
+  gather(slots, (i) => (lookup as Lookup)(new Uint8Array(digests[i]!)), (s) => hexOf(sha256(s)), budget);
   const decision = decide(slots);
   if (decision !== "decode") return decision;
 

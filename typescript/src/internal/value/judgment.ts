@@ -1,6 +1,5 @@
 // Pair judgment under a bound correction rule: spec/alg2/08-discovery.md §§3–4.
 
-import { isUint8Array } from "node:util/types";
 import { Unimplemented } from "../../restricted.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { construct, NONE, type Num, open, type P, type Some, type Tgt, type Value } from "./rep.ts";
@@ -187,22 +186,20 @@ function readGroup(
   budget: Budget,
 ): { pair: Value; values: readonly Value[]; payloads: readonly (readonly P[])[] } {
   if (!Array.isArray(group)) throw new TypeError("the group must be an array of Pointer Values");
-  const count: unknown = group.length;
-  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) throw new TypeError("invalid array length");
+  const count = group.length;
   budget.step(count);
   if (count === 0) throw new TypeError("a matching group has at least one entry");
   let endpoints: readonly P[] | null = null;
   if (pair !== null) {
     const fields = open(pair).payload as readonly P[];
     const target = fields[shape.target];
-    if (!isUint8Array(target)) throw new Error("the resolved target position must hold a Ref");
+    if (!(target instanceof Uint8Array)) throw new Error("the resolved target position must hold a Ref");
     endpoints = Object.freeze([fields[0]!, target]);
   }
   const values: Value[] = [];
   const payloads: (readonly P[])[] = [];
   let last: bigint | null = null;
   for (let i = 0; i < count; i += 1) {
-    if (!Object.hasOwn(group, i)) throw new TypeError("a group entry is missing");
     const entry: unknown = group[i];
     const e = open(entry);
     if (!typeEqual(POINTER_TY, e.type)) throw new TypeError("a group entry must be a Pointer");

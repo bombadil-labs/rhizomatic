@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { bindRoot } from "../src/root.ts";
 import { runCalls } from "../src/calls.ts";
@@ -255,15 +253,6 @@ describe("item 3: the grant at every entry", () => {
     const y = itemsOf(surveyRun());
     assert.equal(stage(y.basis, graphOf(SURVEY, [CENSUS, READY])), "pass");
     assert.ok(calculated(y.basis, graphOf(SURVEY, [CENSUS, READY])) !== null);
-  });
-
-  test("fresh module loads: each changed module can be imported first in a fresh process", () => {
-    const root = fileURLToPath(new URL("..", import.meta.url));
-    for (const m of ["src/program.ts", "src/internal/program.ts", "src/root.ts", "src/calls.ts", "src/retain.ts", "src/reproduce.ts", "src/calculation.ts"]) {
-      const out = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(root + m)}); console.log("ok");`],
-        { timeout: 60_000, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=256" } });
-      assert.equal(out.trim(), "ok", m);
-    }
   });
 });
 

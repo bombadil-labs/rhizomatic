@@ -453,7 +453,7 @@ describe("static refusals and bindings", () => {
     assert.deepEqual(decisions(two), [false, false]);
   });
 
-  test("forged handles and host errors", () => {
+  test("forged handles and bad row positions", () => {
     const forged = Object.create(CheckedOperation.prototype) as CheckedOperation;
     assert.throws(() => runOperation(forged, []), TypeError);
     assert.throws(() => operationType(forged), TypeError);
@@ -462,26 +462,9 @@ describe("static refusals and bindings", () => {
     const op = checkedOp(where("A", lit(TRUE)), numDecls);
     const fake = Object.create(Value.prototype) as Value;
     assert.throws(() => runOperation(op, [["A", fake]]), TypeError);
-    const boom = new Error("host");
-    const item: unknown[] = ["where", ["A"]];
-    Object.defineProperty(item, 2, { get: () => { throw boom; }, enumerable: true });
-    assert.throws(() => checkOperation(item, numDecls), (e) => e === boom);
-    const bindings: unknown[] = [];
-    Object.defineProperty(bindings, 0, { get: () => { throw boom; }, enumerable: true });
-    assert.throws(() => runOperation(op, bindings as Binding[]), (e) => e === boom);
     const r = opRan(op, [["A", make(set(numRow), [[["v", N(1)]]])]]);
     assert.throws(() => r.inputRow(1), RangeError);
     assert.throws(() => r.resultRow(-1), RangeError);
-  });
-
-  test("each operation field is read once per appearance", () => {
-    let reads = 0;
-    const item: unknown[] = [];
-    for (const [i, v] of [["where"], ["A"], lit(TRUE)].entries()) {
-      Object.defineProperty(item, i, { get: () => { reads += 1; return i === 0 ? v[0] : v; }, enumerable: true });
-    }
-    checkedOp(item, numDecls);
-    assert.equal(reads, 3);
   });
 });
 

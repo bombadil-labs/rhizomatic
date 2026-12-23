@@ -16,7 +16,6 @@ import {
   boundByName, type DiscoverMode, type InstanceState, type InstructionRun, openRun,
   type OperandLink, type ProgramGraph, type ProgramPlan, type RunState,
 } from "./state.ts";
-import { arrayLength } from "./binding.ts";
 import { copyLink, type Plan, position, type Run } from "./plan-fields.ts";
 
 /** The plan the run used: the root program. */
@@ -411,10 +410,8 @@ export function runChild(run: Run, instance: number, instruction: number): numbe
 /** The instance at a path of call instruction positions from the root, walked one call at a time. */
 export function runInstanceAt(run: Run, path: readonly number[]): number {
   if (!Array.isArray(path)) throw new TypeError("a path is an array of instruction positions");
-  const n = arrayLength(path);
   let id = 0;
-  for (let i = 0; i < n; i += 1) {
-    if (!Object.hasOwn(path, i)) throw new TypeError("a path has a missing entry");
+  for (let i = 0; i < path.length; i += 1) {
     id = runChild(run, id, path[i] as number);
   }
   return id;

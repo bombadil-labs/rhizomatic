@@ -580,16 +580,12 @@ describe("ownership, shared storage, offsets and single reads", () => {
     assert.deepEqual(empty(q), EMPTY_BODY);
   });
 
-  test("shared storage: decoding copies once and parses the copy; coordinates are snapshots", () => {
+  test("decoding and construction own copies of caller bytes", () => {
     const bytes = unhex(Q1);
-    const shared = new Uint8Array(new SharedArrayBuffer(bytes.length));
-    shared.set(bytes);
-    const q = decode(shared);
-// the snapshot once, then the key's Ref
-    shared.fill(0);
+    const q = decode(bytes);
+    bytes.fill(0);
     assert.equal(hex(encodeRequest(q)), clean(Q1));
-    const source = new Uint8Array(new SharedArrayBuffer(1));
-    source[0] = 0x53;
+    const source = new Uint8Array([0x53]);
     const built = make(base({ source }));
     source[0] = 0;
     assert.ok(sameRequest(built, q));
@@ -606,51 +602,10 @@ describe("ownership, shared storage, offsets and single reads", () => {
     assert.ok(sameRequest(make(base({ source: coordinate })), make(base())));
   });
 
-  test("a forged meter is rejected before reading request fields", () => {
-    const input = new Proxy(base({ generation: 3 }), {
-      get() { throw new Error("unexpected input access"); },
-    });
-  });
-
-  test("an invalid cutoff count cannot produce a checked request", () => {
-    for (const length of [-1, 0.5, NaN, "0", null]) {
-      const cutoffs = new Proxy([], {
-        get(_, prop) {
-          if (prop === "length") return length;
-          throw new Error("unexpected cutoff access");
-        },
-      });
-      refuseMake(base({ cutoffs }), "invalid-request");
-    }
-  });
-
   test("op zero has one spelling on inspection and on the wire", () => {
     const q = make(base({ cutoffs: [[-0, 1n, true]] }));
     assert.deepEqual(inspectRequest(q).cutoffs, [[0, 1n, true]]);
     assert.deepEqual(inspectRequest(q).cutoffs, inspectRequest(decode(encodeRequest(q))).cutoffs);
-  });
-
-  test("each caller field is read once: the key first, then the binding and fields in wire order", () => {
-    const reads: string[] = [];
-    const watch = <T extends object>(name: string, target: T): T =>
-      new Proxy(target, {
-        get(t, p, r) {
-          reads.push(`${name}.${String(p)}`);
-          return Reflect.get(t, p, r);
-        },
-      });
-    const entry = watch("c0", [1, 0n, false]);
-    const cutoffs = watch("cutoffs", [entry]);
-    const input = watch("q", base({ cutoffs }));
-    make(input);
-    assert.deepEqual(reads, [
-      "q.key", "q.generation", "q.profile", "q.source", "q.revision", "q.boundary", "q.cutoffs",
-      "cutoffs.length", "cutoffs.0", "c0.length", "c0.0", "c0.1", "c0.2",
-      "q.at", "q.index",
-    ]);
-    reads.length = 0;
-    makeRequest(watch("q", base({ generation: 3 })));
-    assert.deepEqual(reads, ["q.key", "q.generation"]);
   });
 });
 

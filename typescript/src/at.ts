@@ -1,13 +1,12 @@
 // Binary AT record carriage for one member: spec/alg2/17-at-records.md §§1–3 and 5.
 
-import { isUint8Array } from "node:util/types";
 import { sha256 } from "./assertion.ts";
 import type { MemberOutcome, MemberRefusal } from "./file.ts";
 import { inspectOwned, type MemberRefused } from "./internal/member.ts";
 import type { Site } from "./internal/program.ts";
-import { stableBytes, Writer } from "./restricted.ts";
+import { Writer } from "./restricted.ts";
 import { freshBudget, type Limits } from "./internal/budget.ts";
-import { hexOf, realLength, realView } from "./internal/octets.ts";
+import { hexOf } from "./internal/octets.ts";
 
 export { Unimplemented } from "./file.ts";
 
@@ -185,13 +184,6 @@ function matches(bytes: Uint8Array, at: number, constant: Uint8Array): boolean {
   return true;
 }
 
-// Fix the extent before any copy, even on a growable shared buffer. Use a plain
-// view so no caller-supplied subarray method can substitute bytes after hashing.
-export function boundedView(bytes: Uint8Array, min: number, max: number): Uint8Array | null {
-  const length = realLength(bytes);
-  return length < min || length > max ? null : realView(bytes, length);
-}
-
 /** A layout read of the record: where M lies, or the blob digest and size. Null is invalid-record. */
 type Layout =
   | { readonly carriage: "data"; readonly start: number; readonly length: number }
@@ -280,10 +272,9 @@ export function prepareOwned(
 ): { readonly result: PrepareResult; readonly bytes: Uint8Array | null } {
   const budget = freshBudget(limits);
   if (!(member instanceof Uint8Array)) throw new TypeError("the member must be a Uint8Array");
-  const view = boundedView(member, 1, MAX_BLOB);
-  if (!view) return { result: { ok: false, reason: "unavailable" }, bytes: null };
+  if (member.length < 1 || member.length > MAX_BLOB) return { result: { ok: false, reason: "unavailable" }, bytes: null };
   // One owned copy: inspection, hashing and the outputs all see these octets.
-  const bytes = new Uint8Array(view);
+  const bytes = new Uint8Array(member);
   const outcome = inspectOwned(bytes, budget).outcome;
   if (outcome.kind === "refused") return { result: refusedResult(outcome), bytes: null };
   const digest = sha256(bytes);
@@ -311,7 +302,7 @@ export function prepareRecord(member: Uint8Array, limits?: Limits): PrepareResul
   return prepareOwned(member, limits).result;
 }
 
-/** Reads each field once, then checks its kind. A caller getter runs before any check. */
+/** Checks the kind of each delivery field. */
 export function takeDelivery(delivery: Delivery): Required<Delivery> {
   if (typeof delivery !== "object" || delivery === null) throw new TypeError("the delivery must be an object");
   const { did, collection, key, record, cid, blob, revision } = delivery;
@@ -335,10 +326,8 @@ export function checkCarrier(delivery: Delivery): CarrierResult {
   // Step 1: the location, before the record is parsed.
   if (!validLocation(input)) return { ok: false, reason: "invalid-location" };
   // Step 2: the exact layout. Lengths first; no payload is copied.
-  const view = boundedView(input.record, 1, MAX_RECORD);
-  if (!view) return { ok: false, reason: "invalid-record" };
-  const record = stableBytes(view);
-  return checkRecord(input, record);
+  if (input.record.length < 1 || input.record.length > MAX_RECORD) return { ok: false, reason: "invalid-record" };
+  return checkRecord(input, input.record);
 }
 
 export function checkRecord(input: Required<Delivery>, record: Uint8Array): CarrierResult {
@@ -354,9 +343,8 @@ export function checkRecord(input: Required<Delivery>, record: Uint8Array): Carr
     // Step 4: the descriptor names this key, then the supplied blob matches the descriptor.
     if (!keyDigest.equals(layout.digest)) return { ok: false, reason: "member-mismatch" };
     if (input.blob === undefined) return { ok: false, reason: "blob-unavailable" };
-    const blob = boundedView(input.blob, layout.size, layout.size);
-    if (!blob) return { ok: false, reason: "blob-mismatch" };
-    candidate = new Uint8Array(blob);
+    if (input.blob.length !== layout.size) return { ok: false, reason: "blob-mismatch" };
+    candidate = new Uint8Array(input.blob);
     digest = sha256(candidate);
     if (!Buffer.from(digest).equals(layout.digest)) return { ok: false, reason: "blob-mismatch" };
     blobCid = cidText(RAW_CID_PREFIX, layout.digest);
@@ -391,10 +379,9 @@ export function inspectCarried(carried: CarrierResult, limits?: Limits): Deliver
   const budget = freshBudget(limits);
   if (!carried.ok) return { ok: false, stage: "carrier", reason: carried.reason };
   const { candidate: input, carrier } = carried;
-  if (!isUint8Array(input)) throw new TypeError("the candidate must be a Uint8Array");
-  const view = boundedView(input, 1, MAX_BLOB);
-  if (!view) throw new TypeError("the candidate is outside the carrier size range");
-  const candidate = stableBytes(view);
+  if (!(input instanceof Uint8Array)) throw new TypeError("the candidate must be a Uint8Array");
+  if (input.length < 1 || input.length > MAX_BLOB) throw new TypeError("the candidate is outside the carrier size range");
+  const candidate = new Uint8Array(input);
   const outcome = inspectOwned(candidate, budget).outcome;
   if (outcome.kind === "refused") {
     return outcome.reason === "invalid-program"

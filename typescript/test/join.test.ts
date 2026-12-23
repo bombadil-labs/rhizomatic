@@ -456,16 +456,6 @@ describe("static refusals, bindings and key shapes", () => {
     invalidOperation(joinOf("A", "B", field(row, "a"), field(row, "a")), crossed, "the left field on the right");
   });
 
-  test("each operation field is read once per appearance", () => {
-    let reads = 0;
-    const item: unknown[] = [];
-    for (const [i, x] of ["join", ["tools"], ["mappings"], KEY, F].entries()) {
-      Object.defineProperty(item, i, { get: () => { reads += 1; return x; }, enumerable: true });
-    }
-    checkedOp(item, DECLS);
-    assert.equal(reads, 5);
-  });
-
   test("a wrong or missing argument with the other input empty is invalid-binding before execution", () => {
     const op = checkedOp(joinOf("A", "B", v, v), [...AB, ["unused", "value", bool]]);
     const empty = make(set(numRow), []);

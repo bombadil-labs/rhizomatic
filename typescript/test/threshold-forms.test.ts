@@ -815,12 +815,6 @@ describe("inspection: sealed handles, fresh copies, positions, skipped producers
     s.reducers().push("y");
     assert.deepEqual([s.group(0), s.reducers()], [[0, 2, 3], ["total"]]);
   });
-  test("host errors propagate unchanged and leave no run", () => {
-    const boom = new Error("host");
-    const args: unknown[] = [["A", ITEMS()]];
-    Object.defineProperty(args, 1, { get() { throw boom; }, enumerable: true });
-    assert.throws(() => runProgram(planOf(countsProgram(["total"])), args as [string, Value][], ["c"], null, []), (e) => e === boom);
-  });
   test("successive runs keep separate allowances", () => {
     const x = prog({
       params: [["X", "relation", set(K_ROW)]],

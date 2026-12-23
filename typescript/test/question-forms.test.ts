@@ -192,8 +192,8 @@ describe("all ten key schemas", () => {
     const { key } = inspectRequest(body.request);
     assert.equal(sizeKeyQuestion(prefix, "author", key), null);
     assert.throws(() => sizeKeyQuestion(prefix, "Body", key), TypeError);
-    assert.throws(() => sizeKeyQuestion(prefix, "body", new Proxy(key, {})), TypeError);
-    assert.throws(() => sizeKeyQuestion(new Proxy(prefix, {}), "body", key), TypeError);
+    assert.throws(() => sizeKeyQuestion(prefix, "body", {} as never), TypeError);
+    assert.throws(() => sizeKeyQuestion({} as never, "body", key), TypeError);
     const sized = sizeKeyQuestion(prefix, "body", key);
     assert.ok(sized);
     assert.deepEqual(sized.octets, 89);

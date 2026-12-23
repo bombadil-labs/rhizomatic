@@ -383,7 +383,7 @@ describe("nested locals", () => {
     invalidExpression(tup(kase(o, lit(FALSE), "x", lit(TRUE)), local("x")), undefined, [], "a sibling's binder is out of scope");
   });
 
-  test("mutation after checking, cycles, getters read once and host errors", () => {
+  test("mutation after checking and cycles", () => {
     const syntax = kase(someOf(lit(TRUE)), lit(FALSE), "x", local("x"));
     const ce = checked(syntax, undefined, []);
     syntax[3] = "y";
@@ -399,17 +399,6 @@ describe("nested locals", () => {
     const loop: Record<string, unknown> = { kind: "option" };
     loop.of = loop;
     invalidExpression(noneOf(loop), undefined, [], "a cyclic type in none");
-    let reads = 0;
-    const counted: unknown[] = ["case", someOf(lit(TRUE)), lit(FALSE), "x", local("x")];
-    Object.defineProperty(counted, 3, { get: () => { reads += 1; return "x"; } });
-    const twice = tup(counted, counted);
-    assert.deepEqual(shown(evaluate(twice)), [B(true), B(true)]);
-    assert.equal(reads, 2, "the binder name is read once per appearance");
-    const failing: unknown[] = ["local", "x"];
-    Object.defineProperty(failing, 1, { get: () => { throw new RangeError("host"); } });
-    assert.throws(() => checkExpression(kase(someOf(lit(TRUE)), lit(FALSE), "x", failing), undefined, []), RangeError);
-    const badType = { kind: "option", get of() { throw new RangeError("host"); } };
-    assert.throws(() => checkExpression(noneOf(badType), undefined, []), RangeError);
   });
 
   test("the stopping Number comparison runs only in the chosen arm; a bad binding wins", () => {
@@ -530,21 +519,6 @@ describe("the visit allowance of one check", () => {
     for (const extra of [bin("member", lit(FALSE), flags), iff(lit(TRUE), lit(FALSE), lit(TRUE))]) {
       assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls, { steps: 1_048_576 }), ExecutionLimit);
     }
-  });
-
-  test("a nested check gets its own allowance", () => {
-    let nested = 0;
-    const hook: unknown[] = ["not"];
-    Object.defineProperty(hook, 1, {
-      get: () => {
-        nested += 1;
-        checked(e10, undefined, decls);
-        return lit(FALSE);
-      },
-    });
-    // The nested check runs before the outer one spends its own 1,048,576 visits.
-    checked(bin("and", hook, e10), undefined, decls);
-    assert.equal(nested, 1);
   });
 
   test("runs and binding checks spend no allowance", () => {

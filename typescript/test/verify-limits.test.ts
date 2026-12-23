@@ -52,62 +52,31 @@ describe("host inputs", () => {
   const exp = () => [expectation(JK), expectation(K)] as const;
   const r = () => report(REPORT3);
   const views = () => table([ITEM.JK, ITEM.K]).lookup;
-  test("forged and proxied reports and refusal handles, a non-function lookup and a sealed success throw TypeError", () => {
+  test("forged reports and refusal handles, a non-function lookup and a sealed success throw TypeError", () => {
     const [b, a] = exp();
     assert.throws(() => verifySupport(Object.create(SupportReport.prototype), b, a, views()), TypeError);
-    assert.throws(() => verifySupport(new Proxy(r(), {}), b, a, views()), TypeError);
     assert.throws(() => verifySupport(r(), b, a, {} as never), TypeError);
     assert.throws(() => verifySupport(r(), { ...b, observation: received(ITEM.JK) }, a, views()), TypeError);
-    assert.throws(() => verifySupport(r(), b, { ...a, observation: new Proxy(received(ITEM.inspect), {}) }, views()), TypeError);
     assert.throws(() => verifySupport(r(), b, { ...a, observation: { level: "refusal", digest: unhex(sha(ITEM.inspect)) } as never }, views()), TypeError);
     assert.throws(() => verifySupport(r(), b, { ...a, observation: "status" as never }, views()), TypeError);
     assert.throws(() => verifySupport(r(), b, { ...a, actualPin: undefined as never }, views()), TypeError, "no implicit null");
     assert.throws(() => verifySupport(r(), b, { ...a, expectedPin: new Uint8Array(31) }, views()), TypeError);
     assert.throws(() => verifySupport(r(), b, { ...a, unit: "\ud800" }, views()), TypeError);
   });
-  test("each property is read once, in order; a changing getter cannot present two values", () => {
-    const reads: string[] = [];
-    const counting = (e: ExpectedSide, tag: string) => {
-      const o: Record<string, unknown> = {};
-      for (const k of ["expectedPin", "verdictLabel", "supportLabel", "unit", "actualPin", "observation"] as const) {
-        let n = 0;
-        Object.defineProperty(o, k, { get: () => { reads.push(`${tag}.${k}`); n += 1; return k === "verdictLabel" && n > 1 ? "w" : e[k]; } });
-      }
-      return o as unknown as ExpectedSide;
-    };
-    const [b, a] = exp();
-    const success = { get level() { reads.push("after.level"); return "candidates"; }, get digest() { reads.push("after.digest"); return unhex(sha(ITEM.K)); } };
-    assert.equal(verifySupport(r(), counting(b, "before"), counting({ ...a, observation: success as never }, "after"), views()), "verified");
-    const fields = ["expectedPin", "verdictLabel", "supportLabel", "unit", "actualPin", "observation"];
-    assert.deepEqual(reads, [...fields.map((f) => `before.${f}`), ...fields.map((f) => `after.${f}`), "after.level", "after.digest"]);
-  });
-  test("host exceptions escape unchanged, from an expectation or the lookup", () => {
+  test("host exceptions escape unchanged from the lookup", () => {
     const boom = new Error("host");
     const [b, a] = exp();
-    assert.throws(() => verifySupport(r(), { ...b, get unit(): string { throw boom; } }, a, views()), (e) => e === boom);
     assert.throws(() => verifySupport(r(), b, a, () => { throw boom; }), (e) => e === boom);
   });
-  test("holes, inherited entries, non-arrays and non-views throw TypeError", () => {
+  test("holes, non-arrays and non-views throw TypeError", () => {
     const [b, a] = exp();
     const jk = unhex(ITEM.JK);
-    const inherited: Uint8Array[] = [];
-    inherited.length = 1;
-    Object.setPrototypeOf(inherited, Object.assign(Object.create(Array.prototype), { 0: jk }));
-    for (const reply of [[, jk], new Array(1), inherited, { length: 1, 0: jk }, [jk.buffer], [Buffer.from(jk).toString("hex")], [new DataView(jk.buffer)]]) {
+    for (const reply of [[, jk], new Array(1), { length: 1, 0: jk }, [jk.buffer], [Buffer.from(jk).toString("hex")], [new DataView(jk.buffer)]]) {
       assert.throws(() => verifySupport(r(), b, a, () => reply as never), TypeError);
     }
-    const detached = unhex(ITEM.JK);
-    (detached.buffer as ArrayBuffer).transfer();
-    assert.throws(() => verifySupport(r(), b, a, () => [detached]), TypeError);
   });
-  test("shadowed, shared and offset views are read through their true extent; a later change to an earlier view or the digest argument changes nothing", () => {
+  test("offset views are copied; mutating the digest argument changes nothing", () => {
     const [b, a] = exp();
-    const shadowed = unhex(ITEM.JK);
-    Object.defineProperty(shadowed, "length", { value: 3 });
-    Object.defineProperty(shadowed, "byteOffset", { value: 5 });
-    const sab = new SharedArrayBuffer(200);
-    const shared = new Uint8Array(sab, 7, 131);
-    shared.set(unhex(ITEM.K));
     const big = new Uint8Array(400);
     big.set(unhex(ITEM.K), 100);
     const offset = big.subarray(100, 231);
@@ -116,26 +85,11 @@ describe("host inputs", () => {
       calls += 1;
       const want = hex(d);
       d.fill(0);
-      if (want === sha(ITEM.JK)) return [shadowed];
-      const reply: Uint8Array[] = [shared];
-      Object.defineProperty(reply, 1, { enumerable: true, get: () => { shared.fill(0); return offset; } });
-      return reply;
+      if (want === sha(ITEM.JK)) return [unhex(ITEM.JK)];
+      return [offset];
     };
     assert.equal(verifySupport(r(), b, a, lookup), "verified");
     assert.equal(calls, 2);
-  });
-  test("each pin and digest is owned before reading the next property", () => {
-    const [b, a] = exp();
-    const pin = b.expectedPin;
-    const actual = b.actualPin!;
-    const digest = unhex(sha(ITEM.JK));
-    const before = {
-      ...b,
-      get verdictLabel() { pin.fill(0); return b.verdictLabel; },
-      get observation() { actual.fill(0); return { level: "candidates" as const, digest }; },
-    };
-    const after = { ...a, get expectedPin() { digest.fill(0); return a.expectedPin; } };
-    assert.equal(verifySupport(r(), before, after, views()), "verified");
   });
   test("nested calls: neither check sees the other's allowance", () => {
     const [b, a] = exp();

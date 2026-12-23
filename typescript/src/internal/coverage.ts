@@ -4,8 +4,7 @@ import { checkProof } from "../proof.ts";
 import { isRequest, sameRequest, type Request } from "../request.ts";
 import { compareBytes, equal } from "../restricted.ts";
 import { Budget } from "./budget.ts";
-import { extent, latin1, owned } from "./octets.ts";
-import { arrayLength } from "./host.ts";
+import { latin1 } from "./octets.ts";
 
 /** Every chapter 03 proof has exactly this length. Any other length cannot authenticate. */
 const PROOF_OCTETS = 167;
@@ -55,8 +54,8 @@ export interface State {
 }
 
 function key32(value: unknown, what: string): Uint8Array {
-  if (extent(value) !== 32) throw new TypeError(`${what} must be a 32-octet Uint8Array`);
-  return owned(value, 32);
+  if (!(value instanceof Uint8Array) || value.length !== 32) throw new TypeError(`${what} must be a 32-octet Uint8Array`);
+  return new Uint8Array(value);
 }
 
 export interface Entry {
@@ -66,7 +65,7 @@ export interface Entry {
 
 export function snapshotRoster(roster: unknown, budget: Budget): Entry[] {
   if (!Array.isArray(roster)) throw new TypeError("the roster must be an array");
-  const count = arrayLength(roster);
+  const count = roster.length;
   budget.step(count);
   const entries: Entry[] = [];
   for (let i = 0; i < count; i += 1) {
@@ -154,18 +153,17 @@ class Call {
     const bodies: unknown = fields.bodies;
     const proofs: unknown = fields.proofs;
     if (!Array.isArray(bodies) || !Array.isArray(proofs)) throw new TypeError("a lookup returns arrays of bodies and proofs");
-    const nb = arrayLength(bodies);
-    const np = arrayLength(proofs);
+    const nb = bodies.length;
+    const np = proofs.length;
     this.#budget.spendCandidates(nb + np);
 
     let found: Found | null = null;
     let conflict = false;
     for (let i = 0; i < nb; i += 1) {
-      const entry: unknown = bodies[i];
-      const length = this.#charge(entry);
-      const copy = owned(entry, length);
+      const entry = this.#charge(bodies[i]);
+      const copy = new Uint8Array(entry);
       if (conflict) continue;
-      if (found !== null && found.bytes.length === length && compareBytes(found.bytes, copy) === 0) continue;
+      if (found !== null && found.bytes.length === copy.length && compareBytes(found.bytes, copy) === 0) continue;
       const decoded = this.#label === null
         ? decodeEvidenceIn(copy, ref, this.#budget)
         : decodeEvidenceIn(copy, undefined, this.#budget);
@@ -179,10 +177,9 @@ class Call {
       }
     }
     for (let i = 0; i < np; i += 1) {
-      const entry: unknown = proofs[i];
-      const length = this.#charge(entry);
-      if (found === null || conflict || length !== PROOF_OCTETS) continue;
-      const copy = owned(entry, length);
+      const entry = this.#charge(proofs[i]);
+      if (found === null || conflict || entry.length !== PROOF_OCTETS) continue;
+      const copy = new Uint8Array(entry);
       const k = latin1(copy);
       if (!found.candidates.has(k)) found.candidates.set(k, copy);
     }
@@ -191,11 +188,10 @@ class Call {
     return found;
   }
 
-  #charge(entry: unknown): number {
-    const length = extent(entry);
-    if (length === null) throw new TypeError("each candidate must be a Uint8Array");
-    this.#budget.spendSuppliedOctets(length);
-    return length;
+  #charge(entry: unknown): Uint8Array {
+    if (!(entry instanceof Uint8Array)) throw new TypeError("each candidate must be a Uint8Array");
+    this.#budget.spendSuppliedOctets(entry.length);
+    return entry;
   }
 
   /** Whether the body's embedded q is the entire expected q. Compared once per address. */

@@ -1,6 +1,5 @@
 // Program body checking from bytes: spec/alg2/11-program-bytes.md §§1–4.
 
-import { isUint8Array } from "node:util/types";
 import { sha256 } from "../../assertion.ts";
 import { isIndexName, keySetResponseType } from "../../request.ts";
 import { Unimplemented } from "../../restricted.ts";
@@ -150,13 +149,9 @@ export function checkProgramBytes(
   bytes: unknown,
   budget: Budget = new Budget(),
 ): CheckProgramResult {
-  if (!isUint8Array(bytes)) throw new TypeError("the program must be a Uint8Array");
-  // The intrinsic extent, even on a view whose own properties shadow it.
-  const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
-  budget.checkItemOctets(length, "program");
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
-  const owned = new Uint8Array(new Uint8Array(buffer, offset, length));
+  if (!(bytes instanceof Uint8Array)) throw new TypeError("the program must be a Uint8Array");
+  budget.checkItemOctets(bytes.length, "program");
+  const owned = new Uint8Array(bytes);
 
   const items = framedItems(owned);
   if (items === null) return { ok: false, reason: "invalid-encoding" };

@@ -87,50 +87,14 @@ describe("host inputs and storage", () => {
     assert.equal(hex(identityBytes(one.members[2]!.outcome.identity)), hex(copy));
   });
 
-  test("shared storage is copied once and checked from that copy", () => {
-    const shared = new Uint8Array(new SharedArrayBuffer(MIXED.length));
-    shared.set(MIXED);
-    const r = inspectFile(shared, h(MIXED_SHA));
-    assert.ok(r.ok);
-    assert.deepEqual(r.members.map(({ outcome }) => kindOf(outcome)), TABLE.map(([k]) => k));
-    const member = new Uint8Array(new SharedArrayBuffer(CALL.length));
-    member.set(CALL);
-    assert.equal(inspectMember(member).kind, "call");
-  });
-
-  test("own properties that shadow length, byteOffset or buffer change nothing", () => {
-    const buffer = new Uint8Array(MIXED.length + 8);
-    buffer.set(MIXED, 4);
-    const view = buffer.subarray(4, 4 + MIXED.length);
-    Object.defineProperty(view, "length", { value: 3 });
-    Object.defineProperty(view, "byteOffset", { value: 0 });
-    Object.defineProperty(view, "buffer", { value: new ArrayBuffer(3) });
-    const r = inspectFile(view, h(MIXED_SHA));
-    assert.ok(r.ok);
-    assert.equal(r.members.length, 12);
-    const member = new Uint8Array(CALL);
-    Object.defineProperty(member, "length", { value: 1 });
-    assert.equal(inspectMember(member).kind, "call");
-    const ref = h(A_REF);
-    Object.defineProperty(ref, "length", { value: 31 });
-    assert.ok(receiveClaim([MIXED], ref).ok);
-  });
-
-  test("direct AT inspection reads the true extent and returns the snapshot it inspected", () => {
+  test("direct AT inspection returns an owned copy of the inspected candidate", () => {
     const prepared = prepareRecord(CALL);
     assert.ok(prepared.ok);
     const { collection, key, record, cid } = prepared;
     const carried = checkCarrier({ did: "did:plc:x", collection, key, record, cid });
     assert.ok(carried.ok);
-    const shadow = () => assert.fail("read a shadowed property");
-    for (const key of ["length", "buffer", "byteOffset"]) {
-      Object.defineProperty(carried.candidate, key, { get: shadow });
-    }
-    const first = inspectCarried(carried);
-    assert.ok(first.ok && first.outcome.kind === "call");
-    assert.deepEqual(first.member, CALL);
-
-    const view = new Uint8Array(new SharedArrayBuffer(CALL.length + 2), 1, CALL.length);
+    const slab = new Uint8Array(CALL.length + 2);
+    const view = slab.subarray(1, 1 + CALL.length);
     view.set(CALL);
     const second = inspectCarried({ ...carried, candidate: view });
     assert.ok(second.ok && second.outcome.kind === "call");
@@ -145,11 +109,7 @@ describe("host inputs and storage", () => {
     }
   });
 
-  test("a detached input and a non-byte input are TypeError", () => {
-    const detached = new Uint8Array(CALL);
-    structuredClone(detached.buffer, { transfer: [detached.buffer] });
-    assert.throws(() => inspectMember(detached), TypeError);
-    assert.throws(() => inspectFile(detached), TypeError);
+  test("non-byte input and wrong digest length are TypeError", () => {
     assert.throws(() => inspectMember(hex(CALL) as never), TypeError);
     assert.throws(() => inspectFile(MIXED, h(MIXED_SHA).subarray(1)), TypeError);
   });
