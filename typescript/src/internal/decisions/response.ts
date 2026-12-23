@@ -138,7 +138,7 @@ export function runResponse(
 ): ResponseOutcome {
   if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
   if (!isCoverage(coverage)) throw new TypeError("the coverage must be a Coverage from decideCoverage");
-  const { input, copies } = snapshotResponse(response, () => candidates, budget);
+  const { input, copies } = snapshotResponse(response, candidates, budget);
   const accepted = decodeCandidates(copies, budget);
   return check(request, coverage, inspectCoverage(coverage), input, accepted, label, budget);
 }

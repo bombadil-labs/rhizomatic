@@ -8,7 +8,7 @@ import {
   graphImport, graphProgram, graphPrograms, programImportCount, programPin, resolveProgramGraph,
   type ProgramGraph, type Site,
 } from "./program.ts";
-import { copy, suppliedView } from "./octets.ts";
+import { copy, requireBytes } from "./octets.ts";
 import { position } from "./host.ts";
 
 export type AdmissionRefusal = DecodeRefusal | "invalid-publication";
@@ -153,25 +153,9 @@ function own(e: Uint8Array): Uint8Array {
 
 /** A 32-octet Ref or pin, owned. */
 function own32(x: unknown, what: string): Uint8Array {
-  const e = suppliedView(x, what);
+  const e = requireBytes(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
   return own(e);
-}
-
-/** A dense host list: its length read once, each own entry read once. */
-function hostList(x: unknown, what: string): { readonly n: number; readonly get: (i: number) => unknown } {
-  if (!Array.isArray(x)) throw new TypeError(`${what} must be an array`);
-  const n: unknown = x.length;
-  if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 0xffff_ffff) throw new TypeError(`${what} has an invalid length`);
-  return {
-    n,
-    get(i: number) {
-      const d = Reflect.getOwnPropertyDescriptor(x, i);
-      if (d === undefined) throw new TypeError(`${what} has a missing entry`);
-      if (Object.hasOwn(d, "value")) return d.value;
-      return d.get === undefined ? undefined : Reflect.apply(d.get, x, []);
-    },
-  };
 }
 
 interface Choice {
@@ -182,7 +166,7 @@ interface Choice {
 }
 
 function ownAssertion(x: unknown, what: string, budget: Budget): Uint8Array {
-  const e = suppliedView(x, what);
+  const e = requireBytes(x, what);
   budget.checkItemOctets(e.length, what);
   budget.spendSuppliedOctets(e.length);
   return own(e);
@@ -190,22 +174,22 @@ function ownAssertion(x: unknown, what: string, budget: Budget): Uint8Array {
 
 /** One choice [path, ref, pin, bytes], each field owned before the next is read. */
 function ownChoice(x: unknown, budget: Budget): Choice {
-  const fields = hostList(x, "a choice");
-  if (fields.n !== 4) throw new TypeError("a choice is [path, ref, pin, bytes]");
-  const ps = hostList(fields.get(0), "an import path");
-  budget.step(ps.n);
+  if (!Array.isArray(x) || x.length !== 4) throw new TypeError("a choice is [path, ref, pin, bytes]");
+  const ps: unknown = x[0];
+  if (!Array.isArray(ps)) throw new TypeError("an import path must be an array");
+  budget.step(ps.length);
   const path: bigint[] = [];
-  for (let i = 0; i < ps.n; i += 1) {
-    const o = ps.get(i);
+  for (let i = 0; i < ps.length; i += 1) {
+    const o: unknown = ps[i];
     if (typeof o !== "bigint") throw new TypeError("an import ordinal is a bigint");
     if (o < 0n) throw new TypeError("an import ordinal is nonnegative");
     budget.spendArithmetic(width(o));
     path.push(o);
   }
   Object.freeze(path);
-  const ref = own32(fields.get(1), "an expected Ref");
-  const pin = own32(fields.get(2), "an expected pin");
-  const bytes = ownAssertion(fields.get(3), "an assertion", budget);
+  const ref = own32(x[1], "an expected Ref");
+  const pin = own32(x[2], "an expected pin");
+  const bytes = ownAssertion(x[3], "an assertion", budget);
   return { path, ref, pin, bytes };
 }
 
@@ -301,11 +285,11 @@ export function selectPublicationsIn(
 ): SelectResult {
   if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
   const root = own32(rootPin, "the root pin");
-  const list = hostList(choices, "the choices");
-  budget.step(list.n);
+  if (!Array.isArray(choices)) throw new TypeError("the choices must be an array");
+  budget.step(choices.length);
   const owned: Choice[] = [];
-  for (let i = 0; i < list.n; i += 1) {
-    owned.push(ownChoice(list.get(i), budget));
+  for (let i = 0; i < choices.length; i += 1) {
+    owned.push(ownChoice(choices[i], budget));
   }
   const { sorted, duplicate } = sortChoices(owned);
   if (duplicate) throw new TypeError("two choices name the same import path");

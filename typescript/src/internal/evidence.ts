@@ -5,7 +5,6 @@ import { Budget, freshBudget, type Limits } from "./budget.ts";
 import { decodeRequestIn, encodeRequest, isRequest, type Request } from "./request.ts";
 import { compareBytes, framed, itemEnd, Reader } from "../restricted.ts";
 import { headSize, ItemWriter, stringSize, textSize } from "./wire.ts";
-import { extent, owned } from "./octets.ts";
 
 export const RECEIPT_ROLE = "rhizomatic.coverage";
 export const OBSERVATION_ROLE = "rhizomatic.observation";
@@ -93,7 +92,7 @@ const INVALID = Object.freeze({ ok: false, reason: "invalid-fields" } as const);
 
 /** A private copy of a 32-octet Key, Ref or digest, or null. */
 function fixed32(value: unknown): Uint8Array | null {
-  return extent(value) === 32 ? owned(value, 32) : null;
+  return value instanceof Uint8Array && value.length === 32 ? new Uint8Array(value) : null;
 }
 
 function begin(input: unknown, what: string): { fields: Record<string, unknown>; request: Request } {
@@ -172,15 +171,13 @@ export function makeObservation(input: ObservationInput, limits?: Limits): MakeE
   size.add(34);
 
   const suppliedToken: unknown = fields.token;
-  const tokenLength = extent(suppliedToken);
-  if (tokenLength === null || tokenLength === 0) return INVALID;
-  size.add(stringSize(tokenLength) + 1);
-  const token = owned(suppliedToken, tokenLength);
+  if (!(suppliedToken instanceof Uint8Array) || suppliedToken.length === 0) return INVALID;
+  size.add(stringSize(suppliedToken.length) + 1);
+  const token = new Uint8Array(suppliedToken);
 
   const members: unknown = fields.members;
   if (!Array.isArray(members)) return INVALID;
-  const count: number = members.length;
-  if (!Number.isSafeInteger(count) || count < 0) return INVALID;
+  const count = members.length;
   budget.step(count);
   size.add(headSize(count) - 1 + 34 * count);
 
@@ -211,12 +208,13 @@ export function decodeEvidenceIn(
   expectedRef: Uint8Array | undefined,
   budget: Budget,
 ): DecodeEvidenceResult {
-  const length = extent(bytes);
-  if (length === null) throw new TypeError("the input must be a Uint8Array");
-  if (expectedRef !== undefined && extent(expectedRef) !== 32) throw new TypeError("an expected Ref must be 32 octets");
-  budget.checkItemOctets(length, "evidence body");
-  const snapshot = owned(bytes, length);
-  const pin = expectedRef === undefined ? undefined : owned(expectedRef, 32);
+  if (!(bytes instanceof Uint8Array)) throw new TypeError("the input must be a Uint8Array");
+  if (expectedRef !== undefined && (!(expectedRef instanceof Uint8Array) || expectedRef.length !== 32)) {
+    throw new TypeError("an expected Ref must be 32 octets");
+  }
+  budget.checkItemOctets(bytes.length, "evidence body");
+  const snapshot = new Uint8Array(bytes);
+  const pin = expectedRef === undefined ? undefined : new Uint8Array(expectedRef);
 
   const accepted = decodeAssertionIn(snapshot, pin, budget);
   if (!accepted.ok) return accepted;

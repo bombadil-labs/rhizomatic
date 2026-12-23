@@ -189,8 +189,7 @@ function reducerEntries(
   orderOrdinals: readonly number[];
 } {
   if (!Array.isArray(input)) throw new Invalid();
-  const count: number = input.length;
-  if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
+  const count = input.length;
   let nodes = domainNodes + count;
   c.b.budget.checkValueNodes(nodes, "result type");
   const names: string[] = new Array(count);

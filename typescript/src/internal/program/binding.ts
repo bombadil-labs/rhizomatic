@@ -1,27 +1,9 @@
 // Caller run inputs, assignments, restrictions and hooks: spec/alg2/09-programs.md §§3–5.
 
-import { isUint8Array } from "node:util/types";
 import type { Value } from "../../value.ts";
 import { distinctNames } from "../acquire.ts";
 import { Budget } from "../budget.ts";
 import { type ColumnPrefix, makePrefixIn } from "../request.ts";
-
-export function arrayLength(array: readonly unknown[]): number {
-  const n: unknown = array.length;
-  if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 0xffff_ffff) throw new TypeError("invalid array length");
-  return n;
-}
-
-/** Own entries of a host array, each read once. A hole or inherited entry throws TypeError. */
-export function* ownEntries(array: unknown, budget: Budget, what: string): Generator<unknown> {
-  if (!Array.isArray(array)) throw new TypeError(`${what} must be an array`);
-  const n = arrayLength(array);
-  budget.step(n);
-  for (let i = 0; i < n; i += 1) {
-    if (!Object.hasOwn(array, i)) throw new TypeError(`${what} has a missing entry`);
-    yield array[i];
-  }
-}
 
 /** A union: a nonempty array of zero-based table positions or further unions. [i] is a singleton. */
 export type Union = readonly (number | Union)[];
@@ -143,16 +125,13 @@ export interface Assigned {
 
 export function snapshotAssignments(assignments: unknown, width: number, budget: Budget): Assigned[] {
   if (!Array.isArray(assignments)) throw new TypeError("the assignments must be an array");
-  const n = arrayLength(assignments);
+  const n = assignments.length;
   budget.step(n);
   const out: Assigned[] = [];
   for (let i = 0; i < n; i += 1) {
-    if (!Object.hasOwn(assignments, i)) throw new TypeError("the assignments have a missing entry");
     const entry: unknown = assignments[i];
-    if (!Array.isArray(entry) || arrayLength(entry) !== 2) throw new TypeError("an assignment is a [slot, union] pair");
-    if (!Object.hasOwn(entry, 0)) throw new TypeError("an assignment is missing its slot name");
+    if (!Array.isArray(entry) || entry.length !== 2) throw new TypeError("an assignment is a [slot, union] pair");
     const name: unknown = entry[0];
-    if (!Object.hasOwn(entry, 1)) throw new TypeError("an assignment is missing its union");
     const union: unknown = entry[1];
     if (typeof name !== "string") throw new TypeError("an assignment names its slot by Text");
     if (!Array.isArray(union)) throw new TypeError("a union is an array");
@@ -162,12 +141,11 @@ export function snapshotAssignments(assignments: unknown, width: number, budget:
     const active = new Set<object>();
     const walk = (array: readonly unknown[], level: number): void => {
       budget.checkDepth(level, "union");
-      const length = arrayLength(array);
+      const length = array.length;
       budget.step(length);
       if (length === 0) invalid = true;
       active.add(array);
       for (let j = 0; j < length; j += 1) {
-        if (!Object.hasOwn(array, j)) throw new TypeError("a union has a missing entry");
         const x: unknown = array[j];
         if (Array.isArray(x)) {
           // A back edge closes an active cycle: no descent. A completed subtree can recur.
@@ -222,76 +200,58 @@ function safePosition(x: unknown, what: string): number {
   return x === 0 ? 0 : x;
 }
 
-/** The own entries of a host array of a known, already bounded length, each read once. */
-function ownList(array: readonly unknown[], n: number, what: string): unknown[] {
-  const out: unknown[] = [];
-  for (let i = 0; i < n; i += 1) {
-    if (!Object.hasOwn(array, i)) throw new TypeError(`${what} has a missing entry`);
-    out.push(array[i]);
-  }
-  return out;
-}
-
 export function snapshotRestrictions(input: unknown, budget: Budget): Restricted[] {
   if (!Array.isArray(input)) throw new TypeError("the restrictions must be an array");
-  const n = arrayLength(input);
+  const n = input.length;
   budget.step(n);
   const out: Restricted[] = [];
   for (let r = 0; r < n; r += 1) {
-    if (!Object.hasOwn(input, r)) throw new TypeError("the restrictions have a missing entry");
     const entry: unknown = input[r];
     if (!Array.isArray(entry)) throw new TypeError("a restriction is a [path, slot, retained] array");
-    const length = arrayLength(entry);
+    const length = entry.length;
     if (length !== 3 && length !== 4) throw new TypeError("a restriction has three items and an optional override");
-    const [path, slot, retained, override] = ownList(entry, length, "a restriction");
+    const [path, slot, retained, override] = entry as unknown[];
     if (!Array.isArray(path)) throw new TypeError("a restriction path is an array of call ordinals");
-    const p = arrayLength(path);
-    budget.step(p);
-    const steps = ownList(path, p, "a restriction path").map((k) => safePosition(k, "a call ordinal"));
+    budget.step(path.length);
+    const steps: number[] = [];
+    for (let i = 0; i < path.length; i += 1) steps.push(safePosition(path[i], "a call ordinal"));
     const child = safePosition(slot, "a slot ordinal");
     if (!Array.isArray(retained)) throw new TypeError("a retained list is an array");
-    const m = arrayLength(retained);
-    budget.step(m);
-    const kept = ownList(retained, m, "a retained list").map((x) => {
+    budget.step(retained.length);
+    const kept: (readonly [number, number, boolean])[] = [];
+    for (let i = 0; i < retained.length; i += 1) {
+      const x: unknown = retained[i];
       if (!Array.isArray(x)) throw new TypeError("a retained member is [i] or [i, j]");
-      const w = arrayLength(x);
+      const w = x.length;
       if (w !== 1 && w !== 2) throw new TypeError("a retained member is [i] or [i, j]");
-      const items = ownList(x, w, "a retained member");
-      const i = safePosition(items[0], "a parent position");
-      const j = w === 2 ? safePosition(items[1], "a table position") : 0;
-      return Object.freeze([i, j, w === 2] as const);
-    });
+      const p = safePosition(x[0], "a parent position");
+      const j = w === 2 ? safePosition(x[1], "a table position") : 0;
+      kept.push(Object.freeze([p, j, w === 2] as const));
+    }
     if (length === 4 && override !== null && typeof override !== "bigint") throw new TypeError("an override is null or a bigint Time");
     out.push(Object.freeze({ index: r, path: Object.freeze(steps), slot: child, retained: Object.freeze(kept), override: length === 4 }));
   }
   return out;
 }
 
-const isWellFormed = String.prototype.isWellFormed;
-
 export function snapshotContextColumns(
   columns: readonly unknown[], width: number, clock: bigint | null, budget: Budget,
 ): { readonly columns: readonly ContextColumn[]; readonly objects: readonly object[] } {
-  // The choice getter may overwrite or resize the authority view. Own each field immediately.
   const trustBytes = (x: unknown, field: "authority" | "choice"): Uint8Array => {
-    if (!isUint8Array(x)) throw new TypeError(`a trust ${field} is a Uint8Array`);
-    const n: number = Reflect.get(Uint8Array.prototype, "length", x);
-    if (n === 0) throw new TypeError(`a trust ${field} is nonempty`);
-    budget.checkItemOctets(n, `trust ${field}`);
-    budget.spendSuppliedOctets(n);
-    const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-    const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-    return new Uint8Array(new Uint8Array(buffer, offset, n));
+    if (!(x instanceof Uint8Array)) throw new TypeError(`a trust ${field} is a Uint8Array`);
+    if (x.length === 0) throw new TypeError(`a trust ${field} is nonempty`);
+    budget.checkItemOctets(x.length, `trust ${field}`);
+    budget.spendSuppliedOctets(x.length);
+    return new Uint8Array(x);
   };
   const out: ContextColumn[] = [];
   const objects: object[] = [];
   for (let j = 0; j < width; j += 1) {
-    if (!Object.hasOwn(columns, j)) throw new TypeError("a column is missing");
     const raw: unknown = columns[j];
     if (typeof raw !== "object" || raw === null) throw new TypeError("each column must be an object");
     const column = raw as Record<string, unknown>;
     const name: unknown = column.name;
-    if (typeof name !== "string" || !isWellFormed.call(name)) throw new TypeError("a column name must be well-formed Text");
+    if (typeof name !== "string" || !name.isWellFormed()) throw new TypeError("a column name must be well-formed Text");
     const generation: unknown = column.generation;
     if (typeof generation !== "number" || !Number.isSafeInteger(generation)) throw new TypeError("a column generation is a safe integer");
     const profile: unknown = column.profile;

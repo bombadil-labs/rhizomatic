@@ -1,10 +1,9 @@
 // AT JSON record carriage for one member: spec/alg2/17-at-records.md §§1–3 and 5.
 
-import { ExecutionLimit, stableBytes } from "./restricted.ts";
+import { ExecutionLimit } from "./restricted.ts";
 import { resolveLimits, type Limits } from "./internal/budget.ts";
 import {
   blobRecord,
-  boundedView,
   checkRecord,
   COLLECTION,
   dataRecord,
@@ -67,12 +66,10 @@ export function checkJsonCarrier(delivery: JsonDelivery, limits?: Limits): Carri
   const input = takeDelivery(delivery);
   if (!validLocation(input)) return { ok: false, reason: "invalid-location" };
   const maxJson = Math.min(MAX_JSON, resolved.itemOctets);
-  const view = boundedView(input.record, 0, maxJson);
-  if (!view) {
+  if (input.record.length > maxJson) {
     throw new ExecutionLimit(`an AT JSON record above the local ceiling of ${maxJson} octets`);
   }
-  const json = stableBytes(view);
-  const record = recordFromJson(json);
+  const record = recordFromJson(input.record);
   if (record === null) return { ok: false, reason: "invalid-record" };
   return checkRecord(input, record);
 }

@@ -10,7 +10,6 @@ import type { Entry as RosterEntry } from "./coverage.ts";
 import type { Demands } from "./comparison.ts";
 import type { Coverage, Failure, IndividualResponse, Position } from "./decisions.ts";
 import type { Supplied } from "./response.ts";
-import { arrayLength } from "./host.ts";
 
 /** One operation of the sequence: its mode, access, index, checked key Set and slot of column positions. */
 export interface SequenceStep {
@@ -34,16 +33,15 @@ export interface Plan {
 export function prepareSequence(at: unknown, columns: unknown, steps: unknown, budget: Budget) {
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
-  const c = arrayLength(columns);
+  const c = columns.length;
   budget.checkKeyColumns(c);
   if (!Array.isArray(steps)) throw new TypeError("the steps must be an array");
-  const n = arrayLength(steps);
+  const n = steps.length;
   budget.step(n);
 
   const plans: Plan[] = [];
   const answering = new Set<number>();
   for (let s = 0; s < n; s += 1) {
-    if (!Object.hasOwn(steps, s)) throw new TypeError("a step is missing");
     const raw: unknown = steps[s];
     if (typeof raw !== "object" || raw === null) throw new TypeError("each step must be an object");
     const step = raw as Record<string, unknown>;
@@ -59,14 +57,13 @@ export function prepareSequence(at: unknown, columns: unknown, steps: unknown, b
     if (index === "all" && access !== "batch") throw new TypeError("the all index needs batch access");
     const slot: unknown = step.slot;
     if (!Array.isArray(slot)) throw new TypeError("a slot must be an array of column positions");
-    const w = arrayLength(slot);
+    const w = slot.length;
     const k = setSize(keys as Value);
     budget.spendKeyColumns(Math.max(w, k * w));
     if (w === 0) throw new TypeError("a slot names at least one column");
     const positions: number[] = [];
     const seen = new Set<number>();
     for (let x = 0; x < w; x += 1) {
-      if (!Object.hasOwn(slot, x)) throw new TypeError("a slot entry is missing");
       const v: unknown = slot[x];
       if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v >= c) {
         throw new TypeError("a slot entry must be a position in the column array");
@@ -86,7 +83,7 @@ export function prepareStepwise(at: unknown, columns: unknown, steps: number, wi
   reserved: number, budget: Budget): SequenceColumns {
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
-  const c = arrayLength(columns);
+  const c = columns.length;
   budget.checkKeyColumns(c);
   budget.step(steps + widths);
   budget.spendKeyColumns(reserved);

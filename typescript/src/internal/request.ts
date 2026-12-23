@@ -1,12 +1,10 @@
 // Exact standalone requests: spec/alg2/06-receipts.md §§1, 4 and spec/alg2/04-coverage.md §2.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { compareBytes, framed, Reader } from "../restricted.ts";
 import { hasType, isValue, setElement, type Value, type ValueType } from "../value.ts";
 import { Budget, freshBudget, type Limits } from "./budget.ts";
 import { decodeValuePairIn, encodeValuePairIn } from "./value/bytes.ts";
 import { envelope, headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
-import { extent, owned, realLength, realView } from "./octets.ts";
 
 export const REQUEST_DOMAIN = "rhizomatic.request";
 
@@ -321,10 +319,9 @@ const INVALID = Object.freeze({ ok: false, reason: "invalid-request" } as const)
 const UNSUPPORTED = Object.freeze({ ok: false, reason: "unsupported" } as const);
 
 function coordinate(size: Size, value: unknown): Uint8Array | null {
-  const length = extent(value);
-  if (length === null || length === 0) return null;
-  size.add(stringSize(length));
-  return owned(value, length);
+  if (!(value instanceof Uint8Array) || value.length === 0) return null;
+  size.add(stringSize(value.length));
+  return new Uint8Array(value);
 }
 
 // One scope codec for standalone requests and acquisition. Read the clock last in wire order.
@@ -340,20 +337,15 @@ function readScope(
 
   const cutoffs: unknown = input.cutoffs;
   if (!Array.isArray(cutoffs)) return null;
-  const count: number = cutoffs.length;
-  if (!Number.isInteger(count) || count < 0) return null;
+  const count = cutoffs.length;
   size.budget.step(count);
   size.add(headSize(count));
   const cuts: Cut[] = [];
   for (let i = 0; i < count; i += 1) {
-    if (size.aggregate && !Object.hasOwn(cutoffs, i)) return null;
     const entry: unknown = cutoffs[i];
     if (!Array.isArray(entry) || entry.length !== 3) return null;
-    if (size.aggregate && !Object.hasOwn(entry, 0)) return null;
     const op: unknown = entry[0];
-    if (size.aggregate && !Object.hasOwn(entry, 1)) return null;
     const time: unknown = entry[1];
-    if (size.aggregate && !Object.hasOwn(entry, 2)) return null;
     const untimed: unknown = entry[2];
     if (typeof op !== "number" || !Number.isInteger(op) || op < 0 || op > 4) return null;
     if (typeof time !== "bigint" || typeof untimed !== "boolean") return null;
@@ -445,12 +437,9 @@ export function decodeRequest(bytes: Uint8Array, limits?: Limits): DecodeRequest
 }
 
 export function decodeRequestIn(bytes: Uint8Array, budget: Budget): DecodeRequestResult {
-  if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
-  const length = realLength(bytes);
-  budget.checkItemOctets(length, "request");
-  let input = realView(bytes, length);
-  const shared = isSharedArrayBuffer(input.buffer);
-  if (shared) input = new Uint8Array(input);
+  if (!(bytes instanceof Uint8Array)) throw new TypeError("the input must be a Uint8Array");
+  budget.checkItemOctets(bytes.length, "request");
+  const input = new Uint8Array(bytes);
 
   if (!framed(input)) return NOT_ENCODED;
   const r = new Reader(input);
@@ -498,7 +487,6 @@ export function decodeRequestIn(bytes: Uint8Array, budget: Budget): DecodeReques
   const index = r.textOrNull();
   if (index === null || !INDEXES.has(index)) return INVALID;
 
-  if (!shared) input = new Uint8Array(input);
   const decoded = decodeValuePairIn(input.subarray(r.position), undefined, budget);
   if (!decoded.ok) return INVALID;
   const schema = keySchema(index, decoded.value);

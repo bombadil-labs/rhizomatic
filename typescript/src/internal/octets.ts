@@ -1,28 +1,6 @@
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-
-export function realLength(b: Uint8Array): number {
-  return Reflect.get(Uint8Array.prototype, "length", b) as number;
-}
-
-export function realView(b: Uint8Array, length: number = realLength(b)): Uint8Array {
-  const buffer = Reflect.get(Uint8Array.prototype, "buffer", b) as ArrayBufferLike;
-  const offset = Reflect.get(Uint8Array.prototype, "byteOffset", b) as number;
-  return new Uint8Array(buffer, offset, length);
-}
-
-export function extent(x: unknown): number | null {
-  return isUint8Array(x) ? realLength(x) : null;
-}
-
-export function owned(x: unknown, length: number): Uint8Array {
-  return new Uint8Array(realView(x as Uint8Array, length));
-}
-
-export function suppliedView(x: unknown, what: string): Uint8Array {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer = Reflect.get(Uint8Array.prototype, "buffer", x) as ArrayBufferLike;
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) throw new TypeError(`${what} is detached`);
-  return realView(x);
+export function requireBytes(x: unknown, what: string): Uint8Array {
+  if (!(x instanceof Uint8Array)) throw new TypeError(`${what} must be a Uint8Array`);
+  return x;
 }
 
 export const copy = (b: Uint8Array): Uint8Array => new Uint8Array(b);

@@ -91,8 +91,8 @@ export function declared(b: Build, parameters: unknown, program: boolean): Decla
 /** The tag and length of an instruction, whose operands are still unread. */
 export function instruction(item: unknown): { readonly item: readonly unknown[]; readonly tag: unknown; readonly length: number } {
   if (!Array.isArray(item)) throw new Invalid();
-  const length: number = item.length;
-  if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
+  const length = item.length;
+  if (length < 1) throw new Invalid();
   return { item, tag: item[0], length };
 }
 
@@ -145,7 +145,6 @@ export abstract class SyntaxReader {
 
   /** A supplied count of operands, each at least one step, checked before any is read. */
   requireOccurrences(count: number): void {
-    if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
     if (count > this.b.budget.steps) this.b.budget.step(count);
   }
 

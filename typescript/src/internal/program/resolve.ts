@@ -1,6 +1,5 @@
 // Root pin and import resolution: spec/alg2/11-program-bytes.md §6 and 09-programs.md §4.
 
-import { isUint8Array } from "node:util/types";
 import { sha256 } from "../../assertion.ts";
 import { compareBytes, itemEnd } from "../../restricted.ts";
 import { Budget } from "../budget.ts";
@@ -12,7 +11,6 @@ import {
   at, checkTree, decodeTree, DOMAIN, Fault, GENERATION, type ImportHook, isName, isPin, prefixed,
   PROFILE, ROOT,
 } from "./check.ts";
-import { arrayLength } from "./binding.ts";
 
 /** One reached pin: no resolution, or the single matching item, framed once and decoded once. */
 interface Resolved {
@@ -30,28 +28,15 @@ interface Resolved {
 
 class EncodingFault {}
 
-/** Own entries of a host array, each read once. A hole or inherited entry throws TypeError. */
-function hostArray(array: unknown, what: string): { readonly n: number; readonly get: (i: number) => unknown } {
-  if (!Array.isArray(array)) throw new TypeError(`${what} must be an array`);
-  const n = arrayLength(array);
-  return {
-    n,
-    get(i: number) {
-      if (!Object.hasOwn(array, i)) throw new TypeError(`${what} has a missing entry`);
-      return array[i];
-    },
-  };
-}
-
 function resolve(
   rootPin: unknown,
   lookup: unknown,
   budget: Budget,
   pinOf: ((bytes: Uint8Array) => Uint8Array) | null,
 ): ResolveProgramResult | { readonly ok: true; readonly graph: null } {
-  if (!isUint8Array(rootPin) || Reflect.get(Uint8Array.prototype, "length", rootPin) !== 32) throw new TypeError("the root pin is a 32-octet Uint8Array");
+  if (!(rootPin instanceof Uint8Array) || rootPin.length !== 32) throw new TypeError("the root pin is a 32-octet Uint8Array");
   if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
-  const root = new Uint8Array(new Uint8Array(Reflect.get(Uint8Array.prototype, "buffer", rootPin), Reflect.get(Uint8Array.prototype, "byteOffset", rootPin), 32));
+  const root = new Uint8Array(rootPin);
   const table = new Map<string, Resolved>();
   const key = (pin: Uint8Array) => Buffer.from(pin.buffer, pin.byteOffset, 32).toString("latin1");
 
@@ -61,18 +46,15 @@ function resolve(
     const known = table.get(k);
     if (known !== undefined) return known;
     budget.step(1);
-    const answer: unknown = Reflect.apply(lookup as (pin: Uint8Array) => unknown, undefined, [pin.slice()]);
-    const entries = hostArray(answer, "a lookup answer");
-    budget.spendCandidates(entries.n);
+    const answer: unknown = (lookup as (pin: Uint8Array) => unknown)(pin.slice());
+    if (!Array.isArray(answer)) throw new TypeError("a lookup answer must be an array");
+    budget.spendCandidates(answer.length);
     const copies: Uint8Array[] = [];
-    for (let i = 0; i < entries.n; i += 1) {
-      const view = entries.get(i);
-      if (!isUint8Array(view)) throw new TypeError("a candidate is a Uint8Array");
-      const length: number = Reflect.get(Uint8Array.prototype, "length", view);
-      budget.spendSuppliedOctets(length);
-      const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", view);
-      const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", view);
-      copies.push(new Uint8Array(new Uint8Array(buffer, offset, length)));
+    for (let i = 0; i < answer.length; i += 1) {
+      const view: unknown = answer[i];
+      if (!(view instanceof Uint8Array)) throw new TypeError("a candidate is a Uint8Array");
+      budget.spendSuppliedOctets(view.length);
+      copies.push(new Uint8Array(view));
     }
     // Collapse equal copies; any unequal pair leaves the pin nonunique. Never pick a winner.
     let status: Resolved["status"] = copies.length === 0 ? "missing" : "matching";

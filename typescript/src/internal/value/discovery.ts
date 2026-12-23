@@ -13,15 +13,13 @@ import {
 } from "./types.ts";
 import { mergeSort, resultSet } from "./group.ts";
 import { receivedRows } from "./union.ts";
-import { extent } from "../octets.ts";
 
 export function setOf(value: { readonly type: Ty }, of: Ty): boolean {
   return value.type.k === SET && typeEqual((value.type as { of: Ty }).of, of);
 }
 
-/** The real view length decides, not a caller's own `length`. */
 export function requireAddress(x: unknown): asserts x is Uint8Array {
-  if (extent(x) !== 32) throw new TypeError("a Ref address is 32 octets");
+  if (!(x instanceof Uint8Array) || x.length !== 32) throw new TypeError("a Ref address is 32 octets");
 }
 
 /** Fresh copies of the Refs of a checked Set({ref Ref}), in Set order. Anything else throws TypeError. */
@@ -110,14 +108,12 @@ export function reachedRefs(seeds: Value, found: readonly Uint8Array[], budget: 
   const s = open(seeds);
   if (!setOf(s, SEED_TY)) throw new TypeError("the seeds must be a Set({ref Ref})");
   if (!Array.isArray(found)) throw new TypeError("the further Refs must be an array");
-  const n: unknown = found.length;
-  if (typeof n !== "number" || !Number.isInteger(n) || n < 0) throw new TypeError("invalid array length");
+  const n = found.length;
   const old = s.payload as readonly (readonly P[])[];
   budget.checkValueNodes(reachedNodes(old.length + n), "reached set");
   if (n === 0) return seeds;
   const refs: Uint8Array[] = [];
   for (let i = 0; i < n; i += 1) {
-    if (!Object.hasOwn(found, i)) throw new TypeError("a reached Ref is missing");
     const x: unknown = found[i];
     requireAddress(x);
     refs.push(new Uint8Array(x));
@@ -164,13 +160,11 @@ export function buildPointerUnion(empty: Value, responses: readonly Value[], bud
   if (!typeEqual((ty as { of: Ty }).of, POINTER_TY)) throw new TypeError("the result type must be Set(Pointer)");
   const ptr = (ty as { of: Ty }).of;
   if (!Array.isArray(responses)) throw new TypeError("the responses must be an array");
-  const count: unknown = responses.length;
-  if (typeof count !== "number" || !Number.isInteger(count) || count < 0) throw new TypeError("invalid array length");
+  const count = responses.length;
   budget.checkKeyColumns(count);
   const sets: (readonly (readonly P[])[])[] = new Array(count);
   const sizes = new Uint32Array(count);
   for (let d = 0; d < count; d += 1) {
-    if (!Object.hasOwn(responses, d)) throw new TypeError("a response is missing");
     const x: unknown = responses[d];
     if (typeof x !== "object" || x === null || !isChecked(x)) throw new TypeError("each response must be a checked Value");
     const r = open(x);

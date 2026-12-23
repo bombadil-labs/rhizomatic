@@ -1,6 +1,5 @@
 // Expanded type checking and checked value construction: spec/alg2/01-values.md §1.
 
-import { isUint8Array } from "node:util/types";
 import { reducedWithWidths, width } from "../assertion.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import {
@@ -8,7 +7,6 @@ import {
   SCALARS, SET, TARGET, TUPLE, type Ty, typeLevels, typeNodes, type Value,
 } from "./rep.ts";
 import { compareText, element, findName } from "./order.ts";
-import { realLength, realView } from "../octets.ts";
 
 export type MakeResult =
   | { readonly ok: true; readonly value: Value }
@@ -71,15 +69,14 @@ export class Build {
 
   /** A private copy, taken once per buffer object in this construction. */
   bytes(value: unknown, required?: number): Uint8Array {
-    if (!isUint8Array(value)) throw new Invalid();
+    if (!(value instanceof Uint8Array)) throw new Invalid();
     const seen = this.buffers.get(value);
     if (seen !== undefined) {
       if (required !== undefined && seen.length !== required) throw new Invalid();
       return seen;
     }
-    const length = realLength(value);
-    if (required !== undefined && length !== required) throw new Invalid();
-    const copy = new Uint8Array(realView(value, length));
+    if (required !== undefined && value.length !== required) throw new Invalid();
+    const copy = new Uint8Array(value);
     this.buffers.set(value, copy);
     return copy;
   }
@@ -120,16 +117,15 @@ function shape(value: unknown, expected: readonly string[]): Record<string, unkn
   if (!isObject(value)) throw new Invalid();
   const keys = Object.keys(value);
   if (keys.length !== expected.length || keys.some((key) => !expected.includes(key))) throw new Invalid();
-  const out: Record<string, unknown> = Object.create(null);
+  const out: Record<string, unknown> = {};
   for (const key of expected) if (key !== "kind") out[key] = value[key];
   return out;
 }
 
-/** A sequence whose count is read once and fits the remaining nodes before any child is visited. */
+/** A sequence whose count fits the remaining nodes before any child is visited. */
 export function sequence(b: Build, value: unknown): { items: readonly unknown[]; count: number } {
   if (!Array.isArray(value)) throw new Invalid();
   const count = value.length;
-  if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
   b.requireNodes(count);
   return { items: value, count };
 }

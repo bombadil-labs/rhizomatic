@@ -3,7 +3,6 @@ import { isRequest, requestOctets, type Request } from "../request.ts";
 import { Budget } from "./budget.ts";
 import { snapshotRoster, type Entry, type Lookup, type RosterEntry } from "./coverage.ts";
 import { snapshotResponse, type Supplied } from "./response.ts";
-import { arrayLength } from "./host.ts";
 
 /** A probe demand: the caller's expected checked q, its independently chosen roster and lookup. */
 export interface ProbeDemand {
@@ -35,7 +34,7 @@ export interface Snap {
 
 export function snapshot(demands: unknown, budget: Budget): Snap[] {
   if (!Array.isArray(demands)) throw new TypeError("the demands must be an array");
-  const count = arrayLength(demands);
+  const count = demands.length;
   budget.spendKeyColumns(count);
   const snaps: Snap[] = [];
   for (let i = 0; i < count; i += 1) {
@@ -50,7 +49,7 @@ export function snapshot(demands: unknown, budget: Budget): Snap[] {
     const entries = snapshotRoster(fields.roster, budget);
     const lookup: unknown = fields.lookup;
     if (typeof lookup !== "function") throw new TypeError("the lookup must be a function");
-    const supplied = mode === "strict" ? snapshotResponse(fields.response, () => fields.candidates, budget) : null;
+    const supplied = mode === "strict" ? snapshotResponse(fields.response, fields.candidates, budget) : null;
     snaps.push({ mode, request, entries, lookup: lookup as Lookup, supplied });
   }
   return snaps;

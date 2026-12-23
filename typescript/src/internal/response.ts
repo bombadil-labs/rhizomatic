@@ -8,8 +8,7 @@ import { inspectValue, type Value, type ValueInput } from "../value.ts";
 import { decodeValueIn } from "./value/bytes.ts";
 import { Budget } from "./budget.ts";
 import { Encounters } from "./identity.ts";
-import { extent, latin1, owned } from "./octets.ts";
-import { arrayLength } from "./host.ts";
+import { latin1 } from "./octets.ts";
 
 const PROOF_MEDIA = "application/cbor";
 
@@ -168,28 +167,25 @@ export interface Supplied {
 
 export function snapshotResponse(
   response: unknown,
-  readCandidates: () => unknown,
+  candidates: unknown,
   budget: Budget,
 ): Supplied {
   let input: Uint8Array | null = null;
   if (response !== null) {
-    const length = extent(response);
-    if (length === null) throw new TypeError("the response must be a Uint8Array or an explicit null");
-    budget.checkItemOctets(length, "response");
-    budget.spendSuppliedOctets(length);
-    input = owned(response, length);
+    if (!(response instanceof Uint8Array)) throw new TypeError("the response must be a Uint8Array or an explicit null");
+    budget.checkItemOctets(response.length, "response");
+    budget.spendSuppliedOctets(response.length);
+    input = new Uint8Array(response);
   }
-  const candidates = readCandidates();
   if (!Array.isArray(candidates)) throw new TypeError("the candidates must be an array");
-  const count = arrayLength(candidates);
+  const count = candidates.length;
   budget.spendCandidates(count);
   const copies: Uint8Array[] = [];
   for (let i = 0; i < count; i += 1) {
     const entry: unknown = candidates[i];
-    const length = extent(entry);
-    if (length === null) throw new TypeError("each candidate must be a Uint8Array");
-    budget.spendSuppliedOctets(length);
-    copies.push(owned(entry, length));
+    if (!(entry instanceof Uint8Array)) throw new TypeError("each candidate must be a Uint8Array");
+    budget.spendSuppliedOctets(entry.length);
+    copies.push(new Uint8Array(entry));
   }
   return { input, copies };
 }

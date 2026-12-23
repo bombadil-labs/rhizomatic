@@ -152,8 +152,8 @@ interface Supplied { readonly name: string; readonly value: Value; readonly type
 
 export function readBindings(bindings: unknown, decls: Declarations): readonly Supplied[] | undefined {
   if (!Array.isArray(bindings)) throw new TypeError("bindings must be a sequence of [name, Value]");
-  const count: number = bindings.length;
-  if (!Number.isSafeInteger(count) || count < 0 || count > decls.names.length) return undefined;
+  const count = bindings.length;
+  if (count > decls.names.length) return undefined;
   let malformed = false;
   const supplied: Supplied[] = [];
   for (let i = 0; i < count; i += 1) {

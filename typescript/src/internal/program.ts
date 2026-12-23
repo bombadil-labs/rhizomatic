@@ -28,8 +28,8 @@ import {
 } from "./program/state.ts";
 import { at, GENERATION, prefixed, PROFILE, ROOT } from "./program/check.ts";
 import {
-  arrayLength, type Assigned, basisLevel, type Binding, type BoundRoot, type CallHook,
-  type ContextColumn, type Decision, ownEntries, replayLevel, type Restricted, type RootHook,
+  type Assigned, basisLevel, type Binding, type BoundRoot, type CallHook,
+  type ContextColumn, type Decision, replayLevel, type Restricted, type RootHook,
   type RootLevel, rootLevel, snapshotAssignments, snapshotContextColumns, snapshotRestrictions,
 } from "./program/binding.ts";
 import {
@@ -306,29 +306,37 @@ function execute(
   const at0: bigint | null = clock === "missing" ? null : (clock as bigint | null);
 
   const supplied: { readonly name: string; readonly value: Value }[] = [];
-  for (const entry of ownEntries(args, budget, "the arguments")) {
-    if (!Array.isArray(entry) || arrayLength(entry) !== 2 || !Object.hasOwn(entry, 0)) {
+  if (!Array.isArray(args)) throw new TypeError("the arguments must be an array");
+  budget.step(args.length);
+  for (let i = 0; i < args.length; i += 1) {
+    const entry: unknown = args[i];
+    if (!Array.isArray(entry) || entry.length !== 2) {
       throw new TypeError("an argument is a [name, Value] pair");
     }
     const name: unknown = entry[0];
-    if (!Object.hasOwn(entry, 1)) throw new TypeError("an argument is missing its value");
     const value: unknown = entry[1];
     if (typeof name !== "string") throw new TypeError("an argument name is Text");
     if (!isValue(value)) throw new TypeError("an argument is a checked Value");
     supplied.push({ name, value });
   }
   const labels: string[] = [];
-  for (const label of ownEntries(selection, budget, "the selection")) {
+  if (!Array.isArray(selection)) throw new TypeError("the selection must be an array");
+  budget.step(selection.length);
+  for (let i = 0; i < selection.length; i += 1) {
+    const label: unknown = selection[i];
     if (typeof label !== "string") throw new TypeError("a selected label is Text");
     labels.push(label);
   }
   // An observed run: the candidate list, bounded before any entry is read, then the level.
   const observe = binding.kind === "context" ? binding.observe : null;
   const designations: string[] = [];
-  const root = binding.kind === "context" && Object.hasOwn(binding, "root") ? binding.root ?? null : null;
+  const root = binding.kind === "context" ? binding.root ?? null : null;
   let level: RootLevel = "answer";
   if (observe !== null) {
-    for (const label of ownEntries(observe.candidates, budget, "the candidates")) {
+    if (!Array.isArray(observe.candidates)) throw new TypeError("the candidates must be an array");
+    budget.step(observe.candidates.length);
+    for (let i = 0; i < observe.candidates.length; i += 1) {
+      const label: unknown = observe.candidates[i];
       if (typeof label !== "string") throw new TypeError("a candidate label is Text");
       designations.push(label);
     }
@@ -338,7 +346,7 @@ function execute(
   }
   const columns: unknown = binding.kind === "columns" ? binding.columns : binding.table;
   if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
-  const width = arrayLength(columns);
+  const width = columns.length;
   budget.checkKeyColumns(width);
   const assigned = binding.kind !== "columns" ? snapshotAssignments(binding.assignments, width, budget) : null;
   // A context: the restrictions, the decision function, then each column's metadata once.
@@ -827,13 +835,7 @@ function execute(
   // the root union members plus the members retained by restrictions.
   const answering = new Set<number>();
   for (const slot of demandedSlots) for (const c of slot) answering.add(c);
-  const tableColumns = new Array<Column>(width);
-  for (let j = 0; context === null && j < width; j += 1) {
-    Object.defineProperty(tableColumns, j, { get() {
-      if (!Object.hasOwn(columns, j)) throw new TypeError("a column is missing");
-      return (columns as unknown[])[j];
-    } });
-  }
+  const tableColumns: readonly Column[] = context === null ? (columns as readonly Column[]) : [];
   const checkedColumns = context === null ? null : { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects };
   const evaluator = programEvaluator(budget);
   const ordinary = corrections === 0 && discoveries === 0 && probes === 0;

@@ -13,7 +13,7 @@ import {
   type ResultSite,
 } from "./result.ts";
 import { headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
-import { sameOctets, suppliedView } from "./octets.ts";
+import { requireBytes, sameOctets } from "./octets.ts";
 import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
 
 /** The six change relations in wire order. */
@@ -156,7 +156,7 @@ const PROFILE = "preview.1";
 
 /** An owned copy of a 32-octet pin, taken when read. */
 function pinOf(x: unknown, what: string): Uint8Array {
-  const e = suppliedView(x, what);
+  const e = requireBytes(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
   return new Uint8Array(e);
 }

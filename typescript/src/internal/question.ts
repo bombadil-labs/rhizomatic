@@ -14,7 +14,7 @@ import { prefixRevision, type Request } from "../request.ts";
 import { sizeKeyQuestion } from "./request.ts";
 import { isRecordValue, isValue, type Value } from "../value.ts";
 import { sameCanonical } from "./value/row-match.ts";
-import { compareOctets, sameOctets, suppliedView } from "./octets.ts";
+import { compareOctets, requireBytes, sameOctets } from "./octets.ts";
 import { position } from "./host.ts";
 
 interface DescriptionState {
@@ -97,7 +97,7 @@ export function beginQuestion(
   budget: Budget,
   expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown, context: unknown,
 ): Begun | null {
-  const want = suppliedView(expected, "an expected Replay digest");
+  const want = requireBytes(expected, "an expected Replay digest");
   if (want.length !== 32) throw new TypeError("an expected Replay digest has exactly 32 octets");
   const digest = new Uint8Array(want);
   if (!isReplayItem(replay) || replayItemKind(replay) !== "replay") throw new TypeError("expected a Replay item");
