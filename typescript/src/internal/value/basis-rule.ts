@@ -176,7 +176,7 @@ interface CalculationVisit {
 const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byteOffset, ref.length).toString("latin1");
 
 export function calculationRules(budget: Budget) {
-  return Object.freeze({
+  return {
     bind(plan: CheckedRule, bindings: readonly Binding[] | SharedBindings, sparse: boolean, relations: readonly Value[] = []) {
       const p = openRule(plan);
       let reads: Node[] | undefined;
@@ -212,7 +212,7 @@ export function calculationRules(budget: Budget) {
       // One fresh session per bound correction instance: each site's relation index is built on the site's
       // first visit and shared by every later pair of this correction alone.
       const session = newSession(p);
-      return Object.freeze({
+      return {
         /** Materializes bound parameters in name order on inspection without copying per correction during run. */
         parameters: () => presentBindings(p.decls.names, values),
         /** The first flat site of each test, then the total. */
@@ -282,7 +282,7 @@ export function calculationRules(budget: Budget) {
             // the caller's reads of this pair, each Value borrowed as it is, in field order.
             let payload: readonly P[];
             if (shape.mask === 0) {
-              payload = Object.freeze<P[]>([sources[g]!, target]);
+              payload = [sources[g]!, target] as P[];
             } else {
               const fields = hooks.fields(g, sources[g]!);
               const out: P[] = [sources[g]!];
@@ -295,7 +295,7 @@ export function calculationRules(budget: Budget) {
                 if (v.type !== ENDPOINT_TYPES[e] && !typeEqual(ENDPOINT_TYPES[e]!, v.type)) throw new Error(`${ENDPOINTS[e]} has its field type`);
                 out.push(v.payload);
               }
-              payload = Object.freeze(out);
+              payload = out;
             }
             const nodes = typeNodes(shape.ty) + payloadNodes(shape.ty, payload);
             budget.checkValueNodes(nodes, "resolved pair");
@@ -306,22 +306,22 @@ export function calculationRules(budget: Budget) {
               if (rows === null) throw new Error("a pointer site has its calculation source");
             }
             const judged = judge(p, params, relPayloads, payload, group.payloads.map((x) => x as readonly P[]), rows, budget, session);
-            const pair: CalculationPair = Object.freeze({
-              source: sources[g]!, pair: construct(shape.ty, payload), members: Object.freeze(group.members),
+            const pair: CalculationPair = {
+              source: sources[g]!, pair: construct(shape.ty, payload), members: group.members,
               starts: group.starts, responses: group.responses, rows: group.rows,
               outcomes: judged.outcomes, winner: judged.winner,
               disposition: judged.winner >= 0 ? p.dispositions[judged.winner]! : p.fallback, hits: judged.hits,
-            });
+            };
             calculationFound.set(pair, judged.exists);
-            calculationJudged.set(pair, Object.freeze({ params, sources: rows }));
+            calculationJudged.set(pair, { params, sources: rows });
             pairs.push(pair);
             hooks.decided(pair, g);
           }
-          return Object.freeze({ pairs: Object.freeze(pairs), rowStarts, rowPair, rowMember });
+          return { pairs: pairs, rowStarts, rowPair, rowMember };
         },
-      });
+      };
     },
-  });
+  };
 }
 
 /** The projection of one endpoint read of a calculation to its field Value, with direct links. */
@@ -356,7 +356,7 @@ export function projectCalculationRead(
       starts = Uint32Array.of(0);
       order = new Uint32Array(0);
     } else {
-      value = construct(ENDPOINT_TYPES[0]!, Object.freeze({ some: rows[0]![1]! }));
+      value = construct(ENDPOINT_TYPES[0]!, { some: rows[0]![1]! });
       starts = Uint32Array.of(0, 1);
       order = Uint32Array.of(0);
     }
@@ -375,7 +375,7 @@ export function projectCalculationRead(
       rowElements[r] = signers.length - 1;
     }
     bounds.push(n);
-    value = construct(ENDPOINT_TYPES[1]!, Object.freeze(signers));
+    value = construct(ENDPOINT_TYPES[1]!, signers);
     starts = Uint32Array.from(bounds);
     order = Uint32Array.from(sorted);
   }
@@ -399,8 +399,8 @@ export function projectCalculationSource(union: Value): CalculationSource {
   const u = open(union);
   if (!typeEqual(POINTERS_RESPONSE_TY, u.type)) throw new Error("a source read has the pointers response type");
   const rows = u.payload as readonly (readonly P[])[];
-  const payloads = Object.freeze(rows.map((r) => r[1] as readonly P[]));
-  const out: CalculationSource = Object.freeze({ pointers: Object.freeze(payloads.map((p) => construct(POINTER_TY, p))) });
+  const payloads = rows.map((r) => r[1] as readonly P[]);
+  const out: CalculationSource = { pointers: payloads.map((p) => construct(POINTER_TY, p)) };
   sourcePayloads.set(out, payloads);
   return out;
 }

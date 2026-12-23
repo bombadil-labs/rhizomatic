@@ -40,10 +40,16 @@ function discoveryOf(x: BasisCalculation, d: number): DiscoveryRun {
   return s.discoveries[position(d, s.discoveries.length)]!;
 }
 
+function copyCheckedLink(l: CheckedLink): CheckedLink {
+  return l.kind === "parameter"
+    ? { kind: "parameter", parameter: l.parameter }
+    : { kind: "instruction", instruction: l.instruction, label: l.label, port: l.port };
+}
+
 export function calculationDiscovery(x: BasisCalculation, d: number): CalculationDiscoveryFields {
   const k = discoveryOf(x, d);
   return {
-    instance: k.instance, instruction: k.instruction, operands: k.operands.slice(), slot: k.S, components: k.components.slice(), seeds: k.seeds,
+    instance: k.instance, instruction: k.instruction, operands: k.operands.map(copyCheckedLink), slot: k.S, components: k.components.slice(), seeds: k.seeds,
     roles: k.roles, reached: k.reached, value: k.union.value, visits: k.visits, roleCount: k.roleCount, first: k.first,
     demands: k.sizes.length, rows: k.union.starts.length - 1, contributions: k.union.demands.length, mode: k.mode,
     targets: k.parts === null ? k.visits : k.parts.positions.length,
@@ -90,7 +96,7 @@ export function calculationDiscoveryContributors(x: BasisCalculation, d: number,
   const k = discoveryOf(x, d);
   const r = position(row, k.union.starts.length - 1);
   const out: { use: number; row: number }[] = [];
-  for (let p = k.union.starts[r]!; p < k.union.starts[r + 1]!; p += 1) out.push(Object.freeze({ use: k.first + k.pairDemands[p]!, row: k.union.rows[p]! }));
+  for (let p = k.union.starts[r]!; p < k.union.starts[r + 1]!; p += 1) out.push({ use: k.first + k.pairDemands[p]!, row: k.union.rows[p]! });
   return out;
 }
 
@@ -143,7 +149,7 @@ export interface CalculationPartsTargetFields {
 function partsTargetFields(k: DiscoveryRun, p: PartsState, v: number, t: number): CalculationPartsTargetFields {
   const g = p.targetStarts[v]! + t;
   const contributors: { use: number; row: number }[] = [];
-  for (let i = p.exposeStarts[g]!; i < p.exposeStarts[g + 1]!; i += 1) contributors.push(Object.freeze({ use: k.first + p.exposeDemands[i]!, row: p.exposeRows[i]! }));
+  for (let i = p.exposeStarts[g]!; i < p.exposeStarts[g + 1]!; i += 1) contributors.push({ use: k.first + p.exposeDemands[i]!, row: p.exposeRows[i]! });
   const w = k.components.length;
   return { visit: v, target: t, position: p.positions[g]!, contributors, first: k.first + p.visitStarts[v]! + w + t * k.roleCount * w };
 }

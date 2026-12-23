@@ -206,10 +206,10 @@ export function encodeSelectionRefusalIn(failure: unknown, budget: Budget = new 
 /** The one refusal writer: the step budget, the site table, then the octet ceiling, before any output. */
 function encodeRefusal(reason: ResultReason, local: Site, budget: Budget): PortableResult {
   budget.step(local.length);
-  const site: ResultSite = Object.freeze(local.map(([section, ordinal]) => {
+  const site: ResultSite = local.map(([section, ordinal]) => {
     if (!Number.isSafeInteger(ordinal) || ordinal < 0) throw new Error("a local site ordinal is not a nonnegative integer");
-    return Object.freeze([section, BigInt(ordinal)] as const);
-  }));
+    return [section, BigInt(ordinal)] as const;
+  });
   if (!REASONS.includes(reason) || !siteFits(reason, site)) throw new Error(`a local ${reason} refusal has a site outside 12 §1`);
   let size = 1 + textSize(DOMAIN) + 1 + textSize(PROFILE) + textSize("refusal") + textSize(reason) + headSize(site.length);
   for (const [section, ordinal] of site) size += 1 + textSize(section) + integerSize(ordinal);
@@ -218,18 +218,18 @@ function encodeRefusal(reason: ResultReason, local: Site, budget: Budget): Porta
   for (const [section, ordinal] of site) w.head(4, 2).text(section).integer(ordinal);
   const bytes = w.finish();
   if (bytes.length !== size) throw new Error("a refusal's size disagrees with its encoding");
-  return constructResult(Object.freeze({
+  return constructResult({
     form: "refusal", bytes, digest: sha256(bytes), answer: null, candidates: null, outputs: null, reason, site,
-  }));
+  });
 }
 
 /** Seal a success over owned bytes, hashing them once. */
 function sealed(form: "answer" | "candidates", bytes: Uint8Array, records: readonly (readonly RecordField[])[], outputs: readonly [number, number]): PortableResult {
-  const freeze = (fields: readonly RecordField[]) => Object.freeze(fields.map((f) => Object.freeze({ label: f.label, value: f.value })));
-  return constructResult(Object.freeze({
+  const freeze = (fields: readonly RecordField[]) => fields.map((f) => ({ label: f.label, value: f.value }));
+  return constructResult({
     form, bytes, digest: sha256(bytes), answer: freeze(records[0]!), candidates: form === "candidates" ? freeze(records[1]!) : null,
-    outputs: Object.freeze([outputs[0], outputs[1]] as const), reason: null, site: null,
-  }));
+    outputs: [outputs[0], outputs[1]] as const, reason: null, site: null,
+  });
 }
 
 export function projectResultIn(result: unknown): PortableResult {
@@ -255,7 +255,7 @@ export function decodeResultIn(
   if (read.ok === false) return read;
   const digest = checkedDigest(owned);
   if (digest === null) return { ok: false, reason: "address-mismatch" };
-  return { ok: true, result: constructResult(Object.freeze({ ...read.state, bytes: item, digest })) };
+  return { ok: true, result: constructResult({ ...read.state, bytes: item, digest }) };
 }
 
 type Read =
@@ -286,7 +286,7 @@ function readItem(item: Uint8Array, budget: Budget): Read {
     if (end !== item.length) throw new Error("a framed result was not fully consumed");
     return {
       ok: true,
-      state: { form, answer: answer.fields, candidates, outputs: Object.freeze([r.position, answer.end] as const), reason: null, site: null },
+      state: { form, answer: answer.fields, candidates, outputs: [r.position, answer.end] as const, reason: null, site: null },
     };
   }
   if (form !== "refusal" || count !== 6) return INVALID;
@@ -311,9 +311,9 @@ export function readRefusal(r: Reader, budget: Budget): { reason: ResultReason; 
     if (section === null || !(SECTIONS as readonly string[]).includes(section)) return null;
     const ordinal = r.integer();
     if (ordinal === null || ordinal < 0n) return null;
-    site.push(Object.freeze([section as Section, ordinal] as const));
+    site.push([section as Section, ordinal] as const);
   }
-  const frozen = Object.freeze(site);
+  const frozen = site;
   if (!siteFits(reason as ResultReason, frozen)) return null;
   return { reason: reason as ResultReason, site: frozen };
 }

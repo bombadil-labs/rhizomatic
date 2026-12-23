@@ -649,16 +649,13 @@ describe("compare at an explicit level", () => {
 
 describe("host inputs and the execution decision", () => {
   const args = () => twinArgs(true, ONE_ROW);
-  test("the execution decision carries the level and both lists in caller order, duplicates and unknowns included; deeply frozen", () => {
+  test("the execution decision carries the level and both lists in caller order, duplicates and unknowns included", () => {
     const seen: Decision[] = [];
     const selection = ["pass", "nope", "pass"];
     const candidates = ["input", "zzz", "input", ""];
     const r = observe(TWIN_PLAN, { args: args(), labels: selection, candidates, level: "answer", decide: (d) => (seen.push(d), true) });
     assert.equal(site(r), ROOT);
     assert.deepEqual(seen, [{ kind: "execution", path: [], pin: sha(TWIN), selection, level: "answer", candidates }]);
-    const d = seen[0]!;
-    assert.ok(Object.isFrozen(d) && Object.isFrozen(d.path) && Object.isFrozen(d.selection));
-    assert.ok(d.kind === "execution" && Object.isFrozen(d.candidates));
   });
   test("execution first: a denial wins over a bad designation and walks nothing; designations precede parameter faults", () => {
     const seen: Decision[] = [];

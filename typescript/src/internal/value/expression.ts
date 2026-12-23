@@ -104,11 +104,11 @@ function declarations(b: Build, input: unknown, program = false): Declarations {
   for (let i = 1; i < read.length; i += 1) {
     if (compareText(read[i - 1]!.name, read[i]!.name) === 0) throw new Invalid();
   }
-  return Object.freeze({
-    names: Object.freeze(read.map((d) => d.name)),
-    kinds: Object.freeze(read.map((d) => d.kind)),
-    types: Object.freeze(read.map((d) => d.type)),
-  });
+  return {
+    names: read.map((d) => d.name),
+    kinds: read.map((d) => d.kind),
+    types: read.map((d) => d.type),
+  };
 }
 
 export abstract class SyntaxReader {
@@ -231,7 +231,7 @@ export class Compile extends SyntaxReader {
 }
 
 function node(op: number, ty: Ty, kids: readonly Node[], at = 0, p: P = NONE, size = 0): Node {
-  return Object.freeze({ op, ty, kids: Object.freeze(kids), at, p, size });
+  return { op, ty, kids: kids, at, p, size };
 }
 
 function constructed(ty: Ty, kids: readonly Node[], budget: Budget, op = X_RECORD, at = 0): Node {
@@ -328,7 +328,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       });
       const ty: Ty = kids.length === 0
         ? emptyRecord()
-        : Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(kids.map((k) => k.ty)) });
+        : { k: RECORD, names: names, types: kids.map((k) => k.ty) };
       result = constructed(ty, kids, c.b.budget);
       break;
     }
@@ -336,7 +336,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(2);
       const kids = c.items(form[1], (item) => compile(c, item, level + 1));
       if (kids.length === 0) throw new Invalid();
-      result = constructed(Object.freeze({ k: TUPLE, types: Object.freeze(kids.map((k) => k.ty)) }), kids, c.b.budget);
+      result = constructed({ k: TUPLE, types: kids.map((k) => k.ty) }, kids, c.b.budget);
       break;
     }
     case "field": {
@@ -440,7 +440,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       });
       // The inferred collection type, its wrapper included, even with no items.
       const list = tag === "list";
-      result = constructed(Object.freeze({ k: list ? LIST : SET, of }), kids, c.b.budget, list ? X_LIST : X_SET);
+      result = constructed({ k: list ? LIST : SET, of }, kids, c.b.budget, list ? X_LIST : X_SET);
       break;
     }
     case "case": {
@@ -580,7 +580,7 @@ function selected(c: Compile, of: Node, selector: unknown): Node {
 function siteNode(c: Compile, site: Site): Node {
   if (site.predicate.ty.k !== BOOL.k) throw new Invalid();
   const result = node(X_RULE_SITE, BOOL, [], c.sites!.length);
-  c.sites!.push(Object.freeze(site));
+  c.sites!.push(site);
   c.kinds.push(site.kind);
   return result;
 }

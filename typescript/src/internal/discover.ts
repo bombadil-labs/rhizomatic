@@ -123,7 +123,7 @@ export function indexParts(r: PartsRanges, width: number, sizes: Uint32Array): P
   }
   if (next !== rowTargets.length) throw new Error("every pointers row exposes one target");
   rowStarts[visits * width] = next;
-  return Object.freeze({ ...r, demandVisit, rowStarts, rowTargets });
+  return { ...r, demandVisit, rowStarts, rowTargets };
 }
 
 export function partitionMisses(parts: PartsState | null, width: number, misses: Uint32Array | readonly number[]) {
@@ -134,5 +134,5 @@ export function partitionMisses(parts: PartsState | null, width: number, misses:
     const first = parts.visitStarts[parts.demandVisit[d]!]!;
     (d - first < width ? pointers : incoming).push(d);
   }
-  return Object.freeze({ pointers: Object.freeze(pointers), incoming: Object.freeze(incoming) });
+  return { pointers: pointers, incoming: incoming };
 }

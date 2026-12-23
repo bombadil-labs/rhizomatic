@@ -201,7 +201,7 @@ function checkRuleIn(
       c.sites = [];
       const root = compile(c, snapshots[i], 1);
       if (root.ty.k !== BOOL.k) throw new Invalid();
-      const own = Object.freeze(c.sites);
+      const own = c.sites;
       c.sites = undefined;
       roots.push(root);
       sites.push(own);
@@ -211,20 +211,20 @@ function checkRuleIn(
     const flat = Uint8Array.from(c.kinds);
     return {
       ok: true,
-      plan: makeRule(Object.freeze({
+      plan: makeRule({
         decls,
-        roots: Object.freeze(roots),
-        dispositions: Object.freeze(dispositions),
-        sites: Object.freeze(sites),
-        base: Object.freeze(base),
+        roots: roots,
+        dispositions: dispositions,
+        sites: sites,
+        base: base,
         kinds: flat,
         matching: flat.includes(MATCHING_SITE),
         // A correlate site needs pointers(source) too, even with an empty relation, and never the group.
         pointers: flat.includes(POINTER_SITE) || flat.includes(CORRELATE_SITE),
         fallback,
         shape,
-        operands: Object.freeze(r.operands.slice()),
-      })),
+        operands: r.operands.slice(),
+      }),
     };
   }, budget);
 }
@@ -288,17 +288,17 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
       break;
     case "record":
       arity(2);
-      out = [tag, Object.freeze(r.items(form[1], (field) => {
+      out = [tag, r.items(form[1], (field) => {
         const pair = operandPair(field);
         const name = primitive(pair[0]);
-        return Object.freeze([name, next(pair[1])]);
-      }))];
+        return [name, next(pair[1])];
+      })];
       break;
     case "tuple": {
       arity(2);
       const items = r.items(form[1], next);
       if (items.length === 0) throw new Invalid();
-      out = [tag, Object.freeze(items)];
+      out = [tag, items];
       break;
     }
     case "field": {
@@ -388,11 +388,11 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
       throw new Invalid();
   }
   r.path.delete(form);
-  return Object.freeze(out);
+  return out;
 }
 
 function relationSnap(r: Resolve, operand: unknown): Snap {
-  if (r.context === undefined) return Object.freeze([primitive(relationName(r.b, operand))]);
+  if (r.context === undefined) return [primitive(relationName(r.b, operand))];
   const checked = r.operand!(operand);
   if (checked === null) throw new Invalid();
   const ty = checked.type;
@@ -400,7 +400,7 @@ function relationSnap(r: Resolve, operand: unknown): Snap {
   const size = typeNodes(ty);
   r.b.consumeNodes(size);
   r.operands.push(ty);
-  return Object.freeze([r.operands.length - 1]);
+  return [r.operands.length - 1];
 }
 
 /** The resolved pair of a checked rule: its exact record type and the selected endpoint names in
@@ -555,7 +555,7 @@ export function relationPayloads(
     values.push(x as Value);
     payloads.push(opened.payload);
   }
-  return { values: Object.freeze(values), payloads: Object.freeze(payloads) };
+  return { values: values, payloads: payloads };
 }
 
 /** The declared name and row type of a site's relation. A program rule's relation operand has the

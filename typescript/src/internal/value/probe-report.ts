@@ -73,10 +73,10 @@ export function sameElement(set: Value, position: number, x: Value): boolean {
 /** The report type: Set of {component Text, disposition Text, key R, qualification Text}. */
 function reportType(key: Ty): Ty {
   const text = SCALARS[2]!;
-  return Object.freeze({
+  return {
     k: SET,
-    of: Object.freeze({ k: RECORD, names: REPORT_FIELDS, types: Object.freeze([text, text, key, text]) }),
-  });
+    of: { k: RECORD, names: REPORT_FIELDS, types: [text, text, key, text] },
+  };
 }
 
 /** Builds probe report Set from codes[i * c + j] = disposition * 4 + qualification (0 = complete, 1 = unavailable; qual 0..2). Emits in whole-row order without sorting. */
@@ -116,14 +116,14 @@ export function buildReports(
         const d = i * c + j;
         const code = codes[d]!;
         if (code >> 2 !== disposition) continue;
-        rows[r] = Object.freeze<P[]>([name, DISPOSITIONS[disposition]!, items[i]!, QUALIFICATIONS[code & 3]!]);
+        rows[r] = [name, DISPOSITIONS[disposition]!, items[i]!, QUALIFICATIONS[code & 3]!] as P[];
         demands[r] = d;
         r += 1;
       }
     }
   }
   if (r !== k * c) throw new Error("every demand gives exactly one report");
-  const payload = Object.freeze(rows);
+  const payload = rows;
   if (typeNodes(ty) + payloadNodes(ty, payload) !== nodes) throw new Error("report size disagrees with its rows");
   return { value: construct(ty, payload), demands, nodes };
 }

@@ -345,7 +345,7 @@ function readScope(
     if (typeof op !== "number" || !Number.isInteger(op) || op < 0 || op > 4) return null;
     if (typeof time !== "bigint" || typeof untimed !== "boolean") return null;
     size.add(3 + integerSize(time));
-    const cut = Object.freeze({ op: op === 0 ? 0 : op, time, untimed });
+    const cut = { op: op === 0 ? 0 : op, time, untimed };
     if (i > 0 && compareCuts(cuts[i - 1]!, cut) >= 0) return null;
     cuts.push(cut);
   }
@@ -408,19 +408,19 @@ export function makeRequest(input: RequestInput, limits?: Limits): MakeRequestRe
   return {
     ok: true,
     request: construct(
-      Object.freeze({
+      {
         bytes: out.bytes,
         source: spans[0],
         revision: spans[1],
         boundary: spans[2],
-        cutoffs: Object.freeze(cuts),
+        cutoffs: cuts,
         at,
         scope,
         index: index as IndexName,
         key,
         schema,
         row: INDEXES.get(index)!.row,
-      }),
+      },
     ),
   };
 }
@@ -467,7 +467,7 @@ export function decodeRequestIn(bytes: Uint8Array, budget: Budget): DecodeReques
     if (time === null) return INVALID;
     const untimed = r.bool();
     if (untimed === null) return INVALID;
-    const cut = Object.freeze({ op, time, untimed });
+    const cut = { op, time, untimed };
     if (i > 0 && compareCuts(cuts[i - 1]!, cut) >= 0) return INVALID;
     cuts.push(cut);
   }
@@ -490,19 +490,19 @@ export function decodeRequestIn(bytes: Uint8Array, budget: Budget): DecodeReques
   return {
     ok: true,
     request: construct(
-      Object.freeze({
+      {
         bytes: input,
         source,
         revision,
         boundary,
-        cutoffs: Object.freeze(cuts),
+        cutoffs: cuts,
         at,
         scope,
         index: index as IndexName,
         key: decoded.value,
         schema,
         row: INDEXES.get(index)!.row,
-      }),
+      },
     ),
   };
 }

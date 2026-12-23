@@ -133,24 +133,24 @@ function checkSummaryIn(
       types[slots[i]!] = tag === "count"
         ? NUMBER
         : tag === "collect"
-          ? Object.freeze({ k: SET, of: terms[i]!.ty })
+          ? { k: SET, of: terms[i]!.ty }
           : tag === "list"
-            ? Object.freeze({ k: LIST, of: terms[i]!.ty })
+            ? { k: LIST, of: terms[i]!.ty }
             : tag === "first"
               ? optionOf(inputRow)
               : OPTION_NUMBER;
     }
-    const result: Ty = Object.freeze({
+    const result: Ty = {
       k: SET,
-      of: Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) }),
-    });
+      of: { k: RECORD, names: names, types: types },
+    };
     typeFits(result, b.budget);
     return {
       ok: true,
-      summary: makeSummary(Object.freeze({
+      summary: makeSummary({
         decls, domainAt, inputAt, key, root, reducers, tags, terms, orders, ordered, orderOrdinals, slots, numeric, collects, ordinals,
         keyAt, result,
-      })),
+      }),
     };
   }, budget);
 }
@@ -231,26 +231,26 @@ function reducerEntries(
     tags[i] = tag;
   }
   return {
-    names: Object.freeze(names),
-    tags: Object.freeze(tags),
-    terms: Object.freeze(terms),
-    orders: Object.freeze(orders),
+    names: names,
+    tags: tags,
+    terms: terms,
+    orders: orders,
     numeric,
     collects,
-    ordinals: Object.freeze(ordinals),
+    ordinals: ordinals,
     ordered,
-    orderOrdinals: Object.freeze(orderOrdinals),
+    orderOrdinals: orderOrdinals,
   };
 }
 
 function orderTerms(c: Compile, input: unknown): readonly OrderTerm[] {
-  return Object.freeze(c.items(input, (x) => {
+  return c.items(input, (x) => {
     const pair = operandPair(x);
     const node = compile(c, pair[0], 1);
     const direction: unknown = pair[1];
     if (direction !== "asc" && direction !== "desc") throw new Invalid();
-    return Object.freeze({ node, desc: direction === "desc" });
-  }));
+    return { node, desc: direction === "desc" };
+  });
 }
 
 /** The result field names in name order, "key" included, the position of "key" among them and the
@@ -280,7 +280,7 @@ function resultNames(reducers: readonly string[]): { names: string[]; keyAt: num
     slots[order[s]!] = at;
   }
   names[lo] = "key";
-  return { names, keyAt: lo, slots: Object.freeze(slots) };
+  return { names, keyAt: lo, slots: slots };
 }
 
 const summaryRun = Symbol("summary run");
@@ -591,7 +591,7 @@ export function runProgramSummary(
       env: (s) => rowEnv(params, input[sorted[from + s]!]!, budget),
     };
     const size = BigInt(group.size);
-    const count: Num = Object.freeze({ n: size, d: 1n, wn: width(size), wd: 1 });
+    const count: Num = { n: size, d: 1n, wn: width(size), wd: 1 };
     const row: P[] = new Array(r + 1);
     row[summ.keyAt] = k;
     let nodes = 1 + payloadNodes(keyTy, k);
@@ -664,7 +664,7 @@ export function runProgramSummary(
   budget.spendRunNodes(total, "run");
   return {
     ok: true,
-    run: makeSummaryRun(Object.freeze({
+    run: makeSummaryRun({
       summ,
       summary,
       bound: values,
@@ -674,17 +674,17 @@ export function runProgramSummary(
       result,
       output: payload,
       resultNodes: total,
-      inputKeys: Object.freeze(inputKeys),
+      inputKeys: inputKeys,
       sorted,
       starts,
-      requested: Object.freeze(requested),
+      requested: requested,
       membership,
       membershipVisits,
-      requests: Object.freeze(requests),
-      fields: Object.freeze(fields),
-      orderings: Object.freeze(orderings),
+      requests: requests,
+      fields: fields,
+      orderings: orderings,
       rowVisits: work.rowVisits, comparisons: work.comparisons, numericVisits: work.numericVisits,
-    })),
+    }),
   };
 }
 
@@ -744,8 +744,8 @@ function choose(
       return element(rowTy, input[position(x)]!, input[position(y)]!, budget);
     });
   }
-  const positions = order === null ? null : Object.freeze(order.map(position));
-  const links: OrderLinks = Object.freeze({ positions });
+  const positions = order === null ? null : order.map(position);
+  const links: OrderLinks = { positions };
   if (value !== undefined) {
     return { payload: sized(order === null ? values : order.map((s) => values[s]!), size), size, links, total };
   }
@@ -781,5 +781,5 @@ function collect(
     starts.push(t);
   }
   starts.push(g);
-  return { set: sized(elements, size), size, links: Object.freeze({ producers: Object.freeze(producers), starts: Object.freeze(starts) }), total };
+  return { set: sized(elements, size), size, links: { producers: producers, starts: starts }, total };
 }

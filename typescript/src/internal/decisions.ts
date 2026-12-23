@@ -52,7 +52,7 @@ export function runListedJoint(
     comparison.encounter(decided.encountered);
     if (strict !== null) comparison.encounter(strict.accepted);
     comparison.inventory(snap.request, decided.coverage);
-    positions.push(Object.freeze({ mode: snap.mode, request: snap.request, coverage: decided.coverage, response: strict?.response ?? null }));
+    positions.push({ mode: snap.mode, request: snap.request, coverage: decided.coverage, response: strict?.response ?? null });
   }
   const outcome = comparison.outcome(positions);
   if (outcome !== "passed") return { outcome, states: [] };
@@ -76,11 +76,11 @@ class Stepper {
   readonly #comparison: Comparison;
   readonly #intern: ReturnType<typeof questionIndex>;
   /** Each entry occurs once in the first table, and once in the second if it needs delivery. */
-  readonly #tables = Object.freeze({ byFirstUse: [] as SequenceEntry[], byFirstStrictUse: [] as SequenceEntry[] });
+  readonly #tables = { byFirstUse: [] as SequenceEntry[], byFirstStrictUse: [] as SequenceEntry[] };
   /** Each strict entry's one Position, to its entry number. */
   readonly #positions = new Map<Position, number>();
   /** Every logical use in the order asked: step, kind, local demand and entry. */
-  readonly #log: { step: number[]; kind: UseKind[]; demand: number[]; entry: number[] } = Object.freeze({ step: [], kind: [], demand: [], entry: [] });
+  readonly #log: { step: number[]; kind: UseKind[]; demand: number[]; entry: number[] } = { step: [], kind: [], demand: [], entry: [] };
   #steps = 0;
   #open = true;
   /** Inside one correction of a run of reads and corrections, between open and close. */
@@ -124,7 +124,7 @@ class Stepper {
   /** The checked Position of one strict entry: one per entry, shared by every later use. */
   #strictPosition(e: SequenceEntry): Position {
     if (e.coverage === null || e.response === null) throw new Error("a strict entry has coverage and a response");
-    const position: Position = Object.freeze({ mode: "strict", request: e.request, coverage: e.coverage, response: e.response });
+    const position: Position = { mode: "strict", request: e.request, coverage: e.coverage, response: e.response };
     e.position = position;
     this.#positions.set(position, e.number);
     return position;
@@ -205,15 +205,15 @@ class Stepper {
     this.#open = true;
     return {
       outcome: "passed",
-      uses: Object.freeze(uses.map((e): Use => {
+      uses: uses.map((e): Use => {
         if (e.coverage === null || !e.coverage.ok || e.coverage.coverage === null) throw new Error("a passed step holds sealed coverage");
         let response: IndividualResponse | null = null;
         if (plan.mode === "strict") {
           if (e.response === null || !e.response.ok) throw new Error("a passed strict step holds checked responses");
           response = e.response.response;
         }
-        return Object.freeze({ entry: e.number, request: e.request, coverage: e.coverage.coverage, response });
-      })),
+        return { entry: e.number, request: e.request, coverage: e.coverage.coverage, response };
+      }),
     };
   }
 

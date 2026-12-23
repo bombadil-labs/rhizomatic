@@ -48,14 +48,14 @@ export function incomingTargetKeys(roles: Value, address: Uint8Array, position: 
   budget.checkValueNodes(total, "result set");
   let target: Tgt;
   if (position === null) {
-    target = Object.freeze({ v: REF_VARIANT, p: new Uint8Array(address) });
+    target = { v: REF_VARIANT, p: new Uint8Array(address) };
   } else {
     const z = BigInt(position);
     const w = width(z);
-    const occ: Occ = Object.freeze({ address: new Uint8Array(address), position: Object.freeze({ z, w }) });
-    target = Object.freeze({ v: OCCURRENCE_VARIANT, p: occ });
+    const occ: Occ = { address: new Uint8Array(address), position: { z, w } };
+    target = { v: OCCURRENCE_VARIANT, p: occ };
   }
-  const rows = input.map((row) => Object.freeze<P[]>([row[0]!, target]));
+  const rows = input.map((row) => [row[0]!, target] as P[]);
   return resultSet(KEYS_TY, rows, total).result;
 }
 
@@ -86,8 +86,8 @@ function isResponse(ty: Ty, key: Ty): boolean {
 /** The single key {ref = Ref(address)} of a pointers request, as a checked Set({ref Ref}). */
 export function pointersKeys(address: Uint8Array): Value {
   requireAddress(address);
-  const ty: Ty = Object.freeze({ k: SET, of: SEED_TY });
-  const rows = [Object.freeze<P[]>([new Uint8Array(address)])];
+  const ty: Ty = { k: SET, of: SEED_TY };
+  const rows = [[new Uint8Array(address)] as P[]];
   return resultSet(ty, rows, reachedNodes(1)).result;
 }
 
@@ -132,7 +132,7 @@ export function reachedRefs(seeds: Value, found: readonly Uint8Array[], budget: 
   for (const t of order) {
     const ref = refs[t]!;
     while (i < old.length && compare(old[i]![0] as Uint8Array, ref) < 0) push(old[i++]!);
-    push(Object.freeze<P[]>([ref]));
+    push([ref] as P[]);
   }
   while (i < old.length) push(old[i++]!);
   return resultSet(s.type, rows, reachedNodes(rows.length)).result;

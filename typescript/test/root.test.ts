@@ -5,7 +5,7 @@ import { makeValue } from "../src/value.ts";
 import { runProgramObserved, type Decision } from "../src/program.ts";
 import { decodeInvocation, identityBytes, invocationPin } from "../src/program.ts";
 import { compareRoot, isRootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection, type RootBinding } from "../src/program.ts";
-import { selectionGraph as selectionGraphOf, selectionLinks } from "../src/program.ts";
+import { selectionGraph as selectionGraphOf, selectionLinks, selectionPath } from "../src/program.ts";
 import {
   A_DIGEST, A_PUBLISHED, A_SPEC, B_DIGEST, B_PUBLISHED, B_SPEC, C_DIGEST, C_PUBLISHED, C_SPEC, COMP_A, COMP_B, CONNECT_SPEC, E_DIGEST,
   E_PUBLISHED, E_RESTRICTION, E_SPEC, EIGHT, EIGHT_SPECS, gArg, K_PUB, ONE_PUB, rebuild, refArg, rootHex, ROSTER_1, ROSTER_2, SEVEN,
@@ -193,13 +193,23 @@ describe("invocations §6: which lab question survived the withdrawal?", () => {
 
   test("the original fifteen decisions of One, in walk order; the execution decision carries the publication", () => {
     const rec = recorder();
-    bound(lab({ decide: rec.decide }));
+    const sel = selectionOf(hex(ONE_BYTES), [hex(POLICY)], [choiceOf([], JONE, PIN.ONE)]);
+    const b1 = bound(lab({
+      selection: sel,
+      decide: (d) => {
+        rec.decide(d);
+        if (d.kind === "execution") (d.publications?.[0]?.path as bigint[] | undefined)?.push(99n);
+        return true;
+      },
+    }));
     assert.deepEqual(sites(rec.seen), ONE_SITES);
     assert.deepEqual(rec.seen[0], {
       kind: "execution", path: [], pin: PIN.ONE, selection: ["verdicts"], level: "replay", candidates: ["support"], batch: false,
-      publications: [{ path: [], ref: ONE_PUB }],
+      publications: [{ path: [99n], ref: ONE_PUB }],
     });
-    assert.ok(Object.isFrozen(rec.seen[0]) && Object.isFrozen((rec.seen[0] as { publications: object[] }).publications[0]));
+    assert.deepEqual(selectionPath(sel, 0), []);
+    const b2 = bound(lab({ selection: sel }));
+    assert.equal(hex(rootBindingBytes(b2)), hex(rootBindingBytes(b1)));
   });
 
   test("Two without a publication, One directly, edition 02, Answer with and without the designation, changes (A,M)", () => {

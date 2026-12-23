@@ -75,24 +75,24 @@ function expectationOf(input: unknown, what: string, budget: Budget): Owned {
   let refusal: PortableResult | null = null;
   if (typeof o === "string") {
     if (!STATUSES.includes(o)) throw new TypeError(`${what}'s observation is a success, a refusal or a status`);
-    observation = Object.freeze({ form: o as SideStatus });
+    observation = { form: o as SideStatus };
   } else if (isPortableResult(o)) {
     if (resultForm(o) !== "refusal") throw new TypeError(`${what}'s expected success is a level and a digest, not a result`);
     const { reason, site } = resultRefusal(o);
     budget.step(site.length);
-    const frozen: ResultSite = Object.freeze(site.map((step) => Object.freeze(step)));
-    observation = Object.freeze({ form: "refusal", reason, site: frozen });
+    const frozen: ResultSite = site.map((step) => step);
+    observation = { form: "refusal", reason, site: frozen };
     refusal = o;
   } else if (typeof o === "object" && o !== null) {
     const s = o as Record<string, unknown>;
     const level: unknown = s.level;
     if (level !== "answer" && level !== "candidates") throw new TypeError(`${what}'s expected success names "answer" or "candidates"`);
     const digest = pinOf(s.digest, `${what}'s expected digest`);
-    observation = Object.freeze({ form: level, digest });
+    observation = { form: level, digest };
   } else {
     throw new TypeError(`${what}'s observation is a success, a refusal or a status`);
   }
-  return { record: Object.freeze({ expectedPin, verdictLabel, supportLabel, unit, actualPin, observation }), refusal };
+  return { record: { expectedPin, verdictLabel, supportLabel, unit, actualPin, observation }, refusal };
 }
 
 interface Slot {
@@ -187,10 +187,10 @@ export function verifySupportIn(report: unknown, before: unknown, after: unknown
   const input = (side: Owned, result: PortableResult | null) => {
     const r = side.record;
     const o = r.observation;
-    return Object.freeze({
+    return {
       expectedPin: r.expectedPin, verdictLabel: r.verdictLabel, supportLabel: r.supportLabel, unit: r.unit, actualPin: r.actualPin,
       observation: result ?? side.refusal ?? (o.form as SideStatus),
-    });
+    };
   };
   const recomputed = compareSupportIn(input(b, results[0] ?? null), input(a, results[1] ?? null), new Budget(budget.limits));
   return sameReportBytes(report, recomputed) ? "verified" : "failed";

@@ -204,7 +204,7 @@ export function assembleReplay(parts: ReplayParts, budget: Budget): ReplayRecord
     budget.step(list.length);
     total += list.length;
     issuerStart[p + 1] = issuerStart[p]! + list.length;
-    entries.push(Object.freeze({ entry: e, demand }));
+    entries.push({ entry: e, demand });
     authorities.push(list);
   }
 
@@ -314,9 +314,9 @@ export function assembleReplay(parts: ReplayParts, budget: Budget): ReplayRecord
 
   // The links: each occurrence to its authentication, each authentication to its occurrences.
   const proofStart = Int32Array.from(starts);
-  return constructRecord(Object.freeze({
+  return constructRecord({
     root: parts.root, basis: parts.basis, links: parts.links, evaluation: evaluation.item, replay: replay.item,
-    entries: Object.freeze(entries), issuerStart, issuerRequest, occurrenceStart, observed,
+    entries: entries, issuerStart, issuerRequest, occurrenceStart, observed,
     occurrenceIssuer: Int32Array.from(occurrenceIssuerList), occurrenceProof, proofStart, byProof,
-  }));
+  });
 }

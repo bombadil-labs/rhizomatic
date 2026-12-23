@@ -72,7 +72,7 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
         rowsTmp[g] = start;
         rowElements[start] = g;
         g += 1;
-        value = construct(ENDPOINT_TYPES[0]!, Object.freeze({ some: rows[start]![1]! }));
+        value = construct(ENDPOINT_TYPES[0]!, { some: rows[start]![1]! });
       }
     } else {
       const signers: P[] = [];
@@ -92,7 +92,7 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
         }
         rowElements[r] = g - 1;
       }
-      value = construct(ENDPOINT_TYPES[1]!, Object.freeze(signers));
+      value = construct(ENDPOINT_TYPES[1]!, signers);
     }
     values[i] = value;
   }
@@ -101,7 +101,7 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
   rowsTmp[g] = rows.length;
   const elementKeys = keysTmp.slice(0, g);
   const elementRows = rowsTmp.slice(0, g + 1);
-  return { values: Object.freeze(values), keyElements, elementKeys, elementRows, rowElements };
+  return { values: values, keyElements, elementKeys, elementRows, rowElements };
 }
 
 /** Endpoint bitmask: sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8. */

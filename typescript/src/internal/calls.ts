@@ -145,17 +145,17 @@ export function runCallsIn(
     if (out.at !== bytes.length) throw new Error("a call item's size disagrees with its encoding");
     const digest = sha256(bytes);
     entered.set(child, entries.length);
-    entries.push(Object.freeze({ parent, instruction, path, bytes, digest, instance: child }));
+    entries.push({ parent, instruction, path, bytes, digest, instance: child });
   };
-  const hook: CallHook = Object.freeze({ enter });
+  const hook: CallHook = { enter };
 
   const outcome = runRootIn(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide,
-    Object.freeze({ ...begun.hook, calls: hook }), budget);
+    { ...begun.hook, calls: hook }, budget);
   const root = begun.binding();
   if (root === null) {
     // Only a binding refusal comes back without a root; it gives no diagnostic.
     if (outcome.ok || outcome.reason !== "invalid-binding") throw new Error("only a binding refusal precedes the root");
-    return Object.freeze({ outcome, diagnostic: null });
+    return { outcome, diagnostic: null };
   }
   let byInstance: Int32Array | null = null;
   if (outcome.ok) {
@@ -166,8 +166,8 @@ export function runCallsIn(
       byInstance![e.instance] = i;
     });
   }
-  const diagnostic = constructTrace(Object.freeze({ root, entries: Object.freeze(entries), byInstance }));
-  return Object.freeze({ outcome, diagnostic });
+  const diagnostic = constructTrace({ root, entries: entries, byInstance });
+  return { outcome, diagnostic };
 }
 
 export function compareCallIn(trace: unknown, i: unknown, identity: unknown): boolean {
@@ -187,8 +187,8 @@ export function runBasisIn(
   budget: Budget = new Budget(),
 ): RunBasisResult {
   const r = produceCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, budget, null);
-  if (r.ok === false) return Object.freeze({ outcome: r.outcome, basis: null, links: null });
-  return Object.freeze({ outcome: r.outcome, basis: r.basis, links: r.links });
+  if (r.ok === false) return { outcome: r.outcome, basis: null, links: null };
+  return { outcome: r.outcome, basis: r.basis, links: r.links };
 }
 
 type Core =
@@ -207,7 +207,7 @@ function produceCore(
   const r = executeCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, budget, context, null);
   if (r.ok === false) return r;
   const { basis, links, order } = basisOf(selection, r, budget, false);
-  return Object.freeze({ ok: true, outcome: r.outcome, basis, links, order, bound: r.bound, binding: r.binding, inputs: r.inputs });
+  return { ok: true, outcome: r.outcome, basis, links, order, bound: r.bound, binding: r.binding, inputs: r.inputs };
 }
 
 type Executed =
@@ -231,7 +231,7 @@ function executeCore(
   let bound: BoundRoot | null = null;
   const inner = begun.hook;
   const supply: VerifySupply | null = verify === null ? null : { objects: null };
-  const hook = Object.freeze({
+  const hook = {
     batch: inner.batch, publications: inner.publications,
     emit: (b: BoundRoot) => {
       const emitted = inner.emit(b);
@@ -239,19 +239,19 @@ function executeCore(
       if (verify !== null) supply!.objects = verify(b, emitted as RootBinding);
       return emitted;
     },
-  });
+  };
   const { outcome, inputs } = produceRootIn(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook,
     budget, context !== null, supply);
   if (!outcome.ok) {
     if (begun.binding() === null && outcome.reason !== "invalid-binding") {
       throw new Error("only a binding refusal precedes the root");
     }
-    return Object.freeze({ ok: false, outcome });
+    return { ok: false, outcome };
   }
   const root = bound as BoundRoot | null;
   const binding = begun.binding();
   if (root === null || binding === null || inputs === null) throw new Error("a success follows its root");
-  return Object.freeze({ ok: true, outcome, bound: root, binding, inputs });
+  return { ok: true, outcome, bound: root, binding, inputs };
 }
 
 function basisOf(selection: unknown, r: Executed & { readonly ok: true }, budget: Budget, designated: boolean) {
@@ -299,7 +299,7 @@ export function runReplayIn(
   budget: Budget = new Budget(),
 ): RunReplayResult {
   const r = produceCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, budget, { value: context });
-  if (r.ok === false) return Object.freeze({ outcome: r.outcome, basis: null, links: null, record: null });
+  if (r.ok === false) return { outcome: r.outcome, basis: null, links: null, record: null };
   const record = assembleReplay({
     root: r.binding,
     invocation: rootBindingDigest(r.binding),
@@ -312,7 +312,7 @@ export function runReplayIn(
     basis: r.basis,
     links: r.links,
   }, budget);
-  return Object.freeze({ outcome: r.outcome, basis: r.basis, links: r.links, record });
+  return { outcome: r.outcome, basis: r.basis, links: r.links, record };
 }
 
 export type VerifyResult = { readonly ok: true } | { readonly ok: false };
@@ -331,7 +331,7 @@ export function verifyReplayIn(
   const begun = beginQuestion(budget, expected, replay, evaluation, basis, invocation, context);
   if (begun === null) return UNVERIFIED;
 
-  const stop = Object.freeze({});
+  const stop = {};
   let supply: Supply | null = null;
   let executed: Executed;
   try {

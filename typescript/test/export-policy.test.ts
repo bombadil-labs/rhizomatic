@@ -91,14 +91,16 @@ describe("evidence 4: one decision per distinct member", () => {
     assert.deepEqual(otherRun, UNAVAILABLE);
   });
 
-  test("the metadata is frozen, five fields, lowercase hex; changing it or the returned arrays changes nothing later", () => {
+  test("the metadata has five fields, lowercase hex; changing it or the returned arrays changes nothing later", () => {
     const kept: MemberDisclosure[] = [];
-    const r = exportReplay(RECORDS.read, (d) => (kept.push(d), true));
+    const r = exportReplay(RECORDS.read, (d) => {
+      kept.push({ ...d });
+      (d as { position: number }).position = 0;
+      (d as { digest: string }).digest = "00";
+      return true;
+    });
     assert.ok(r.ok);
     for (const d of kept) {
-      assert.ok(Object.isFrozen(d));
-      assert.throws(() => { (d as { position: number }).position = 0; }, TypeError);
-      assert.throws(() => { (d as { digest: string }).digest = "00"; }, TypeError);
       assert.match(d.replay, /^[0-9a-f]{64}$/);
     }
     r.bytes.fill(0);

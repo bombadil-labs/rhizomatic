@@ -248,8 +248,8 @@ function readLinks(
     if (useField !== null) useField[at] = x % stride;
   }
   const links: ReadLinks = {
-    demands: e.demands, refs: Object.freeze(e.reads.map((x) => x.ref)), first,
-    unions: Object.freeze(e.reads.map((x) => x.union!)), demandRead, sizes, rowStart, rowUnion, misses, useStart, useDecision,
+    demands: e.demands, refs: e.reads.map((x) => x.ref), first,
+    unions: e.reads.map((x) => x.union!), demandRead, sizes, rowStart, rowUnion, misses, useStart, useDecision,
   };
   return { links, useField };
 }
@@ -272,7 +272,7 @@ function sourceState(e: SealedSources, pairRow: Uint32Array): Sources {
     if (x.prepared === null) throw new Error("a passed run holds prepared source inputs");
     return x.prepared;
   });
-  return Object.freeze({ ...links, prepared: Object.freeze(prepared), pairRead: e.uses });
+  return { ...links, prepared: prepared, pairRead: e.uses };
 }
 
 function endpointState(k: SealedCorrection, pairRow: Uint32Array): Ends {
@@ -285,8 +285,8 @@ function endpointState(k: SealedCorrection, pairRow: Uint32Array): Ends {
   if (useField === null) throw new Error("each endpoint use has a field");
   const sources = sourceState(e.sources, pairRow);
   const { S, H, P } = e.slots;
-  return Object.freeze({
-    ...links, columns: e.columns, S, H, P, index: Object.freeze(e.reads.map((x) => x.index)),
-    projections: Object.freeze(projections), fieldRead: e.fields, useField, sources,
-  });
+  return {
+    ...links, columns: e.columns, S, H, P, index: e.reads.map((x) => x.index),
+    projections: projections, fieldRead: e.fields, useField, sources,
+  };
 }

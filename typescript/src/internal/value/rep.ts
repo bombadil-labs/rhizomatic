@@ -121,7 +121,7 @@ export function payloadNodes(ty: Ty, p: P): number {
 
 /** Freezes a new container payload and records its already counted nodes, so no later walk counts it. */
 export function sized<T extends P & object>(payload: T, nodes: number): T {
-  const frozen = Object.freeze(payload);
+  const frozen = payload;
   payloadCounts.set(frozen, nodes);
   return frozen;
 }

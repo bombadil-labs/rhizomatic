@@ -67,7 +67,7 @@ export function bindRootIn(
   const begun = beginRoot(selection, batch, budget);
   const r = bindProgramRoot(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, begun.hook, budget);
   if (!r.ok) return r;
-  return Object.freeze({ ok: true, binding: r.bound as RootBinding });
+  return { ok: true, binding: r.bound as RootBinding };
 }
 
 interface BegunRoot {
@@ -83,20 +83,20 @@ export function beginRoot(selection: unknown, batch: unknown, budget: Budget): B
   const chosen = selectionChoices(selection);
   if (typeof batch !== "boolean") throw new TypeError("the batch permission is a Boolean");
   const links = chosen.links;
-  const publications = Object.freeze(links.map((l) => Object.freeze({ path: l.path, ref: hexOf(l.ref) })));
+  const publications = links.map((l) => ({ path: [...l.path], ref: hexOf(l.ref) }));
   let emitted: RootBinding | null = null;
-  const hook: RootHook = Object.freeze({
+  const hook: RootHook = {
     batch, publications,
     emit: (bound: BoundRoot) => {
       if (emitted !== null) throw new Error("a binding emits one root");
       emitted = emit(bound, selection as Selection, links, batch, budget);
       return emitted;
     },
-  });
-  return Object.freeze({
+  };
+  return {
     graph: chosen.graph, hook,
     binding: () => emitted,
-  });
+  };
 }
 
 /** The array head of 13 items, the domain, the generation and the profile. */
@@ -250,7 +250,7 @@ function emit(
   }
   if (out.at !== total) throw new Error("an authorized root's size disagrees with its encoding");
   const digest = sha256(out.bytes);
-  return constructBinding(Object.freeze({ selection, bytes: out.bytes, digest }));
+  return constructBinding({ selection, bytes: out.bytes, digest });
 }
 
 export function compareRootIn(binding: unknown, identity: unknown): boolean {

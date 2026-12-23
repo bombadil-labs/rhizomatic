@@ -26,7 +26,7 @@ export function incomingPointer(response: Value, row: number): Value {
 
 /** The body or proof response type for the key {ref Ref}, with no rows. */
 function endpointEmpty(index: "body" | "proof"): Value {
-  return construct(index === "body" ? BODY_RESPONSE_TY : PROOF_RESPONSE_TY, Object.freeze([]));
+  return construct(index === "body" ? BODY_RESPONSE_TY : PROOF_RESPONSE_TY, []);
 }
 
 export function endpointUnion(

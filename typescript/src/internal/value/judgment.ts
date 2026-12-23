@@ -124,7 +124,7 @@ function readGroup(
     const fields = open(pair).payload as readonly P[];
     const target = fields[shape.target];
     if (!(target instanceof Uint8Array)) throw new Error("the resolved target position must hold a Ref");
-    endpoints = Object.freeze([fields[0]!, target]);
+    endpoints = [fields[0]!, target];
   }
   const values: Value[] = [];
   const payloads: (readonly P[])[] = [];
@@ -137,7 +137,7 @@ function readGroup(
     const t = at as Tgt;
     if (endpoints === null) {
       if (t.v !== REF_VARIANT) throw new TypeError("a correction must target a Ref");
-      endpoints = Object.freeze([ref!, t.p]);
+      endpoints = [ref!, t.p];
       pair = construct(shape.ty, endpoints);
     }
     if (element(REF, ref!, endpoints[0]!) !== 0) throw new TypeError("a group entry is not from the pair's source");
@@ -155,7 +155,7 @@ function readGroup(
     values.push(entry as Value);
     payloads.push(e.payload as readonly P[]);
   }
-  return { pair: pair!, values: Object.freeze(values), payloads };
+  return { pair: pair!, values: values, payloads };
 }
 
 export function judge(
@@ -171,8 +171,8 @@ export function judge(
   outcomes: readonly boolean[]; winner: number; hits: readonly (readonly number[])[];
   exists: readonly (ExistsFound | CorrelateFound | null)[];
 } {
-  const envs: P[] = entries.map((p): P => Object.freeze<P[]>([p, pair]));
-  const rows: P[] | null = sources === null ? null : sources.map((p): P => Object.freeze<P[]>([p, pair]));
+  const envs: P[] = entries.map((p): P => [p, pair] as P[]);
+  const rows: P[] | null = sources === null ? null : sources.map((p): P => [p, pair] as P[]);
   const outcomes: boolean[] = [];
   const hits: (readonly number[])[] = [];
   const exists: (ExistsFound | CorrelateFound | null)[] = [];
@@ -207,7 +207,7 @@ export function judge(
           found.push(i);
         }
       }
-      hits.push(Object.freeze(found));
+      hits.push(found);
       exists.push(null);
       matches.push(found.length > 0);
     }
@@ -216,7 +216,7 @@ export function judge(
     outcomes.push(outcome);
     if (outcome && winner < 0) winner = t;
   }
-  return { outcomes: Object.freeze(outcomes), winner, hits: Object.freeze(hits), exists: Object.freeze(exists) };
+  return { outcomes: outcomes, winner, hits: hits, exists: exists };
 }
 
 function existsSite(
@@ -230,13 +230,13 @@ function existsSite(
   if (group >= 0) {
     for (let s = index.starts[group]!; s < index.starts[group + 1]!; s += 1) {
       const position = index.sorted[s]!;
-      const env: Env = { row: Object.freeze<P[]>([index.rows[position]!, pair]), params, locals: [], budget };
+      const env: Env = { row: [index.rows[position]!, pair] as P[], params, locals: [], budget };
       if (evaluate(env, site.predicate) === true) {
         hits.push(position);
       }
     }
   }
-  return { hits: Object.freeze(hits), found: Object.freeze({ index, key, group }) };
+  return { hits: hits, found: { index, key, group } };
 }
 
 function buildIndex(
@@ -253,7 +253,7 @@ function buildIndex(
   for (let g = 0; g + 1 < groups.starts.length; g += 1) {
     for (let s = groups.starts[g]!; s < groups.starts[g + 1]!; s += 1) groupOf[groups.sorted[s]!] = g;
   }
-  const index: ExistsIndex = Object.freeze({ rows, keys: Object.freeze(keys), ...groups, groupOf });
+  const index: ExistsIndex = { rows, keys: keys, ...groups, groupOf };
   session.indexes[k] = index;
   return index;
 }
@@ -281,7 +281,7 @@ function correlateSite(
     if (group >= 0) {
       for (let s = index.starts[group]!; s < index.starts[group + 1]!; s += 1) {
         const position = index.sorted[s]!;
-        const row: P = Object.freeze<P[]>([index.rows[position]!, env[0]!, pair]);
+        const row: P = [index.rows[position]!, env[0]!, pair] as P[];
         if (evaluate({ row, params, locals: [], budget }, site.predicate) === true) {
           positions.push(position);
         }
@@ -292,8 +292,8 @@ function correlateSite(
   }
   if (index === undefined) index = buildIndex(plan, site, k, params, relationPayloads, budget, session);
   return {
-    witnesses: Object.freeze(witnesses),
-    found: Object.freeze({ index, keys: Object.freeze(keys), groups, starts, positions: Int32Array.from(positions) }),
+    witnesses: witnesses,
+    found: { index, keys: keys, groups, starts, positions: Int32Array.from(positions) },
   };
 }
 

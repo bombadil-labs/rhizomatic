@@ -30,9 +30,9 @@ export function stepSealer(): (step: StepRun) => SealedStep {
     const demandEntries = step.uses.map((u) => {
       let e = cache.get(u.entry);
       if (e === undefined) {
-        if (step.mode === "probe") e = Object.freeze({ mode: "probe", request: u.request, coverage: u.coverage });
+        if (step.mode === "probe") e = { mode: "probe", request: u.request, coverage: u.coverage };
         else if (u.response === null) throw new Error("a strict use holds a response");
-        else e = Object.freeze({ mode: "strict", request: u.request, coverage: u.coverage, response: u.response });
+        else e = { mode: "strict", request: u.request, coverage: u.coverage, response: u.response };
         cache.set(u.entry, e);
       }
       return e;
@@ -68,7 +68,7 @@ export function sharedSealer() {
         if (step.mode === "probe") {
           let e = probes.get(u.entry);
           if (e === undefined) {
-            e = Object.freeze({ mode: "probe", request: u.request, coverage: u.coverage });
+            e = { mode: "probe", request: u.request, coverage: u.coverage };
             probes.set(u.entry, e);
           }
           return e;
@@ -76,7 +76,7 @@ export function sharedSealer() {
         let e = cache.get(u.entry);
         if (e === undefined) {
           if (u.response === null) throw new Error("a strict use holds a response");
-          e = Object.freeze({ mode: "strict", request: u.request, coverage: u.coverage, response: u.response });
+          e = { mode: "strict", request: u.request, coverage: u.coverage, response: u.response };
           cache.set(u.entry, e);
         }
         return e;
@@ -162,5 +162,5 @@ function strictEntry(p: Position): DemandEntry {
   if (!p.coverage.ok || p.coverage.coverage === null || p.response === null || !p.response.ok) {
     throw new Error("a passed closure holds sealed coverage and checked responses");
   }
-  return Object.freeze({ mode: "strict", request: p.request, coverage: p.coverage.coverage, response: p.response.response });
+  return { mode: "strict", request: p.request, coverage: p.coverage.coverage, response: p.response.response };
 }

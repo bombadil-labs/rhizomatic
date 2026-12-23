@@ -66,22 +66,22 @@ export function isObservation(x: unknown): x is Observation {
 function observedRecord(fields: readonly ObservedField[]): ObservedRecord {
   const index = new Map<string, number>();
   fields.forEach((f, i) => index.set(f.label, i));
-  return Object.freeze({ fields: Object.freeze(fields.map((f) => Object.freeze({ label: f.label, value: f.value }))), index });
+  return { fields: fields.map((f) => ({ label: f.label, value: f.value })), index };
 }
 
 /** Seal a success at Answer or Candidates. */
 export function sealSuccess(answer: readonly ObservedField[], candidates: readonly ObservedField[] | null): Observation {
-  return constructObservation(Object.freeze({
+  return constructObservation({
     form: candidates === null ? "answer" : "candidates", answer: observedRecord(answer),
     candidates: candidates === null ? null : observedRecord(candidates), reason: null, site: null,
-  }));
+  });
 }
 
 /** Seal a semantic refusal with its exact reason and an owned copy of its full site. */
 export function sealRefusal(reason: RefusalReason, site: Site): Observation {
-  return constructObservation(Object.freeze({
+  return constructObservation({
     form: "refusal", answer: null, candidates: null, reason, site: copySite(site),
-  }));
+  });
 }
 
 /** The form of an observation: "answer", "candidates" or "refusal". */
@@ -129,11 +129,11 @@ export function observationLabels(observation: Observation, record: "answer" | "
 export function projectObservation(x: Observation): Observation {
   const s = observationState(x);
   if (s.form !== "candidates") return x;
-  return constructObservation(Object.freeze({ form: "answer", answer: s.answer, candidates: null, reason: null, site: null }));
+  return constructObservation({ form: "answer", answer: s.answer, candidates: null, reason: null, site: null });
 }
 
 function copySite(site: Site): Site {
-  return Object.freeze(site.map(([section, ordinal]) => Object.freeze([section, ordinal] as const)));
+  return site.map(([section, ordinal]) => [section, ordinal] as const);
 }
 
 export type ObservationLevel = "answer" | "candidates";

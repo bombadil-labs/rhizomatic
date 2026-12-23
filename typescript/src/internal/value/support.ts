@@ -50,8 +50,8 @@ function relationOf(ty: Ty, names: readonly string[]): readonly Ty[] | null {
 
 function supportRelation(q: Ty, v: Ty, w?: Ty): Ty {
   const names = w === undefined ? VERDICT_NAMES : SUPPORT_NAMES;
-  const types = Object.freeze(w === undefined ? [q, v] : [q, v, w]);
-  return Object.freeze({ k: SET, of: Object.freeze({ k: RECORD, names, types }) });
+  const types = w === undefined ? [q, v] : [q, v, w];
+  return { k: SET, of: { k: RECORD, names, types } };
 }
 
 export interface SupportComputed {
@@ -150,7 +150,7 @@ export function computeSupportDelta(
   }
   const verdictTy = bv.type;
   const supportTy = bs.type;
-  const set = (ty: Ty, rows: (readonly P[])[]) => construct(ty, Object.freeze(rows));
+  const set = (ty: Ty, rows: (readonly P[])[]) => construct(ty, rows);
   const delta: SupportDelta = {
     q, v, w, verdictTy, supportTy,
     sets: [

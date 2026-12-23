@@ -62,9 +62,9 @@ export function prepareSupply(
     const out: { readonly issuer: Uint8Array; readonly pin: { readonly observer: Uint8Array; readonly observation: Uint8Array } }[] = [];
     for (let i = 0; i < e.count; i += 1) {
       const x = evidence.issuers[e.first + i]!;
-      out.push(Object.freeze({ issuer: x.issuer, pin: Object.freeze({ observer: x.observer, observation: evidence.bodies[x.observation]!.ref }) }));
+      out.push({ issuer: x.issuer, pin: { observer: x.observer, observation: evidence.bodies[x.observation]!.ref } });
     }
-    return Object.freeze(out);
+    return out;
   };
 
   const lookup = (ref: Uint8Array): Candidates | null => {
@@ -85,7 +85,7 @@ export function prepareSupply(
       out.push(proofs[body.authentications[0]!]!);
     }
     lookedUp[b] = lookedUp[b]! + 1;
-    return Object.freeze({ bodies: Object.freeze([body.bytes]), proofs: Object.freeze(out) });
+    return { bodies: [body.bytes], proofs: out };
   };
 
   const objects: object[] = [];
@@ -118,7 +118,7 @@ export function prepareSupply(
       const f = answer;
       return f(p);
     };
-    const object = Object.freeze({ pins, lookup, answer: ask });
+    const object = { pins, lookup, answer: ask };
     registerGate(object, gate);
     objects.push(object);
   }
@@ -130,5 +130,5 @@ export function prepareSupply(
     }
     return true;
   };
-  return Object.freeze({ objects: Object.freeze(objects), complete });
+  return { objects: objects, complete };
 }

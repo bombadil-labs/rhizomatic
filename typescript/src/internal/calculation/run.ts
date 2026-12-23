@@ -81,7 +81,7 @@ export function calculateIn(inputs: unknown, budget: Budget = new Budget()): Cal
   const state = inputsState(inputs);
   try {
     const calculated = calculate(inputs as BasisInputs, state, budget);
-    return Object.freeze({ ok: true, calculation: constructCalculation(calculated) });
+    return { ok: true, calculation: constructCalculation(calculated) };
   } catch (e) {
     if (!(e instanceof Negative)) throw e;
     return NEGATIVE;
@@ -410,7 +410,7 @@ function calculate(
           if (mask === 0) for (let f = 0; f < 4; f += 1) pairFields.push(-1);
           if (!pointers) pairSources.push(-1);
           if (pairSources.length !== pairs.length + 1) throw new Error("each pair records its source read");
-          pairs.push(Object.freeze({ visit: v, judged, uses: judged.responses.map((r) => visitBase + r), reaches }));
+          pairs.push({ visit: v, judged, uses: judged.responses.map((r) => visitBase + r), reaches });
         },
       });
       if (visited.rowPair.length !== visitRows) throw new Error("every received row of a visit is grouped");
@@ -456,21 +456,21 @@ function calculate(
       visitDecisions[fill[target]!++] = r;
     }
     const pairSource = Int32Array.from(j.pairSourceVertex);
-    const ports = Object.freeze([j.survivors, j.causes, j.decisions]);
-    const frozenReads = endpointReads.map((r) => Object.freeze({ ...r.run, answers: Int32Array.from(r.answers) }));
-    const frozenSources = sourceReads.map((r) => Object.freeze({ ...r.run, pairs: Int32Array.from(r.pairs) }));
-    correctionRuns.push(Object.freeze({
+    const ports = [j.survivors, j.causes, j.decisions];
+    const frozenReads = endpointReads.map((r) => ({ ...r.run, answers: Int32Array.from(r.answers) }));
+    const frozenSources = sourceReads.map((r) => ({ ...r.run, pairs: Int32Array.from(r.pairs) }));
+    correctionRuns.push({
       instance: x, instruction: k, operands: ins.operands, S: cf.S, H: cf.H, P: cf.P,
-      components: Object.freeze([S, H, P]), seeds: D, roles, relations: Object.freeze(relations.slice()), rule: cf.rule, parameters: bound.parameters, base: bound.base,
-      reached: Object.freeze(reached), seedCount: s, visits, roleCount: rc, first, visitFirst: Int32Array.from(visitFirst), mask,
-      endpointReads: Object.freeze(frozenReads), pairFields: Int32Array.from(pairFields),
-      pointers, sourceReads: Object.freeze(frozenSources), pairSources: Int32Array.from(pairSources),
+      components: [S, H, P], seeds: D, roles, relations: relations.slice(), rule: cf.rule, parameters: bound.parameters, base: bound.base,
+      reached: reached, seedCount: s, visits, roleCount: rc, first, visitFirst: Int32Array.from(visitFirst), mask,
+      endpointReads: frozenReads, pairFields: Int32Array.from(pairFields),
+      pointers, sourceReads: frozenSources, pairSources: Int32Array.from(pairSources),
       visitPairs: Int32Array.from(visitPairs), visitDecisions,
-      pairs: Object.freeze(pairs), pairSource, reachedBy: Int32Array.from(reachedBy), sizes: Int32Array.from(sizes),
+      pairs: pairs, pairSource, reachedBy: Int32Array.from(reachedBy), sizes: Int32Array.from(sizes),
       rowStarts: Int32Array.from(rowStarts), rowPair: Int32Array.from(rowPair), rowMember: Int32Array.from(rowMember),
       ports, standing: j.standing, causeVertex: j.causeOrder, vertexCause, decisionPair: j.decisionOrder, pairDecision,
       pairEffective: j.pairEffective, effStarts: j.effStarts, split: j.split, effective: j.effective,
-    }));
+    });
     return ports;
   };
 
@@ -620,7 +620,7 @@ function calculate(
       visitStarts.push(all.length);
       targetStarts.push(positions.length);
       ranges = {
-        visitStarts: Uint32Array.from(visitStarts), targetStarts: Uint32Array.from(targetStarts), positions: Object.freeze(positions),
+        visitStarts: Uint32Array.from(visitStarts), targetStarts: Uint32Array.from(targetStarts), positions: positions,
         exposeStarts: Uint32Array.from(exposeStarts), exposeDemands: Uint32Array.from(exposeDemands), exposeRows: Uint32Array.from(exposeRows),
       };
     }
@@ -634,11 +634,11 @@ function calculate(
     const misses: number[] = [];
     for (let p = 0; p < all.length; p += 1) if (sizes[p] === 0) misses.push(p);
     const pairDemands = union.demands.map((u) => incomingDemand[u]!);
-    discoveryRuns.push(Object.freeze({
+    discoveryRuns.push({
       instance: x, instruction: k, operands: ins.operands, S: local, components: S, seeds: K, roles, roleCount: rc,
-      order: Object.freeze(order), seedCount: s, visits, first, reached, union, misses: Object.freeze(misses), sizes, pairDemands, mode, parts,
+      order: order, seedCount: s, visits, first, reached, union, misses: misses, sizes, pairDemands, mode, parts,
       byIndex: partitionMisses(parts, width, misses),
-    }));
+    });
     return union.value;
   };
 
@@ -703,8 +703,8 @@ function calculate(
             }
           }
           const union = buildUnion(keys, empty.value, responses, w, budget);
-          readRuns.push(Object.freeze({ instance: x, instruction: k, slot: ins.slot!, index, keys, members, first, union }));
-          ran[k] = Object.freeze({ kind: "read", value: union.value, read: r });
+          readRuns.push({ instance: x, instruction: k, slot: ins.slot!, index, keys, members, first, union });
+          ran[k] = { kind: "read", value: union.value, read: r };
           break;
         }
         case "probe": {
@@ -743,10 +743,10 @@ function calculate(
           const built = buildReports(keys, names, codes, budget);
           const rowOf = new Uint32Array(built.demands.length);
           for (let u = 0; u < built.demands.length; u += 1) rowOf[built.demands[u]!] = u;
-          probeRuns.push(Object.freeze({
+          probeRuns.push({
             instance: x, instruction: k, slot: ins.slot!, index, keys, members, first, value: built.value, demands: built.demands, rowOf,
-          }));
-          ran[k] = Object.freeze({ kind: "probe", value: built.value, probe: r });
+          });
+          ran[k] = { kind: "probe", value: built.value, probe: r };
           break;
         }
         case "call": {
@@ -768,20 +768,20 @@ function calculate(
           }
           const child = inst.children[k]!;
           if (child < 0) throw new Error("a demanded call has its child");
-          run(child, Object.freeze(bound));
-          ran[k] = Object.freeze({ kind: "call", child, arguments: Object.freeze(bound), ports: runs[child]!.results });
+          run(child, bound);
+          ran[k] = { kind: "call", child, arguments: bound, ports: runs[child]!.results };
           break;
         }
         case "values": {
           const r = evaluator.values(ins.checkedValues!, sharedValues, sparse);
           if (!r.ok) throw new Error("a checked values item refused its checked bindings");
-          ran[k] = Object.freeze({ kind: "values", value: r.run.result, run: r.run });
+          ran[k] = { kind: "values", value: r.run.result, run: r.run };
           break;
         }
         case "discover": {
           const discovery = discoveryRuns.length;
           const value = discover(x, k, discovery, valueOf(ins.operands[0]!), valueOf(ins.operands[1]!));
-          ran[k] = Object.freeze({ kind: "discover", value, discovery });
+          ran[k] = { kind: "discover", value, discovery };
           break;
         }
         case "correct": {
@@ -789,7 +789,7 @@ function calculate(
           const relations: Value[] = [];
           for (let j = 2; j < ins.operands.length; j += 1) relations.push(valueOf(ins.operands[j]!));
           const ports = correct(x, k, correction, valueOf(ins.operands[0]!), valueOf(ins.operands[1]!), relations, sharedValues, sparse);
-          ran[k] = Object.freeze({ kind: "correct", correction, ports });
+          ran[k] = { kind: "correct", correction, ports };
           break;
         }
         default: {
@@ -804,7 +804,7 @@ function calculate(
           if (ins.checkedSummary !== null) {
             const r = evaluator.summary(ins.checkedSummary, sharedValues, sparse, relBindings);
             if (!r.ok) throw new Error("a checked summary refused its checked bindings");
-            ran[k] = Object.freeze({ kind: "summarize", value: r.run.result, run: r.run });
+            ran[k] = { kind: "summarize", value: r.run.result, run: r.run };
             break;
           }
           const r = evaluator.operation(ins.checkedOperation!, sharedValues, sparse, relBindings);
@@ -812,15 +812,15 @@ function calculate(
           if (!r.ok && r.reason === "ambiguous") no();
           if (!r.ok) throw new Error("a checked operation refused its checked bindings");
           const kind = ins.operation as "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk";
-          ran[k] = Object.freeze({ kind, value: r.run.result, run: r.run });
+          ran[k] = { kind, value: r.run.result, run: r.run };
         }
       }
     }
     // Each requested output from its own operand, even for equal values or pins.
     const results = inst.requested.map((o) => valueOf(st.outputs[o]!.operand));
-    runs[x] = Object.freeze({ values, runs: Object.freeze(ran), results: Object.freeze(results) });
+    runs[x] = { values, runs: ran, results: results };
   };
-  run(0, Object.freeze(rootValues));
+  run(0, rootValues);
 
   // Every supplied entry must answer some use, and a rows pair only an entry with a strict use.
   for (let e = 0; e < n; e += 1) {
@@ -860,13 +860,13 @@ function calculate(
   const entryUses = new Int32Array(useEntry.length);
   for (let u = 0; u < useEntry.length; u += 1) entryUses[fill[useEntry[u]!]!++] = u;
 
-  return Object.freeze({
+  return {
     inputs,
-    probes: Object.freeze(probeRuns),
-    instances: Object.freeze(runs as InstanceRun[]),
-    reads: Object.freeze(readRuns),
-    corrections: Object.freeze(correctionRuns),
-    discoveries: Object.freeze(discoveryRuns),
+    probes: probeRuns,
+    instances: runs as InstanceRun[],
+    reads: readRuns,
+    corrections: correctionRuns,
+    discoveries: discoveryRuns,
     useKind: Uint8Array.from(useKind),
     useRead: Int32Array.from(useRead),
     useKey: Int32Array.from(useKey),
@@ -875,7 +875,7 @@ function calculate(
     useEntry: Int32Array.from(useEntry),
     entryStarts,
     entryUses,
-    outputs: Object.freeze(outputs),
-    candidates: Object.freeze(candidates),
-  });
+    outputs: outputs,
+    candidates: candidates,
+  };
 }

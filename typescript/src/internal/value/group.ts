@@ -26,9 +26,9 @@ export function groupPositions(keyTy: Ty, keys: readonly P[], budget: Budget): K
   }
   starts.push(sorted.length);
   return {
-    groupKeys: Object.freeze(groupKeys),
-    sorted: Object.freeze(sorted),
-    starts: Object.freeze(starts),
+    groupKeys: groupKeys,
+    sorted: sorted,
+    starts: starts,
   };
 }
 

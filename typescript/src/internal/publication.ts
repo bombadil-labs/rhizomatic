@@ -186,7 +186,6 @@ function ownChoice(x: unknown, budget: Budget): Choice {
     budget.spendArithmetic(width(o));
     path.push(o);
   }
-  Object.freeze(path);
   const ref = own32(x[1], "an expected Ref");
   const pin = own32(x[2], "an expected pin");
   const bytes = ownAssertion(x[3], "an assertion", budget);
@@ -199,7 +198,7 @@ const INVALID_PUBLICATION = Object.freeze({ ok: false, reason: "invalid-publicat
 
 function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array, budget: Budget): AdmitResult {
   const decoded = decodeAssertionIn(bytes, ref, budget);
-  if (!decoded.ok) return Object.freeze({ ok: false, reason: decoded.reason });
+  if (!decoded.ok) return { ok: false, reason: decoded.reason };
   const pointers = decoded.body.pointers;
   let found = -1;
   let count = 0;
@@ -215,12 +214,12 @@ function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array, budget: Budg
   const contents = p.target.contents;
   const digest = sha256(contents);
   if (!equal(digest, pin)) return INVALID_PUBLICATION;
-  return Object.freeze({
+  return {
     ok: true,
-    publication: constructPublication(Object.freeze({
+    publication: constructPublication({
       bytes, ref: decoded.ref, author: decoded.body.author, pointer: found, contents, pin,
-    })),
-  });
+    }),
+  };
 }
 
 export function admitPublicationIn(bytes: unknown, ref: unknown, pin: unknown, budget: Budget = new Budget()): AdmitResult {
@@ -304,7 +303,7 @@ export function selectPublicationsIn(
 
   const resolved = resolveProgramGraph(root, lookup, budget);
   if (!resolved.ok) {
-    return resolved.reason === "invalid-encoding" ? Object.freeze(resolved) : refused(resolved.reason, resolved.site);
+    return resolved.reason === "invalid-encoding" ? resolved : refused(resolved.reason, resolved.site);
   }
   const graph = resolved.graph;
 
@@ -319,14 +318,14 @@ export function selectPublicationsIn(
       body = graphImport(graph, body, Number(ordinal));
     }
     if (!equal(programPin(graphProgram(graph, body)), choice.pin)) return refused("invalid-binding", ROOT_SITE);
-    links.push(Object.freeze({ path: choice.path, publication: publications[k]!, body }));
+    links.push({ path: choice.path, publication: publications[k]!, body });
   }
   const arrivals: number[][] = Array.from({ length: graphPrograms(graph) }, () => []);
   for (let k = 0; k < links.length; k += 1) arrivals[links[k]!.body]!.push(k);
-  return Object.freeze({
+  return {
     ok: true,
-    selection: constructSelection(Object.freeze({
-      graph, links: Object.freeze(links), arrivals: Object.freeze(arrivals.map((a) => Object.freeze(a))),
-    })),
-  });
+    selection: constructSelection({
+      graph, links: links, arrivals: arrivals.map((a) => a),
+    }),
+  };
 }

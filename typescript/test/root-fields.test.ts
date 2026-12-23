@@ -156,21 +156,23 @@ describe("inspection, ownership and host misuse", () => {
       }
       assignments[0]![1]!.push(2);
       restrictions[0]![2]![0]![0] = 0;
-      if (d.kind === "execution") assert.throws(() => (d.selection as string[]).push("x"), TypeError);
+      if (d.kind === "execution") {
+        (d.selection as string[]).push("x");
+        (d.path as number[]).push(9);
+      }
       return true;
     };
     const b = bound(go({ selection: selE(), args, answers, candidates, level: "replay", clock: 0n, table, assignments, restrictions: restrictions as never, decide }));
     assert.equal(hex(rootBindingBytes(b)), clean(rootHex(E_SPEC)));
   });
 
-  test("the execution decision and every publication record are deeply frozen and hold no contents", () => {
+  test("the execution decision carries its fields and holds no contents", () => {
     const rec = recorder();
     bound(go({ selection: selectionOf(E_PARENT, [FILTER]), args: [["r", R()]], answers: ["keep"], level: "replay", clock: 0n,
       table: [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)], assignments: [["s", [0, 1]]], decide: rec.decide }));
     const d = rec.seen[0]!;
-    assert.ok(Object.isFrozen(d) && d.kind === "execution");
+    assert.equal(d.kind, "execution");
     assert.deepEqual(Object.keys(d).sort(), ["batch", "candidates", "kind", "level", "path", "pin", "publications", "selection"]);
-    assert.ok(Object.isFrozen(d.publications) && Object.isFrozen(d.selection) && Object.isFrozen(d.candidates));
   });
 
   test("the selection and the batch flag first: TypeError before any decision", () => {

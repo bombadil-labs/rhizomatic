@@ -160,8 +160,9 @@ describe("host faults and ordering", () => {
         args[0] = ["keys", KEYS()];
         args.push(["other", KEYS()]);
         if (d.kind === "execution") {
-          assert.ok(Object.isFrozen(d) && Object.isFrozen(d.selection) && Object.isFrozen(d.candidates) && Object.isFrozen(d.publications) && Object.isFrozen(d.path));
-          assert.throws(() => { (d as { recordCalls: boolean }).recordCalls = false; }, TypeError);
+          (d as { recordCalls: boolean }).recordCalls = false;
+          (d.selection as string[]).push("tampered");
+          (d.path as number[]).push(9);
         }
         return true;
       },

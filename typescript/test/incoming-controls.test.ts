@@ -334,7 +334,9 @@ describe("handles, copies and positions", () => {
     kx.ports.pop();
     kx.parameters.pop();
     kx.components.S.push(9);
+    (kx.operands[0] as { parameter: number }).parameter = 99;
     assert.deepEqual([calculationCorrection(c, 0).ports.length, calculationCorrection(c, 0).parameters.length, calculationCorrection(c, 0).components.S], [3, 1, [0]]);
+    assert.deepEqual(calculationCorrection(c, 0).operands[0], { kind: "parameter", parameter: 1 });
     const mem = calculationMember(c, 0, 0, 0);
     (mem.contributors[0] as { use: number }).use = 99;
     assert.deepEqual(calculationMember(c, 0, 0, 0).contributors, [{ use: 1, row: 0 }]);

@@ -64,7 +64,7 @@ export function buildSharedBindings(
     params[i] = open(v).payload;
     bound[i] = v;
   }
-  return Object.freeze({ decls, params: Object.freeze(params), values: Object.freeze(bound), sparse });
+  return { decls, params: params, values: bound, sparse };
 }
 
 /** Checks that a shared binding covers every value parameter read by `reads` in O(|reads|). */
@@ -121,8 +121,8 @@ export function bindSharedRelations(
   }
   return {
     ...base,
-    relPayloads: Object.freeze(relPayloads),
-    relValues: Object.freeze(relValues),
+    relPayloads: relPayloads,
+    relValues: relValues,
   };
 }
 const EMPTY_REL: readonly P[] = Object.freeze([]);
@@ -199,7 +199,7 @@ export function bindParameters(
   if (supplied === undefined) return undefined;
   const values: Value[] = new Array(decls.names.length);
   const params = placeBindings(decls, supplied, values, reads);
-  return params === undefined ? undefined : { params, values: Object.freeze(values) };
+  return params === undefined ? undefined : { params, values: values };
 }
 
 /** The bound entries of a run in ascending UTF-8 name order, skipping a declaration a sparse binding left unbound. */
@@ -289,7 +289,7 @@ export function evaluate(env: Env, n: Node): P {
     case X_ADDRESS: {
       const o = evaluate(env, n.kids[0]!) as Occ;
       if (n.at === 0) return o.address;
-      return Object.freeze({ n: o.position.z, d: 1n, wn: o.position.w, wd: 1 });
+      return { n: o.position.z, d: 1n, wn: o.position.w, wd: 1 };
     }
     case X_MEDIA:
       return (evaluate(env, n.kids[0]!) as Byt).media;
@@ -342,7 +342,7 @@ export function evaluate(env: Env, n: Node): P {
         return NONE;
       }
       const total = wrapped(env, n, 1);
-      return sized({ some: Object.freeze({ address: r, position: Object.freeze({ z: x.n, w: x.wn }) }) }, total - n.size);
+      return sized({ some: { address: r, position: { z: x.n, w: x.wn } } }, total - n.size);
     }
     case X_NOT:
       return !evaluate(env, n.kids[0]!);
@@ -355,7 +355,7 @@ export function evaluate(env: Env, n: Node): P {
     case X_INJECT: {
       const p = evaluate(env, n.kids[0]!);
       wrapped(env, n, 0);
-      return Object.freeze({ v: n.at, p });
+      return { v: n.at, p };
     }
     case X_IS:
       return (evaluate(env, n.kids[0]!) as Tgt).v === n.at;
@@ -556,7 +556,7 @@ function reduced(n: bigint, d: bigint): Num {
   // g > 0, since d is positive. For a zero numerator g is d: 0/1.
   n /= g;
   d /= g;
-  return Object.freeze({ n, d, wn: width(n), wd: width(d) });
+  return { n, d, wn: width(n), wd: width(d) };
 }
 
 function product(env: Env, x: Num, y: Num): Num {
@@ -604,7 +604,7 @@ export function quotient(env: Env, x: Num, y: Num): Num | undefined {
 function elapsed(env: Env, x: Int, y: Int): Num {
   reserve(env, Math.max(x.w, y.w) + 1);
   const n = x.z - y.z;
-  return Object.freeze({ n, d: 1n, wn: width(n), wd: 1 });
+  return { n, d: 1n, wn: width(n), wd: 1 };
 }
 
 export function rowEnv(params: readonly P[], row: P, budget: Budget): Env {

@@ -159,9 +159,9 @@ export function checkListedIn(
     s.issuers.forEach((x, i) => {
       const observation = occur(x.observation, x.observer, p, i, 0);
       const receipt = x.receipt === null ? -1 : occur(x.receipt, x.issuer, p, i, 1);
-      issuers.push(Object.freeze({ issuer: x.issuer, observer: x.observer, observation, receipt }));
+      issuers.push({ issuer: x.issuer, observer: x.observer, observation, receipt });
     });
-    entries.push(Object.freeze({ disposition: s.disposition, qualification: s.qualification, digest: s.digest, first, count: s.issuers.length }));
+    entries.push({ disposition: s.disposition, qualification: s.qualification, digest: s.digest, first, count: s.issuers.length });
   }
   const authentications = new Int32Array(n);
   for (let a = 0; a < n; a += 1) {
@@ -189,9 +189,9 @@ export function checkListedIn(
     const g = index.get(latin1(body.ref));
     // Invariant: a reached body without a recorded proof would already have failed coverage.
     if (g === undefined) throw new Error("a reached body has a recorded proof");
-    return Object.freeze({
+    return {
       ref: body.ref, bytes: body.bytes, author: body.author, authentications: Int32Array.from(g.positions), occurrences: Int32Array.from(body.occurrences),
-    });
+    };
   });
   return {
     ok: true,

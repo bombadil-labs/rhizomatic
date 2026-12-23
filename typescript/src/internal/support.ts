@@ -196,25 +196,25 @@ function sideOf(input: unknown, what: string, budget: Budget): Side {
   let result: PortableResult | null = null;
   if (typeof o === "string") {
     if (!(STATUSES as readonly string[]).includes(o)) throw new TypeError(`${what}'s observation is a PortableResult or a status`);
-    observation = Object.freeze({ form: o as SideStatus });
+    observation = { form: o as SideStatus };
   } else if (isPortableResult(o)) {
     const form = resultForm(o);
     if (form === "refusal") {
       const { reason, site } = resultRefusal(o);
       budget.step(site.length);
-      const frozen: ResultSite = Object.freeze(site.map((step) => Object.freeze(step)));
+      const frozen: ResultSite = site.map((step) => step);
       if (!siteFits(reason, frozen)) throw new Error("a portable refusal has a site outside 12 §1");
-      observation = Object.freeze({ form, reason, site: frozen });
+      observation = { form, reason, site: frozen };
     } else {
-      observation = Object.freeze({ form, digest: resultDigest(o) });
+      observation = { form, digest: resultDigest(o) };
       result = o;
     }
   } else {
     throw new TypeError(`${what}'s observation is a PortableResult or a status`);
   }
-  const record: SupportSide = Object.freeze({
+  const record: SupportSide = {
     expectedPin, verdictLabel: verdictLabel as string, supportLabel: supportLabel as string, unit: unit as string, actualPin, observation,
-  });
+  };
   return { record, result, octets: [nv, ns, nu] };
 }
 
@@ -325,7 +325,7 @@ export function compareSupportIn(before: unknown, after: unknown, budget: Budget
 
 /** Seal a report over owned bytes, hashing them once. */
 function seal(bytes: Uint8Array, before: SupportSide, after: SupportSide, outcome: SupportOutcome, delta: SupportDelta | null): SupportReport {
-  return constructReport(Object.freeze({ bytes, digest: sha256(bytes), before, after, outcome, delta }));
+  return constructReport({ bytes, digest: sha256(bytes), before, after, outcome, delta });
 }
 
 export function decodeSupportIn(
@@ -341,7 +341,7 @@ export function decodeSupportIn(
   if (read.ok === false) return read;
   const digest = checkedDigest(owned);
   if (digest === null) return { ok: false, reason: "address-mismatch" };
-  return { ok: true, report: constructReport(Object.freeze({ bytes: item, digest, before: read.before, after: read.after, outcome: read.outcome, delta: read.delta })) };
+  return { ok: true, report: constructReport({ bytes: item, digest, before: read.before, after: read.after, outcome: read.outcome, delta: read.delta }) };
 }
 
 type Read =
@@ -375,19 +375,19 @@ function readSide(r: Reader, budget: Budget): SupportSide | null {
     if (arity !== 2) return null;
     const digest = r.fixed();
     if (digest === null) return null;
-    observation = Object.freeze({ form, digest });
+    observation = { form, digest };
   } else if (form === "refusal") {
     if (arity !== 3) return null;
     const refusal = readRefusal(r, budget);
     if (refusal === null) return null;
-    observation = Object.freeze({ form, ...refusal });
+    observation = { form, ...refusal };
   } else if (form !== null && (STATUSES as readonly string[]).includes(form)) {
     if (arity !== 1) return null;
-    observation = Object.freeze({ form: form as SideStatus });
+    observation = { form: form as SideStatus };
   } else {
     return null;
   }
-  return Object.freeze({ expectedPin, verdictLabel, supportLabel, unit, actualPin, observation });
+  return { expectedPin, verdictLabel, supportLabel, unit, actualPin, observation };
 }
 
 const success = (s: SupportSide) => s.observation.form === "answer" || s.observation.form === "candidates";

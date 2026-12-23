@@ -123,13 +123,13 @@ export function makeValueDeclarations(
   entries: readonly (readonly [name: string, type: ProgramType, index: number])[],
 ): { readonly decls: Declarations; readonly order: readonly number[] } {
   const sorted = entries.slice().sort((x, y) => compareText(x[0], y[0]));
-  const names = Object.freeze(sorted.map((e) => e[0]));
-  const kinds = Object.freeze(sorted.map((): ParameterKind => "value"));
+  const names = sorted.map((e) => e[0]);
+  const kinds = sorted.map((): ParameterKind => "value");
   const types = sorted.map((e) => e[1].type);
   let valueTypeNodes = 0;
   for (const ty of types) valueTypeNodes += typeNodes(ty);
-  const order = Object.freeze(sorted.map((e) => e[2]));
-  return { decls: Object.freeze({ names, kinds, types, valueTypeNodes }), order };
+  const order = sorted.map((e) => e[2]);
+  return { decls: { names, kinds, types, valueTypeNodes }, order };
 }
 
 /** Shares a program's value declarations with 1–2 local relation operands without copying value entries. */
@@ -151,13 +151,13 @@ export function withRelations(
       types[i] = relations[i]![1].type;
     }
   }
-  return Object.freeze({
+  return {
     names: base.names,
     kinds: base.kinds,
     types: base.types,
     ...(base.valueTypeNodes === undefined ? {} : { valueTypeNodes: base.valueTypeNodes }),
-    relations: Object.freeze({ names: Object.freeze(names), types: Object.freeze(types) }),
-  });
+    relations: { names: names, types: types },
+  };
 }
 
 export type OperationKind = "where" | "project" | "match" | "join" | "attach" | "expand" | "union" | "walk";

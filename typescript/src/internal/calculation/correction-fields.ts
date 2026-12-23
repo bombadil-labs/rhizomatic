@@ -84,10 +84,16 @@ export interface CalculationCorrectionFields {
   /** survivors, causes and decisions. */
   readonly ports: Value[];
 }
+function copyCheckedLink(l: CheckedLink): CheckedLink {
+  return l.kind === "parameter"
+    ? { kind: "parameter", parameter: l.parameter }
+    : { kind: "instruction", instruction: l.instruction, label: l.label, port: l.port };
+}
+
 export function calculationCorrection(x: BasisCalculation, c: number): CalculationCorrectionFields {
   const k = correctionOf(x, c);
   return {
-    instance: k.instance, instruction: k.instruction, operands: k.operands.slice(), slots: { S: k.S, H: k.H, P: k.P },
+    instance: k.instance, instruction: k.instruction, operands: k.operands.map(copyCheckedLink), slots: { S: k.S, H: k.H, P: k.P },
     components: { S: k.components[0]!.slice(), H: k.components[1]!.slice(), P: k.components[2]!.slice() },
     seeds: k.seeds, roles: k.roles, rule: k.rule, parameters: k.parameters(),
     mask: k.mask, endpointReads: k.endpointReads.length, pointers: k.pointers, sourceReads: k.sourceReads.length, reached: k.reached.length, seedCount: k.seedCount, visits: k.visits, pairs: k.pairs.length, first: k.first, uses: k.sizes.length,
@@ -185,7 +191,7 @@ export function calculationExists(x: BasisCalculation, c: number, p: number, tes
   const found = calculationExistsSite(k.rule, r.judged, test, site);
   if (found === null) return null;
   return {
-    operand: 2 + found.operand, link: k.operands[2 + found.operand]!, rows: k.relations[found.operand]!, key: found.key, group: found.group,
+    operand: 2 + found.operand, link: copyCheckedLink(k.operands[2 + found.operand]!), rows: k.relations[found.operand]!, key: found.key, group: found.group,
     hits: found.hits,
   };
 }
@@ -221,7 +227,7 @@ export function calculationCorrelate(x: BasisCalculation, c: number, p: number, 
   const found = calculationCorrelateSite(k.rule, r.judged, test, site);
   if (found === null) return null;
   return {
-    operand: 2 + found.operand, link: k.operands[2 + found.operand]!, rows: k.relations[found.operand]!, read: k.pairSources[at]!,
+    operand: 2 + found.operand, link: copyCheckedLink(k.operands[2 + found.operand]!), rows: k.relations[found.operand]!, read: k.pairSources[at]!,
     sources: found.sources, size: found.size, combinations: found.combinations, pointers: found.witnesses,
   };
 }

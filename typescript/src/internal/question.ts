@@ -71,10 +71,10 @@ export function beginQuestion(
   if (!sameOctets(evaluationInvocation(evaluation), identityDigest(invocation))) return null;
   // Step 3: the received context, already bounded, against the recipient's, type then payload.
   if (!sameCanonical(evaluationContext(evaluation), context as Value)) return null;
-  return Object.freeze({
+  return {
     budget,
     replay, evaluation, basis, invocation,
-  });
+  };
 }
 
 export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBinding): MatchQuestionResult {
