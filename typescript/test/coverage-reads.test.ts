@@ -1,11 +1,15 @@
 // Coverage §§7–12 (joint comparison, implied rows, probe reports, strict unions, acquisition, reuse) through public runBasis and calculateBasis.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import type { Target } from "../src/assertion.ts";
 import {
   calculationContributors, calculationProbeReport, calculationRange,
 } from "../src/replay.ts";
+import type { ValueInput } from "../src/value.ts";
 import {
   a, A, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, b, B, B_SPEC, bodyHex, bs, C, C1, C2, clean, COVERAGE,
   header, HEADER_T, hex, INCOMING_T, incomingKey, J, K, L, lab, LOCATION_KEY_T, locationKey, m, M, M_SPEC, ma, mb, N, n, O1, O1_SPEC, o1,
@@ -129,6 +133,15 @@ describe("coverage §7 through public runBasis", () => {
       if (!r.ok) assert.equal(r.reason, "incomplete", label);
     }
   });
+
+  test("a body supplied with a failed coverage check still counts in the identity-conflict check", () => {
+    const child = fileURLToPath(new URL("./helpers/coverage-conflict.ts", import.meta.url));
+    const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", child], {
+      encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL", maxBuffer: 1 << 20,
+    });
+    assert.deepEqual([r.error, r.signal, r.status, r.stderr], [undefined, null, 0, ""], r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), { ok: true, checks: 16 });
+  });
 });
 
 // ---------- Coverage §8: implied-row consistency ----------
@@ -236,6 +249,139 @@ describe("coverage §8 through public runBasis", () => {
       ]);
       assert.equal(r.ok, mode === "probe");
       if (!r.ok) assert.equal(r.reason, "incomplete");
+    }
+  });
+
+  test("all ten Target variants in incoming: each matching question needs its row; every one-field change matches nothing", () => {
+    const TWO60 = 1n << 60n;
+    const BIG = (1n << 64n) + 5n;
+    const right: readonly [hex: string, val: Target][] = [
+      [tg.bool(true), { kind: "bool", value: true }],
+      [tg.num(TWO60 + 1n, TWO60), { kind: "number", numerator: TWO60 + 1n, denominator: TWO60 }],
+      [tg.text("\uFEFFt"), { kind: "text", value: "\uFEFFt" }],
+      [tg.bytes("a/b", "01"), { kind: "bytes", media: "a/b", contents: unhex("01") }],
+      [tg.time(5), { kind: "time", microseconds: 5n }],
+      [tg.entity(a), { kind: "entity", name: unhex(a) }],
+      [tg.ref(a), { kind: "ref", address: unhex(a) }],
+      [tg.key(a), { kind: "key", key: unhex(a) }],
+      [tg.ext("s", "l", "v"), { kind: "external", scheme: "s", locator: "l", version: "v" }],
+      [tg.occ(a, BIG), { kind: "occurrence", address: unhex(a), position: BIG }],
+    ];
+    const bomBytes = Buffer.from("\uFEFFt", "utf8");
+    const shortA = unhex(a).subarray(0, 31);
+    const wrong: readonly [hex: string, val: Target][] = [
+      [tg.bool(false), { kind: "bool", value: false }],
+      [tg.num(TWO60 + 3n, TWO60), { kind: "number", numerator: TWO60 + 3n, denominator: TWO60 }],
+      [tg.num(1, 1), { kind: "number", numerator: 1n, denominator: 1n }],
+      [tg.text("t"), { kind: "text", value: "t" }],
+      [tg.text("\uFEFFu"), { kind: "text", value: "\uFEFFu" }],
+      [tg.bytes("text/plain", hex(bomBytes)), { kind: "bytes", media: "text/plain", contents: new Uint8Array(bomBytes) }],
+      [tg.bytes("a/c", "01"), { kind: "bytes", media: "a/c", contents: unhex("01") }],
+      [tg.bytes("a/b", "02"), { kind: "bytes", media: "a/b", contents: unhex("02") }],
+      [tg.bytes("a/b", ""), { kind: "bytes", media: "a/b", contents: new Uint8Array(0) }],
+      [tg.time(6), { kind: "time", microseconds: 6n }],
+      [tg.num(5, 1), { kind: "number", numerator: 5n, denominator: 1n }],
+      [tg.entity(b), { kind: "entity", name: unhex(b) }],
+      [tg.ref(b), { kind: "ref", address: unhex(b) }],
+      [tg.key(b), { kind: "key", key: unhex(b) }],
+      [tg.entity(hex(shortA)), { kind: "entity", name: shortA }],
+      [tg.ext("s", "l", "w"), { kind: "external", scheme: "s", locator: "l", version: "w" }],
+      [tg.ext("t", "l", "v"), { kind: "external", scheme: "t", locator: "l", version: "v" }],
+      [tg.ext("s", "m", "v"), { kind: "external", scheme: "s", locator: "m", version: "v" }],
+      [tg.ext("s", "l", ""), { kind: "external", scheme: "s", locator: "l", version: "" }],
+      [tg.occ(a, BIG + 1n), { kind: "occurrence", address: unhex(a), position: BIG + 1n }],
+      [tg.occ(a, 5), { kind: "occurrence", address: unhex(a), position: 5n }],
+      [tg.occ(b, BIG), { kind: "occurrence", address: unhex(b), position: BIG }],
+    ];
+    const W_SPEC: BodySpec = { pointers: right.map(([t]) => ["v", t, null] as const) };
+    const W_BODY = unhex(bodyHex(W_SPEC));
+    const wRef = sha(W_BODY);
+    const wPtr = (i: number) => pointer(null, i, wRef, "v", right[i]![0]);
+    const kw = keys(SCHEMA.ref, [refK(wRef)]);
+    const qPtrW = lab("pointers", REF_KEY_T, refKey(wRef));
+    const respPtrW = response(REF_KEY_T, POINTER_T, right.map((_, i) => row(refKey(wRef), wPtr(i))));
+
+    const offerIncoming = (s: Store, tHex: string, rows: string[], cands: Uint8Array[]) => {
+      const k = incomingKey({ target: tHex });
+      const resp = response(INCOMING_T.t, POINTER_T, rows);
+      offerCovered(s, lab("incoming", INCOMING_T.t, k), "01", sha(resp), resp, cands);
+    };
+
+    // Each nonmatching target asked alone beside pointers(W) passes with an empty response.
+    for (const [i, [tHex, tVal]] of wrong.entries()) {
+      const s = store();
+      offerCovered(s, qPtrW, "01", sha(respPtrW), respPtrW, [W_BODY]);
+      offerIncoming(s, tHex, [], []);
+      const r = runPublicSteps(null, [colOf("L", D_COORDS, s)], [
+        { mode: "read", index: "pointers", keyT: REF_KEY_T, keys: kw, slot: [0] },
+        { mode: "read", index: "incoming", keyT: INCOMING_T.t, keys: keys(SCHEMA.t, [[["target", tVal]]]), slot: [0] },
+      ]);
+      assert.ok(r.ok, `nonmatching target ${i}`);
+    }
+
+    // All ten matching questions (with their rows) and all 22 nonmatching questions (empty) together pass.
+    {
+      const s = store();
+      offerCovered(s, qPtrW, "01", sha(respPtrW), respPtrW, [W_BODY]);
+      for (const [i, [tHex]] of right.entries()) {
+        offerIncoming(s, tHex, [row(incomingKey({ target: tHex }), wPtr(i))], [W_BODY]);
+      }
+      for (const [tHex] of wrong) offerIncoming(s, tHex, [], []);
+      const allKeys = keys(SCHEMA.t, [...right, ...wrong].map(([, v]): ValueInput => [["target", v]]));
+      const r = runPublicSteps(null, [colOf("L", D_COORDS, s)], [
+        { mode: "read", index: "pointers", keyT: REF_KEY_T, keys: kw, slot: [0] },
+        { mode: "read", index: "incoming", keyT: INCOMING_T.t, keys: allKeys, slot: [0] },
+      ]);
+      assert.ok(r.ok, "combined 10 matching + 22 nonmatching");
+    }
+
+    // Each of the ten variants refuses incomplete when its incoming answer is empty beside pointers(W).
+    for (const [i, [tHex, tVal]] of right.entries()) {
+      const s = store();
+      offerCovered(s, qPtrW, "01", sha(respPtrW), respPtrW, [W_BODY]);
+      offerIncoming(s, tHex, [], []);
+      const r = runPublicSteps(null, [colOf("L", D_COORDS, s)], [
+        { mode: "read", index: "pointers", keyT: REF_KEY_T, keys: kw, slot: [0] },
+        { mode: "read", index: "incoming", keyT: INCOMING_T.t, keys: keys(SCHEMA.t, [[["target", tVal]]]), slot: [0] },
+      ]);
+      assert.equal(r.ok, false, `variant ${i}`);
+      if (!r.ok) assert.equal(r.reason, "incomplete", `variant ${i}`);
+    }
+  });
+
+  test("role and context in incoming: ('ab','c') and ('a','bc') stay distinct; omitted, None and Some stay distinct", () => {
+    const V_SPEC: BodySpec = { pointers: [["ab", R_T, "c"]] };
+    const V2 = unhex(bodyHex(V_SPEC));
+    const v2 = sha(V2);
+    const only = pointer("c", 0, v2, "ab", R_T);
+    const kv = keys(SCHEMA.ref, [refK(v2)]);
+    const qPtrV = lab("pointers", REF_KEY_T, refKey(v2));
+    const respPtrV = response(REF_KEY_T, POINTER_T, [row(refKey(v2), only)]);
+    const runOne = (k: { context?: string | null; role?: string }, hit: boolean) => {
+      const s = store();
+      offerCovered(s, qPtrV, "01", sha(respPtrV), respPtrV, [V2]);
+      const keyHex = incomingKey({ ...k, target: R_T });
+      const keyT = k.context === undefined ? (k.role === undefined ? INCOMING_T.t : INCOMING_T.rt) : k.role === undefined ? INCOMING_T.ct : INCOMING_T.crt;
+      const schema = k.context === undefined ? (k.role === undefined ? SCHEMA.t : SCHEMA.rt) : k.role === undefined ? SCHEMA.ct : SCHEMA.crt;
+      const fields: [string, ValueInput][] = [];
+      if (k.context !== undefined) fields.push(["context", k.context === null ? { kind: "none" } : { kind: "some", value: { kind: "text", value: k.context } }]);
+      if (k.role !== undefined) fields.push(["role", { kind: "text", value: k.role }]);
+      fields.push(["target", refT(a)]);
+      const resp = response(keyT, POINTER_T, hit ? [row(keyHex, only)] : []);
+      offerCovered(s, lab("incoming", keyT, keyHex), "01", sha(resp), resp, hit ? [V2] : []);
+      return runPublicSteps(null, [colOf("L", D_COORDS, s)], [
+        { mode: "read", index: "pointers", keyT: REF_KEY_T, keys: kv, slot: [0] },
+        { mode: "read", index: "incoming", keyT, keys: keys(schema, [fields]), slot: [0] },
+      ]);
+    };
+    for (const k of [{ role: "a", context: "bc" }, { role: "a" }, { context: "bc" }, { context: null }, { role: "ab", context: null }, { role: "a", context: "c" }]) {
+      assert.ok(runOne(k, false).ok, JSON.stringify(k));
+    }
+    for (const k of [{ role: "ab", context: "c" }, { role: "ab" }, { context: "c" }, {}]) {
+      const miss = runOne(k, false);
+      assert.equal(miss.ok, false, JSON.stringify(k));
+      if (!miss.ok) assert.equal(miss.reason, "incomplete", JSON.stringify(k));
+      assert.ok(runOne(k, true).ok, JSON.stringify(k));
     }
   });
 });

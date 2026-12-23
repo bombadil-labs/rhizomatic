@@ -191,5 +191,28 @@ describe("discovery §15 endpoint projection", () => {
     assert.equal(livePair(b, X, A_PROOFS), published("B → X"));
     assert.equal(livePair(a, a, A_PROOFS), published("A → A"));
     assert.equal(livePair(a, b, A_NO_C), published("A → B without C"));
+
+    // No-fields path (mask 0): pair record keeps source = a before target = b.
+    const noFieldsProg = unhex(checkProgram(ruleOf([], "ignore")));
+    const noFieldsPin = sha(noFieldsProg);
+    const noFieldsResolved = resolveProgram(unhex(noFieldsPin), () => [noFieldsProg]);
+    assert.ok(noFieldsResolved.ok);
+    const nfSpec = basisHex({
+      pin: noFieldsPin, publications: [], at: null,
+      args: [[1, pair(SEEDS_T, ar(ar(bs(b))))], [3, pair(ROLES_T, ar(ar(tx("r"))))]],
+      slots: [[["s", "53", "01", []]], [["s", "53", "01", []]], [["s", "53", "01", []]]],
+      restrictions: [], requests: tableOrder([incEntry(b, a)]),
+      outputs: pair(rec(["causes", CAUSES_T], ["decisions", DECISIONS_T], ["survivors", SEEDS_T]),
+        ar(ar(ar("80", "80", bs(b))), ar(ar(tx("ignore"), "f4", bs(a), bs(b))), ar(ar(bs(b))))),
+      candidates: EMPTY_RECORD,
+    });
+    const nfDec = decodeBasis(unhex(nfSpec));
+    assert.ok(nfDec.ok);
+    const nfIn = checkBasisInputs(nfDec.basis, noFieldsResolved.graph);
+    assert.ok(nfIn.ok);
+    const nfCalc = calculateBasis(nfIn.inputs);
+    assert.ok(nfCalc.ok);
+    const PAIR0_T = rec(["source", "06"], ["target", "06"]);
+    assert.equal(hex(encodeValue(calculationPair(nfCalc.calculation, 0, 0).pair).bytes), clean(HEAD + PAIR0_T + ar(bs(a), bs(b))));
   });
 });

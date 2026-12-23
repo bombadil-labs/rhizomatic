@@ -93,6 +93,24 @@ describe("discovery §11 and §13 through public runBasis", () => {
     const livePins = calls(x.log, "lookup").filter((_, i) => i % 2 === 0).map((c) => c.arg).join("");
     PUB("quotes Pins", livePins);
     assert.equal(calculationCorrection(r.calculation, 0).pairs, 4);
+
+    // Sibling blocking under a matching rule: withholding one incoming question at f blocks f's visit, so b is never followed.
+    const first = clean(INCOMING20[0]!.q);
+    const blocked = lab16({ vary: (stores) => { for (const st of Object.values(stores)) if (st.pins.has(first)) st.pins.set(first, () => []); } });
+    const blockedCols: PublicColumn[] = blocked.columns.map((c, i) => ({
+      ...c, trust: { authority: Uint8Array.of(0x54), choice: Uint8Array.of(i + 1) },
+    }));
+    const rb = runPublicCorrect({
+      ruleHex: quotesRule,
+      seeds: dOf(f),
+      roles: ROLES2(),
+      at: null,
+      columns: blockedCols,
+      S: blocked.S, H: blocked.H, P: blocked.P,
+    });
+    assert.equal(rb.ok, false);
+    if (!rb.ok) assert.equal(rb.reason, "incomplete");
+    assert.equal(calls(blocked.log, "pins").length, 4, "only f's four incoming questions are asked");
   });
 });
 
