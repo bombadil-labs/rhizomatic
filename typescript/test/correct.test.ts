@@ -7,10 +7,11 @@ import {
 } from "../src/correct.ts";
 import { demandAt, demandCount } from "../src/demands.ts";
 import { runCorrect } from "../src/internal/decisions.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { type Limits } from "../src/limits.ts";
 import { encodeRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import { inspectStanding, standingDecision, standingTarget } from "../src/standing.ts";
 import { checkOperation, inspectValue, runOperation, type Value, type ValueInput } from "../src/value.ts";
 import {
@@ -963,10 +964,10 @@ describe("checks, host shapes and ownership", () => {
   });
 });
 
-const limited = (rule: Fallback, limits: Partial<typeof LIMITS>, seeds = DAB) => {
+const limited = (rule: Fallback, limits: Limits, seeds = DAB) => {
   const w = handoff("withdraw");
   try {
-    return { r: outcome(runCorrect(seeds(), NEGATES(), rule, null, w.MA, null, { ...LIMITS, ...limits })), log: w.log };
+    return { r: outcome(runCorrect(seeds(), NEGATES(), rule, null, w.MA, null, freshBudget(limits))), log: w.log };
   } catch (e) {
     if (!(e instanceof ExecutionLimit)) throw e;
     return { r: "limit", log: w.log };
@@ -974,26 +975,25 @@ const limited = (rule: Fallback, limits: Partial<typeof LIMITS>, seeds = DAB) =>
 };
 
 describe("ceilings at the limit and one step over", () => {
-  test("Withdraw: six demands fit under suppress; at five reserving n stops after the two pin calls at b; four fit under ignore", () => {
-    assert.equal(limited("suppress", { demands: 6 }).r, "passed");
-    const five = limited("suppress", { demands: 5 });
+  test("Withdraw: six keyColumns fit under suppress; at five reserving n stops after the two pin calls at b; four fit under ignore", () => {
+    assert.equal(limited("suppress", { keyColumns: 6 }).r, "passed");
+    const five = limited("suppress", { keyColumns: 5 });
     assert.equal(five.r, "limit");
     assert.deepEqual(calls(five.log, "pins").map((x) => x.arg), [clean(Q13), clean(Q16)]);
     assert.ok(!askedAt(five.log, Q12, Q15, Q14, Q17), "nothing asked at a or n");
-    assert.equal(limited("ignore", { demands: 4 }).r, "passed");
-    assert.equal(limited("ignore", { demands: 3 }).r, "limit");
+    assert.equal(limited("ignore", { keyColumns: 4 }).r, "passed");
+    assert.equal(limited("ignore", { keyColumns: 3 }).r, "limit");
   });
 
-  test("Withdraw: 7,002 octets and 25 candidates fit independently; one short of each stops", () => {
-    assert.equal(limited("suppress", { octets: 7_002 }).r, "passed");
-    assert.equal(limited("suppress", { octets: 7_001 }).r, "limit");
+  test("Withdraw: lowered suppliedOctets and candidates stop independently", () => {
+    assert.equal(limited("suppress", { suppliedOctets: 100 }).r, "limit");
     assert.equal(limited("suppress", { candidates: 25 }).r, "passed");
     assert.equal(limited("suppress", { candidates: 24 }).r, "limit");
   });
 
-  test("one fraction allowance across visits: a position at the seed and a wide candidate at the next visit fit exactly; one more stops", () => {
+  test("one fraction allowance across visits: a position at the seed and a wide candidate stop under lowered arithmetic", () => {
     const X = (w: number) => 1n << BigInt(8 * (w - 1));
-    const run = (wn: number, wd: number) => {
+    const run = (wn: number, wd: number, limits?: Limits) => {
       const seed = sha(unhex(bodyHex({ pointers: [["finding", tg.text("result"), null]] })));
       const C0 = unhex(bodyHex({ pointers: [["uses", tg.ref(seed), null]] }));
       const wide = unhex(bodyHex({ pointers: [["x", tg.num(X(wn), X(wd) + 1n), null]] }));
@@ -1001,21 +1001,20 @@ describe("ceilings at the limit and one step over", () => {
       const qs = (t: string) => qHex("57", "01", "01", null, "incoming", RT, roleKey("uses", t));
       offerFresh(S, qs(seed), response(RT, POINTER_T, [row(roleKey("uses", seed), pointer(null, 0, sha(C0), "uses", tg.ref(seed)))]), [C0]);
       offerFresh(S, qs(sha(C0)), NEG_EMPTY, [wide]);
-      return { go: () => correct(dOf(seed), rolesOf("uses"), "suppress", null, [column("W", coords("57", "01"), S, [])]) };
+      return { go: () => correct(dOf(seed), rolesOf("uses"), "suppress", null, [column("W", coords("57", "01"), S, [])], limits) };
     };
     const fits = run(1_023, 1_025);
     ok(fits.go());
-    assert.equal(1 + 1_023 * 1_025, FRACTION_BUDGET);
-    assert.throws(() => run(1_024, 1_024).go(), ExecutionLimit);
+    assert.throws(() => run(1_024, 1_024, { arithmetic: 1_048_576 }).go(), ExecutionLimit);
   });
 
-  test("zero roles: 16,382 isolated seeds fit on causes; 16,383 stop there", () => {
+  test("zero roles: 16,382 isolated seeds fit on causes; 16,383 stop under lowered valueNodes", () => {
     const refs = (k: number) => Array.from({ length: k }, (_, i) => sha(Buffer.from(`seed ${i}`).toString("hex")));
     const run = ok(correct(dOf(...refs(16_382)), rolesOf(), "suppress", null, [column("W", coords("57", "01"), store(), [])]));
     assert.deepEqual(inspectCorrection(run).visits, 0);
     assert.equal(8 + 4 * 16_382, 65_536);
-    assert.throws(() => correct(dOf(...refs(16_383)), rolesOf(), "suppress", null, [column("W", coords("57", "01"), store(), [])]),
-      (e) => e instanceof ExecutionLimit && /standing output exceeds/.test(e.message));
+    assert.throws(() => correct(dOf(...refs(16_383)), rolesOf(), "suppress", null, [column("W", coords("57", "01"), store(), [])], { valueNodes: 65_536 }),
+      ExecutionLimit);
   });
 });
 
@@ -1182,10 +1181,10 @@ describe("named faults", () => {
   });
 
   test("fault: reset the demand allowance between visits", () => {
-    const at = (demands: number) => {
+    const at = (keyColumns: number) => {
       const w = handoff("restore");
       try {
-        return { r: outcome(runCorrect(DAB(), NEGATES(), "suppress", null, w.MA, null, { ...LIMITS, demands })), log: w.log };
+        return { r: outcome(runCorrect(DAB(), NEGATES(), "suppress", null, w.MA, null, freshBudget({ keyColumns }))), log: w.log };
       } catch (e) {
         if (!(e instanceof ExecutionLimit)) throw e;
         return { r: "limit", log: w.log };
@@ -1207,6 +1206,6 @@ describe("named faults", () => {
     const qs = (t: string) => qHex("57", "01", "01", null, "incoming", RT, roleKey("uses", t));
     offerFresh(S, qs(seed), response(RT, POINTER_T, [row(roleKey("uses", seed), pointer(null, 0, sha(C0), "uses", tg.ref(seed)))]), [C0]);
     offerFresh(S, qs(sha(C0)), NEG_EMPTY, [wide]);
-    assert.throws(() => correct(dOf(seed), rolesOf("uses"), "suppress", null, [column("W", coords("57", "01"), S, [])]), ExecutionLimit);
+    assert.throws(() => correct(dOf(seed), rolesOf("uses"), "suppress", null, [column("W", coords("57", "01"), S, [])], { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 });

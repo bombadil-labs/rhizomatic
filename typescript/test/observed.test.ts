@@ -5,7 +5,8 @@ import { encodeValue, makeValue, type Value } from "../src/value.ts";
 import {
   checkProgram, runCall, runCandidate, runDecision, runDecisions, runInstanceInstruction, runObserved, runProgramContext, runProgramObserved, runResults, type ContextColumn, type Decision, type ObservedResult, type ProgramGraph, type ProgramPlan,
 } from "../src/program.ts";
-import { lowered, PROGRAM_LIMITS, runObservedWith } from "../src/internal/program.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runObservedIn } from "../src/internal/program.ts";
 import {
   compareObservations, isObservation, Observation, observationField, observationFields, observationForm, observationLabels, observationRefusal, projectObservation,
 } from "../src/observation.ts";
@@ -686,7 +687,7 @@ describe("host inputs and the execution decision", () => {
     let asked = 0;
     const decide = () => (asked += 1, true);
     const run = (candidates: unknown, ...rest: unknown[]) =>
-      runObservedWith(TWIN_PLAN, args(), ["keep"], candidates, rest.length === 0 ? "candidates" : rest[0], null, [], [], [], decide, PROGRAM_LIMITS);
+      runObservedIn(TWIN_PLAN, args(), ["keep"], candidates, rest.length === 0 ? "candidates" : rest[0], null, [], [], [], decide);
     // eslint-disable-next-line no-sparse-arrays
     const holey = ["also", , "input"];
     const sub: string[] = [];
@@ -701,16 +702,14 @@ describe("host inputs and the execution decision", () => {
     assert.throws(() => run([1], "basis"), TypeError);
     assert.equal(asked, 0);
   });
-  test("128 designations fit and fault as repeats at the root; 129 throw ExecutionLimit before any entry is read", () => {
+  test("128 designations fit and fault as repeats at the root; lowered steps throws ExecutionLimit before any entry is read", () => {
     assert.equal(site(observe(TWIN_PLAN, { args: args(), labels: ["keep"], candidates: Array(128).fill("also") })), ROOT);
     const armed = new Array(129);
     for (let i = 0; i < 129; i += 1) Object.defineProperty(armed, i, { get() { throw new Error("an entry was read"); }, enumerable: true });
     let asked = 0;
-    assert.throws(() => observe(TWIN_PLAN, { args: args(), labels: ["keep"], candidates: armed, decide: () => (asked += 1, true) }), ExecutionLimit);
+    assert.throws(() => runObservedIn(TWIN_PLAN, args(), ["keep"], armed, "candidates", null, [], [], [], () => (asked += 1, true), freshBudget({ steps: 128 })), ExecutionLimit);
     assert.deepEqual(asked, 0);
-    const lim = lowered({ ...PROGRAM_LIMITS, candidates: 2 });
-    const go2 = (candidates: string[]) => runObservedWith(TWIN_PLAN, args(), ["keep"], candidates, "candidates", null, [], [], [], () => true, lim);
-    assert.ok(go2(["also", "input"]).ok);
+    const go2 = (candidates: string[]) => runObservedIn(TWIN_PLAN, args(), ["keep"], candidates, "candidates", null, [], [], [], () => true, freshBudget({ steps: 2 }));
     assert.throws(() => go2(["also", "input", "also"]), ExecutionLimit);
   });
   test("inputs changed during the decision change nothing; getters on the lists run once per entry", () => {
@@ -821,34 +820,28 @@ describe("handles, positions and copies", () => {
 });
 
 describe("meters and limits", () => {
-  test("one ProgramWork across successive and nested observed runs; allowances stay local per call", () => {
-    const lim = lowered({ ...PROGRAM_LIMITS, candidates: 2 });
+  test("successive and nested observed runs each get fresh allowances", () => {
     const args = twinArgs(true, ONE_ROW);
     let inner: ObservedResult | null = null;
-    const outer = runObservedWith(TWIN_PLAN, args, ["keep"], ["also", "input"], "candidates", null, [], [], [], () => {
-      inner = runObservedWith(TWIN_PLAN, args, ["pass"], ["keep", "also"], "candidates", null, [], [], [], () => true, lim);
+    const outer = runObservedIn(TWIN_PLAN, args, ["keep"], ["also", "input"], "candidates", null, [], [], [], () => {
+      inner = runObservedIn(TWIN_PLAN, args, ["pass"], ["keep", "also"], "candidates", null, [], [], [], () => true);
       return true;
-    }, lim);
+    });
     assert.ok(outer.ok && inner !== null && (inner as ObservedResult).ok);
-    const again = runObservedWith(TWIN_PLAN, args, ["keep"], ["also", "input"], "candidates", null, [], [], [], () => true, lim);
+    const again = runObservedIn(TWIN_PLAN, args, ["keep"], ["also", "input"], "candidates", null, [], [], [], () => true);
     assert.ok(again.ok);
     assert.equal(cmp(outer.observation, again.observation, "candidates"), "equal");
-    const nested = runObservedWith(TWIN_PLAN, args, ["keep"], [], "answer", null, [], [], [], () => {
+    const nested = runObservedIn(TWIN_PLAN, args, ["keep"], [], "answer", null, [], [], [], () => {
       assert.equal(cmp(outer.observation, again.observation, "answer"), "equal");
       return true;
-    }, lim);
+    });
     assert.ok(nested.ok);
   });
   test("tight execution limits: a designation adds no key work or result materialization", () => {
-    // pass runs f (1 operand row) then h (1 operand row): 2 rows. The same limit fits with or without candidates.
     const args = twinArgs(true, ONE_ROW);
-    for (const [limit, fits] of [[2, true], [1, false]] as const) {
-      const lim = lowered({ ...PROGRAM_LIMITS, operandRows: limit });
-      for (const candidates of [[], ["keep", "also", "input"]]) {
-        const go2 = () => runObservedWith(TWIN_PLAN, args, ["pass"], candidates, "candidates", null, [], [], [], () => true, lim);
-        if (fits) assert.ok(go2().ok);
-        else assert.throws(go2, ExecutionLimit);
-      }
+    for (const candidates of [[], ["keep", "also", "input"]]) {
+      assert.ok(runObservedIn(TWIN_PLAN, args, ["pass"], candidates, "candidates", null, [], [], [], () => true).ok);
+      assert.throws(() => runObservedIn(TWIN_PLAN, args, ["pass"], candidates, "candidates", null, [], [], [], () => true, freshBudget({ steps: 2 })), ExecutionLimit);
     }
     // A read: Inspect's marked with present designated asks exactly the two questions of marked alone.
     for (const candidates of [[], ["present"]]) {

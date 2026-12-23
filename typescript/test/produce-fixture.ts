@@ -34,6 +34,7 @@ import { demandAt } from "../src/demands.ts";
 import { sequenceStep } from "../src/sequence.ts";
 import { encodeValuePair, type Value } from "../src/value.ts";
 import { linkCount, linkEntry, linkPosition, runBasis, type RunBasisResult } from "../src/produce.ts";
+import type { Limits } from "../src/limits.ts";
 import { rebuild } from "./basis-fixture.ts";
 
 export const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
@@ -54,11 +55,11 @@ export interface Inputs {
 }
 
 /** Run the Basis entry on a fresh table. */
-export function produce(o: Inputs): { r: RunBasisResult; log: unknown[]; seen: Decision[] } {
+export function produce(o: Inputs, limits?: Limits): { r: RunBasisResult; log: unknown[]; seen: Decision[] } {
   const log: unknown[] = [];
   const seen: Decision[] = [];
   const r = runBasis(o.selection(), o.args() as never, o.answers, o.candidates ?? [], o.level ?? "replay", o.batch ?? false, o.clock ?? null,
-    o.table(log) as never, (o.assignments ?? []) as never, (o.restrictions ?? []) as never, (d) => (seen.push(d), o.decide === undefined ? true : o.decide(d)));
+    o.table(log) as never, (o.assignments ?? []) as never, (o.restrictions ?? []) as never, (d) => (seen.push(d), o.decide === undefined ? true : o.decide(d)), limits);
   return { r, log, seen };
 }
 

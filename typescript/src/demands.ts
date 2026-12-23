@@ -1,13 +1,13 @@
 // Identity and inventory comparisons across demanded requests: spec/alg2/04-coverage.md §4 and 06-receipts.md §4.
 
 import { type DemandEntry, type Demands, type DemandsResult, openDemands, sealJoint } from "./internal/comparison.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
 import { runImplied, runJoint } from "./internal/decisions.ts";
 import type { Demand } from "./internal/demands.ts";
 
 export { type DemandEntry, Demands, type DemandsResult } from "./internal/comparison.ts";
 export {
-  LIMITS as DEMAND_LIMITS,
-  type Demand, type ProbeDemand, type StrictDemand, type Limits as DemandLimits,
+  type Demand, type ProbeDemand, type StrictDemand,
 } from "./internal/demands.ts";
 
 export function isDemands(x: unknown): x is Demands {
@@ -19,8 +19,8 @@ export function isDemands(x: unknown): x is Demands {
   }
 }
 
-export function compareDemands(demands: readonly Demand[]): DemandsResult {
-  return sealJoint(runJoint(demands));
+export function compareDemands(demands: readonly Demand[], limits?: Limits): DemandsResult {
+  return sealJoint(runJoint(demands, null, freshBudget(limits)));
 }
 
 /** Returns the same Demands handle unchanged; holding a Demands does not prove the implied-row check ran. */

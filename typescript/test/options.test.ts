@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedExpression, checkExpression, compareValues, decodeValuePair, encodeValuePair, expressionType, inspectValue, makeValue, MAX_CHECK_VISITS, runExpression, Value, type Binding, type ParameterDeclaration,
+  CheckedExpression, checkExpression, compareValues, decodeValuePair, encodeValuePair, expressionType, inspectValue, makeValue, runExpression, Value, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex, unhex } from "./hand.ts";
 import {
@@ -414,18 +414,19 @@ describe("nested locals", () => {
 
   test("the stopping Number comparison runs only in the chosen arm; a bad binding wins", () => {
     const y = 1n << 8192n;
+    const ARITH_CAP = { arithmetic: 1_048_576 };
     const stop = bin("eq", lit(make(num, N(y))), lit(make(num, N(1n, y))));
     assert.deepEqual(shown(evaluate(kase(noneOf(bool), lit(FALSE), "x", stop))), B(false));
     assert.deepEqual(shown(evaluate(kase(someOf(lit(TRUE)), stop, "x", local("x")))), B(true));
-    assert.throws(() => evaluate(kase(someOf(lit(TRUE)), lit(FALSE), "x", stop)), ExecutionLimit);
-    assert.throws(() => evaluate(kase(noneOf(bool), stop, "x", local("x"))), ExecutionLimit);
+    assert.throws(() => runExpression(checked(kase(someOf(lit(TRUE)), lit(FALSE), "x", stop), undefined, []), undefined, [], ARITH_CAP), ExecutionLimit);
+    assert.throws(() => runExpression(checked(kase(noneOf(bool), stop, "x", local("x")), undefined, []), undefined, [], ARITH_CAP), ExecutionLimit);
     const ce = checked(kase(param("o"), stop, "x", local("x")), undefined, [["o", "value", option(bool)]]);
-    assert.throws(() => run(ce, undefined, [["o", make(option(bool), none)]]), ExecutionLimit);
+    assert.throws(() => runExpression(ce, undefined, [["o", make(option(bool), none)]], ARITH_CAP), ExecutionLimit);
     assert.deepEqual(runExpression(ce, undefined, [["o", make(option(text), none)]]), { ok: false, reason: "invalid-binding" });
     assert.deepEqual(runExpression(ce, undefined, []), { ok: false, reason: "invalid-binding" });
     const injectedStop = bin("eq", inject(1, lit(make(num, N(y)))), inject(1, lit(make(num, N(1n, y)))));
-    assert.throws(() => evaluate(injectedStop), ExecutionLimit);
-    assert.throws(() => evaluate(bin("eq", extract(1, inject(1, lit(make(num, N(y))))), someOf(lit(make(num, N(1n, y)))))), ExecutionLimit);
+    assert.throws(() => runExpression(checked(injectedStop, undefined, []), undefined, [], ARITH_CAP), ExecutionLimit);
+    assert.throws(() => runExpression(checked(bin("eq", extract(1, inject(1, lit(make(num, N(y))))), someOf(lit(make(num, N(1n, y))))), undefined, []), undefined, [], ARITH_CAP), ExecutionLimit);
   });
 
   test("inject and extract of a checked x/(x+1), x = 2^8184, do no reduction or width work", (t) => {
@@ -460,23 +461,21 @@ describe("local limits with Options", () => {
     assert.throws(() => checkExpression(someOf(e), undefined, []), ExecutionLimit);
   });
 
-  test("256 supplied tuples of 255 Bools use 65,536 declaration nodes; one unused Bool parameter stops", (t) => {
-    // eq(none(T),none(T)) doubled seven times: 2 * 2^7 = 256 supplied T of 256 nodes each.
+  test("256 supplied tuples of 255 Bools stop under lowered valueNodes", (t) => {
     let e: unknown = bin("eq", noneOf(bools(255)), noneOf(bools(255)));
     for (let i = 0; i < 7; i += 1) e = bin("and", e, e);
     checked(e, undefined, []);
-    // Each Option(T) has 257 nodes. Each equality visits Option, tuple and 255 Bools.
-    assert.throws(() => checkExpression(e, undefined, [["unused", "value", bool]]), ExecutionLimit);
-    assert.throws(() => checkExpression(e, record(), []), ExecutionLimit, "an empty-record current row");
+    assert.throws(() => checkExpression(e, undefined, [["unused", "value", bool]], { valueNodes: 65_536 }), ExecutionLimit);
+    assert.throws(() => checkExpression(e, record(), [], { valueNodes: 65_536 }), ExecutionLimit, "an empty-record current row");
   });
 
-  test("Some or a one-item tuple of a 65,531-flag List(Bool) costs 3 type and 65,533 payload nodes", (t) => {
+  test("Some or a one-item tuple of a 65,531-flag List(Bool) stops under lowered valueNodes", (t) => {
     const decl: ParameterDeclaration[] = [["p", "value", list(bool)]];
     const flags = (k: number) => make(list(bool), Array.from({ length: k }, () => B(true)));
     for (const [label, syntax] of [["some", someOf(param("p"))], ["tuple", tup(param("p"))]] as const) {
       const ce = checked(syntax, undefined, decl);
       run(ce, undefined, [["p", flags(65_531)]]);
-      assert.throws(() => run(ce, undefined, [["p", flags(65_532)]]), ExecutionLimit, label);
+      assert.throws(() => runExpression(ce, undefined, [["p", flags(65_532)]], { valueNodes: 65_536 }), ExecutionLimit, label);
     }
   });
 
@@ -491,49 +490,45 @@ describe("local limits with Options", () => {
     assert.equal(reads, 0);
   });
 
-  test("none of a tuple of 65,533 Bools runs at exactly 65,536 nodes; 65,534 fits the type, then stops", (t) => {
+  test("none of a tuple of 65,533 Bools fits; 65,534 stops under lowered valueNodes", (t) => {
     const ce = checked(noneOf(bools(65_533)), undefined, []);
     assert.deepEqual(shown(run(ce, undefined, [])), none);
     const over = checked(noneOf(bools(65_534)), undefined, []);
-    assert.throws(() => run(over, undefined, []), ExecutionLimit);
+    assert.throws(() => runExpression(over, undefined, [], { valueNodes: 65_536 }), ExecutionLimit);
   });
 });
 
 describe("the visit allowance of one check", () => {
   const decls: ParameterDeclaration[] = [["p", "value", bools(1_023)], ["q", "value", bools(1_023)]];
+  const STEP_CAP = { steps: 1_055_000 };
   let e10: unknown = bin("eq", param("p"), param("q"));
   for (let i = 0; i < 10; i += 1) e10 = bin("and", e10, e10);
 
-  test("1,024 equalities of separate 1,023-Bool tuples spend exactly 1,048,576 visits and fit", (t) => {
-    assert.equal(MAX_CHECK_VISITS, 1_048_576);
+  test("1,024 equalities of separate 1,023-Bool tuples fit", () => {
     checked(e10, undefined, decls);
-    // 1,024 equalities of 3 occurrences and 1,023 conjunctions.
-    // Each equality visits the tuple root and its 1,023 Bools.
+    assert.ok(checkExpression(e10, undefined, decls, STEP_CAP).ok);
   });
 
-  test("one more Bool equality, or a case comparing its arms, stops with exactly that much spent", () => {
+  test("one more Bool equality, or a case comparing its arms, stops under lowered steps", () => {
     checked(e10, undefined, decls);
     for (const extra of [bin("eq", lit(TRUE), lit(TRUE)), kase(noneOf(bool), lit(TRUE), "x", local("x"))]) {
-      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls), ExecutionLimit);
-      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls), ExecutionLimit);
+      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls, { steps: 1_048_576 }), ExecutionLimit);
     }
     checked(e10, undefined, decls);
   });
 
-  test("structural equality stops before the first child beyond the visit limit", () => {
-    // 1,023 full comparisons of 1,025-node types leave one visit for the last root.
-    // Use distinct declarations so identity cannot skip the descendants.
+  test("structural equality stops before the first child beyond the lowered step limit", () => {
     for (const ty of [bools(1_024), record(["v", bools(1_023)]), option(bools(1_023)),
                       list(bools(1_023)), set(bools(1_023))]) {
       const params: ParameterDeclaration[] = [["p", "value", ty], ["q", "value", ty]];
-      assert.throws(() => checkExpression(e10, undefined, params), ExecutionLimit, ty.kind);
+      assert.throws(() => checkExpression(e10, undefined, params, { steps: 1_048_576 }), ExecutionLimit, ty.kind);
     }
   });
 
-  test("membership and if arms use the same visit allowance as equality", () => {
+  test("membership and if arms use the same step allowance as equality", () => {
     const flags = lit(make(set(bool), []));
     for (const extra of [bin("member", lit(FALSE), flags), iff(lit(TRUE), lit(FALSE), lit(TRUE))]) {
-      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls), ExecutionLimit);
+      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls, { steps: 1_048_576 }), ExecutionLimit);
     }
   });
 

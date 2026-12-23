@@ -3,43 +3,20 @@
 import { createHash } from "node:crypto";
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
 import { ExecutionLimit, Reader } from "../restricted.ts";
-import { type FractionBudget, freshFractionBudget } from "./fractions.ts";
 import { hasType, type Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { labelOrder, readResultRecord, type RecordField } from "./value/bytes.ts";
 import {
-  basisShape, INVOCATION_LIMITS, type ComponentState, type InvocationLimits, type RestrictionState, publicationAt,
+  basisShape, type ComponentState, type RestrictionState, publicationAt,
   type ScopeCopy, scopeCopy, componentAt, type RestrictionCopy, restrictionAt,
 } from "./invocation.ts";
-import { decodeResultWith, projectResultWith, RESULT_LIMITS, type PortableResult } from "./result.ts";
+import { decodeResultIn, projectResultIn, type PortableResult } from "./result.ts";
 import { envelope } from "./wire.ts";
 import { compareOctets, copy, sameOctets } from "./octets.ts";
 import {
   checkedDigest, compareSpans, fault, itemInput, readPair, readShape, readText, refusals, snapshotItem, type Span,
 } from "./items.ts";
-import { lowerLimits, position } from "./host.ts";
-
-export interface BasisLimits extends Omit<InvocationLimits, "selections"> {
-  readonly fields: number;
-  readonly requests: number;
-  readonly issuers: number;
-  readonly issuerAppearances: number;
-  readonly requestNodes: number;
-}
-
-const { selections, ...sharedLimits } = INVOCATION_LIMITS;
-export const BASIS_LIMITS: BasisLimits = Object.freeze({
-  ...sharedLimits,
-  fields: selections,
-  requests: 1_024,
-  issuers: 1_024,
-  issuerAppearances: 65_536,
-  requestNodes: 262_144,
-});
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredBasis(limits: unknown): BasisLimits {
-  return lowerLimits(BASIS_LIMITS, limits);
-}
+import { position } from "./host.ts";
 
 export type BasisRefusal = "invalid-encoding" | "unsupported" | "invalid-basis" | "address-mismatch";
 export type DecodeBasis =
@@ -187,14 +164,14 @@ export function basisField(b: BasisItem, record: "outputs" | "candidates", i: nu
   return { label: f.label, value: f.value };
 }
 
-export function sameBasisWith(a: unknown, b: unknown): boolean {
+export function sameBasisIn(a: unknown, b: unknown): boolean {
   return sameOctets(stateOf(a).bytes, stateOf(b).bytes);
 }
 
 /** ["rhizomatic.result", 2, "preview.1", "candidates", then the two record pairs. */
 const CANDIDATES_HEAD = envelope(6, "rhizomatic.result", "candidates");
 
-export function projectBasisWith(b: unknown, level: unknown): PortableResult {
+export function projectBasisIn(b: unknown, level: unknown, budget: Budget = new Budget()): PortableResult {
   const s = stateOf(b);
   if (level !== "candidates" && level !== "answer") throw new TypeError("a projection level is \"candidates\" or \"answer\"");
   const pairs = s.bytes.subarray(s.records);
@@ -203,13 +180,13 @@ export function projectBasisWith(b: unknown, level: unknown): PortableResult {
   assembled.set(pairs, CANDIDATES_HEAD.length);
   let decoded;
   try {
-    decoded = decodeResultWith(assembled, undefined, RESULT_LIMITS);
+    decoded = decodeResultIn(assembled, undefined, budget);
   } catch (error) {
     if (error instanceof ExecutionLimit) throw new Error("a checked Basis exceeded the result reader's limits");
     throw error;
   }
   if (!decoded.ok) throw new Error(`a checked Basis gave a ${decoded.reason} Candidates result`);
-  return level === "candidates" ? decoded.result : projectResultWith(decoded.result);
+  return level === "candidates" ? decoded.result : projectResultIn(decoded.result);
 }
 
 const DOMAIN = "rhizomatic.basis";
@@ -217,15 +194,14 @@ const REFUSED = refusals("invalid-basis");
 /** ["rhizomatic.value", 2, "preview.1" before a standalone type and payload (05 §1): 29 octets. */
 const VALUE_PREFIX = envelope(5, "rhizomatic.value");
 
-export function decodeBasisWith(
-  bytes: unknown, expected: unknown, requested: BasisLimits, fractions: FractionBudget = freshFractionBudget(),
+export function decodeBasisIn(
+  bytes: unknown, expected: unknown, budget: Budget = new Budget(),
 ): DecodeBasis {
-  const limits = loweredBasis(requested);
   const input = itemInput(bytes, expected);
-  if (input.item.length > limits.octets) throw new ExecutionLimit(`a Basis item exceeds ${limits.octets} octets`);
+  budget.checkItemOctets(input.item.length, "Basis item");
   const owned = snapshotItem(input);
   const item = owned.item;
-  const read = readShape(item, DOMAIN, REFUSED, (r, count) => new BasisReader(item, r, limits, fractions).read(count));
+  const read = readShape(item, DOMAIN, REFUSED, (r, count) => new BasisReader(item, r, budget).read(count));
   if (read.ok === false) return read;
   const digest = checkedDigest(owned);
   if (digest === null) return { ok: false, reason: "address-mismatch" };
@@ -251,18 +227,14 @@ interface Triple {
 class BasisReader {
   readonly #item: Uint8Array;
   readonly #r: Reader;
-  readonly #limits: BasisLimits;
-  readonly #fractions: FractionBudget;
+  readonly #budget: Budget;
   readonly #shape: ReturnType<typeof basisShape>;
-  #requestNodes = 0;
-  #issuers = 0;
 
-  constructor(item: Uint8Array, r: Reader, limits: BasisLimits, fractions: FractionBudget) {
+  constructor(item: Uint8Array, r: Reader, budget: Budget) {
     this.#item = item;
     this.#r = r;
-    this.#limits = limits;
-    this.#fractions = fractions;
-    this.#shape = basisShape(item, r, limits, fractions);
+    this.#budget = budget;
+    this.#shape = basisShape(item, r, budget);
   }
 
   read(count: number): Fields {
@@ -280,30 +252,20 @@ class BasisReader {
     return { pin, publications, at, args, slots, restrictions, requests, outputs, candidates, records };
   }
 
-  /** [ordinal, pair] entries in strictly increasing parameter order, each pair complete before its nodes join the aggregate. */
+  /** [ordinal, pair] entries in strictly increasing parameter order, each pair complete before its nodes join the run total. */
   #arguments(): Fields["args"] {
-    const n = this.#shape.sequence(this.#limits.arguments, "arguments");
+    const n = this.#shape.sequence();
     const out: { readonly ordinal: bigint; readonly value: Value }[] = [];
-    let nodes = 0;
     for (let i = 0; i < n; i += 1) {
       if (this.#r.arrayHead() !== 2) fault();
       const ordinal = this.#shape.ordinal();
       if (i > 0 && !this.#shape.less(out[i - 1]!.ordinal, ordinal)) fault();
-      const pair = readPair(this.#item, this.#r, this.#fractions);
-      if (pair.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`Basis arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
-      nodes += pair.nodes;
+      const pair = readPair(this.#item, this.#r, this.#budget);
+      this.#budget.spendRunNodes(pair.nodes, "Basis arguments");
       out.push(Object.freeze({ ordinal, value: pair.value }));
       this.#r.seek(pair.end);
     }
     return Object.freeze(out);
-  }
-
-  /** Adds checked nodes to the request aggregate, stopping on the crossing pair. */
-  #requestCharge(nodes: number): void {
-    if (nodes > this.#limits.requestNodes - this.#requestNodes) {
-      throw new ExecutionLimit(`Basis request keys and responses exceed ${this.#limits.requestNodes} expanded nodes`);
-    }
-    this.#requestNodes += nodes;
   }
 
   /** Strict order by name, then index (Text order), then the complete encoded key pair (unsigned octets). */
@@ -316,7 +278,7 @@ class BasisReader {
   }
 
   #requests(): Fields["requests"] {
-    const n = this.#shape.sequence(this.#limits.requests, "request entries");
+    const n = this.#shape.sequence();
     const out: RequestState[] = [];
     let prev: Triple | null = null;
     for (let i = 0; i < n; i += 1) {
@@ -326,14 +288,14 @@ class BasisReader {
       if (!isIndexName(index.text)) fault();
       // The key: a complete canonical pair with one of the index's key schemas, even on a probe.
       const keyStart = this.#r.position;
-      const key = readPair(this.#item, this.#r, this.#fractions);
+      const key = readPair(this.#item, this.#r, this.#budget);
       const type = keyResponseType(index.text, key.value);
       if (type === null) fault();
       const triple: Triple = { name: name.span, index: index.span, key: [keyStart, key.end] };
-      // Order before the key's nodes join the aggregate: a repeat at the crossing key is a fault.
+      // Order before the key's nodes join the run total: a repeat at the crossing key is a fault.
       if (prev !== null && !this.#after(prev, triple)) fault();
       prev = triple;
-      this.#requestCharge(key.nodes);
+      this.#budget.spendRunNodes(key.nodes, "Basis request keys");
       this.#r.seek(key.end);
       const issuers = this.#issuerList();
       const qualification = this.#r.smallUint();
@@ -348,9 +310,7 @@ class BasisReader {
 
   /** Strictly increasing 32-octet keys with Boolean spokes, at least one true; every false kept. */
   #issuerList(): RequestState["issuers"] {
-    const n = this.#shape.sequence(this.#limits.issuers, "issuers");
-    if (n > this.#limits.issuerAppearances - this.#issuers) throw new ExecutionLimit(`a Basis table exceeds ${this.#limits.issuerAppearances} issuer appearances`);
-    this.#issuers += n;
+    const n = this.#shape.sequence();
     const out: { readonly key: Uint8Array; readonly spoke: boolean }[] = [];
     let spoke = false;
     for (let j = 0; j < n; j += 1) {
@@ -378,19 +338,19 @@ class BasisReader {
     }
     if (head !== 4) fault();
     const start = this.#r.position;
-    const pair = readPair(this.#item, this.#r, this.#fractions);
+    const pair = readPair(this.#item, this.#r, this.#budget);
     if (!hasType(pair.value, type)) fault();
-    this.#requestCharge(pair.nodes);
+    this.#budget.spendRunNodes(pair.nodes, "Basis request responses");
     this.#r.seek(pair.end);
     return Object.freeze({ form: "rows", rows: pair.value, span: Object.freeze([start, pair.end] as const) });
   }
 
   /** The outputs and candidates record pairs under the result reader's rules, with disjoint labels. */
   #records(): { outputs: readonly RecordField[]; candidates: readonly RecordField[] } {
-    const outputs = readResultRecord(this.#item, this.#r.position, this.#limits.fields, 1, this.#fractions);
+    const outputs = readResultRecord(this.#item, this.#r.position, 1, this.#budget);
     if (outputs === null) fault();
     this.#r.seek(outputs!.end);
-    const candidates = readResultRecord(this.#item, this.#r.position, this.#limits.fields - outputs!.fields.length, 0, this.#fractions);
+    const candidates = readResultRecord(this.#item, this.#r.position, 0, this.#budget);
     if (candidates === null) fault();
     this.#r.seek(candidates!.end);
     // Both label lists are in strict Text order. One merge finds a shared label.

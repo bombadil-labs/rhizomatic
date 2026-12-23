@@ -6,7 +6,7 @@ import type { MemberOutcome, MemberRefusal } from "./file.ts";
 import { inspectOwned, type MemberRefused } from "./internal/member.ts";
 import type { Site } from "./internal/program.ts";
 import { stableBytes, Writer } from "./restricted.ts";
-import { freshFractionBudget } from "./internal/fractions.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
 import { hexOf, realLength, realView } from "./internal/octets.ts";
 
 export { Unimplemented } from "./file.ts";
@@ -276,13 +276,15 @@ export type Prepared = Extract<PrepareResult, { ok: true }>;
 /** Operation 1 with the owned member bytes, for a second representation of the same record. */
 export function prepareOwned(
   member: Uint8Array,
+  limits?: Limits,
 ): { readonly result: PrepareResult; readonly bytes: Uint8Array | null } {
+  const budget = freshBudget(limits);
   if (!(member instanceof Uint8Array)) throw new TypeError("the member must be a Uint8Array");
   const view = boundedView(member, 1, MAX_BLOB);
   if (!view) return { result: { ok: false, reason: "unavailable" }, bytes: null };
   // One owned copy: inspection, hashing and the outputs all see these octets.
   const bytes = new Uint8Array(view);
-  const outcome = inspectOwned(bytes, freshFractionBudget()).outcome;
+  const outcome = inspectOwned(bytes, budget).outcome;
   if (outcome.kind === "refused") return { result: refusedResult(outcome), bytes: null };
   const digest = sha256(bytes);
   let blob: { bytes: Uint8Array; cid: string } | null = null;
@@ -305,8 +307,8 @@ export function prepareOwned(
   return { result, bytes };
 }
 
-export function prepareRecord(member: Uint8Array): PrepareResult {
-  return prepareOwned(member).result;
+export function prepareRecord(member: Uint8Array, limits?: Limits): PrepareResult {
+  return prepareOwned(member, limits).result;
 }
 
 /** Reads each field once, then checks its kind. A caller getter runs before any check. */
@@ -381,18 +383,19 @@ export function checkRecord(input: Required<Delivery>, record: Uint8Array): Carr
   };
 }
 
-export function inspectDelivery(delivery: Delivery): DeliveryResult {
-  return inspectCarried(checkCarrier(delivery));
+export function inspectDelivery(delivery: Delivery, limits?: Limits): DeliveryResult {
+  return inspectCarried(checkCarrier(delivery), limits);
 }
 
-export function inspectCarried(carried: CarrierResult): DeliveryResult {
+export function inspectCarried(carried: CarrierResult, limits?: Limits): DeliveryResult {
+  const budget = freshBudget(limits);
   if (!carried.ok) return { ok: false, stage: "carrier", reason: carried.reason };
   const { candidate: input, carrier } = carried;
   if (!isUint8Array(input)) throw new TypeError("the candidate must be a Uint8Array");
   const view = boundedView(input, 1, MAX_BLOB);
   if (!view) throw new TypeError("the candidate is outside the carrier size range");
   const candidate = stableBytes(view);
-  const outcome = inspectOwned(candidate, freshFractionBudget()).outcome;
+  const outcome = inspectOwned(candidate, budget).outcome;
   if (outcome.kind === "refused") {
     return outcome.reason === "invalid-program"
       ? { ok: false, stage: "member", reason: outcome.reason, site: outcome.site, candidate, carrier }

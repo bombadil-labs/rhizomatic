@@ -1,9 +1,8 @@
 // Bound correction rule session across an exploration or run: spec/alg2/08-discovery.md §§3–4.
 
-import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
-import { MAX_NODES, RULE_LIMITS } from "../limits.ts";
+import { Unimplemented } from "../../restricted.ts";
+import { Budget } from "../budget.ts";
 import { construct, open, type P, payloadNodes, typeNodes, type Value } from "./rep.ts";
-import type { RunBudget } from "./budget.ts";
 import { typeEqual } from "./order.ts";
 import { at } from "./inspect.ts";
 import { POINTER_TY } from "./types.ts";
@@ -11,7 +10,7 @@ import { ENDPOINTS } from "./expression.ts";
 import { buildUnion, type BuiltUnion } from "./strict-union.ts";
 import { isIncomingResponse, pointersKeys, requireAddress } from "./discovery.ts";
 import {
-  type Bound, type BoundRule, ENDPOINT_TYPES, openBound, ruleBudget,
+  type Bound, type BoundRule, ENDPOINT_TYPES, openBound,
 } from "./rule.ts";
 import type { SourcePointers } from "./source.ts";
 import {
@@ -27,15 +26,13 @@ export function incomingPointer(response: Value, row: number): Value {
 }
 
 /** One instruction shares one private allowance across all groups, including later visits. */
-export function startRule(rule: unknown, limits: unknown = RULE_LIMITS) {
+export function startRule(rule: unknown, budget: Budget = new Budget()) {
   const bound = openBound(rule);
   if (bound.plan.shape.mask !== 0) {
     throw new Unimplemented(`a rule selecting ${bound.plan.shape.endpoints.join(", ")} needs endpoint evidence, which is not implemented`);
   }
   refusePointers(bound);
   const handle = rule as BoundRule;
-  const budget = ruleBudget(limits);
-  // One session per call: each site's relation index is built once and shared by every pair and visit.
   const session = newSession(bound.plan);
   return Object.freeze({
     rule: handle,
@@ -53,10 +50,10 @@ function endpointEmpty(index: "body" | "proof"): Value {
 }
 
 export function endpointUnion(
-  index: "body" | "proof", address: Uint8Array, responses: readonly Value[], width: number,
+  index: "body" | "proof", address: Uint8Array, responses: readonly Value[], width: number, budget: Budget = new Budget(),
 ): BuiltUnion {
   if (index !== "body" && index !== "proof") throw new TypeError("only a body or proof read supplies endpoint fields");
-  return buildUnion(pointersKeys(address), endpointEmpty(index), responses, width);
+  return buildUnion(pointersKeys(address), endpointEmpty(index), responses, width, budget);
 }
 
 export function copyEndpointRef(ref: Uint8Array): Uint8Array {
@@ -64,10 +61,10 @@ export function copyEndpointRef(ref: Uint8Array): Uint8Array {
   return new Uint8Array(ref);
 }
 
-export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) {
+export function startEndpointRule(rule: unknown, budget: Budget = new Budget()) {
   const bound = openBound(rule);
   refusePointers(bound);
-  const session = endpointSession(bound, rule as BoundRule, ruleBudget(limits));
+  const session = endpointSession(bound, rule as BoundRule, budget);
   return Object.freeze({
     rule: session.rule, mask: session.mask, matching: session.matching, fallback: session.fallback, pair: session.pair,
     judge(pair: Value, group: readonly Value[]): RuleJudgment {
@@ -76,9 +73,9 @@ export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) 
   });
 }
 
-export function startSourceRule(rule: unknown, limits: unknown = RULE_LIMITS) {
+export function startSourceRule(rule: unknown, budget: Budget = new Budget()) {
   const bound = openBound(rule);
-  return endpointSession(bound, rule as BoundRule, ruleBudget(limits));
+  return endpointSession(bound, rule as BoundRule, budget);
 }
 
 /** Throws TypeError unless the handle is a genuine BoundRule. Reads nothing else. */
@@ -86,28 +83,20 @@ export function requireBoundRule(rule: unknown): void {
   openBound(rule);
 }
 
-export function startSharedRules(limits: unknown = RULE_LIMITS) {
-  const budget = ruleBudget(limits);
+export function startSharedRules(budget: Budget = new Budget()) {
   return (rule: BoundRule) => endpointSession(openBound(rule), rule, budget);
 }
 
-export function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
+export function endpointSession(bound: Bound, handle: BoundRule, budget: Budget) {
   const shape = bound.plan.shape;
-  // One session per call: each site's relation index is built once and shared by every pair and visit.
   const session = newSession(bound.plan);
   return Object.freeze({
     rule: handle,
-    /** Whether any test has a pointer or correlate site, hidden ones included: each pair then needs
-     * pointers(n), even under an empty relation. */
     pointers: bound.plan.pointers,
-    /** Endpoint weights: sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8. */
     mask: shape.mask,
     matching: bound.plan.matching,
     fallback: bound.plan.fallback,
-    pair(source: Uint8Array, target: Uint8Array, fields: readonly (Value | null)[], limit: number = MAX_NODES): Value {
-      if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_NODES) throw new TypeError("a private limit can only be lowered");
-      // A direct caller can change either buffer, even from a field getter. A judgment retains
-      // the pair as a checked Value, so it cannot share mutable Refs with the traversal either.
+    pair(source: Uint8Array, target: Uint8Array, fields: readonly (Value | null)[]): Value {
       if (!Array.isArray(fields)) throw new TypeError("expected projected fields");
       const from = copyEndpointRef(source);
       const to = copyEndpointRef(target);
@@ -123,7 +112,7 @@ export function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudg
       }
       Object.freeze(payload);
       const nodes = typeNodes(shape.ty) + payloadNodes(shape.ty, payload);
-      if (nodes > limit) throw new ExecutionLimit(`a resolved pair exceeds ${limit} expanded nodes`);
+      budget.checkValueNodes(nodes, "resolved pair");
       return construct(shape.ty, payload);
     },
     judge(pair: Value, group: readonly Value[], source: SourcePointers | null): RuleJudgment {

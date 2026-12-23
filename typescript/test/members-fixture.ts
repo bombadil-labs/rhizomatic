@@ -249,11 +249,13 @@ export function heavy(unreduced = false): readonly (readonly [kind: string, memb
 /** The standalone Number 1/1: type 1, payload [1,1], array head 85. One unit. */
 export const NUMBER_ONE = h(`85 70 7268697a6f6d617469632e76616c7565 02 ${PROFILE} 01 82 01 01`);
 export const NUMBER_HEAVY = h(`85 70 7268697a6f6d617469632e76616c7565 02 ${PROFILE} 01 82 ${big(X)} ${big(X1)}`);
+/** A standalone Value of 129 nested type levels (Option^128(Bool)), exceeding default depth 128. */
+export const DEEP_VALUE = h(`85 70 7268697a6f6d617469632e76616c7565 02 ${PROFILE} ${"82 0b".repeat(128)} 00 80`);
 export const ONE_UNIT_BODY = once(A, "82 00 f5", "83 01 01 01");
 
 export const BATCH_PROGRAM = once(PROGRAM, "8182626f6b00 80 80 81", "8182626f6b00 81826173656261746368 80 81");
-const SLOTS_65 = Array.from({ length: 65 }, (_, i) => `82 ${head(3, `z${i}`.length)}${text(`z${i}`)} 67 ${text("indexed")}`).join(" ");
-export const LIMIT_PROGRAM = once(PROGRAM, "8182626f6b00 80 80 81", `8182626f6b00 9841 ${SLOTS_65} 80 81`);
+/** A program whose parameter type has 129 levels (Set(Record{ok: Option^126(Bool)})), exceeding default depth 128. */
+export const LIMIT_PROGRAM = once(PROGRAM, "8182626f6b00 80 80 81", `8182626f6b ${"820b".repeat(126)} 00 80 80 81`);
 
 /** One restricted array of hex items. */
 const ar = (...items: string[]): string => head(4, items.length) + items.map((i) => i.replace(/\s+/g, "")).join("");

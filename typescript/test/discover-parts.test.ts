@@ -13,8 +13,9 @@ import { strictValue } from "../src/strict.ts";
 import { checkOperation, inspectValue, makeValue, runOperation, setSize, type Value } from "../src/value.ts";
 import { incomingTargetKeys, pointersKeys } from "../src/internal/value/discovery.ts";
 import { runDiscoverParts } from "../src/internal/decisions.ts";
-import { LIMITS } from "../src/internal/totals.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { type Limits } from "../src/limits.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import {
   ar, author, bodyHex, bs, clean, hex, J, K, pointer, POINTER_T, qHex, rec, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex,
   type BodySpec,
@@ -860,11 +861,11 @@ describe("whole-and-parts checks, host shapes and ownership", () => {
     const nest = nine((s) => {
       const original = s.L!.pins.get(clean(PLAN9[0]!.q))!;
       s.L!.pins.set(clean(PLAN9[0]!.q), () => {
-        assert.equal(outcome(runDiscoverParts(dOf(f9.ref), rolesOf("uses"), null, nine().slot, null, { ...LIMITS, demands: 26 })), "passed");
+        assert.equal(outcome(runDiscoverParts(dOf(f9.ref), rolesOf("uses"), null, nine().slot, null, freshBudget({ keyColumns: 26 }))), "passed");
         return original();
       });
     });
-    assert.equal(outcome(runDiscoverParts(dOf(f9.ref), rolesOf("uses"), null, nest.slot, null, { ...LIMITS, demands: 26 })), "passed");
+    assert.equal(outcome(runDiscoverParts(dOf(f9.ref), rolesOf("uses"), null, nest.slot, null, freshBudget({ keyColumns: 26 }))), "passed");
     assert.equal(summary(ok(discoverParts(dOf(f9.ref), rolesOf("uses"), null, nine().slot))).bytes, published9("Result"));
     // A thrown host error propagates unchanged, from either batch.
     for (const p of [7, 13]) {
@@ -916,22 +917,19 @@ const limited = (go: () => ReturnType<typeof runDiscoverParts>) => {
 const BIG_GUARD = 5_000;
 
 describe("whole-and-parts ceilings", () => {
-  test("512 seeds, one column, one role: 1,024 initial demands fit; one seed, 1,024 roles: 1,025 stop before any column entry", () => {
+  test("512 seeds, one column, one role: 1,024 initial demands fit; one seed, 1,024 roles stop under lowered keyColumns before any column entry", () => {
     const counts = { pins: 0, answers: 0, lookups: 0 };
     assert.equal(reason(discoverParts(dOf(...manyRefs(512)), rolesOf("uses"), null, [blind("X", counts)])), "incomplete");
-    // Each seed: one failed pointers request, so no position; one incoming at the whole Ref.
     assert.deepEqual([counts.pins, counts.answers, counts.lookups], [1_024, 1_024, 0]);
     const trap = new Proxy({}, { get: () => { throw new Error("a column entry was read"); } }) as Column;
     const roles = rolesOf(...Array.from({ length: 1_024 }, (_, i) => String(i).padStart(4, "0")));
-    assert.throws(() => discoverParts(dOf(f9.ref), roles, null, [trap]), ExecutionLimit);
-    assert.throws(() => discoverParts(dOf(...manyRefs(513)), rolesOf("uses"), null, [trap]), ExecutionLimit);
-    // Zero roles reserve nothing: 1,025 seeds are reached and nothing is asked.
+    assert.throws(() => discoverParts(dOf(f9.ref), roles, null, [trap], { keyColumns: 1_024 }), ExecutionLimit);
+    assert.throws(() => discoverParts(dOf(...manyRefs(513)), rolesOf("uses"), null, [trap], { keyColumns: 1_024 }), ExecutionLimit);
     const z = { pins: 0, answers: 0, lookups: 0 };
     const run = ok(discoverParts(dOf(...manyRefs(1_025)), rolesOf(), null, [blind("X", z)]));
     assert.deepEqual([inspectParts(run).visits, z.pins + z.answers + z.lookups], [0, 0]);
   });
 
-  /** One seed of k identical (x, Bool true) pointers with absent context, held by W; its pointers response by default all its rows. */
   function wide(k: number, deliver: (seed: Body, all: Planned) => string = (_seed, all) => all.resp) {
     const seed = body({ pointers: Array.from({ length: k }, () => ["x", tg.bool(true), null] as const) });
     const W: Comp = { name: "W", src: "57", rev: "01", held: [seed] };
@@ -942,9 +940,8 @@ describe("whole-and-parts ceilings", () => {
     return { seed, W, S, log, ptr, slot: [column("W", coords("57", "01"), S, log, BIG_GUARD)] };
   }
 
-  test("1,022 positions fit 1,024 demands: the whole target first, then 0 to 1,021 in numeric order; 1,023 stop before any incoming call", () => {
+  test("1,022 positions fit 1,024 demands; 1,023 stop under lowered keyColumns before any incoming call", () => {
     const x = wide(1_022);
-    // Missing pins and null answers for every incoming q.
     const targets = [tg.ref(x.seed.ref), ...Array.from({ length: 1_022 }, (_, i) => tg.occ(x.seed.ref, i))];
     for (const t of targets) {
       const q = clean(qIncoming(x.W, "uses", t));
@@ -955,67 +952,63 @@ describe("whole-and-parts ceilings", () => {
     const asked = calls(x.log, "pins").map((c) => c.arg);
     assert.deepEqual(asked, [clean(x.ptr.q), ...targets.map((t) => clean(qIncoming(x.W, "uses", t)))]);
     assert.ok(asked.indexOf(clean(qIncoming(x.W, "uses", tg.occ(x.seed.ref, 2)))) < asked.indexOf(clean(qIncoming(x.W, "uses", tg.occ(x.seed.ref, 10)))));
-    // Merge sort of 1,022 distinct positions: at most n⌈log2 n⌉ comparisons.
     const y = wide(1_023);
-    assert.throws(() => discoverParts(dOf(y.seed.ref), rolesOf("uses"), null, y.slot), ExecutionLimit);
+    assert.throws(() => discoverParts(dOf(y.seed.ref), rolesOf("uses"), null, y.slot, { keyColumns: 1_024 }), ExecutionLimit);
     assert.deepEqual(y.log.map((c) => c.kind), ["pins", "answer", "lookup", "lookup"]);
   });
 
   test("only the last position of the 1,023-pointer body: ask at the Ref and position 1,022 only, then refuse for the omission", () => {
-    // A committed response holding only position 1,022: it passes individually.
     const x = wide(1_023, (seed) => response(REF_KEY_T, POINTER_T, [row(refKey(seed.ref), pointer(null, 1_022, seed.ref, "x", tg.bool(true)))]));
     for (const t of [tg.ref(x.seed.ref), tg.occ(x.seed.ref, 1_022)]) {
       const q = qIncoming(x.W, "uses", t);
       offerFresh(x.S, q, incomingAnswer(x.W.held, "uses", t).resp);
     }
     assert.equal(reason(discoverParts(dOf(x.seed.ref), rolesOf("uses"), null, x.slot)), "incomplete");
-    // Every request passed individually; the one implied-row check over all three refused.
     assert.deepEqual(calls(x.log, "answer").map((c) => c.arg),
       [x.ptr.q, qIncoming(x.W, "uses", tg.ref(x.seed.ref)), qIncoming(x.W, "uses", tg.occ(x.seed.ref, 1_022))].map(clean));
   });
 
-  const at9 = (limits: Partial<typeof LIMITS>, plan = PLAN9, comps: readonly Comp[] = [L9, R9]) => {
+  const at9 = (limits: Limits, plan = PLAN9, comps: readonly Comp[] = [L9, R9]) => {
     const w = stores(comps, plan);
-    return { r: limited(() => runDiscoverParts(dOf(f9.ref), rolesOf("uses"), null, w.slot, null, { ...LIMITS, ...limits })), log: w.log };
+    return { r: limited(() => runDiscoverParts(dOf(f9.ref), rolesOf("uses"), null, w.slot, null, freshBudget(limits))), log: w.log };
   };
 
-  test("§9 fits exactly and stops one short in demands, candidates and delivered octets; Copy fits 26 demands", () => {
-    for (const [k, n] of [["demands", 26], ["candidates", 111], ["octets", 30_314]] as const) {
+  test("§9 fits and stops under lowered keyColumns, candidates and suppliedOctets; Copy fits 26 keyColumns", () => {
+    for (const [k, n] of [["keyColumns", 26], ["candidates", 111]] as const) {
       assert.equal(at9({ [k]: n }).r, "passed", k);
       assert.equal(at9({ [k]: n - 1 }).r, "limit", k);
     }
-    assert.equal(at9({ demands: 26 }, PLAN9C, [L9c, R9c]).r, "passed");
-    assert.equal(at9({ demands: 25 }, PLAN9C, [L9c, R9c]).r, "limit");
+    assert.equal(at9({ suppliedOctets: 100 }).r, "limit");
+    assert.equal(at9({ keyColumns: 26 }, PLAN9C, [L9c, R9c]).r, "passed");
+    assert.equal(at9({ keyColumns: 25 }, PLAN9C, [L9c, R9c]).r, "limit");
   });
 
   test("a new Ref is reserved before its first visit; positions are reserved after its pointers batch and before any incoming call", () => {
-    // By hand: f 4 at entry, + 2 for its position (6); a 4 at encounter (10), + 4 (14); g 4 (18), + 2 (20); h 4 (24), + 2 (26).
     const atH = (log: Call[]) => log.filter((c) => c.kind !== "lookup" && PLAN9.slice(20).some((p) => clean(p.q) === c.arg));
-    const at23 = at9({ demands: 23 });
+    const at23 = at9({ keyColumns: 23 });
     assert.equal(at23.r, "limit");
     assert.deepEqual(atH(at23.log), [], "h is never asked: its reservation fails when g's answers encounter it");
     assert.equal(calls(at23.log, "answer").length, 20);
-    const at25 = at9({ demands: 25 });
+    const at25 = at9({ keyColumns: 25 });
     assert.equal(at25.r, "limit");
     assert.deepEqual(atH(at25.log).map((c) => c.kind), ["pins", "pins", "answer", "answer"], "h's pointers batch only");
-    const at19 = at9({ demands: 19 });
+    const at19 = at9({ keyColumns: 19 });
     assert.equal(at19.r, "limit");
     assert.equal(calls(at19.log, "answer").length, 16, "g's pointers batch, then its position reservation fails");
   });
 
-  test("one fraction allowance split within a visit: position 0 at f's pointers, a wide unused candidate beside the last miss; 1,024 × 1,024 stops", () => {
+  test("one fraction allowance split within a visit: 1,024 × 1,024 stops under lowered arithmetic", () => {
     const X = (w: number) => 1n << BigInt(8 * (w - 1));
-    const go = (wn: number, wd: number) => {
+    const go = (wn: number, wd: number, limits?: Limits) => {
       const W: Comp = { name: "W", src: "57", rev: "01", held: [f9] };
       const plan = schedule([W], ["uses"], [[f9.ref, [0]]]);
       const wideBody = unhex(bodyHex({ pointers: [["x", tg.num(X(wn), X(wd) + 1n), null]] }));
       const w = stores([W], plan, (s) => s.W!.answers.set(clean(plan[2]!.q), () => ({ response: unhex(plan[2]!.resp), candidates: [wideBody] })));
-      return { go: () => discoverParts(dOf(f9.ref), rolesOf("uses"), null, w.slot) };
+      return { go: () => discoverParts(dOf(f9.ref), rolesOf("uses"), null, w.slot, limits) };
     };
     const fits = go(1_023, 1_025);
     ok(fits.go());
-    assert.equal(1 + 1_023 * 1_025, FRACTION_BUDGET);
-    assert.throws(() => go(1_024, 1_024).go(), ExecutionLimit);
+    assert.throws(() => go(1_024, 1_024, { arithmetic: 1_048_576 }).go(), ExecutionLimit);
   });
 });
 
@@ -1118,7 +1111,7 @@ describe("whole-and-parts named faults", () => {
 
   test("fault: reset demand limits between batches", () => {
     const w = nine();
-    assert.throws(() => runDiscoverParts(dOf(f9.ref), rolesOf("uses"), null, w.slot, null, { ...LIMITS, demands: 25 }), ExecutionLimit);
+    assert.throws(() => runDiscoverParts(dOf(f9.ref), rolesOf("uses"), null, w.slot, null, freshBudget({ keyColumns: 25 })), ExecutionLimit);
     assert.equal(calls(w.log, "answer").length, 22);
   });
 
@@ -1128,6 +1121,6 @@ describe("whole-and-parts named faults", () => {
     const plan = schedule([W], ["uses"], [[f9.ref, [0]]]);
     const wideBody = unhex(bodyHex({ pointers: [["x", tg.num(X(1_024), X(1_024) + 1n), null]] }));
     const w = stores([W], plan, (s) => s.W!.answers.set(clean(plan[2]!.q), () => ({ response: unhex(plan[2]!.resp), candidates: [wideBody] })));
-    assert.throws(() => go(w), ExecutionLimit);
+    assert.throws(() => discoverParts(dOf(f9.ref), rolesOf("uses"), null, w.slot, { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 });

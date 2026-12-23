@@ -1,9 +1,8 @@
 // Correction traversal with endpoint and source reads: spec/alg2/08-discovery.md §§3–5.
 
 import {
-  bindKeys, buildQuestion, type KeyBinding, MAX_REQUEST_OCTETS, questionOctets,
-} from "../../request.ts";
-import { ExecutionLimit } from "../../restricted.ts";
+  bindKeys, buildQuestion, type KeyBinding, questionOctets,
+} from "../request.ts";
 import { type RuleJudgment, type SourcePointers, type Value } from "../../value.ts";
 import { prepareSourceRead, sourceUnion } from "../value/basis-rule.ts";
 import { incomingRefKeys, pointersKeys, seedRefs } from "../value/discovery.ts";
@@ -12,7 +11,6 @@ import { judgmentDisposition } from "../value/judgment.ts";
 import { endpointUnion, incomingPointer, type startSourceRule } from "../value/rule-session.ts";
 import type { BuiltUnion } from "../value/strict-union.ts";
 import { Frontier } from "../discover.ts";
-import type { Limits } from "../totals.ts";
 import { openResponse } from "./response.ts";
 import { failedAt, type Failure, type Position } from "./position.ts";
 import type { Batch, DiscoveryVisit } from "./discovery.ts";
@@ -78,12 +76,6 @@ interface WitnessedPair {
   readonly source: number;
 }
 
-export interface EndpointLimits {
-  readonly joint: Limits;
-  readonly rule: unknown;
-  readonly pairNodes: number;
-}
-
 /** The inputs of one correction traversal with endpoints, checked before any callback. */
 export interface EndpointPlan {
   readonly seeds: Value;
@@ -100,7 +92,6 @@ export function traverseEndpoints(
   plan: EndpointPlan,
   session: ReturnType<typeof startSourceRule>,
   acq: Acquirer,
-  pairNodes: number,
 ): (CorrectionRun & { readonly outcome: "passed"; readonly endpoints: EndpointRun }) | { readonly outcome: Failure } {
   const { r, S, H, P } = plan;
   const xs = acq.x;
@@ -121,15 +112,14 @@ export function traverseEndpoints(
   const perVisit = r * S.length;
   const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds), () => {
     acq.target(perVisit);
-  });
+  }, acq.x.budget);
   let failed = false;
 
   for (let t = frontier.next(); t !== null; t = frontier.next()) {
     const visit = visits.length;
     const base = visit * perVisit;
 
-    // 1. The incoming batch: every q of this Ref, role order then S order, before its first callback.
-    const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t));
+    const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, acq.x.budget));
     if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
     const incoming = acq.ask([{ kind: "incoming", first: base, binding, keys: r, slot: S }]);
     visits.push(Object.freeze({ ref: t, positions: Object.freeze(incoming) }));
@@ -214,9 +204,9 @@ export function traverseEndpoints(
           if (p.response === null || !p.response.ok) throw new Error("a complete read holds checked responses");
           return openResponse(p.response.response).value;
         });
-        const union = endpointUnion(read.index, read.ref, responses, read.width);
+        const union = endpointUnion(read.index, read.ref, responses, read.width, acq.x.budget);
         read.union = union;
-        read.projection = projectEndpoints(read.index, union.value, [0, union.starts.length - 1]);
+        read.projection = projectEndpoints(read.index, union.value, [0, union.starts.length - 1], acq.x.budget);
         read.complete = true;
       }
       // The same for each new source read: its one-key union and one prepared input, the empty Set included.
@@ -231,7 +221,7 @@ export function traverseEndpoints(
           if (p.response === null || !p.response.ok) throw new Error("a complete read holds checked responses");
           return openResponse(p.response.response).value;
         });
-        const union = sourceUnion(read.ref, responses, read.width);
+        const union = sourceUnion(read.ref, responses, read.width, acq.x.budget);
         read.union = union;
         read.prepared = prepareSourceRead(read.ref, union.value);
         read.complete = true;
@@ -259,7 +249,7 @@ export function traverseEndpoints(
         const k = w.reads[e]!;
         if (k >= 0) fields[e] = reads[k]!.projection!.values[0]!;
       }
-      const resolved = session.pair(pair.source, t, fields, pairNodes);
+      const resolved = session.pair(pair.source, t, fields);
       const prepared = w.source >= 0 ? sources[w.source]!.prepared! : null;
       const judgment = session.judge(resolved, pointers, prepared);
       const disposition = judgmentDisposition(judgment);
@@ -289,10 +279,10 @@ export function traverseEndpoints(
 export function slotBatch(x: Traverse, binding: KeyBinding, keys: number, slot: readonly number[], out: Batch): void {
   for (let j = 0; j < keys; j += 1) {
     for (const k of slot) {
-      const octets = questionOctets(x.prefixes[k]!, binding, j);
-      if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
-      x.totals.octets(octets);
-      out.questions.push(buildQuestion(x.prefixes[k]!, binding, j));
+      const octets = questionOctets(x.prefixes[k]!, binding, j, x.budget);
+      x.budget.checkItemOctets(octets, "request");
+      x.budget.spendOutputOctets(octets, "endpoint questions");
+      out.questions.push(buildQuestion(x.prefixes[k]!, binding, j, x.budget));
       out.columns.push(k);
     }
   }

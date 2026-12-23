@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { type Fixture, main, render } from "../trials/handoff/one.ts";
-import { BATCH_PROGRAM, LIMIT_PROGRAM, NUMBER_HEAVY, NUMBER_ONE } from "./members-fixture.ts";
+import { BATCH_PROGRAM, DEEP_VALUE, LIMIT_PROGRAM, NUMBER_ONE } from "./members-fixture.ts";
 import { check, CONTEXT, fileOf, PUBLISHED, refAt, ROOT, T, varied, WITHDRAWAL } from "./trial-handoff-fixture.ts";
 
 const ONE = fileURLToPath(new URL("../trials/handoff/one.ts", import.meta.url));
@@ -171,7 +171,7 @@ describe("usage and interruption", () => {
   });
 
   test("a local limit during inspection: INTERRUPTED, status 2, no verification result", () => {
-    const x = io({ file: fileOf([NUMBER_ONE, NUMBER_HEAVY]) });
+    const x = io({ file: fileOf([NUMBER_ONE, DEEP_VALUE]) });
     assert.equal(main([], x.io), 2);
     const out = x.out.join("\n");
     assert.match(out, /INTERRUPTED by a local limit/);

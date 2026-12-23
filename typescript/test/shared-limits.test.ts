@@ -2,17 +2,16 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Column } from "../src/acquire.ts";
 import { correctEndpoints } from "../src/correct.ts";
-import { DEFAULT_SHARED_LIMITS, runShared, type SharedLimits } from "../src/internal/shared.ts";
-import { LIMITS } from "../src/internal/totals.ts";
-import { DEFAULT_SEQUENCE_LIMITS } from "../src/internal/sequence.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { startSourceRule } from "../src/internal/value/rule-session.ts";
+import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
   acquireShared, sharedEntries, sharedEntry, sharedEntryFields, sharedNames, sharedStep, sharedSteps, sharedUse, sharedUses,
   type SharedResult, type SharedRun, type SharedStep,
 } from "../src/shared.ts";
-import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS } from "../src/value.ts";
-import { startSourceRule } from "../src/internal/value/rule-session.ts";
 import { strictValue } from "../src/strict.ts";
+import { bindRule, checkRule, encodeValue, makeValue } from "../src/value.ts";
 import { ar, bodyHex, hex, INCOMING_T, pointer, POINTER_T, REF_KEY_T, refKey, response, row, tg, tx } from "./hand.ts";
 import {
   BATCHES, BODY0, callsFor, columnsOf, dOf, fourSteps, keysOf, ma, mb, n, ONE, QUESTION, rolesOf, sha, TEST0, TEST1, unhex, withdraw, type Call,
@@ -26,28 +25,17 @@ function ok(r: SharedResult): SharedRun {
 }
 const NUMBER = new Map(Object.values(QUESTION).map((x) => [x.q, x.number]));
 const asked = (log: Call[]) => log.filter((c) => c.kind === "pins").map((c) => NUMBER.get(c.arg) ?? c.arg);
-/** The new questions of each §21 batch in the original order. */
 const NEWS: number[][] = (() => {
   const seen = new Set<number>();
   return BATCHES.map((b) => b.qs.filter((q) => !seen.has(q) && (seen.add(q), true)));
 })();
 const fullLog = (ev: Parameters<typeof callsFor>[1]) => NEWS.flatMap((qs) => callsFor(qs, ev));
 
-const limits = (o: { joint?: Partial<typeof LIMITS>; useOctets?: number; uses?: number; steps?: number; widths?: number; rule?: Partial<typeof RULE_LIMITS> }): SharedLimits => ({
-  sequence: {
-    ...DEFAULT_SEQUENCE_LIMITS, joint: { ...LIMITS, ...(o.joint ?? {}) }, useOctets: o.useOctets ?? DEFAULT_SEQUENCE_LIMITS.useOctets,
-    ...(o.uses === undefined ? {} : { uses: o.uses }), ...(o.steps === undefined ? {} : { steps: o.steps }),
-    ...(o.widths === undefined ? {} : { widths: o.widths }),
-  },
-  rule: { ...RULE_LIMITS, ...(o.rule ?? {}) },
-  pairNodes: DEFAULT_SHARED_LIMITS.pairNodes,
-});
-/** Run §21 under lowered limits: "passed", a refusal, or "limit" with the log so far. */
-function go(l: SharedLimits, steps: SharedStep[] = fourSteps(), columns?: (lab: ReturnType<typeof withdraw>, log: Call[]) => Column[]) {
+function go(l?: Limits, steps: SharedStep[] = fourSteps(), columns?: (lab: ReturnType<typeof withdraw>, log: Call[]) => Column[]) {
   const lab = withdraw();
   const log: Call[] = [];
   try {
-    const r = runShared(null, columns ? columns(lab, log) : columnsOf(lab, log), steps, null, l);
+    const r = acquireShared(null, columns ? columns(lab, log) : columnsOf(lab, log), steps, l);
     return { out: r.ok ? "passed" : `${r.reason}@${r.step}`, log, lab };
   } catch (e) {
     if (!(e instanceof ExecutionLimit)) throw e;
@@ -56,81 +44,50 @@ function go(l: SharedLimits, steps: SharedStep[] = fourSteps(), columns?: (lab: 
 }
 
 const boom = new Error("boom");
-/** A column table whose entries throw boom when read: preflight must stop before any of them. */
 const untouchable = (c = 2) => {
   const arr: unknown[] = [];
   for (let i = 0; i < c; i += 1) Object.defineProperty(arr, i, { get: () => { throw boom; }, enumerable: true });
   return arr as Column[];
 };
 
-describe("exact fit and one over on the §21 work table", () => {
-  test("steps 4 / 3 and summed widths 14 / 13 stop in preflight", () => {
-    assert.equal(go(limits({ steps: 4 })).out, "passed");
-    assert.equal(go(limits({ widths: 14 })).out, "passed");
-    for (const l of [limits({ steps: 3 }), limits({ widths: 13 })]) {
-      const r = go(l, fourSteps(), () => untouchable());
-      assert.equal(r.out, "limit");
-      assert.deepEqual(r.log, []);
-    }
+describe("shared acquisition hazards stop when lowered and pass by default", () => {
+  test("steps stops in preflight before reading columns and stops inside rule execution", () => {
+    assert.equal(go().out, "passed");
+    const pre = go({ steps: 3 }, fourSteps(), () => untouchable());
+    assert.equal(pre.out, "limit");
+    assert.deepEqual(pre.log, []);
+    assert.equal(go({ steps: 60 }).out, "limit");
   });
 
-  test("uses: 26 fit; 25 stop in the last correction after every physical call; 17 before any endpoint pin; 11 before columns", () => {
-    const all = go(limits({ uses: 26 }));
+  test("keyColumns: 26 fit; 25 stop in the last correction; 11 stop in preflight before reading columns", () => {
+    const all = go({ keyColumns: 26 });
     assert.equal(all.out, "passed");
-    const r25 = go(limits({ uses: 25 }));
+    const r25 = go({ keyColumns: 25 });
     assert.equal(r25.out, "limit");
     assert.deepEqual(r25.log, fullLog(r25.lab.evidence));
-    // 12 reserved in preflight; step 0 asks for both reserved headers; step 1 visits b (reserved), then six endpoint uses overflow 17.
-    const r17 = go(limits({ uses: 17 }));
+    const r17 = go({ keyColumns: 17 });
     assert.equal(r17.out, "limit");
     assert.deepEqual(asked(r17.log), [8, 6, 13, 16]);
-    // 12 reserved before any column entry: 11 stops before reading the columns.
-    assert.equal(go(limits({ uses: 11 }), fourSteps(), () => untouchable()).out, "limit");
-    assert.throws(() => go(limits({ uses: 12 }), fourSteps(), () => untouchable()), (e) => e === boom);
+    assert.equal(go({ keyColumns: 11 }, fourSteps(), () => untouchable()).out, "limit");
+    assert.throws(() => go({ keyColumns: 12 }, fourSteps(), () => untouchable()), (e) => e === boom);
   });
 
-  test("logical q octets 2,560 / 2,559: the last use is a hit and every physical call is already made", () => {
-    assert.equal(go(limits({ useOctets: 2_560 })).out, "passed");
-    const r = go(limits({ useOctets: 2_559 }));
-    assert.equal(r.out, "limit");
-    assert.deepEqual(r.log, fullLog(r.lab.evidence));
+  test("outputOctets: default passes and lowered outputOctets stops", () => {
+    assert.equal(go().out, "passed");
+    assert.equal(go({ outputOctets: 2_000 }).out, "limit");
   });
 
-  test("entries 14 / 13: the fourteenth entry is q9 at step 2, before its pin", () => {
-    assert.equal(go(limits({ joint: { demands: 14 } })).out, "passed");
-    const r = go(limits({ joint: { demands: 13 } }));
-    assert.equal(r.out, "limit");
-    assert.deepEqual(r.log, NEWS.slice(0, 5).flatMap((qs) => callsFor(qs, r.lab.evidence)));
+  test("candidates 62 / 61 and lowered suppliedOctets stop", () => {
+    assert.equal(go({ candidates: 62 }).out, "passed");
+    assert.equal(go({ candidates: 61 }).out, "limit");
+    assert.equal(go({ suppliedOctets: 10_000 }).out, "limit");
   });
 
-  test("candidates 62 / 61 and delivered octets 17,142 / 17,141 stop inside step 2", () => {
-    assert.equal(go(limits({ joint: { candidates: 62 } })).out, "passed");
-    assert.equal(go(limits({ joint: { octets: 17_142 } })).out, "passed");
-    for (const l of [limits({ joint: { candidates: 61 } }), limits({ joint: { octets: 17_141 } })]) {
-      const r = go(l);
-      assert.equal(r.out, "limit");
-      assert.ok(r.log.some((c) => c.kind === "pins" && NUMBER.get(c.arg) === 9), "step 2 was reached");
-    }
+  test("standalone source sessions accept a Budget", () => {
+    assert.equal(startSourceRule(ONE, freshBudget()).rule, ONE);
   });
 
-  test("rule steps 50 / 49 across both corrections; 25 / 24 within the first", () => {
-    assert.equal(go(limits({ rule: { steps: 50 } })).out, "passed");
-    const r49 = go(limits({ rule: { steps: 49 } }));
-    assert.equal(r49.out, "limit");
-    assert.deepEqual(r49.log, fullLog(r49.lab.evidence), "the second judgment stops after every physical call");
-    assert.equal(go(limits({ rule: { steps: 25 } }), fourSteps().slice(0, 2)).out, "passed");
-    const r24 = go(limits({ rule: { steps: 24 } }));
-    assert.equal(r24.out, "limit");
-    assert.deepEqual(asked(r24.log), [8, 6, 13, 16, 10, 19, 11, 20, 18]);
-  });
-
-  test("standalone source sessions read only the three limit fields", () => {
-    const limits = new Proxy(RULE_LIMITS, { getPrototypeOf() { throw boom; } });
-    assert.equal(startSourceRule(ONE, limits).rule, ONE);
-  });
-
-  test("comparison components and arithmetic units: one allowance across two corrections", () => {
-    // A rule that compares two sums, tests membership and compares authors, judged once per correction on n → b.
+  test("arithmetic: one budget across two corrections stops when lowered and passes by default", () => {
     const one = (x: number) => {
       const r = makeValue({ kind: "number" }, { kind: "number", numerator: BigInt(x), denominator: 3n });
       assert.ok(r.ok);
@@ -146,15 +103,12 @@ describe("exact fit and one over on the §21 work table", () => {
       { kind: "correct", candidates: dOf(mb), roles: rolesOf("negates"), rule, S: [0, 1], H: [0, 1], P: [0, 1] },
       { kind: "correct", candidates: dOf(mb), roles: rolesOf("negates"), rule, S: [1, 0], H: [1, 0], P: [1, 0] },
     ];
-    for (const [field, k] of [["components", 3], ["units", 24]] as const) {
-      assert.equal(go(limits({ rule: { [field]: 2 * k } }), steps).out, "passed", field);
-      assert.equal(go(limits({ rule: { [field]: 2 * k - 1 } }), steps).out, "limit", field);
-      assert.equal(go(limits({ rule: { [field]: k } }), steps.slice(0, 1)).out, "passed", field);
-    }
+    assert.equal(go(undefined, steps).out, "passed");
+    assert.equal(go({ arithmetic: 20 }, steps).out, "limit");
   });
 
-  test("one fraction allowance across a read and a correction: each fits alone, together they stop, in either order", () => {
-    const x = 1n << BigInt(8 * 599);
+  test("one arithmetic budget across a read and a correction: default passes; lowered stops when combined", () => {
+    const x = 1n << BigInt(8 * 127);
     const tt = sha(unhex(bodyHex({ pointers: [["finding", tg.text("t"), null]] })));
     const wide = tg.num(x, x + 1n);
     const body = unhex(bodyHex({ pointers: [["uses", tg.ref(tt), null], ["x", wide, null]] }));
@@ -175,11 +129,11 @@ describe("exact fit and one over on the §21 work table", () => {
     const constant = bindTo(rulePlan([[], "suppress"]));
     const correctStep: SharedStep = { kind: "correct", candidates: dOf18(tt), roles: rolesOf18("uses"), rule: constant, S: [0], H: [0], P: [0] };
     const readStep: SharedStep = { kind: "read", index: "pointers", keys: keysOf([cc]), slot: [0] };
-    assert.equal(outcome(acquireShared(null, build(), [correctStep])), "passed");
-    assert.equal(outcome(acquireShared(null, build(), [readStep])), "passed");
-    assert.throws(() => acquireShared(null, build(), [correctStep, readStep]), ExecutionLimit);
-    assert.throws(() => acquireShared(null, build(), [readStep, correctStep]), ExecutionLimit);
-    // The same correction alone through the standalone entry passes.
+    assert.equal(outcome(acquireShared(null, build(), [correctStep, readStep])), "passed");
+    assert.equal(outcome(acquireShared(null, build(), [correctStep], { arithmetic: 40_000 })), "passed");
+    assert.equal(outcome(acquireShared(null, build(), [readStep], { arithmetic: 40_000 })), "passed");
+    assert.throws(() => acquireShared(null, build(), [correctStep, readStep], { arithmetic: 40_000 }), ExecutionLimit);
+    assert.throws(() => acquireShared(null, build(), [readStep, correctStep], { arithmetic: 40_000 }), ExecutionLimit);
     assert.ok(correctEndpoints(dOf18(tt), rolesOf18("uses"), constant, null, build(), [0], [0], [0]).ok);
   });
 });
@@ -202,7 +156,7 @@ describe("preflight: every check before any callback or column entry", () => {
     isType(() => call({ steps: withStep(0, { kind: "probe" }) }), "kind");
     const inherited = Object.create({ kind: "read" });
     Object.assign(inherited, { index: "body", keys: keysOf([mb]), slot: [0] });
-    assert.equal(go(DEFAULT_SHARED_LIMITS, [inherited]).out, "passed", "a field read from the step object, inherited or not");
+    assert.equal(go(undefined, [inherited]).out, "passed", "a field read from the step object, inherited or not");
   });
 
   test("reads: index, exact keys, the all index, and the slot", () => {
@@ -226,13 +180,10 @@ describe("preflight: every check before any callback or column entry", () => {
     isType(() => call({ steps: withStep(1, { roles: dOf(mb) }) }), "role type");
     isType(() => call({ steps: withStep(1, { candidates: {} }) }), "D handle");
     for (const k of ["S", "H", "P"]) isType(() => call({ steps: withStep(1, { [k]: [] }) }), `${k} empty`);
-    // S then H then P: with both H and P bad, H is reported.
     assert.throws(() => call({ steps: withStep(1, { H: [9], P: [] }) }), /slot H/);
     assert.throws(() => call({ steps: withStep(1, { S: [0, 0], H: [9] }) }), /slot S/);
-    // H of a rule that reads no endpoint field is still checked.
     const constant = bindTo(rulePlan([[], "suppress"]));
     isType(() => call({ steps: withStep(1, { rule: constant, H: [5] }) }), "unused H");
-    // Earlier steps first: a bad step 1 beats a bad step 3.
     assert.throws(() => call({ steps: steps.map((s, k) => (k === 1 ? { ...s, S: [7] } : k === 3 ? { ...s, rule: {} } : s)) }), /slot S/);
   });
 
@@ -257,7 +208,6 @@ describe("ownership, inspection, handles, host errors and repeated runs", () => 
     const log: Call[] = [];
     const steps = fourSteps();
     const S = steps[1]!.kind === "correct" ? (steps[1] as unknown as { S: number[] }).S : [];
-    // The reply to 8 is a buffer the host keeps and later overwrites.
     const reply = unhex(QUESTION[8]!.resp);
     lab.M.answers.set(QUESTION[8]!.q, () => ({ response: reply, candidates: [...QUESTION[8]!.candidates] }));
     const columns = columnsOf(lab, log);
@@ -338,5 +288,4 @@ describe("ownership, inspection, handles, host errors and repeated runs", () => 
     ok(acquireShared(null, cols, fourSteps()));
     assert.equal(outcome(inner!), "passed");
   });
-
 });

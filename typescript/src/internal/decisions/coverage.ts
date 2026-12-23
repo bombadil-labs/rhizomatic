@@ -2,7 +2,7 @@
 
 import type { Qualification } from "../../evidence.ts";
 import type { Request } from "../../request.ts";
-import { freshFractionBudget } from "../fractions.ts";
+import { freshBudget, type Limits } from "../budget.ts";
 import {
   type Disposition, type Kept, type Lookup, type RosterEntry, run as runCoverage,
   type State as CoverageState,
@@ -139,8 +139,9 @@ export function decideCoverage(
   request: Request,
   roster: readonly RosterEntry[],
   lookup: Lookup,
+  limits?: Limits,
 ): CoverageResult {
-  const outcome = runCoverage(request, roster, lookup, null, freshFractionBudget());
+  const outcome = runCoverage(request, roster, lookup, null, freshBudget(limits));
   if (outcome.kind !== "decided") return { ok: false, reason: outcome.kind };
   return { ok: true, coverage: constructCoverage(outcome.state) };
 }

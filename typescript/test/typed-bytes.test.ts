@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { encodeAssertion, ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  compareValues, decodeValue, decodeValuePair, encodeValue, encodeValuePair, inspectValue, makeValue, MAX_ITEM_OCTETS, memberOf, sameType, Value,
+  compareValues, decodeValue, decodeValuePair, encodeValue, encodeValuePair, inspectValue, makeValue, memberOf, sameType, Value,
 } from "../src/value.ts";
+import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { hex, sha } from "./hand.ts";
 import { A_REF, B_REF } from "./helpers/cbor.ts";
 import { PREFIX } from "./helpers/expressions.ts";
@@ -636,13 +637,13 @@ describe("the expected type", () => {
     assert.equal(reason(cat(PREFIX, "82 0d 82 0e 80 80"), set(record(["a", bool]))), "type-mismatch");
   });
 
-  test("the expected type has its own node allowance", () => {
+  test("the expected type has its own node allowance under lowered valueNodes", () => {
     const fields: [string, Ty][] = [];
     for (let i = 0; i < 65_534; i += 1) fields.push([`f${i}`, bool]);
     const big = record(...fields);
     assert.equal(pairReason(unhex("82 00 f4"), big), "type-mismatch");
     fields.push(["g", bool], ["h", bool]);
-    assert.throws(() => decodeValuePair(unhex("82 00 f4"), record(...fields)), ExecutionLimit);
+    assert.throws(() => decodeValuePair(unhex("82 00 f4"), record(...fields), { valueNodes: 65_536 }), ExecutionLimit);
   });
 });
 
@@ -690,11 +691,10 @@ describe("the 3.1 depth, node and fraction limits on decoding", () => {
     assert.throws(() => decodeValuePair(cat("82", options(128), "80")), ExecutionLimit);
   });
 
-  test("List(Bool) with 65,533 elements fits; one more stops", () => {
+  test("List(Bool) with 65,533 elements fits; one more stops under lowered valueNodes", () => {
     decoded(cat(PREFIX, "82 0c 00", head(4, 65_533), "f4".repeat(65_533)), undefined);
-    assert.throws(() => decodeValue(cat(PREFIX, "82 0c 00", head(4, 65_534), "f4".repeat(65_534))), ExecutionLimit);
-    // The count is bounded before any element is read.
-    assert.throws(() => decodeValuePair(cat("82 82 0c 00", head(4, 65_534), "f4".repeat(65_534)), undefined), ExecutionLimit);
+    assert.throws(() => decodeValue(cat(PREFIX, "82 0c 00", head(4, 65_534), "f4".repeat(65_534)), undefined, { valueNodes: 65_536 }), ExecutionLimit);
+    assert.throws(() => decodeValuePair(cat("82 82 0c 00", head(4, 65_534), "f4".repeat(65_534)), undefined, { valueNodes: 65_536 }), ExecutionLimit);
   });
 
   test("a huge truncated declared count is invalid-encoding", () => {
@@ -715,9 +715,9 @@ describe("the 3.1 depth, node and fraction limits on decoding", () => {
     decoded(item, undefined);
   });
 
-  test("for x = 2^8192 the comparison stops", () => {
+  test("for x = 2^8192 the comparison stops under lowered arithmetic", () => {
     const item = cat(PREFIX, "82 0d 01 82", `82 01 ${big(8192)}`, `82 ${big(8192)} 01`);
-    assert.throws(() => decodeValue(item, undefined), ExecutionLimit);
+    assert.throws(() => decodeValue(item, undefined, { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 
   test("Number x/(x+1) for x = 2^8184 fits at the reduction budget", () => {
@@ -733,7 +733,7 @@ describe("the local item ceiling", () => {
   const DIGEST = "782b6ebb14800d6c49bf1ad858e086e2f3dc440288c628fc8669a894d8ea52a1";
 
   test("Text of 16,777,181 x reaches the ceiling exactly; one more stops on write and read", () => {
-    assert.equal(MAX_ITEM_OCTETS, 16_777_216);
+    assert.equal(DEFAULT_LIMITS.itemOctets, 16_777_216);
     const encoded = encodeValue(make(text, T("x".repeat(LIMIT_TEXT))));
     assert.equal(encoded.bytes.length, 16_777_216);
     assert.equal(hex(encoded.bytes.subarray(0, 35)), hex(cat(PREFIX, "02 7a 00ffffdd")));

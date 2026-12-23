@@ -1,10 +1,11 @@
 // Conditional calculation of a Basis: spec/alg2/14-basis.md §3 steps 2–4.
 
-import { calculateWith, CALCULATION_LIMITS, type CalculateBasis } from "./internal/calculation.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
+import { calculateIn, type CalculateBasis } from "./internal/calculation.ts";
 import type { BasisInputs } from "./inputs.ts";
 
 export {
-  BasisCalculation, CALCULATION_LIMITS, calculationArgument, calculationArgumentItems, calculationContributors, calculationEntryUses, calculationField,
+  BasisCalculation, calculationArgument, calculationArgumentItems, calculationContributors, calculationEntryUses, calculationField,
   calculationInputs, calculationInstruction, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationResult,
   calculationUse, calculationUses, isBasisCalculation,
   calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationHits, calculationIncomingRow,
@@ -15,7 +16,7 @@ export {
   calculationSite, calculationSiteItems, calculationTestItems, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse,
   type CalculationEndpointReadFields, type CalculationEndpointUseFields, type EndpointField,
   type CalculationSourceReadFields, type CalculationSourceUseFields,
-  type CalculateBasis, type CalculationInstructionFields, type CalculationLimits, type CalculationQuestionFields, type CalculationReadFields,
+  type CalculateBasis, type CalculationInstructionFields, type CalculationQuestionFields, type CalculationReadFields,
   type CalculationUseFields, type CalculationCauseFields, type CalculationCorrectionFields, type CalculationIncomingUseFields,
   type CalculationPairFields, type CalculationVertexFields,
   calculationDiscoveries, calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationDiscoveryUse,
@@ -25,6 +26,6 @@ export {
   calculationProbes, calculationProbe, calculationProbeReport, calculationProbeUse, type CalculationProbeFields, type CalculationProbeUseFields,
 } from "./internal/calculation.ts";
 
-export function calculateBasis(inputs: BasisInputs): CalculateBasis {
-  return calculateWith(inputs, CALCULATION_LIMITS);
+export function calculateBasis(inputs: BasisInputs, limits?: Limits): CalculateBasis {
+  return calculateIn(inputs, freshBudget(limits));
 }

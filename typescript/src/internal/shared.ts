@@ -1,21 +1,20 @@
 // Shared comparison across supplied reads, discoveries, probes and corrections.
 import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../request.ts";
-import { ExecutionLimit } from "../restricted.ts";
 import { assembleStrict, type StrictRead } from "../strict.ts";
 import { assembleReports, type ProbeReports } from "../probe.ts";
-import { hasType, isValue, makeValue, MAX_NODES, RULE_LIMITS, setSize, type BoundRule, type Value } from "../value.ts";
+import { hasType, isValue, makeValue, setSize, type BoundRule, type Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { buildPointerUnion, reachedRefs } from "./value/discovery.ts";
 import { requireBoundRule, startSharedRules, startSourceRule } from "./value/rule-session.ts";
 import { type Correction, finishCorrection } from "./correct.ts";
 import { type DemandEntry, type Demands, sharedSealer } from "./comparison.ts";
 import type { Position } from "./decisions.ts";
 import {
-  responseValue, sequenceBounds, startSharedStepper, traverseDiscovery, traverseDiscoveryParts, traverseEndpoints, responseRows, type Acquirer, type PartsVisitRun, type Failure, type SharedStepper, type UseKind,
+  responseValue, startSharedStepper, traverseDiscovery, traverseDiscoveryParts, traverseEndpoints, responseRows, type Acquirer, type PartsVisitRun, type Failure, type SharedStepper, type UseKind,
 } from "./decisions.ts";
 import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type PartsState, SEEDS_T, ROLES_T, POINTER_SET } from "./discover.ts";
-import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
 import {
-  DEFAULT_SEQUENCE_LIMITS, MAX_SEQUENCE_COLUMNS, prepareCheckedStepwise, prepareStepwise, readColumns, type CheckedColumns, type SequenceLimits,
+  prepareCheckedStepwise, prepareStepwise, readColumns, type CheckedColumns,
 } from "./sequence.ts";
 import { arrayLength } from "./host.ts";
 
@@ -40,14 +39,6 @@ export interface SharedCorrection {
 
 export type SharedStep = SharedRead | SharedCorrection;
 
-export interface SharedLimits {
-  readonly sequence: SequenceLimits;
-  readonly rule: unknown;
-  readonly pairNodes: number;
-}
-
-export const DEFAULT_SHARED_LIMITS: SharedLimits = Object.freeze({ sequence: DEFAULT_SEQUENCE_LIMITS, rule: RULE_LIMITS, pairNodes: MAX_NODES });
-
 type ReadPlan = {
   readonly kind: "read";
   readonly index: IndexName;
@@ -68,14 +59,11 @@ type CorrectionPlan = {
   readonly P: readonly number[];
 };
 
-function readSlot(slot: unknown, c: number, what: string, total: { widths: number; uses: number }, bounds: { widths: number; uses: number },
-  uses: (w: number) => number): readonly number[] {
+function readSlot(slot: unknown, c: number, what: string, budget: Budget, uses: (w: number) => number): readonly number[] {
   if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
   const w = arrayLength(slot);
-  total.widths += w;
-  if (total.widths > bounds.widths) throw new ExecutionLimit(`a run has more than ${bounds.widths} slot entries`);
-  total.uses += uses(w);
-  if (total.uses > bounds.uses) throw new ExecutionLimit(`a run has more than ${bounds.uses} uses`);
+  budget.step(w);
+  budget.spendKeyColumns(uses(w));
   if (w === 0) throw new TypeError(`${what} names at least one column`);
   const out: number[] = [];
   const seen = new Set<number>();
@@ -90,18 +78,17 @@ function readSlot(slot: unknown, c: number, what: string, total: { widths: numbe
   return Object.freeze(out);
 }
 
-function prepare(at: unknown, columns: unknown, steps: unknown, bounds: ReturnType<typeof sequenceBounds>) {
+function prepare(at: unknown, columns: unknown, steps: unknown, budget: Budget) {
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
   const c = arrayLength(columns);
-  if (c > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`a run has more than ${MAX_SEQUENCE_COLUMNS} columns`);
+  budget.checkKeyColumns(c);
   if (!Array.isArray(steps)) throw new TypeError("the steps must be an array");
   const n = arrayLength(steps);
-  if (n > bounds.steps) throw new ExecutionLimit(`a run has more than ${bounds.steps} steps`);
+  budget.step(n);
 
   const plans: (ReadPlan | CorrectionPlan)[] = [];
   const answering = new Set<number>();
-  const total = { widths: 0, uses: 0 };
   for (let s = 0; s < n; s += 1) {
     if (!Object.hasOwn(steps, s)) throw new TypeError("a step is missing");
     const raw: unknown = steps[s];
@@ -116,7 +103,7 @@ function prepare(at: unknown, columns: unknown, steps: unknown, bounds: ReturnTy
       if (binding === null) throw new TypeError("the keys must be a Set of an exact key schema of the index");
       if (index === "all") throw new TypeError("an indexed read cannot use the all index");
       const k = setSize(keys as Value);
-      const slot = readSlot(step.slot, c, "a read slot", total, bounds, (w) => k * w);
+      const slot = readSlot(step.slot, c, "a read slot", budget, (w) => k * w);
       for (const j of slot) answering.add(j);
       plans.push(Object.freeze({ kind, index, keys: keys as Value, binding, k, slot }));
     } else if (kind === "correct") {
@@ -130,17 +117,16 @@ function prepare(at: unknown, columns: unknown, steps: unknown, bounds: ReturnTy
       if (!hasType(roles, ROLES_T)) throw new TypeError("the roles must be a Set({role Text})");
       const sz = setSize(seeds);
       const r = setSize(roles);
-      // S fixes the incoming uses of every seed; H and P cost their widths only.
-      const S = readSlot(step.S, c, "the slot S", total, bounds, (w) => sz * r * w);
-      const H = readSlot(step.H, c, "the slot H", total, bounds, () => 0);
-      const P = readSlot(step.P, c, "the slot P", total, bounds, () => 0);
+      const S = readSlot(step.S, c, "the slot S", budget, (w) => sz * r * w);
+      const H = readSlot(step.H, c, "the slot H", budget, () => 0);
+      const P = readSlot(step.P, c, "the slot P", budget, () => 0);
       for (const j of [...S, ...H, ...P]) answering.add(j);
       plans.push(Object.freeze({ kind, seeds, roles, rule: rule as BoundRule, s: sz, r, S, H, P }));
     } else {
       throw new TypeError("a step is a read or a correction");
     }
   }
-  return { plans, reserved: total.uses, ...readColumns(at as bigint | null, columns, c, answering) };
+  return { plans, ...readColumns(at as bigint | null, columns, c, answering, budget) };
 }
 
 /** One passed read: its operation, slot names and positions, local Demands and strict result. */
@@ -265,29 +251,25 @@ export function runShared(
   columns: unknown,
   steps: unknown,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  limits: SharedLimits = DEFAULT_SHARED_LIMITS,
+  budget: Budget = new Budget(),
 ): SharedOutcome {
-  const bounds = sequenceBounds(limits.sequence);
-  const pairNodes = limits.pairNodes;
-  if (!Number.isSafeInteger(pairNodes) || pairNodes < 0 || pairNodes > MAX_NODES) throw new TypeError("a private limit can only be lowered");
-  const startRule = startSharedRules(limits.rule);
-  const prepared = prepare(at, columns, steps, bounds);
-  const stepper = startSharedStepper(prepared, label, bounds, prepared.reserved, freshFractionBudget());
-  const execute = stepExecutor(stepper, prepared, startRule, pairNodes, label === null);
+  const startRule = startSharedRules(budget);
+  const prepared = prepare(at, columns, steps, budget);
+  const stepper = startSharedStepper(prepared, label, budget);
+  const execute = stepExecutor(stepper, prepared, startRule, budget, label === null);
   for (let step = 0; step < prepared.plans.length; step += 1) {
     const plan = prepared.plans[step]!;
     const result = plan.kind === "read" ? execute.read(plan) : execute.correct(plan);
     if (!result.ok) return { ok: false, reason: result.reason, step };
   }
 
-  // Never return handles from a symbolic experiment.
   if (label !== null) return { ok: true, state: null };
   return { ok: true, state: execute.seal(prepared.plans.length) };
 }
 
 function stepExecutor(
   stepper: SharedStepper, prepared: { readonly names: readonly string[] },
-  rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>, pairNodes: number, materialize: boolean,
+  rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>, budget: Budget, materialize: boolean,
 ) {
   const sealer = sharedSealer();
   const done: (ReadState | CorrectionState | DiscoveryState | ProbeState)[] = [];
@@ -298,7 +280,7 @@ function stepExecutor(
       if (!materialize) return { ok: true, value: null };
       const names = Object.freeze(slot.map((j) => prepared.names[j]!));
       const sealed = sealer.step({ mode: "strict", index, keys, names, uses: stepped.uses });
-      const assembled = assembleStrict(index, keys, names, sealed.demands);
+      const assembled = assembleStrict(index, keys, names, sealed.demands, budget.limits);
       if (!assembled.ok) return { ok: false, reason: assembled.reason, assembled: true };
       const state: ReadState = Object.freeze({
         kind: "read", index, keys, slot, names, demands: sealed.demands, read: assembled.read, entries: Uint32Array.from(sealed.entries),
@@ -311,7 +293,7 @@ function stepExecutor(
       if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
       const names = Object.freeze(slot.map((j) => prepared.names[j]!));
       const sealed = sealer.step({ mode: "probe", index, keys, names, uses: stepped.uses });
-      const reports = assembleReports(index, keys, names, sealed.demands);
+      const reports = assembleReports(index, keys, names, sealed.demands, budget.limits);
       const state: ProbeState = Object.freeze({
         kind: "probe", index, keys, slot, names, demands: sealed.demands, reports, entries: Uint32Array.from(sealed.entries),
       });
@@ -329,7 +311,7 @@ function stepExecutor(
         ask: (parts) => stepper.ask(parts),
       };
       const run = traverseEndpoints({ seeds: plan.seeds, roles: plan.roles, r, S: plan.S, H: plan.H, P: plan.P, names: prepared.names },
-        session, acquirer, pairNodes);
+        session, acquirer);
       if (run.outcome !== "passed") {
         stepper.refuse();
         return { ok: false, reason: run.outcome };
@@ -343,7 +325,7 @@ function stepExecutor(
         return { ok: true, value: null };
       }
       const numberOf = (p: Parameters<typeof stepper.entryOf>[0]) => stepper.entryOf(p);
-      const finished = finishCorrection(sealer.correction(run, numberOf));
+      const finished = finishCorrection(sealer.correction(run, numberOf), budget);
       if (!finished.ok) {
         stepper.refuse();
         return { ok: false, reason: finished.reason };
@@ -443,8 +425,8 @@ function stepExecutor(
       });
       const empty = makeValue(POINTER_SET, []);
       if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
-      const built = buildPointerUnion(empty.value, responses);
-      const reached = reachedRefs(plan.seeds, run.found);
+      const built = buildPointerUnion(empty.value, responses, budget);
+      const reached = reachedRefs(plan.seeds, run.found, budget);
       // Sizes and misses over every local demand, both indexes; contributors by local demand.
       const sizes = new Uint32Array(all.length);
       for (let d = 0; d < all.length; d += 1) sizes[d] = responseRows(all[d]!);
@@ -520,18 +502,15 @@ export function beginProgramShared(
   answering: ReadonlySet<number>,
   reserved: number,
   label: ((ref: Uint8Array) => Uint8Array) | null,
-  limits: SequenceLimits,
+  budget: Budget,
   checked: CheckedColumns | null,
   rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>,
-  pairNodes: number = MAX_NODES,
-  fractions: FractionBudget = freshFractionBudget(),
 ) {
-  const bounds = sequenceBounds(limits);
   const prepared = checked === null
-    ? prepareStepwise(at, columns, count, widths, answering, reserved, bounds)
-    : prepareCheckedStepwise(checked, count, widths, answering, reserved, bounds);
-  const stepper = startSharedStepper(prepared, label, bounds, reserved, fractions);
-  const execute = stepExecutor(stepper, prepared, rules, pairNodes, true);
+    ? prepareStepwise(at, columns, count, widths, answering, reserved, budget)
+    : prepareCheckedStepwise(checked, count, widths, answering, reserved, budget);
+  const stepper = startSharedStepper(prepared, label, budget);
+  const execute = stepExecutor(stepper, prepared, rules, budget, true);
   return {
     names: prepared.names,
     read(index: IndexName, keys: Value, known: boolean, slot: readonly number[]): ProgramStep<ReadState> {

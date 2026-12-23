@@ -265,11 +265,11 @@ describe("operand roles: one declaration twice, two declarations, two ports of o
       });
       const inputs = inputsOf(itemsOf(report).basis, graphOf(root, []));
       // Mask 25 supplies a, d and e. Each side costs three rows and five key occurrences per row.
-      const r = calculateLowered(inputs, { operandRows: 6 });
+      const r = calculateLowered(inputs, { steps: 500 });
       assert.ok(r.ok);
       assert.equal(calculationArgument(r.calculation, 0, 1).present, right === "again");
 
-      assert.throws(() => calculateLowered(inputs, { operandRows: 5 }), ExecutionLimit);
+      assert.throws(() => calculateLowered(inputs, { steps: 5 }), ExecutionLimit);
     }
   });
 

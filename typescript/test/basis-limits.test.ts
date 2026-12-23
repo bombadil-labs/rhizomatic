@@ -1,38 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import * as internal from "../src/internal/basis.ts";
-import { BASIS_LIMITS, decodeBasisWith, loweredBasis, type BasisLimits } from "../src/internal/basis.ts";
 import {
   basisArgument, basisBytes, basisComponent, basisDigest, basisField, basisLength, basisPin, basisPublication, basisRequest,
   basisRestriction, BasisItem, decodeBasis, isBasis, projectBasis, sameBasis,
 } from "../src/basis.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { DEFAULT_LIMITS, type Limits } from "../src/limits.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import { decodeResult, resultBytes } from "../src/result.ts";
 import {
   ar, basisHex, basisItems, bs, candidatesOf, clean, entry, hd, hex, int, J, K, K_PUB, NULL, pair, PUBLISHED, rec, S_SPEC,
   tx, unhex, type BasisSpec, type Component4, type Issuer,
 } from "./basis-fixture.ts";
-import { ALL_KEY, ALL_KEY_T, HEADER_T, INCOMING_T, incomingKey, POINTER_T, tg } from "./hand.ts";
+import { INCOMING_T, incomingKey, POINTER_T, tg } from "./hand.ts";
 
 const S = basisHex(S_SPEC);
-const lim = (o: Partial<BasisLimits>) => loweredBasis({ ...BASIS_LIMITS, ...o });
-const run = (h: string, limits: BasisLimits = BASIS_LIMITS): string => {
+const run = (h: string, limits?: Limits): string => {
   try {
-    const d = decodeBasisWith(unhex(h), undefined, limits);
+    const d = decodeBasis(unhex(h), undefined, limits);
     return d.ok ? "decodes" : d.reason;
   } catch (error) {
     if (error instanceof ExecutionLimit) return "limit";
     throw error;
   }
-};
-const message = (h: string, limits: BasisLimits): string => {
-  try {
-    decodeBasisWith(unhex(h), undefined, limits);
-  } catch (error) {
-    if (error instanceof ExecutionLimit) return error.message;
-    throw error;
-  }
-  return "no crossing";
 };
 const item = (h: string | Uint8Array, expected?: Uint8Array) => {
   const d = decodeBasis(typeof h === "string" ? unhex(h) : h, expected);
@@ -74,7 +63,7 @@ describe("host arguments, ownership and handles", () => {
     assert.deepEqual(decodeBasis(inside, inside.subarray(0, 32)), { ok: false, reason: "address-mismatch" });
   });
 
-  test("detached views, non-views and bad digests throw TypeError", () => {
+  test("detached views, non-views, bad digests and invalid limits throw TypeError", () => {
     const buf = new ArrayBuffer(unhex(S).length);
     new Uint8Array(buf).set(unhex(S));
     const view = new Uint8Array(buf);
@@ -84,14 +73,14 @@ describe("host arguments, ownership and handles", () => {
     assert.throws(() => decodeBasis([1, 2] as unknown as Uint8Array), TypeError);
     assert.throws(() => decodeBasis(new DataView(new ArrayBuffer(4)) as unknown as Uint8Array), TypeError);
     for (const n of [0, 31, 33]) assert.throws(() => decodeBasis(unhex(S), new Uint8Array(n)), TypeError);
-    assert.throws(() => decodeBasisWith(unhex(S), undefined, { ...BASIS_LIMITS, requests: 2_000 }), TypeError);
-    assert.throws(() => loweredBasis({ ...BASIS_LIMITS, octets: -1 }), TypeError);
+    assert.throws(() => decodeBasis(unhex(S), undefined, { itemOctets: -1 }), TypeError);
+    assert.throws(() => decodeBasis(unhex(S), undefined, { unknown: 1 } as never), TypeError);
   });
 
-  test("the octet ceiling is checked on the true extent before copying", () => {
-    assert.throws(() => decodeBasis(new Uint8Array(16_777_217)), ExecutionLimit);
-    assert.equal(run(S, lim({ octets: 376 })), "decodes");
-    assert.equal(run(S, lim({ octets: 375 })), "limit");
+  test("the itemOctets limit is checked on the true extent before copying", () => {
+    assert.throws(() => decodeBasis(new Uint8Array(DEFAULT_LIMITS.itemOctets + 1)), ExecutionLimit);
+    assert.equal(run(S, { itemOctets: 376 }), "decodes");
+    assert.equal(run(S, { itemOctets: 375 }), "limit");
   });
 
   test("forged and proxied handles, wrong records, bad positions, fresh copies and repeated use", () => {
@@ -147,170 +136,88 @@ describe("host arguments, ownership and handles", () => {
     assert.equal(hex(resultBytes(p1)), candidatesOf(S_SPEC));
     assert.ok(decodeResult(resultBytes(p1)).ok);
   });
-
-  test("no limit can be raised and the class constructor refuses a caller", () => {
-    // The only producer of a BasisItem is decoding; its limits can be lowered, never raised.
-    for (const k of Object.keys(BASIS_LIMITS) as (keyof BasisLimits)[]) {
-      assert.throws(() => internal.decodeBasisWith(unhex(S), undefined, { ...BASIS_LIMITS, [k]: BASIS_LIMITS[k] + 1 }), TypeError, k);
-    }
-    const viaInternal = internal.decodeBasisWith(unhex(S), undefined, BASIS_LIMITS);
-    assert.ok(viaInternal.ok && isBasis(viaInternal.basis));
-    assert.equal("selections" in BASIS_LIMITS, false);
-    assert.equal(typeof internal.BasisItem, "function");
-    assert.throws(() => Object.getOwnPropertyDescriptor(internal.BasisItem.prototype, "constructor")!.value({}), TypeError);
-  });
 });
 
 const comp = (name: string, cutoffs: Component4[3] = []): Component4 => [name, "53", "50", cutoffs];
 const boolArg = (i: number) => [i, pair("00", "f5")] as const;
 const names = (n: number) => range(n).map((i) => `e${i.toString().padStart(5, "0")}`);
 
-describe("every ceiling fitted and crossed by one", () => {
-  test("each structural allowance, with shared totals crossed in the later list", () => {
-    const words: Partial<Record<keyof BasisLimits, string>> = {
-      arguments: "allowance of arguments", publications: "allowance of publications", slots: "allowance of slots",
-      components: "allowance of component appearances", restrictions: "allowance of restrictions", retained: "allowance of retained entries",
-      cutoffs: "allowance of cutoffs", pathOrdinals: "allowance of path ordinals", requests: "allowance of request entries",
-      fields: "field allowance", issuers: "issuers", issuerAppearances: "issuer appearances", argumentNodes: "expanded nodes",
-      requestNodes: "expanded nodes",
-    };
-    const cases: [keyof BasisLimits, (n: number) => BasisSpec][] = [
-      ["arguments", (n) => ({ ...S_SPEC, args: range(n).map(boolArg) })],
-      // Each Bool pair: one type node and one payload node.
-      ["argumentNodes", (n) => ({ ...S_SPEC, args: range(n / 2).map(boolArg) })],
-      ["publications", (n) => ({ ...S_SPEC, publications: range(n).map((i) => [[i], K_PUB] as const) })],
-      ["slots", (n) => ({ ...S_SPEC, slots: range(n).map(() => [comp("L")]) })],
-      ["components", (n) => ({ ...S_SPEC, slots: [[comp("L")], names(n - 1).map((x) => comp(x))] })],
-      ["restrictions", (n) => ({ ...S_SPEC, restrictions: range(n).map((i) => [[i], 0, [[0]]] as const) })],
-      ["retained", (n) => ({ ...S_SPEC, restrictions: [[[0], 0, [[0]]], [[1], 0, range(n - 1).map((i) => [i] as const)]] })],
-      ["cutoffs", (n) => ({ ...S_SPEC, slots: [[comp("L", [[0, 0, false]])]], restrictions: [[[0], 0, [[0, "N", "02", range(n - 1).map((i) => [1, i, false] as const)]]]] })],
-      ["pathOrdinals", (n) => ({ ...S_SPEC, publications: [[[0, 0], K_PUB]], restrictions: [[range(n - 2).map(() => 0), 0, [[0]]]] })],
-      ["requests", (n) => ({ ...S_SPEC, requests: names(n).map((x) => entry({ name: x, response: NULL })) })],
-      // One output field, then n − 1 candidate fields.
-      ["fields", (n) => ({ ...S_SPEC, candidates: pair(rec(...names(n - 1).map((x) => [x, ar("0d", rec())] as [string, string])), ar(...range(n - 1).map(() => "80"))) })],
-      ["issuers", (n) => ({ ...S_SPEC, requests: [entry({ issuers: range(n).map((i) => [key32(i + 1), true] as Issuer), response: NULL })] })],
-      ["issuerAppearances", (n) => ({ ...S_SPEC, requests: [entry({ issuers: [[K, true]], response: NULL }), entry({ name: "M", issuers: range(n - 1).map((i) => [key32(i + 1), true] as Issuer), response: NULL })] })],
-      // A body key pair: record and Ref in type and payload, four nodes; a null response adds none.
-      ["requestNodes", (n) => ({ ...S_SPEC, requests: names(n / 4).map((x) => entry({ name: x, response: NULL })) })],
+describe("Basis decode hazards stop when lowered and pass by default", () => {
+  test("steps stops structural lists when lowered; default passes", () => {
+    const specs: BasisSpec[] = [
+      { ...S_SPEC, args: range(6).map(boolArg) },
+      { ...S_SPEC, publications: range(6).map((i) => [[i], K_PUB] as const) },
+      { ...S_SPEC, slots: range(6).map(() => [comp("L")]) },
+      { ...S_SPEC, restrictions: range(6).map((i) => [[i], 0, [[0]]] as const) },
+      { ...S_SPEC, requests: names(6).map((x) => entry({ name: x, response: NULL })) },
+      { ...S_SPEC, requests: [entry({ issuers: range(6).map((i) => [key32(i + 1), true] as Issuer), response: NULL })] },
     ];
-    for (const [key, make] of cases) {
-      for (const k of key === "argumentNodes" || key === "requestNodes" ? [8, 12] : [3, 5]) {
-        assert.equal(run(basisHex(make(k)), lim({ [key]: k })), "decodes", `${key} fits at ${k}`);
-        const over = key === "argumentNodes" || key === "requestNodes" ? lim({ [key]: k - 1 }) : lim({ [key]: k });
-        const h = basisHex(key === "argumentNodes" || key === "requestNodes" ? make(k) : make(k + 1));
-        assert.equal(run(h, over), "limit", `${key} crosses at ${k}`);
-        assert.ok(message(h, over).includes(words[key]!), `${key}: ${message(h, over)}`);
-      }
+    for (const s of specs) {
+      const h = basisHex(s);
+      assert.equal(run(h), "decodes");
+      assert.equal(run(h, { steps: 3 }), "limit");
     }
   });
 
-  test("the strict response itself fits at 65,536 nodes and stops one node later", () => {
-    const type = ar("0d", rec(["key", ALL_KEY_T], ["value", HEADER_T]));
-    const key = pair(ALL_KEY_T, ALL_KEY);
-    const spec = (extra: boolean) => {
-      const rows = range(5_041).map((i) => {
-        const t = i < 5_037 ? ar("00") : "80";
-        const authored = extra && i === 5_040 ? ar("00") : t;
-        const header = ar(bs(key32(i)), authored, ar("02", "01"), t, tx("preview.1"), bs(key32(i)), t);
-        return ar(ALL_KEY, header);
-      });
-      const response = pair(type, hd(4, rows.length) + rows.join(""));
-      return basisHex({ ...S_SPEC, requests: [entry({ index: "all", key, response })] });
-    };
-    assert.equal(run(spec(false), BASIS_LIMITS), "decodes");
-    assert.equal(run(spec(true), BASIS_LIMITS), "limit");
-  });
-
-  test("per pair: 65,536 nodes and 128 type levels in an argument; each result record its own allowance", () => {
-    // List(Bool) of 65,533: two type nodes, the list and 65,533 payload nodes.
-    const list = (m: number) => pair(ar("0c", "00"), hd(4, m) + "f5".repeat(m));
-    assert.equal(run(basisHex({ ...S_SPEC, args: [[0, list(65_533)]] })), "decodes");
-    assert.equal(run(basisHex({ ...S_SPEC, args: [[0, list(65_534)]] })), "limit");
-    // k nested Options around Bool: k + 1 type levels, payload None.
+  test("depth: 128 type levels fit at default and 129 stop", () => {
     const nest = (k: number) => pair("82 0b".repeat(k).replace(/ /g, "") + "00", "80");
     assert.equal(run(basisHex({ ...S_SPEC, args: [[0, nest(127)]] })), "decodes");
     assert.equal(run(basisHex({ ...S_SPEC, args: [[0, nest(128)]] })), "limit");
-    const tupleT = ar("0d", ar("0f", ar(ar("0c", "00"))));
-    const row = (m: number) => ar(ar(hd(4, m) + "f5".repeat(m)));
-    const rec2 = (a: string, b: string, m1: number, m2: number) => pair(rec([a, tupleT], [b, tupleT]), ar(row(m1), row(m2)));
-    const full = { ...S_SPEC, outputs: rec2("o", "p", 32_760, 32_760), candidates: rec2("c", "d", 32_760, 32_760) };
-    assert.equal(run(basisHex(full)), "decodes");
-    assert.equal(run(basisHex({ ...full, outputs: rec2("o", "p", 32_760, 32_761) })), "limit");
-    assert.equal(run(basisHex({ ...full, candidates: rec2("c", "d", 32_761, 32_760) })), "limit");
-    // A Basis whose records fill their allowances still projects: the result reader has the same ones.
-    const b = item(basisHex(full));
-    assert.ok(decodeResult(resultBytes(projectBasis(b, "candidates"))).ok);
+    assert.equal(run(basisHex({ ...S_SPEC, args: [[0, nest(5)]] }), { depth: 5 }), "limit");
+  });
+
+  test("valueNodes and runNodes stop when lowered and pass by default", () => {
+    const list = (m: number) => pair(ar("0c", "00"), hd(4, m) + "f5".repeat(m));
+    const h = basisHex({ ...S_SPEC, args: [[0, list(20)]] });
+    assert.equal(run(h), "decodes");
+    assert.equal(run(h, { valueNodes: 10 }), "limit");
+    assert.equal(run(h, { runNodes: 10 }), "limit");
+    assert.equal(run(S, { runNodes: 15 }), "limit");
+  });
+
+  test("arithmetic stops across embedded pairs when lowered and passes by default", () => {
+    const wide = (w: number) => 1n << BigInt(8 * (w - 1));
+    const num = (w1: number, w2: number) => ar(int(wide(w1)), int(wide(w2) + 1n));
+    const keyT = INCOMING_T.t;
+    const key = pair(keyT, incomingKey({ target: ar("01", ...[int(wide(128)), int(wide(128) + 1n)]) }));
+    const rowFor = (position: string) => ar(ar(ar(tg.text("z")), ar("80", position, bs("11".repeat(32)), tx("r"), tg.text("z"))));
+    const numT = ar("0d", rec(["n", "01"]));
+    const numRecord = (label: string, w1: number, w2: number) => [label, numT, ar(ar(num(w1, w2)))] as const;
+    const record = (...fs: (readonly [string, string, string])[]) => pair(rec(...fs.map(([l, t]) => [l, t] as [string, string])), ar(...fs.map(([, , p]) => p)));
+    const spec: BasisSpec = {
+      ...S_SPEC,
+      args: [[0, pair("01", num(128, 128))]],
+      requests: [entry({ index: "incoming", key, response: pair(ar("0d", rec(["key", keyT], ["value", POINTER_T])), rowFor(num(128, 128))) })],
+      outputs: record(numRecord("o", 64, 128)),
+      candidates: record(numRecord("c", 64, 128)),
+    };
+    const h = basisHex(spec);
+    assert.equal(run(h), "decodes");
+    assert.equal(run(h, { arithmetic: 10_000 }), "limit");
+    const b = item(h);
+    assert.ok(decodeResult(resultBytes(projectBasis(b, "answer"))).ok);
   });
 });
 
-describe("competing faults at an aggregate crossing", () => {
+describe("competing faults with lowered limits", () => {
   const bareRefKey = pair("06", bs("e3".repeat(32)));
-  test("a bad key before an oversized issuer list; a bad first issuer in an oversized list", () => {
-    const one = lim({ issuers: 1 });
+  test("framing and profile faults decide before structural limits", () => {
     const two: Issuer[] = [["00".repeat(31), true], [K, true]];
     const badKey = basisHex({ ...S_SPEC, requests: [entry({ key: bareRefKey, issuers: [[J, true], [K, true]] })] });
-    assert.equal(run(badKey, one), "invalid-basis");
+    assert.equal(run(badKey, { steps: 100 }), "invalid-basis");
     const badIssuer = basisHex({ ...S_SPEC, requests: [entry({ issuers: two })] });
-    assert.equal(run(badIssuer, one), "limit");
-    // The same oversized list under another profile, and truncated.
     const items = basisItems({ ...S_SPEC, requests: [entry({ issuers: two })] });
-    assert.equal(run(ar(items[0]!, "02", tx("preview.2"), ...items.slice(3)), one), "unsupported");
-    assert.equal(run(badIssuer.slice(0, -2), one), "invalid-encoding");
-    assert.equal(run(basisHex({ ...S_SPEC, requests: [entry({ name: "A", issuers: [[J, true], [K, true]], response: NULL }), entry({ key: bareRefKey })] }), lim({ issuerAppearances: 2 })), "invalid-basis");
-    assert.equal(run(basisHex({ ...S_SPEC, requests: [entry({ name: "A", issuers: [[J, true], [K, true]], response: NULL }), entry({ issuers: two })] }), lim({ issuerAppearances: 3 })), "limit");
+    assert.equal(run(ar(items[0]!, "02", tx("preview.2"), ...items.slice(3)), { steps: 1 }), "unsupported");
+    assert.equal(run(badIssuer.slice(0, -2), { steps: 1 }), "invalid-encoding");
   });
 
-  test("request nodes crossed by a mistyped and by a valid response; by a repeated and by an increasing triple", () => {
-    // S's table: the body key costs 4 nodes, E's response 16 (type: Set, record, key record and its
-    // Ref, value record and 7 fields with three Options of Time, 15; payload: the empty Set, 1).
-    assert.equal(run(S, BASIS_LIMITS), "decodes");
-    assert.equal(run(S, lim({ requestNodes: 20 })), "decodes");
-    assert.equal(run(S, lim({ requestNodes: 19 })), "limit");
+  test("a duplicate ordinal or mistyped response still returns invalid-basis", () => {
     const mistyped = basisHex({ ...S_SPEC, requests: [entry({ response: pair(ar("0d", rec()), "80") })] });
-    assert.equal(run(mistyped, lim({ requestNodes: 4 })), "invalid-basis");
-    assert.equal(run(S, lim({ requestNodes: 4 })), "limit");
-    // Two null entries: 4 + 4 nodes. At 7 the second key crosses; a repeat is still a fault.
+    assert.equal(run(mistyped), "invalid-basis");
     const repeat = basisHex({ ...S_SPEC, requests: [entry({ response: NULL }), entry({ response: NULL, qualification: "00" })] });
-    assert.equal(run(repeat, lim({ requestNodes: 7 })), "invalid-basis");
-    const increasing = basisHex({ ...S_SPEC, requests: [entry({ response: NULL }), entry({ name: "M", response: NULL })] });
-    assert.equal(run(increasing, lim({ requestNodes: 8 })), "decodes");
-    assert.equal(run(increasing, lim({ requestNodes: 7 })), "limit");
-    // Arguments: a malformed pair at the crossing is a fault; a valid one crosses.
-    assert.equal(run(basisHex({ ...S_SPEC, args: [boolArg(0), [1, pair("01", ar("02", "04"))]] }), lim({ argumentNodes: 2 })), "invalid-basis");
-    assert.equal(run(basisHex({ ...S_SPEC, args: [boolArg(0), [1, pair("01", ar("01", "02"))]] }), lim({ argumentNodes: 3 })), "limit");
-    // A duplicate ordinal at the crossing pair is a fault before the pair is read.
-    assert.equal(run(basisHex({ ...S_SPEC, args: [boolArg(0), [0, pair("01", ar("01", "02"))]] }), lim({ argumentNodes: 3 })), "invalid-basis");
-  });
-});
-
-/** 2^(8(w−1)): the smallest integer of w octets. With d = n + 1 the fraction is reduced. */
-const wide = (w: number) => 1n << BigInt(8 * (w - 1));
-/** A Number payload n/d of widths w1 × w2: w1 · w2 fraction units. */
-const num = (w1: number, w2: number) => ar(int(wide(w1)), int(wide(w2) + 1n));
-
-describe("one fraction budget across every embedded pair", () => {
-  const keyT = INCOMING_T.t;
-  const key = pair(keyT, incomingKey({ target: ar("01", ...[int(wide(512)), int(wide(512) + 1n)]) }));
-  const rowFor = (position: string) => ar(ar(ar(tg.text("z")), ar("80", position, bs("11".repeat(32)), tx("r"), tg.text("z"))));
-  const numT = ar("0d", rec(["n", "01"]));
-  const numRecord = (label: string, w1: number, w2: number) => [label, numT, ar(ar(num(w1, w2)))] as const;
-  const record = (...fs: (readonly [string, string, string])[]) => pair(rec(...fs.map(([l, t]) => [l, t] as [string, string])), ar(...fs.map(([, , p]) => p)));
-  const spec = (extra: (readonly [string, string, string])[] = []): BasisSpec => ({
-    ...S_SPEC,
-    args: [[0, pair("01", num(512, 512))]],
-    requests: [entry({ index: "incoming", key, response: pair(ar("0d", rec(["key", keyT], ["value", POINTER_T])), rowFor(num(512, 512))) })],
-    outputs: record(numRecord("o", 256, 512)),
-    candidates: record(numRecord("c", 256, 512), ...extra),
-  });
-  test("fits exactly, then one more unit in the last record crosses", () => {
-    assert.equal(4 * 512 * 512, FRACTION_BUDGET);
-    assert.equal(run(basisHex(spec()), BASIS_LIMITS), "decodes");
-    // 0/1 in another candidate field: width 1 × 1, one unit.
-    const one = ["d", numT, ar(ar(ar("00", "01")))] as const;
-    assert.equal(run(basisHex(spec([one])), BASIS_LIMITS), "limit");
-    assert.equal(run(basisHex(spec()), BASIS_LIMITS), "decodes");
-    const b = item(basisHex(spec()));
-    assert.ok(decodeResult(resultBytes(projectBasis(b, "answer"))).ok);
+    assert.equal(run(repeat), "invalid-basis");
+    assert.equal(run(basisHex({ ...S_SPEC, args: [boolArg(0), [1, pair("01", ar("02", "04"))]] })), "invalid-basis");
+    assert.equal(run(basisHex({ ...S_SPEC, args: [boolArg(0), [0, pair("01", ar("01", "02"))]] })), "invalid-basis");
   });
 });
 

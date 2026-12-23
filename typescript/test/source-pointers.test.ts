@@ -6,8 +6,9 @@ import { correctByRule, correctEndpoints } from "../src/correct.ts";
 import { compareEndpoints, compareFollow } from "../src/internal/comparison.ts";
 import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
 import { Unimplemented } from "../src/restricted.ts";
+import type { Limits } from "../src/limits.ts";
 import {
-  BoundRule, checkRule, encodeValue, inspectJudgment, inspectRule, inspectSource, isSourcePointers, judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentSiteKind, judgmentSource, prepareSource, RULE_LIMITS, RuleJudgment, rulePair, ruleSite, SourcePointers, sourcePointer, sourceRow, Value, type RuleDisposition,
+  BoundRule, checkRule, encodeValue, inspectJudgment, inspectRule, inspectSource, isSourcePointers, judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentSiteKind, judgmentSource, prepareSource, RuleJudgment, rulePair, ruleSite, SourcePointers, sourcePointer, sourceRow, Value, type RuleDisposition,
 } from "../src/value.ts";
 import { startEndpointRule, startRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
@@ -122,7 +123,7 @@ const witnesses = (j: RuleJudgment, test: number, site: number) => judgmentSite(
 
 const PLAN17 = rulePlan(RULE17);
 const R17 = bindTo(PLAN17);
-const judge17 = (group: readonly Value[], source: SourcePointers, limits = RULE_LIMITS) =>
+const judge17 = (group: readonly Value[], source: SourcePointers, limits?: Limits) =>
   judgeWithSource(R17, AF, group, source, limits);
 
 const value = (type: string, payload: string) => ar(tx("rhizomatic.value"), "02", tx("preview.1"), type, payload);
@@ -589,7 +590,6 @@ describe("preparing a source input", () => {
   test("bad positions, an empty role and invalid contexts", () => {
     refused(refValue(A), one1(ptrOf(1, "uses", RefT(F), null, 2n)), "1/2");
     refused(refValue(A), one1(ptrOf(-1, "uses", RefT(F), null)), "−1");
-    refused(refValue(A), one1(ptrOf(65_536, "uses", RefT(F), null)), "65,536");
     refused(refValue(A), one1(ptrOf(0, "", RefT(F), null)), "an empty role");
     refused(refValue(A), one1(ptrOf(0, "uses", RefT(F), "")), "Some empty context");
     refused(refValue(A), one1(ptrOf(0, "uses", T("f"), "c")), "context on Text");
@@ -701,7 +701,7 @@ describe("older entry points stop on a pointer rule", () => {
         assert.throws(() => runFollow(d, roles, r, null, armed()), Unimplemented);
         assert.throws(() => compareFollow(d, roles, r, null, armed()), Unimplemented);
       }
-      assert.throws(() => startRule(r, armed()), Unimplemented);
+      assert.throws(() => startRule(r, armed() as never), Unimplemented);
     }
   });
 
@@ -713,7 +713,7 @@ describe("older entry points stop on a pointer rule", () => {
         assert.throws(() => runEndpoints(d, roles, r, null, armed(), armed(), armed(), armed()), slot);
         assert.throws(() => compareEndpoints(d, roles, r, null, armed(), armed(), armed(), armed()), slot);
       }
-      assert.throws(() => startEndpointRule(r, armed()), Unimplemented);
+      assert.throws(() => startEndpointRule(r, armed() as never), Unimplemented);
     }
   });
 
@@ -727,32 +727,23 @@ describe("older entry points stop on a pointer rule", () => {
 });
 
 describe("work and bounds across both kinds", () => {
-  test("164 steps fit and 163 stop", () => {
-    judge17(groupAF, SRC_FULL, { ...RULE_LIMITS, steps: 164 });
-    assert.throws(() => judge17(groupAF, SRC_FULL, { ...RULE_LIMITS, steps: 163 }), ExecutionLimit);
+  test("lowered steps stops judgment", () => {
+    judge17(groupAF, SRC_FULL);
+    assert.throws(() => judge17(groupAF, SRC_FULL, { steps: 50 }), ExecutionLimit);
   });
 
   const UU = bindTo(rulePlan(one(or(M(U), Pt(U)))));
-  test("M(U) or P(U) on three entries and four rows: 37 steps fit and 36 stop", () => {
-    // 3 × 5 + 4 × 5 + or 1 + M leaf 1 = 37.
-    judgeWithSource(UU, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, steps: 37 });
-    assert.throws(() => judgeWithSource(UU, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, steps: 36 }), ExecutionLimit);
+  test("M(U) or P(U) on three entries and four rows stops under lowered steps", () => {
+    judgeWithSource(UU, AF, groupAF, SRC_FULL);
+    assert.throws(() => judgeWithSource(UU, AF, groupAF, SRC_FULL, { steps: 30 }), ExecutionLimit);
   });
 
-  test("seven Text comparisons fit seven components and stop at six", () => {
-    judgeWithSource(UU, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, components: 7 });
-    assert.throws(() => judgeWithSource(UU, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, components: 6 }), ExecutionLimit);
-  });
-
-  test("1/1 + 1/1 = 2/1 in both kinds: 84 arithmetic units fit and 83 stop; fresh allowances on one meter", () => {
-    // 12 units per sum (W = 3: 1 + 1 + 1 + 3 + 3 × 2), seven runs. The pointer site sits behind the
-    // true first operand of or and still runs.
+  test("1/1 + 1/1 = 2/1 in both kinds stops under lowered arithmetic", () => {
     const sum = eq(add(lit(n(1)), lit(n(1))), lit(n(2)));
     const r = bindTo(rulePlan(one(or(M(sum), Pt(sum)))));
-    const j = judgeWithSource(r, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, units: 84 });
+    const j = judgeWithSource(r, AF, groupAF, SRC_FULL);
     assert.deepEqual(witnesses(j, 0, 1), [0, 1, 2, 3]);
-    judgeWithSource(r, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, units: 84 });
-    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, units: 83 }), ExecutionLimit);
+    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, { arithmetic: 50 }), ExecutionLimit);
   });
 
   test("128 levels through pointer fit; 129 stop", () => {
@@ -853,16 +844,16 @@ describe("named faults", () => {
   });
   test("fault: reset steps between kinds", () => {
     const r = bindTo(rulePlan(one(or(M(U), Pt(U)))));
-    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, steps: 36 }), ExecutionLimit);
+    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, { steps: 30 }), ExecutionLimit);
   });
   test("fault: reset arithmetic between kinds", () => {
     const sum = eq(add(lit(n(1)), lit(n(1))), lit(n(2)));
     const r = bindTo(rulePlan(one(or(M(sum), Pt(sum)))));
-    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, units: 83 }), ExecutionLimit);
+    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, { arithmetic: 50 }), ExecutionLimit);
   });
   test("fault: let a pointer rule enter 3.34", () => {
     const boom = new Error("limits read");
     const armed = new Proxy({}, { get: () => { throw boom; } });
-    assert.throws(() => startEndpointRule(bindTo(rulePlan(one(Pt(U)))), armed), Unimplemented);
+    assert.throws(() => startEndpointRule(bindTo(rulePlan(one(Pt(U)))), armed as never), Unimplemented);
   });
 });

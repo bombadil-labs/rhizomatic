@@ -1,10 +1,9 @@
 // Correction rules on the supplied rows of a Basis: spec/alg2/08-discovery.md §§3–4 and 14-basis.md.
 
-import { ExecutionLimit } from "../../restricted.ts";
+import { Budget, type ResolvedLimits } from "../budget.ts";
 import {
   construct, NONE, open, type P, payloadNodes, SCALARS, typeNodes, type Value,
 } from "./rep.ts";
-import type { ProgramOccurrences, RunBudget } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { at } from "./inspect.ts";
 import { D_REF, POINTER_TY } from "./types.ts";
@@ -16,7 +15,7 @@ import type { ItemInspection } from "./item.ts";
 import { buildUnion, type BuiltUnion } from "./strict-union.ts";
 import { pointersKeys } from "./discovery.ts";
 import {
-  type CheckedRule, ENDPOINT_TYPES, openRule, relationPayloads, ruleBudget, type RuleLimits,
+  type CheckedRule, ENDPOINT_TYPES, openRule, relationPayloads,
   siteRelation,
 } from "./rule.ts";
 import {
@@ -28,7 +27,7 @@ import {
 } from "./judgment.ts";
 import { BODY_RESPONSE_TY, PROOF_RESPONSE_TY, PROOF_SIGNER } from "./endpoint.ts";
 import { copyEndpointRef } from "./rule-session.ts";
-import { ruleInspectionBudget, ruleSiteRoot, ruleTestRoot, type RuleView } from "./rule-item.ts";
+import { ruleSiteRoot, ruleTestRoot, type RuleView } from "./rule-item.ts";
 
 /** What a calculation judgment found at each exists or correlate site, flat in test then tree order,
  * null at a site of another kind. Private to this module; ../calculation.ts reads it through
@@ -57,20 +56,18 @@ function calculationView(plan: CheckedRule, pair: CalculationPair, place: Calcul
   };
 }
 
-type InspectionBudget = ReturnType<typeof ruleInspectionBudget>;
-
 export function calculationRuleTest(
-  plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, budget: InspectionBudget, test: unknown,
+  plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, limits: ResolvedLimits, test: unknown,
 ): ItemInspection<"rule"> {
-  return ruleTestRoot(calculationView(plan, pair, place), test, budget);
+  return ruleTestRoot(calculationView(plan, pair, place), test, limits);
 }
 
 /** One site root of a calculated pair, for ../calculation.ts. See judgmentSiteItems. */
 export function calculationRuleSite(
-  plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, budget: InspectionBudget,
+  plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, limits: ResolvedLimits,
   test: unknown, site: unknown, root: unknown, coordinates: unknown,
 ): ItemInspection<"rule"> | null {
-  return ruleSiteRoot(calculationView(plan, pair, place), test, site, root, coordinates, budget);
+  return ruleSiteRoot(calculationView(plan, pair, place), test, site, root, coordinates, limits);
 }
 
 export function calculationExistsSite(
@@ -176,8 +173,7 @@ export interface CalculationVisit {
 /** A fixed-width index key: one UTF-16 unit per octet, so equal Refs give equal strings. */
 const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byteOffset, ref.length).toString("latin1");
 
-export function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
-  const shared: RunBudget = { ...ruleBudget(limits), program };
+export function calculationRules(budget: Budget) {
   return Object.freeze({
     bind(plan: CheckedRule, bindings: readonly Binding[], sparse: boolean, relations: readonly Value[] = []) {
       const p = openRule(plan);
@@ -241,7 +237,7 @@ export function calculationRules(program: ProgramOccurrences, limits: RuleLimits
             const f = found[g]!;
             const n = f.length >> 1;
             const pointerOf = (i: number): P => payloads[f[2 * i]!]![f[2 * i + 1]!]![1]!;
-            const compare = (x: number, y: number): number => element(POINTER_TY, pointerOf(x), pointerOf(y));
+            const compare = (x: number, y: number): number => element(POINTER_TY, pointerOf(x), pointerOf(y), budget);
             const order = mergeSort(Array.from({ length: n }, (_, i) => i), compare);
             const members: Value[] = [];
             const memberPayloads: P[] = [];
@@ -251,7 +247,7 @@ export function calculationRules(program: ProgramOccurrences, limits: RuleLimits
             for (let t = 0; t < n; t += 1) {
               const i = order[t]!;
               if (t === 0 || compare(order[t - 1]!, i) !== 0) {
-                if (members.length + 1 > hooks.members) throw new ExecutionLimit(`a matching group exceeds ${hooks.members} members`);
+                budget.step(1);
                 members.push(construct(POINTER_TY, pointerOf(i)));
                 memberPayloads.push(pointerOf(i));
                 starts.push(t);
@@ -290,14 +286,14 @@ export function calculationRules(program: ProgramOccurrences, limits: RuleLimits
               payload = Object.freeze(out);
             }
             const nodes = typeNodes(shape.ty) + payloadNodes(shape.ty, payload);
-            if (nodes > hooks.pairNodes) throw new ExecutionLimit(`a resolved pair exceeds ${hooks.pairNodes} expanded nodes`);
+            budget.checkValueNodes(nodes, "resolved pair");
             // Every source row of the pair's one read, the empty union included; never filtered.
             let rows: readonly (readonly P[])[] | null = null;
             if (p.pointers) {
               rows = sourcePayloads.get(hooks.source(g, sources[g]!)) ?? null;
               if (rows === null) throw new Error("a pointer site has its calculation source");
             }
-            const judged = judge(p, params, payload, group.payloads.map((x) => x as readonly P[]), rows, shared, session);
+            const judged = judge(p, params, payload, group.payloads.map((x) => x as readonly P[]), rows, budget, session);
             const pair: CalculationPair = Object.freeze({
               source: sources[g]!, pair: construct(shape.ty, payload), members: Object.freeze(group.members),
               starts: group.starts, responses: group.responses, rows: group.rows,
@@ -378,8 +374,8 @@ export function projectCalculationRead(
 /** The pointers response type for the key {ref Ref}, with no rows. */
 const POINTERS_EMPTY: Value = construct(POINTERS_RESPONSE_TY, Object.freeze([]));
 
-export function sourceUnion(address: Uint8Array, responses: readonly Value[], width: number): BuiltUnion {
-  return buildUnion(pointersKeys(address), POINTERS_EMPTY, responses, width);
+export function sourceUnion(address: Uint8Array, responses: readonly Value[], width: number, budget: Budget = new Budget()): BuiltUnion {
+  return buildUnion(pointersKeys(address), POINTERS_EMPTY, responses, width, budget);
 }
 
 export function prepareSourceRead(address: Uint8Array, union: Value): SourcePointers {

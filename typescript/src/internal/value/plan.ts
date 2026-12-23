@@ -3,7 +3,7 @@
 import {
   construct, open, OPTION, type P, SET, type Ty, typeNodes, type Value, type ValueType,
 } from "./rep.ts";
-import { resultLimit } from "./budget.ts";
+import { Budget } from "../budget.ts";
 import { compareText, typeEqual } from "./order.ts";
 import { expectedType } from "./construct.ts";
 import { showType } from "./inspect.ts";
@@ -272,15 +272,15 @@ export class ProgramType {
     return new ProgramType(programTypeToken, openValues(values).result);
   }
 
-  static ofSummary(summary: CheckedSummary): ProgramType {
+  static ofSummary(summary: CheckedSummary, budget: Budget = new Budget()): ProgramType {
     const type = openSummary(summary).result;
-    resultLimit(typeNodes(type) + 1); // Even the empty result needs its Set node.
+    budget.checkValueNodes(typeNodes(type) + 1, "result set"); // Even the empty result needs its Set node.
     return new ProgramType(programTypeToken, type);
   }
 
-  static ofOperation(operation: CheckedOperation): ProgramType {
+  static ofOperation(operation: CheckedOperation, budget: Budget = new Budget()): ProgramType {
     const type = openOperation(operation).result;
-    resultLimit(typeNodes(type) + 1); // Even the empty result needs its Set node.
+    budget.checkValueNodes(typeNodes(type) + 1, "result set"); // Even the empty result needs its Set node.
     return new ProgramType(programTypeToken, type);
   }
 
@@ -289,9 +289,9 @@ export class ProgramType {
   }
 
   /** Empty Set sharing the checked type tree without expansion; null for non-Set types. */
-  emptySet(): Value | null {
+  emptySet(budget: Budget = new Budget()): Value | null {
     if (this.#type.k !== SET) return null;
-    resultLimit(typeNodes(this.#type) + 1); // Include the payload even for a zero-row values item.
+    budget.checkValueNodes(typeNodes(this.#type) + 1, "result set"); // Include the payload even for a zero-row values item.
     return construct(this.#type, EMPTY_SET);
   }
 

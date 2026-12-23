@@ -3,62 +3,10 @@
 import { encodeRequest, type Request } from "../request.ts";
 import { registerGate } from "./acquire.ts";
 import type { Candidates } from "./coverage.ts";
-import { LISTED_LIMITS, listedEvidence, loweredListed, type ListedLimits } from "./listed.ts";
-import { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./program.ts";
-import { loweredProduce, type ProduceLimits } from "./produce.ts";
-import { loweredQuestion, QUESTION_LIMITS, questionEvaluation, questionRequest, type QuestionLimits, type ReplayQuestion } from "./question.ts";
-import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, REPLAY_LIMITS } from "./replay.ts";
-import { BASIS_LIMITS } from "./basis.ts";
-import { loweredRetain, type RetainLimits } from "./retain.ts";
-import { loweredRoot, ROOT_LIMITS, type RootLimits } from "./root.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
-import { sequenceBounds } from "./decisions.ts";
+import { listedEvidence } from "./listed.ts";
+import { questionEvaluation, questionRequest, type ReplayQuestion } from "./question.ts";
+import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests } from "./replay.ts";
 import { latin1 } from "./octets.ts";
-
-export interface VerifyLimits {
-  readonly question: QuestionLimits;
-  readonly listed: ListedLimits;
-  readonly root: RootLimits;
-  readonly program: ProgramLimits;
-  readonly sequence: SequenceLimits;
-  readonly basis: ProduceLimits;
-  readonly retained: RetainLimits;
-}
-
-/** The defaults, read at call time: the modules that supply them can load in any order. */
-export function verifyDefaults(): VerifyLimits {
-  return Object.freeze({
-    question: QUESTION_LIMITS, listed: LISTED_LIMITS, root: ROOT_LIMITS, program: PROGRAM_LIMITS, sequence: DEFAULT_SEQUENCE_LIMITS,
-    basis: BASIS_LIMITS, retained: REPLAY_LIMITS,
-  });
-}
-
-/** Every stage's limits, each checked by its own lowering rule (TypeError). Absent stages keep their defaults. For tests. */
-export function loweredVerify(limits: unknown): VerifyLimits {
-  const d = verifyDefaults();
-  if (limits === undefined) return d;
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const x = limits as Partial<Record<keyof VerifyLimits, unknown>>;
-  const limit = (k: keyof VerifyLimits) => {
-    const value = x[k];
-    return value === undefined ? d[k] : value;
-  };
-  const question = loweredQuestion(limit("question"));
-  const listed = loweredListed(limit("listed"));
-  const root = loweredRoot(limit("root"));
-  const program = lowered(limit("program"));
-  const requested = x.sequence;
-  let sequence = d.sequence;
-  if (requested !== undefined) {
-    if (typeof requested !== "object" || requested === null) throw new TypeError("limits must be an object");
-    // Keep the checked values across binding and evidence callbacks, never their live source.
-    const { joint, ...rest } = sequenceBounds(requested as SequenceLimits);
-    sequence = Object.freeze({ ...rest, joint: Object.freeze(joint) });
-  }
-  const basis = loweredProduce(limit("basis"));
-  const retained = loweredRetain(limit("retained"));
-  return Object.freeze({ question, listed, root, program, sequence, basis, retained });
-}
 
 export type Answer = (position: number) => unknown;
 

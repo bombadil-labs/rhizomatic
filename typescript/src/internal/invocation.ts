@@ -1,33 +1,11 @@
 // Standalone invocation and call identities: spec/alg2/13-invocations.md §§1–4.
 
-import { ExecutionLimit, Reader } from "../restricted.ts";
-import { type FractionBudget, freshFractionBudget } from "./fractions.ts";
-import { INVOCATION_LIMITS } from "./limits.ts";
+import { Reader } from "../restricted.ts";
 import type { Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { checkedDigest, compareSpans, fault, itemInput, readPair, readShape, readText, refusals, snapshotItem, type Span } from "./items.ts";
-import { lowerLimits, position } from "./host.ts";
+import { position } from "./host.ts";
 import { copy, sameOctets } from "./octets.ts";
-
-export interface InvocationLimits {
-  readonly octets: number;
-  readonly arguments: number;
-  readonly argumentNodes: number;
-  readonly selections: number;
-  readonly publications: number;
-  readonly slots: number;
-  readonly components: number;
-  readonly restrictions: number;
-  readonly pathOrdinals: number;
-  readonly retained: number;
-  readonly cutoffs: number;
-}
-
-export { INVOCATION_LIMITS };
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredInvocation(limits: unknown): InvocationLimits {
-  return lowerLimits(INVOCATION_LIMITS, limits);
-}
 
 export type IdentityKind = "root" | "call";
 export type InvocationLevel = "answer" | "candidates" | "basis" | "replay";
@@ -214,17 +192,16 @@ const DOMAINS: Readonly<Record<IdentityKind, string>> = Object.freeze({ root: "r
 const REFUSED = refusals("invalid-invocation");
 const LEVELS: readonly string[] = ["answer", "candidates", "basis", "replay"];
 
-export function decodeInvocationWith(
-  domain: unknown, bytes: unknown, expected: unknown, requested: InvocationLimits, fractions: FractionBudget = freshFractionBudget(),
+export function decodeInvocationIn(
+  domain: unknown, bytes: unknown, expected: unknown, budget: Budget = new Budget(),
 ): DecodeInvocation {
-  const limits = loweredInvocation(requested);
   if (domain !== "root" && domain !== "call") throw new TypeError("the domain is \"root\" or \"call\"");
   const input = itemInput(bytes, expected);
-  if (input.item.length > limits.octets) throw new ExecutionLimit(`an invocation item exceeds ${limits.octets} octets`);
+  budget.checkItemOctets(input.item.length, "invocation item");
   const owned = snapshotItem(input);
   const item = owned.item;
   const read = readShape(item, DOMAINS[domain], REFUSED, (r, count) => {
-    const shape = new ShapeReader(item, r, limits, fractions);
+    const shape = new ShapeReader(item, r, budget);
     return domain === "root" ? shape.root(count) : shape.call(count);
   });
   if (read.ok === false) return read;
@@ -293,20 +270,14 @@ class NameNode<T> {
 class ShapeReader {
   readonly #item: Uint8Array;
   readonly #r: Reader;
-  readonly #limits: InvocationLimits;
-  readonly #fractions: FractionBudget;
-  #pathOrdinals = 0;
-  #cutoffs = 0;
-  #components = 0;
-  #retained = 0;
+  readonly #budget: Budget;
   /** A Basis omits trust. */
   readonly #basis: boolean;
 
-  constructor(item: Uint8Array, r: Reader, limits: InvocationLimits, fractions: FractionBudget, basis = false) {
+  constructor(item: Uint8Array, r: Reader, budget: Budget, basis = false) {
     this.#item = item;
     this.#r = r;
-    this.#limits = limits;
-    this.#fractions = fractions;
+    this.#budget = budget;
     this.#basis = basis;
   }
 
@@ -338,11 +309,11 @@ class ShapeReader {
     return { args, root: null, call: Object.freeze({ parent, instruction }) };
   }
 
-  /** A sequence head: an array whose count fits the remaining allowance, checked before any entry. */
-  sequence(remaining: number, what: string): number {
+  /** A sequence head: an array whose count fits the step budget before any entry. */
+  sequence(): number {
     const n = this.#r.arrayHead();
     if (n === null) fault();
-    if (n! > remaining) throw new ExecutionLimit(`an item exceeds its allowance of ${what}`);
+    this.#budget.step(n!);
     return n!;
   }
 
@@ -375,11 +346,10 @@ class ShapeReader {
     return a < b;
   }
 
-  /** A path of import or call ordinals: its count fits the shared path allowance before any ordinal is read. */
+  /** A path of import or call ordinals. */
   #path(nonempty: boolean): readonly bigint[] {
-    const n = this.sequence(this.#limits.pathOrdinals - this.#pathOrdinals, "path ordinals");
+    const n = this.sequence();
     if (nonempty && n === 0) fault();
-    this.#pathOrdinals += n;
     const out: bigint[] = [];
     for (let i = 0; i < n; i += 1) out.push(this.ordinal());
     return Object.freeze(out);
@@ -395,7 +365,7 @@ class ShapeReader {
   }
 
   publications(): RootState["publications"] {
-    const n = this.sequence(this.#limits.publications, "publications");
+    const n = this.sequence();
     const out: { readonly importPath: readonly bigint[]; readonly ref: Uint8Array }[] = [];
     for (let i = 0; i < n; i += 1) {
       if (this.#r.arrayHead() !== 2) fault();
@@ -406,15 +376,13 @@ class ShapeReader {
     return Object.freeze(out);
   }
 
-  /** Each argument is one complete embedded pair, read and checked before its nodes join the aggregate. */
+  /** Each argument is one complete embedded pair, read and checked before its nodes join the run total. */
   #arguments(): readonly Value[] {
-    const n = this.sequence(this.#limits.arguments, "arguments");
+    const n = this.sequence();
     const out: Value[] = [];
-    let nodes = 0;
     for (let i = 0; i < n; i += 1) {
-      const pair = readPair(this.#item, this.#r, this.#fractions);
-      if (pair.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`invocation arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
-      nodes += pair.nodes;
+      const pair = readPair(this.#item, this.#r, this.#budget);
+      this.#budget.spendRunNodes(pair.nodes, "invocation arguments");
       out.push(pair.value);
       this.#r.seek(pair.end);
     }
@@ -422,7 +390,7 @@ class ShapeReader {
   }
 
   #outputs(): readonly bigint[] {
-    const n = this.sequence(this.#limits.selections, "selections");
+    const n = this.sequence();
     if (n === 0) fault();
     const out: bigint[] = [];
     for (let i = 0; i < n; i += 1) {
@@ -435,7 +403,7 @@ class ShapeReader {
 
   /** Strictly increasing, and disjoint from the outputs by one ordered pass as they arrive. */
   #candidates(outputs: readonly bigint[]): readonly bigint[] {
-    const n = this.sequence(this.#limits.selections - outputs.length, "selections");
+    const n = this.sequence();
     const out: bigint[] = [];
     let j = 0;
     for (let i = 0; i < n; i += 1) {
@@ -453,8 +421,7 @@ class ShapeReader {
 
   /** A cutoff list in strict order: op, then signed time, then false before true. */
   #cutoffList(): readonly Cutoff[] {
-    const n = this.sequence(this.#limits.cutoffs - this.#cutoffs, "cutoffs");
-    this.#cutoffs += n;
+    const n = this.sequence();
     const out: Cutoff[] = [];
     for (let i = 0; i < n; i += 1) {
       if (this.#r.arrayHead() !== 3) fault();
@@ -488,13 +455,12 @@ class ShapeReader {
   }
 
   slots(): RootState["slots"] {
-    const n = this.sequence(this.#limits.slots, "slots");
+    const n = this.sequence();
     const names = new NameNode<Representative>();
     const out: (readonly ComponentState[])[] = [];
     for (let s = 0; s < n; s += 1) {
-      const m = this.sequence(this.#limits.components - this.#components, "component appearances");
+      const m = this.sequence();
       if (m === 0) fault();
-      this.#components += m;
       const slot: ComponentState[] = [];
       for (let j = 0; j < m; j += 1) {
         if (this.#r.arrayHead() !== (this.#basis ? 4 : 5)) fault();
@@ -526,7 +492,7 @@ class ShapeReader {
   }
 
   restrictions(): RootState["restrictions"] {
-    const n = this.sequence(this.#limits.restrictions, "restrictions");
+    const n = this.sequence();
     const out: RestrictionState[] = [];
     for (let i = 0; i < n; i += 1) {
       if (this.#r.arrayHead() !== 3) fault();
@@ -544,9 +510,8 @@ class ShapeReader {
 
   /** Nonempty, parent ordinals strictly increasing, explicit narrowing names distinct within this list. */
   #retainedList(): readonly RetainedState[] {
-    const n = this.sequence(this.#limits.retained - this.#retained, "retained entries");
+    const n = this.sequence();
     if (n === 0) fault();
-    this.#retained += n;
     const names = new NameNode<true>();
     const out: RetainedState[] = [];
     for (let i = 0; i < n; i += 1) {
@@ -569,10 +534,8 @@ class ShapeReader {
   }
 }
 
-export function basisShape(
-  item: Uint8Array, r: Reader, limits: Omit<InvocationLimits, "selections">, fractions: FractionBudget,
-) {
-  const reader = new ShapeReader(item, r, { ...limits, selections: 0 }, fractions, true);
+export function basisShape(item: Uint8Array, r: Reader, budget: Budget) {
+  const reader = new ShapeReader(item, r, budget, true);
   return Object.freeze({
     ref: reader.ref.bind(reader),
     publications: reader.publications.bind(reader),

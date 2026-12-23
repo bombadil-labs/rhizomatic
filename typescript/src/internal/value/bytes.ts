@@ -1,22 +1,19 @@
 // Canonical typed bytes and records built from them: spec/alg2/05-typed-bytes.md, 12-result-bytes.md §1, 13-invocations.md §1, 14-basis.md and 15-replay.md §§1–2.
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-import { reducedWithWidths, sha256, width } from "../../assertion.ts";
-import { ExecutionLimit, framed, itemEnd } from "../../restricted.ts";
-import { chargeFraction, type FractionBudget, freshFractionBudget } from "../fractions.ts";
-import { MAX_ITEM_OCTETS, MAX_NODES, MAX_RESULT_FIELDS, MAX_TYPE_LEVELS } from "../limits.ts";
+import { reducedWithWidths, sha256, width } from "../assertion.ts";
+import { framed, itemEnd } from "../../restricted.ts";
+import { Budget, ExecutionLimit, freshBudget, type Limits } from "../budget.ts";
 import {
   type Byt, construct, counted, type Int, KINDS, LIST, NONE, type Num, type Occ, open, OPTION,
   type P, payloadNodes, RECORD, SCALARS, SET, type Some, TARGET, type Tgt, TUPLE, type Ty,
   typeLevels, typeNodes, type Value, type ValueType,
 } from "./rep.ts";
-import { compareText, element, MAX_COMPARISON_WIDTH, typeEqual } from "./order.ts";
+import { compareText, element, typeEqual } from "./order.ts";
 import { Build, expectedType, Invalid } from "./construct.ts";
 import { showType } from "./inspect.ts";
 import { argumentOf, envelope, headSize, ItemWriter, TWO_64 } from "../wire.ts";
 import { realLength, realView } from "../octets.ts";
-
-export { MAX_ITEM_OCTETS };
 
 export type ValueDecodeRefusal = "invalid-encoding" | "unsupported" | "invalid-value" | "type-mismatch";
 export type PairDecodeRefusal = "invalid-encoding" | "invalid-value" | "type-mismatch";
@@ -51,20 +48,22 @@ interface OpenedField extends Opened { readonly label: string }
 /** Scalar components on the wire, by variant. One component is written bare, more as an array. */
 const FIELD_COUNT = [1, 2, 1, 2, 1, 1, 1, 1, 3, 2] as const;
 
-export function encodeValue(value: Value): EncodedValue {
+export function encodeValue(value: Value, limits?: Limits): EncodedValue {
+  const budget = freshBudget(limits);
   const { type, payload } = open(value);
-  const bytes = emit(PREFIX, type, payload);
+  const bytes = emit(PREFIX, type, payload, budget.limits.itemOctets);
   return { bytes, digest: sha256(bytes) };
 }
 
 /** The embedded [type, payload] pair of 05 §1, under the preview.1 binding the caller assumes. */
-export function encodeValuePair(value: Value): EncodedPair {
+export function encodeValuePair(value: Value, limits?: Limits): EncodedPair {
+  const budget = freshBudget(limits);
   const { type, payload } = open(value);
-  return { bytes: emit(Uint8Array.of(PAIR_HEAD), type, payload) };
+  return { bytes: emit(Uint8Array.of(PAIR_HEAD), type, payload, budget.limits.itemOctets) };
 }
 
-function emit(prefix: Uint8Array, ty: Ty, p: P): Uint8Array {
-  const sizer = new Sizer(prefix.length);
+function emit(prefix: Uint8Array, ty: Ty, p: P, maxOctets: number): Uint8Array {
+  const sizer = new Sizer(prefix.length, maxOctets);
   sizer.type(ty);
   sizer.payload(ty, p);
   const out = new Out(new Uint8Array(sizer.total));
@@ -173,7 +172,7 @@ class Sizer extends TypedItem {
   total: number;
   readonly limit: number;
   readonly what: string;
-  constructor(start: number, limit: number = MAX_ITEM_OCTETS, what = "a typed value item") {
+  constructor(start: number, limit: number, what = "a typed value item") {
     super();
     this.total = start;
     this.limit = limit;
@@ -206,26 +205,27 @@ class Sizer extends TypedItem {
 
 /** Predicts fresh-reader comparison cost while sizing; filtering a Set can make non-adjacent Numbers neighbours. */
 export class PortableSizer extends Sizer {
-  readonly receipt = freshFractionBudget();
+  readonly receipt: Budget;
   private maxNumerator = 0;
   private maxDenominator = 0;
-  private readonly measured = new Map<Value, { octets: number; fractions: number }>();
+  private readonly measured = new Map<Value, { octets: number; arithmetic: number }>();
 
-  constructor(start: number, limit: number, what: string) {
-    super(start, limit, what);
+  constructor(start: number, budget: Budget, what: string, maxOctets: number = budget.limits.itemOctets) {
+    super(start, maxOctets, what);
+    this.receipt = new Budget(budget.limits);
   }
 
   value({ value, ty, p }: Opened): void {
     const prior = this.measured.get(value);
     if (prior === undefined) {
       const before = this.total;
-      const beforeRemaining = this.receipt.remaining;
+      const beforeRemaining = this.receipt.arithmetic;
       this.type(ty);
       this.payload(ty, p);
-      this.measured.set(value, { octets: this.total - before, fractions: beforeRemaining - this.receipt.remaining });
+      this.measured.set(value, { octets: this.total - before, arithmetic: beforeRemaining - this.receipt.arithmetic });
     } else {
       this.add(prior.octets);
-      if (prior.fractions > 0) chargeFraction(this.receipt, prior.fractions, 1);
+      if (prior.arithmetic > 0) this.receipt.spendArithmetic(prior.arithmetic);
     }
   }
 
@@ -244,7 +244,7 @@ export class PortableSizer extends Sizer {
   override scalar(v: number, p: P, tagged: boolean): void {
     if (KINDS[v] === "number") {
       const { wn, wd } = p as Num;
-      chargeFraction(this.receipt, wn, wd);
+      this.receipt.spendArithmeticProduct(wn, wd);
       this.maxNumerator = Math.max(this.maxNumerator, wn);
       this.maxDenominator = Math.max(this.maxDenominator, wd);
     }
@@ -253,11 +253,11 @@ export class PortableSizer extends Sizer {
 
   override payload(ty: Ty, p: P): void {
     super.payload(ty, p);
-    if (ty.k !== SET || this.maxNumerator * this.maxDenominator <= MAX_COMPARISON_WIDTH) return;
+    if (ty.k !== SET || this.maxNumerator * this.maxDenominator <= this.receipt.limits.arithmetic) return;
     const of = (ty as { of: Ty }).of;
     const items = p as readonly P[];
     for (let i = 1; i < items.length; i++) {
-      if (element(of, items[i - 1]!, items[i]!) >= 0) throw new Error("a checked Set is out of order");
+      if (element(of, items[i - 1]!, items[i]!, this.receipt) >= 0) throw new Error("a checked Set is out of order");
     }
   }
 }
@@ -305,13 +305,13 @@ export class Out extends TypedItem {
   }
 }
 
-export function decodeValue(bytes: Uint8Array, expected?: ValueType): DecodeValueResult {
-  return decodeValueIn(bytes, expected, freshFractionBudget());
+export function decodeValue(bytes: Uint8Array, expected?: ValueType, limits?: Limits): DecodeValueResult {
+  return decodeValueIn(bytes, expected, freshBudget(limits));
 }
 
-export function decodeValueIn(bytes: Uint8Array, expected: ValueType | undefined, fractions: FractionBudget): DecodeValueResult {
-  const want = expectedType(expected);
-  const input = snapshot(bytes);
+export function decodeValueIn(bytes: Uint8Array, expected: ValueType | undefined, budget: Budget): DecodeValueResult {
+  const want = expectedType(expected, budget);
+  const input = snapshot(bytes, budget);
   if (!framed(input)) return { ok: false, reason: "invalid-encoding" };
   const c = new Cursor(input);
   const count = c.array();
@@ -320,43 +320,43 @@ export function decodeValueIn(bytes: Uint8Array, expected: ValueType | undefined
     return { ok: false, reason: "unsupported" };
   }
   if (count !== 5) return { ok: false, reason: "invalid-value" };
-  const decoded = typedItem(c, want, fractions);
+  const decoded = typedItem(c, want, budget);
   if (!decoded.ok) return decoded;
   return { ok: true, value: decoded.value, digest: sha256(input) };
 }
 
-export function decodeValuePair(bytes: Uint8Array, expected?: ValueType): DecodePairResult {
-  return decodeValuePairIn(bytes, expected, freshFractionBudget());
+export function decodeValuePair(bytes: Uint8Array, expected?: ValueType, limits?: Limits): DecodePairResult {
+  return decodeValuePairIn(bytes, expected, freshBudget(limits));
 }
 
-export function decodeValuePairIn(bytes: Uint8Array, expected: ValueType | undefined, fractions: FractionBudget): DecodePairResult {
-  const want = expectedType(expected);
-  const input = snapshot(bytes);
+export function decodeValuePairIn(bytes: Uint8Array, expected: ValueType | undefined, budget: Budget): DecodePairResult {
+  const want = expectedType(expected, budget);
+  const input = snapshot(bytes, budget);
   if (!framed(input)) return { ok: false, reason: "invalid-encoding" };
   const c = new Cursor(input);
   if (c.array() !== 2) return { ok: false, reason: "invalid-value" };
-  return typedItem(c, want, fractions);
+  return typedItem(c, want, budget);
 }
 
 /** The real extent of a Uint8Array or Buffer, bounded first. Shared storage is copied once. */
-export function snapshot(bytes: unknown): Uint8Array {
+export function snapshot(bytes: unknown, budget?: Budget): Uint8Array {
   if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
   const length = realLength(bytes);
-  if (length > MAX_ITEM_OCTETS) throw new ExecutionLimit(`a typed value item exceeds ${MAX_ITEM_OCTETS} octets`);
+  if (budget !== undefined) budget.checkItemOctets(length, "typed value item");
   const view = realView(bytes, length);
   if (!isSharedArrayBuffer(view.buffer)) return view;
   return new Uint8Array(view);
 }
 
 /** The type and payload items, then the expected type. The cursor is framed and positioned. */
-function typedItem(c: Cursor, want: Ty | undefined, fractions: FractionBudget): DecodePairResult {
-  const b = new Build(fractions);
+function typedItem(c: Cursor, want: Ty | undefined, budget: Budget): DecodePairResult {
+  const b = new Build(budget);
   let value: Value;
   try {
     const ty = readType(b, c, 1);
     value = construct(ty, readPayload(b, c, ty));
     if (c.at !== c.bytes.length) throw new Error("a framed typed item was not fully consumed");
-    if (want !== undefined && !typeEqual(ty, want)) return { ok: false, reason: "type-mismatch" };
+    if (want !== undefined && !typeEqual(ty, want, budget)) return { ok: false, reason: "type-mismatch" };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, reason: "invalid-value" };
     throw error;
@@ -431,7 +431,7 @@ export class Cursor {
 }
 
 export function readType(b: Build, c: Cursor, level: number): Ty {
-  if (level > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a type exceeds ${MAX_TYPE_LEVELS} levels`);
+  b.budget.checkDepth(level, "type");
   b.node();
   if (c.isUint()) {
     const code = c.uint()!;
@@ -508,7 +508,7 @@ export function readPayload(b: Build, c: Cursor, ty: Ty): P {
       const out: P[] = [];
       for (let i = 0; i < count; i += 1) {
         const e = readPayload(b, c, of);
-        if (k === SET && i > 0 && element(of, out[i - 1]!, e) >= 0) throw new Invalid();
+        if (k === SET && i > 0 && element(of, out[i - 1]!, e, b.budget) >= 0) throw new Invalid();
         out.push(e);
       }
       return counted(ty, Object.freeze(out));
@@ -536,7 +536,7 @@ function readScalar(b: Build, c: Cursor, v: number): P {
       const { z: n, w: wn } = readInt(c);
       const { z: d, w: wd } = readInt(c);
       if (d <= 0n) throw new Invalid();
-      if (!reducedWithWidths(n, d, wn, wd, b.fractions)) throw new Invalid();
+      if (!reducedWithWidths(n, d, wn, wd, b.budget)) throw new Invalid();
       return Object.freeze({ n, d, wn, wd });
     }
     case "text":
@@ -591,8 +591,6 @@ function readInt(c: Cursor): Int {
   return Object.freeze({ z, w: width(z) });
 }
 
-export { MAX_RESULT_FIELDS };
-
 /** One field of a result record: an exact label and a checked relation. */
 export interface RecordField {
   readonly label: string;
@@ -625,15 +623,16 @@ function openField({ label, value }: RecordField): OpenedField {
 }
 
 /** One result record against its type levels, then its expanded nodes: the outer record counts one level, one type node and one payload node. */
-function boundRecord(fields: readonly OpenedField[], levels: number, maxNodes: number): void {
+function boundRecord(fields: readonly OpenedField[], budget: Budget): void {
   let deepest = 0;
   let nodes = 2;
   for (const f of fields) {
     deepest = Math.max(deepest, typeLevels(f.ty));
     nodes += typeNodes(f.ty) + payloadNodes(f.ty, f.p);
   }
-  if (1 + deepest > levels) throw new ExecutionLimit(`a result record exceeds ${levels} type levels`);
-  if (nodes > maxNodes) throw new ExecutionLimit(`a result record exceeds ${maxNodes} expanded nodes`);
+  budget.checkDepth(1 + deepest, "result record");
+  budget.checkValueNodes(nodes, "result record");
+  budget.spendRunNodes(nodes, "result record");
 }
 
 export function labelOrder(a: string, b: string): number {
@@ -643,26 +642,24 @@ export function labelOrder(a: string, b: string): number {
 export function readResultRecord(
   bytes: Uint8Array,
   at: number,
-  allowance: number,
   minimum: 0 | 1,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): RecordRead | null {
-  if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(allowance) || allowance < 0 ||
-      allowance > MAX_RESULT_FIELDS || (minimum !== 0 && minimum !== 1)) throw new TypeError("invalid record bounds");
-  const input = snapshot(bytes);
+  if (!Number.isSafeInteger(at) || at < 0 || (minimum !== 0 && minimum !== 1)) throw new TypeError("invalid record bounds");
+  const input = snapshot(bytes, budget);
   const end = itemEnd(input, at);
   if (end === null) return null;
   const c = new Cursor(input);
   c.at = at;
-  const b = new Build(fractions);
+  const b = new Build(budget);
   try {
     if (c.array() !== 2) throw new Invalid();
     b.node();
     if (c.array() !== 2 || c.uint() !== BigInt(RECORD)) throw new Invalid();
     const count = c.array();
     if (count === null) throw new Invalid();
-    if (count > allowance) throw new ExecutionLimit("a result exceeds its field allowance");
     if (count < minimum) throw new Invalid();
+    budget.step(count);
     b.requireNodes(count);
     const names: string[] = [];
     const types: Ty[] = [];
@@ -671,7 +668,7 @@ export function readResultRecord(
       const name = c.text();
       if (name === null) throw new Invalid();
       if (name === "") throw new Invalid();
-      if (i > 0 && compareText(names[i - 1]!, name) >= 0) throw new Invalid();
+      if (i > 0 && compareText(names[i - 1]!, name, budget) >= 0) throw new Invalid();
       const ty = readType(b, c, 2);
       if (!relationTy(ty)) throw new Invalid();
       names.push(name);
@@ -686,6 +683,7 @@ export function readResultRecord(
       fields.push(Object.freeze({ label: names[i]!, value: construct(ty, readPayload(b, c, ty)) }));
     }
     if (c.at !== end) throw new Error("a framed record was not fully consumed");
+    budget.spendRunNodes(b.used, "result record");
     return Object.freeze({ fields: Object.freeze(fields), end });
   } catch (error) {
     if (error instanceof Invalid) return null;
@@ -694,21 +692,21 @@ export function readResultRecord(
 }
 
 export function readEmbeddedPair(
-  bytes: Uint8Array, at: number, fractions: FractionBudget = freshFractionBudget(),
+  bytes: Uint8Array, at: number, budget: Budget = new Budget(),
 ): { readonly value: Value; readonly end: number; readonly nodes: number } | null {
   if (!Number.isSafeInteger(at) || at < 0) throw new TypeError("invalid pair offset");
-  const input = snapshot(bytes);
+  const input = snapshot(bytes, budget);
   const end = itemEnd(input, at);
   if (end === null) return null;
   const c = new Cursor(input);
   c.at = at;
-  const b = new Build(fractions);
+  const b = new Build(budget);
   try {
     if (c.array() !== 2) throw new Invalid();
     const ty = readType(b, c, 1);
     const value = construct(ty, readPayload(b, c, ty));
     if (c.at !== end) throw new Invalid();
-    return Object.freeze({ value, end, nodes: MAX_NODES - b.remaining });
+    return Object.freeze({ value, end, nodes: b.used });
   } catch (error) {
     if (error instanceof Invalid) return null;
     throw error;
@@ -718,25 +716,21 @@ export function readEmbeddedPair(
 export function writeResultRecords(
   head: Uint8Array,
   records: readonly (readonly RecordField[])[],
-  maxOctets: number,
+  budget: Budget,
 ): { readonly bytes: Uint8Array; readonly spans: readonly (readonly [start: number, end: number])[] } {
-  // No caller-provided array method may see the private type or payload.
-  if (!Number.isSafeInteger(maxOctets) || maxOctets < 0 || maxOctets > MAX_ITEM_OCTETS) throw new TypeError("invalid result size limit");
-  const prefix = snapshot(head);
+  const prefix = snapshot(head, budget);
   const opened: OpenedField[][] = [];
-  let count = 0;
   for (const fields of records) {
     if (opened.length === 2) throw new TypeError("a result has at most two records");
     const row: OpenedField[] = [];
     for (const { label, value } of fields) {
-      if (++count > MAX_RESULT_FIELDS) throw new ExecutionLimit(`a result exceeds ${MAX_RESULT_FIELDS} fields`);
+      budget.step(1);
       row.push(openField({ label, value }));
     }
     opened.push(row);
   }
-  for (const fields of opened) boundRecord(fields, MAX_TYPE_LEVELS, MAX_NODES);
-  // Exact size first, each distinct value measured once in this call.
-  const sizer = new PortableSizer(prefix.length, maxOctets, "a result");
+  for (const fields of opened) boundRecord(fields, budget);
+  const sizer = new PortableSizer(prefix.length, budget, "a result");
   for (const fields of opened) sizer.record(fields);
   const out = new Out(new Uint8Array(sizer.total));
   const { to } = out;
@@ -751,18 +745,6 @@ export function writeResultRecords(
   return Object.freeze({ bytes: to.bytes, spans: Object.freeze(spans) });
 }
 
-/** The ceilings an argument list must fit before it is written. All inclusive. */
-export interface ArgumentBounds {
-  /** Type levels of one pair, the outermost type at level one. */
-  readonly levels: number;
-  /** Expanded type plus payload nodes of one pair, each shared subtree per appearance. */
-  readonly pairNodes: number;
-  /** Expanded nodes across every pair of the list. */
-  readonly nodes: number;
-  /** Octets of the whole item the pairs belong to. */
-  readonly octets: number;
-}
-
 /** The measured arguments of one item, written later into storage of the exact size. */
 export interface SizedArguments {
   /** The running item size after the pairs, starting from the given offset. */
@@ -774,23 +756,17 @@ export interface SizedArguments {
 }
 
 export function sizeArgumentPairs(
-  values: readonly Value[], start: number, bounds: ArgumentBounds,
+  values: readonly Value[], start: number, budget: Budget, maxOctets: number = budget.limits.itemOctets,
 ): SizedArguments {
   const opened: Opened[] = [];
   for (const value of values) opened.push(openPair(value));
-  const sizer = new PortableSizer(start, bounds.octets, "an invocation item");
-  return sizePairs(opened, sizer, bounds);
-}
-
-function sizePairs(
-  opened: readonly Opened[], sizer: PortableSizer, bounds: ArgumentBounds,
-): SizedArguments {
+  const sizer = new PortableSizer(start, budget, "an invocation item", maxOctets);
   let nodes = 0;
   for (const x of opened) {
-    if (typeLevels(x.ty) > bounds.levels) throw new ExecutionLimit(`an argument exceeds ${bounds.levels} type levels`);
+    budget.checkDepth(typeLevels(x.ty), "argument");
     const n = typeNodes(x.ty) + payloadNodes(x.ty, x.p);
-    if (n > bounds.pairNodes) throw new ExecutionLimit(`an argument exceeds ${bounds.pairNodes} expanded nodes`);
-    if (n > bounds.nodes - nodes) throw new ExecutionLimit(`the arguments exceed ${bounds.nodes} expanded nodes`);
+    budget.checkValueNodes(n, "argument");
+    budget.spendRunNodes(n, "arguments");
     nodes += n;
     sizer.octets(PAIR_HEAD);
     sizer.value(x);
@@ -809,23 +785,11 @@ function sizePairs(
   });
 }
 
-/** The ceiling of the two node aggregates of one Basis: argument pairs, and request keys with strict responses. */
-export const MAX_AGGREGATE_NODES = 262_144;
-
 /** Aggregate 0 = arguments/context, aggregate 1 = request keys and strict responses. */
 export type Segment =
   | Uint8Array
   | { readonly pair: Value; readonly aggregate: 0 | 1 }
   | { readonly record: readonly RecordField[] };
-
-export interface SegmentBounds {
-  readonly octets: number;
-  /** Type levels and expanded nodes of one embedded pair, each result record included. */
-  readonly levels: number;
-  readonly pairNodes: number;
-  /** Expanded nodes across the pairs of each aggregate. */
-  readonly aggregates: readonly [number, number];
-}
 
 /** A measured item, written later into storage of the exact size. */
 export interface SizedSegments {
@@ -835,39 +799,30 @@ export interface SizedSegments {
 }
 
 export function sizeSegments(
-  segments: readonly Segment[], bounds: SegmentBounds,
+  segments: readonly Segment[], budget: Budget,
   kind: "basis" | "evaluation" = "basis",
 ): SizedSegments {
-  const within = (n: unknown, max: number) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= max;
-  if (typeof bounds !== "object" || bounds === null) throw new TypeError("the bounds are an object");
-  const { octets, levels, pairNodes } = bounds;
-  const { aggregates: caps } = bounds;
-  const aggregates = [caps[0], caps[1]] as const;
-  if (!within(octets, MAX_ITEM_OCTETS) || !within(levels, MAX_TYPE_LEVELS) || !within(pairNodes, MAX_NODES) ||
-      !within(aggregates[0], MAX_AGGREGATE_NODES) || !within(aggregates[1], MAX_AGGREGATE_NODES)) {
-    throw new TypeError("a ceiling can only be lowered");
-  }
   const opened: (
     | { readonly kind: 0; readonly raw: Uint8Array }
-    | { readonly kind: 1; readonly pair: Opened; readonly aggregate: 0 | 1 }
+    | { readonly kind: 1; readonly pair: Opened }
     | { readonly kind: 2; readonly fields: readonly OpenedField[] }
   )[] = [];
   for (const segment of segments) {
     if (isUint8Array(segment)) {
       opened.push({ kind: 0, raw: realView(segment) });
     } else if ("pair" in segment) {
-      opened.push({ kind: 1, pair: openPair(segment.pair), aggregate: segment.aggregate === 1 ? 1 : 0 });
+      opened.push({ kind: 1, pair: openPair(segment.pair) });
     } else {
       const fields: OpenedField[] = [];
-      for (const field of segment.record) fields.push(openField(field));
-      if (fields.length > MAX_RESULT_FIELDS) throw new ExecutionLimit(`a result exceeds ${MAX_RESULT_FIELDS} fields`);
+      for (const field of segment.record) {
+        budget.step(1);
+        fields.push(openField(field));
+      }
       opened.push({ kind: 2, fields });
     }
   }
   const item = kind === "evaluation" ? "an evaluation" : "a Basis item";
-  const aggregate = kind === "evaluation" ? "the evaluation key aggregate" : "a Basis aggregate";
-  const sizer = new PortableSizer(0, octets, item);
-  const used = [0, 0];
+  const sizer = new PortableSizer(0, budget, item);
   for (const x of opened) {
     if (x.kind === 0) {
       sizer.add(x.raw.length);
@@ -875,16 +830,15 @@ export function sizeSegments(
     }
     if (x.kind === 1) {
       const { ty, p } = x.pair;
-      if (typeLevels(ty) > levels) throw new ExecutionLimit(`an embedded pair exceeds ${levels} type levels`);
+      budget.checkDepth(typeLevels(ty), "embedded pair");
       const n = typeNodes(ty) + payloadNodes(ty, p);
-      if (n > pairNodes) throw new ExecutionLimit(`an embedded pair exceeds ${pairNodes} expanded nodes`);
-      if (n > aggregates[x.aggregate] - used[x.aggregate]!) throw new ExecutionLimit(`${aggregate} exceeds ${aggregates[x.aggregate]} expanded nodes`);
-      used[x.aggregate]! += n;
+      budget.checkValueNodes(n, "embedded pair");
+      budget.spendRunNodes(n, item);
       sizer.octets(PAIR_HEAD);
       sizer.value(x.pair);
       continue;
     }
-    boundRecord(x.fields, levels, pairNodes);
+    boundRecord(x.fields, budget);
     sizer.record(x.fields);
   }
   const total = sizer.total;
@@ -916,8 +870,8 @@ export function pairOctets(value: Value, limit: number): number {
   return sizer.total;
 }
 
-export function readTypeItem(bytes: Uint8Array): ValueType | null {
-  const b = new Build();
+export function readTypeItem(bytes: Uint8Array, budget: Budget = new Budget()): ValueType | null {
+  const b = new Build(budget);
   const c = new Cursor(bytes);
   try {
     const ty = readType(b, c, 1);

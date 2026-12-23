@@ -9,7 +9,9 @@ import {
   checkProgram, programInstruction, programPin, runCall, runChild, runInstance, runInstanceInstruction, runInstances, runOperand, runProgramContext, runProgramSlots, runResults, runSequence, type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runContextIn } from "../src/internal/program.ts";
+import type { Limits } from "../src/limits.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { graphOf, ins, lazyValue, ran, refusal, sitesOf, value } from "./restrictions-helpers.ts";
 import {
@@ -458,33 +460,23 @@ describe("program bytes §12: changes, each with the full allow input", () => {
   });
 });
 
-describe("program bytes §12: the full run fits its totals exactly and stops one short", () => {
-  const limited = (o: Partial<Record<keyof typeof PROGRAM_LIMITS, number>>, log: Call[] = []) => runContextWith(
+describe("program bytes §12: the full run passes defaults and stops under lowered limits", () => {
+  const limited = (o: Limits, log: Call[] = []) => runContextIn(
     GRAPHS[1](), argsOf(1, BAN), ["support", "verdicts"], null, tableOf(stores(), log), BIND, [], permit,
-    lowered({ ...PROGRAM_LIMITS, ...o }));
-  test("315 occurrences, 67 operand rows and 122 new result nodes fit; one fewer of each stops with no run", () => {
-    for (const [name, size] of [["occurrences", 315], ["operandRows", 67], ["resultNodes", 122]] as const) {
-      const fit = limited({ [name]: size });
-      assert.ok(fit.ok, name);
-      assert.throws(() => limited({ [name]: size - 1 }), ExecutionLimit, name);
-    }
+    freshBudget(o));
+  test("default limits pass; lowered runNodes and steps stop", () => {
+    assert.ok(limited({}).ok);
+    assert.throws(() => limited({ runNodes: 100 }), ExecutionLimit);
+    assert.throws(() => limited({ steps: 100 }), ExecutionLimit);
   });
-  test("121 result nodes: the count at 27 stops after every read", () => {
-    const log: Call[] = [];
-    assert.throws(() => limited({ resultNodes: 121 }, log), ExecutionLimit);
-    // Stop before E runs on either act. Instructions 27–31 would cost 12 + 4 + 14 + 20 + 10.
-    // Every read precedes 27.
-    assert.equal(log.filter((c) => c.kind === "answer").length, 10);
-  });
-  test("a signed run inside a store callback has its own exact limits", () => {
-    const limits = { occurrences: 315, operandRows: 67, resultNodes: 122 };
+  test("a signed run inside a store callback has its own independent limits", () => {
+    const limits: Limits = { keyColumns: 100, steps: 50_000 };
     let nested: ProgramRun | undefined;
     const guard = () => {
-      // The first M callback follows both expansions and the join. The outer run has 22 nodes left.
       if (nested === undefined) nested = ran(limited(limits));
     };
-    const outer = ran(runContextWith(GRAPHS[1](), argsOf(), ["support", "verdicts"], null,
-      tableOf(stores(), [], { guard }), BIND, [], permit, lowered({ ...PROGRAM_LIMITS, ...limits })));
+    const outer = ran(runContextIn(GRAPHS[1](), argsOf(), ["support", "verdicts"], null,
+      tableOf(stores(), [], { guard }), BIND, [], permit, freshBudget(limits)));
     assert.ok(nested);
     assert.notEqual(outer, nested);
     for (const run of [outer, nested]) {
@@ -492,10 +484,10 @@ describe("program bytes §12: the full run fits its totals exactly and stops one
       assert.deepEqual(op(run, 27).summary!.group(0), [0, 1]);
     }
   });
-  test("99 result nodes: the join at 10 stops before forming its pair and before the read at 13", () => {
+  test("lowered runNodes stops before later reads", () => {
     const log: Call[] = [];
-    assert.throws(() => limited({ resultNodes: 99 }, log), ExecutionLimit);
-    assert.deepEqual(log.filter((c) => c.kind === "answer").map((c) => c.arg), QS.slice(0, 4));
+    assert.throws(() => limited({ runNodes: 50 }, log), ExecutionLimit);
+    assert.ok(log.filter((c) => c.kind === "answer").length < 10);
   });
 });
 

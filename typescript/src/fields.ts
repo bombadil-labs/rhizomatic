@@ -3,6 +3,7 @@
 import type { IndexName } from "./request.ts";
 import { inspectStrict, isStrictRead, type StrictRead, strictRange, strictValue } from "./strict.ts";
 import { type CheckedRule, setSize, type Value } from "./value.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
 import { endpointPair, projectEndpoints, ruleEndpointMask } from "./internal/value/endpoint.ts";
 import { namedPosition } from "./internal/host.ts";
 
@@ -53,7 +54,8 @@ export function isEndpointField(x: unknown): x is EndpointField {
   }
 }
 
-export function prepareField(read: StrictRead): EndpointField {
+export function prepareField(read: StrictRead, limits?: Limits): EndpointField {
+  const budget = freshBudget(limits);
   if (!isStrictRead(read)) throw new TypeError("expected a StrictRead from assembleStrict");
   const f = inspectStrict(read);
   const index: IndexName = f.index;
@@ -66,7 +68,7 @@ export function prepareField(read: StrictRead): EndpointField {
     if (r.start !== bounds[i]) throw new Error("the ranges of a strict read are contiguous");
     bounds[i + 1] = r.end;
   }
-  const p = projectEndpoints(index, strictValue(read), bounds);
+  const p = projectEndpoints(index, strictValue(read), bounds, budget);
   return makeField(Object.freeze({ index, read, keys: f.keys, ...p }));
 }
 
@@ -178,13 +180,15 @@ export function assemblePair(
   pair: Value,
   header: EndpointField | null,
   proof: EndpointField | null,
+  limits?: Limits,
 ): EndpointPair {
+  const budget = freshBudget(limits);
   const mask = ruleEndpointMask(plan);
   const h = slot(header, "body", "the header slot");
   const p = slot(proof, "proof", "the proof slot");
   if ((mask & 5) !== 0 && h === null) throw new TypeError("a selected header needs the body read");
   if ((mask & 10) !== 0 && p === null) throw new TypeError("a selected signer set needs the proof read");
-  const built = endpointPair(plan, pair, h, p);
+  const built = endpointPair(plan, pair, h, p, budget);
   const uses: FieldUse[] = [];
   for (let e = 0; e < 4; e += 1) {
     const key = built.keys[e]!;

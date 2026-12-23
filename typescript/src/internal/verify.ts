@@ -1,40 +1,15 @@
 // Verifying a support report against intended results: spec/alg2/12-result-bytes.md §4.
 
 import { sha256 } from "../assertion.ts";
-import { ExecutionLimit } from "../restricted.ts";
+import { Budget } from "./budget.ts";
 import {
-  decodeResultWith, isPortableResult, loweredResult, RESULT_LIMITS, resultForm, resultRefusal, type PortableResult, type ResultLimits,
-  type ResultSite,
+  decodeResultIn, isPortableResult, resultForm, resultRefusal, type PortableResult, type ResultSite,
 } from "./result.ts";
 import {
-  compareSupportWith, isSupportReport, loweredSupport, sameReportBytes, sideEquals, SUPPORT_LIMITS,
-  type SideObservation, type SideStatus, type SupportLimits, type SupportReport, type SupportSide,
+  compareSupportIn, isSupportReport, sameReportBytes, sideEquals,
+  type SideObservation, type SideStatus, type SupportReport, type SupportSide,
 } from "./support.ts";
 import { hexOf, sameOctets, suppliedView } from "./octets.ts";
-import { lowerLimits } from "./host.ts";
-
-export interface VerifyLimits {
-  readonly texts: number;
-  readonly views: number;
-  readonly view: number;
-  readonly supplied: number;
-  readonly result: ResultLimits;
-  readonly support: SupportLimits;
-}
-
-export const VERIFY_LIMITS: VerifyLimits = Object.freeze({
-  texts: 16_777_216, views: 64, view: 16_777_216, supplied: 33_554_432, result: RESULT_LIMITS, support: SUPPORT_LIMITS,
-});
-
-/** Each supplied limit is no greater than the default; result and support default when omitted. For tests. */
-export function loweredVerify(limits: unknown): VerifyLimits {
-  const { result: _r, support: _s, ...own } = VERIFY_LIMITS;
-  const counts = lowerLimits(own, limits);
-  const x = limits as Record<string, unknown>;
-  const result = x.result === undefined ? RESULT_LIMITS : loweredResult(x.result);
-  const support = x.support === undefined ? SUPPORT_LIMITS : loweredSupport(x.support);
-  return Object.freeze({ ...counts, result, support });
-}
 
 export type Verification = "verified" | "failed" | "unverified" | "identity-conflict";
 
@@ -66,37 +41,25 @@ interface Owned {
   readonly refusal: PortableResult | null;
 }
 
-/** One check's own allowances, fresh per call. */
-class Budget {
-  texts: number;
-  views: number;
-  supplied: number;
-  constructor(limits: VerifyLimits) {
-    this.texts = limits.texts;
-    this.views = limits.views;
-    this.supplied = limits.supplied;
-  }
-}
-
 function pinOf(x: unknown, what: string): Uint8Array {
   const e = suppliedView(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
   return new Uint8Array(e);
 }
 
-/** Well-formed host Text within the remaining Text allowance: UTF-16 length first, then UTF-8. */
+/** Well-formed host Text within the item/supplied octet budget: UTF-16 length first, then UTF-8. */
 function textOf(x: unknown, what: string, budget: Budget): string {
   if (typeof x !== "string") throw new TypeError(`${what} must be a string`);
   // UTF-8 never takes fewer octets than UTF-16 code units.
-  if (x.length > budget.texts) throw new ExecutionLimit("the expected Texts exceed their octet allowance");
+  budget.checkItemOctets(x.length, "expected Text");
   if (!x.isWellFormed()) throw new TypeError(`${what} is not well-formed Unicode`);
   const n = Buffer.byteLength(x, "utf8");
-  if (n > budget.texts) throw new ExecutionLimit("the expected Texts exceed their octet allowance");
-  budget.texts -= n;
+  budget.checkItemOctets(n, "expected Text");
+  budget.spendSuppliedOctets(n);
   return x;
 }
 
-function expectationOf(input: unknown, what: string, budget: Budget, limits: VerifyLimits): Owned {
+function expectationOf(input: unknown, what: string, budget: Budget): Owned {
   if (typeof input !== "object" || input === null) throw new TypeError(`${what} must be an object`);
   const x = input as Record<string, unknown>;
   // Each property is read once, in the order of 12 §3; each pin's octets are taken when read.
@@ -116,7 +79,7 @@ function expectationOf(input: unknown, what: string, budget: Budget, limits: Ver
   } else if (isPortableResult(o)) {
     if (resultForm(o) !== "refusal") throw new TypeError(`${what}'s expected success is a level and a digest, not a result`);
     const { reason, site } = resultRefusal(o);
-    if (site.length > limits.support.steps) throw new ExecutionLimit(`a refusal site exceeds ${limits.support.steps} steps`);
+    budget.step(site.length);
     const frozen: ResultSite = Object.freeze(site.map((step) => Object.freeze(step)));
     observation = Object.freeze({ form: "refusal", reason, site: frozen });
     refusal = o;
@@ -143,23 +106,20 @@ function gather(
   ask: (i: number) => unknown,
   address: (snapshot: Uint8Array) => string | null,
   budget: Budget,
-  limits: VerifyLimits,
 ): void {
   for (let i = 0; i < slots.length; i += 1) {
     const reply = ask(i);
     if (!Array.isArray(reply)) throw new TypeError("a lookup returns an array of byte views");
     const n: unknown = reply.length;
     if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) throw new TypeError("a lookup's reply has a valid length");
-    if (n > budget.views) throw new ExecutionLimit(`the replies exceed ${limits.views} candidate views`);
-    budget.views -= n;
+    budget.spendCandidates(n);
     for (let j = 0; j < n; j += 1) {
       const d = Reflect.getOwnPropertyDescriptor(reply, j);
       if (d === undefined) throw new TypeError("a lookup's reply is dense, with own entries");
       const v: unknown = "value" in d ? d.value : d.get === undefined ? undefined : Reflect.apply(d.get, reply, []);
       const e = suppliedView(v, "a candidate");
-      if (e.length > limits.view) throw new ExecutionLimit(`a candidate exceeds ${limits.view} octets`);
-      if (e.length > budget.supplied) throw new ExecutionLimit(`the replies exceed ${limits.supplied} octets`);
-      budget.supplied -= e.length;
+      budget.checkItemOctets(e.length, "candidate");
+      budget.spendSuppliedOctets(e.length);
       const snapshot = new Uint8Array(e);
       const key = address(snapshot);
       if (key === null) continue;
@@ -181,22 +141,19 @@ function decide(slots: readonly Slot[]): "identity-conflict" | "unverified" | "d
 }
 
 export function resolveSymbolically(
-  labels: readonly string[], bound: ReadonlyMap<string, string>, lookup: (label: string) => unknown, requested: unknown = VERIFY_LIMITS,
+  labels: readonly string[], bound: ReadonlyMap<string, string>, lookup: (label: string) => unknown, budget: Budget = new Budget(),
 ): "identity-conflict" | "unverified" | "decode" {
-  const limits = requested === VERIFY_LIMITS ? VERIFY_LIMITS : loweredVerify(requested);
   if (labels.length > 2 || new Set(labels).size !== labels.length) throw new TypeError("at most two distinct labels");
   const slots: Slot[] = labels.map((key) => ({ key, item: null, conflict: false }));
-  gather(slots, (i) => lookup(slots[i]!.key), (s) => bound.get(hexOf(s)) ?? null, new Budget(limits), limits);
+  gather(slots, (i) => lookup(slots[i]!.key), (s) => bound.get(hexOf(s)) ?? null, budget);
   return decide(slots);
 }
 
-export function verifySupportWith(report: unknown, before: unknown, after: unknown, lookup: unknown, requested: unknown): Verification {
-  const limits = requested === VERIFY_LIMITS ? VERIFY_LIMITS : loweredVerify(requested);
+export function verifySupportIn(report: unknown, before: unknown, after: unknown, lookup: unknown, budget: Budget = new Budget()): Verification {
   if (!isSupportReport(report)) throw new TypeError("expected a SupportReport");
   if (typeof lookup !== "function") throw new TypeError("the lookup must be a function");
-  const budget = new Budget(limits);
-  const b = expectationOf(before, "before", budget, limits);
-  const a = expectationOf(after, "after", budget, limits);
+  const b = expectationOf(before, "before", budget);
+  const a = expectationOf(after, "after", budget);
 
   // 1. Every side field, before to before and after to after, up to the first difference.
   if (!sideEquals(report, "before", b.record) || !sideEquals(report, "after", a.record)) return "failed";
@@ -220,7 +177,7 @@ export function verifySupportWith(report: unknown, before: unknown, after: unkno
   gather(slots, (i) => {
     const copy = new Uint8Array(digests[i]!);
     return Reflect.apply(lookup, undefined, [copy]);
-  }, (s) => hexOf(sha256(s)), budget, limits);
+  }, (s) => hexOf(sha256(s)), budget);
   const decision = decide(slots);
   if (decision !== "decode") return decision;
 
@@ -234,7 +191,7 @@ export function verifySupportWith(report: unknown, before: unknown, after: unkno
     }
     let r = decoded[use.slot];
     if (r === null || r === undefined) {
-      const d = decodeResultWith(slots[use.slot]!.item!, use.digest, limits.result);
+      const d = decodeResultIn(slots[use.slot]!.item!, use.digest, new Budget(budget.limits));
       if (!d.ok) return "failed";
       r = d.result;
       decoded[use.slot] = r;
@@ -252,6 +209,6 @@ export function verifySupportWith(report: unknown, before: unknown, after: unkno
       observation: result ?? side.refusal ?? (o.form as SideStatus),
     });
   };
-  const recomputed = compareSupportWith(input(b, results[0] ?? null), input(a, results[1] ?? null), limits.support);
+  const recomputed = compareSupportIn(input(b, results[0] ?? null), input(a, results[1] ?? null), new Budget(budget.limits));
   return sameReportBytes(report, recomputed) ? "verified" : "failed";
 }

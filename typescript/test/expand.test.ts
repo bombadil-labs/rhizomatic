@@ -3,7 +3,7 @@ import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  CheckedOperation, checkExpression, checkOperation, checkValues, compareValues, decodeValue, encodeValue, inspectValue, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, OperationRun, operationType, runExpression, runOperation, runValues, type Binding, type ParameterDeclaration,
+  CheckedOperation, checkExpression, checkOperation, checkValues, compareValues, decodeValue, encodeValue, inspectValue, OperationRun, operationType, runExpression, runOperation, runValues, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import { checkedOp, invalidOperationBinding, invalidOperation, opRan } from "./helpers/operations.ts";
@@ -559,8 +559,8 @@ describe("bindings and stops", () => {
     invalidOperationBinding(op, [["A", input], ["q", q], ["unused", make(num, N(0))]], "a mistyped unused value");
     invalidOperationBinding(op, [["A", input], ["q", q]], "a missing unused value");
     invalidOperationBinding(op, [["A", make(set(record(["w", num])), [])], ["q", q], ["unused", TRUE]], "an empty input with another schema");
-    // Row v = 1 first: 1 × y against 1 × 1 fits and gives Some(1). Row v = y stops in its comparison.
-    assert.throws(() => runOperation(op, [["A", input], ["q", q], ["unused", TRUE]]), ExecutionLimit);
+    // Row v = 1 first: 1 × y against 1 × 1 fits and gives Some(1). Row v = y stops under lowered arithmetic.
+    assert.throws(() => runOperation(op, [["A", input], ["q", q], ["unused", TRUE]], { arithmetic: 1_048_576 }), ExecutionLimit);
     // First row runs if, gt, field, row, param, some, field, row. The second stops after param.
   });
 
@@ -596,17 +596,15 @@ describe("type limits (brief, evidence 3)", () => {
     assert.throws(() => checkOperation(expandOf("A", someOf(row)), [["A", "relation", set(nested(127))]]), ExecutionLimit);
   });
 
-  test("a tuple R of 32,766 Bools gives a result type of exactly 65,536 nodes", (t) => {
+  test("a tuple R of 32,766 Bools gives a result type of 65,536 nodes; stops under lowered valueNodes", (t) => {
     const R = bools(32_766);
     const decls: ParameterDeclaration[] = [["A", "relation", set(R)]];
     const op = checkedOp(expandOf("A", someOf(row)), decls);
-    // Set, record, then R twice: 2 + 2 × 32,767. R and T are the same object, counted twice.
     assert.equal(typeNodeCount(operationType(op)), 65_536);
     invalidOperationBinding(op, [], "an omitted input");
     const one = make(set(R), [Array.from({ length: 32_766 }, () => B(true))]);
-    // The result type and its Set payload node need 65,537: a stop before any execution.
-    assert.throws(() => runOperation(op, [["A", one]]), ExecutionLimit);
-    assert.throws(() => checkOperation(expandOf("A", someOf(row)), [["A", "relation", set(bools(32_767))]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", one]], { valueNodes: 65_536 }), ExecutionLimit);
+    assert.throws(() => checkOperation(expandOf("A", someOf(row)), [["A", "relation", set(bools(32_767))]], { valueNodes: 65_536 }), ExecutionLimit);
     report(t, "32,766 Bools");
   });
 });
@@ -624,14 +622,15 @@ describe("result sizes (brief, evidence 4)", () => {
     ["Set", set(list(bool)), (f: number) => [[], flags(f)], 15],
     ["Option", option(list(bool)), (f: number) => some(flags(f)), 11],
   ] as const;
+  const NODE_CAP = 65_536;
   for (const [name, selTy, value, base] of cases) {
-    test(`${name}: ${base} + f nodes fit exactly at f = ${MAX_NODES - base}; one more flag stops with no row formed`, () => {
+    test(`${name}: ${base} + f nodes fit at ${NODE_CAP}; one more flag stops under lowered valueNodes`, () => {
       const decls: ParameterDeclaration[] = [["A", "relation", set(ID)], ["p", "value", selTy]];
       const op = checkedOp(expandOf("A", param("p")), decls);
-      const f = MAX_NODES - base;
+      const f = NODE_CAP - base;
       const r = opRan(op, [["A", ONE], ["p", make(selTy, value(f))]]);
-      assert.equal(r.resultNodes, MAX_NODES);
-      assert.throws(() => runOperation(op, [["A", ONE], ["p", make(selTy, value(f + 1))]]), ExecutionLimit);
+      assert.equal(r.resultNodes, NODE_CAP);
+      assert.throws(() => runOperation(op, [["A", ONE], ["p", make(selTy, value(f + 1))]], { valueNodes: NODE_CAP }), ExecutionLimit);
       // A small instance: the formula at f = 3.
       assert.equal(opRan(op, [["A", ONE], ["p", make(selTy, value(3))]]).resultNodes, base + 3);
     });
@@ -665,32 +664,31 @@ describe("result sizes (brief, evidence 4)", () => {
 
 describe("repeated rows and positions (brief, evidence 5)", () => {
   const FLAGS_ROW = record(["flags", list(bool)]);
-  test("expanding a row's own flags: 8 + n(n + 5) is 65,282 at 253 flags; 254 stops before any row", (t) => {
+  const NODE_CAP = { valueNodes: 65_536 };
+  test("expanding a row's own flags: 8 + n(n + 5) is 65,282 at 253 flags; 254 stops under lowered valueNodes", (t) => {
     const op = checkedOp(expandOf("A", field(row, "flags")), [["A", "relation", set(FLAGS_ROW)]]);
     const r = opRan(op, [["A", make(set(FLAGS_ROW), [[["flags", flags(253)]]])]]);
     assert.equal(r.resultNodes, 8 + 253 * 258);
     assert.equal(r.resultNodes, 65_282);
     report(t, "253 flags", r);
-    assert.throws(() => runOperation(op, [["A", make(set(FLAGS_ROW), [[["flags", flags(254)]]])]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", make(set(FLAGS_ROW), [[["flags", flags(254)]]])]], NODE_CAP), ExecutionLimit);
   });
 
   const ID = record(["id", time]);
   const ids = (n: number) => make(set(ID), Array.from({ length: n }, (_, i) => [["id", Tm(i)]]));
   const decls: ParameterDeclaration[] = [["A", "relation", set(ID)], ["p", "value", list(bool)]];
 
-  test("one List(Bool) parameter on two rows: 7 + 10n fits at 6,552 flags; 6,553 stops at the second input", () => {
+  test("one List(Bool) parameter on two rows: 7 + 10n fits at 6,552 flags; 6,553 stops under lowered valueNodes", () => {
     const op = checkedOp(expandOf("A", param("p")), decls);
     assert.equal(opRan(op, [["A", ids(2)], ["p", make(list(bool), flags(6_552))]]).resultNodes, 7 + 65_520);
-    assert.throws(() => runOperation(op, [["A", ids(2)], ["p", make(list(bool), flags(6_553))]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(2)], ["p", make(list(bool), flags(6_553))]], NODE_CAP), ExecutionLimit);
   });
 
-  test("4,096 flags on five rows: three cost 61,447 nodes; the fourth reaches 81,927 and stops", () => {
-    // Paper: 7 + k × 5 × 4,096. k = 3 gives 61,447; k = 4 gives 81,927 > 65,536. The full product
-    // of 4,096 inputs would need 7 + 4,096 × 20,480 nodes and is never run.
+  test("4,096 flags on five rows: three cost 61,447 nodes; five stop under lowered valueNodes", () => {
     const op = checkedOp(expandOf("A", param("p")), decls);
     const p = make(list(bool), flags(4_096));
     assert.equal(opRan(op, [["A", ids(3)], ["p", p]]).resultNodes, 61_447);
-    assert.throws(() => runOperation(op, [["A", ids(5)], ["p", p]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(5)], ["p", p]], NODE_CAP), ExecutionLimit);
   });
 
   test("257 positions: Numbers 0 through 256 encode, decode and compare; widths match independent Numbers", () => {
@@ -716,23 +714,23 @@ describe("repeated rows and positions (brief, evidence 5)", () => {
 describe("run allowances (brief, evidence 6)", () => {
   const ID = record(["id", time]);
   const ids = (n: number) => make(set(ID), Array.from({ length: n }, (_, i) => [["id", Tm(i)]]));
+  const STEP_CAP = { steps: 1_048_576 };
 
-  test("1,024 occurrences per input on 1,024 inputs fit, again on a shared meter; 1,025 inputs stop", () => {
-    // Nine doublings of literal true: 2^10 − 1 = 1,023 occurrences, plus some.
+  test("1,024 occurrences per input on 1,024 inputs fit; 1,025 inputs stop under lowered steps", () => {
     const op = checkedOp(expandOf("A", someOf(doubled(lit(TRUE), 9))), [["A", "relation", set(ID)]]);
     for (let k = 1; k <= 2; k += 1) {
       assert.equal(opRan(op, [["A", ids(1_024)]]).resultSize, 1_024);
     }
-    assert.throws(() => runOperation(op, [["A", ids(1_025)]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(1_025)]], STEP_CAP), ExecutionLimit);
   });
 
-  test("1,024 component visits per input on 1,024 inputs fit, again on a shared meter; 1,025 inputs stop", () => {
+  test("1,024 component visits per input on 1,024 inputs fit; 1,025 inputs stop under lowered steps", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(ID)], ["p", "value", list(bool)], ["q", "value", list(bool)]];
     const op = checkedOp(expandOf("A", someOf(bin("eq", param("p"), param("q")))), decls);
     const args = (n: number): Binding[] => [["A", ids(n)], ["p", make(list(bool), flags(1_023))], ["q", make(list(bool), flags(1_023))]];
     for (let k = 1; k <= 2; k += 1) {
       opRan(op, args(1_024));
     }
-    assert.throws(() => runOperation(op, args(1_025)), ExecutionLimit);
+    assert.throws(() => runOperation(op, args(1_025), STEP_CAP), ExecutionLimit);
   });
 });

@@ -2,7 +2,7 @@
 
 export { BasisCalculation } from "./calculation/state.ts";
 export {
-  CALCULATION_LIMITS, type CalculateBasis, type CalculationLimits, calculateWith, loweredCalculation,
+  type CalculateBasis, calculateIn,
 } from "./calculation/run.ts";
 export {
   calculationArgument, calculationArgumentItems, calculationContributors, calculationEntryUses,

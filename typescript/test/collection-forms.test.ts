@@ -96,12 +96,12 @@ describe("check: occurrence room, cycles, repeated host syntax and getters", () 
       return items;
     };
     // The constructor takes one of 65,536 occurrences; 65,535 items fit by count and the first entry is read.
-    assert.throws(() => checkExpression(L(bool, armed(65_535)), undefined, []), /entry read/);
-    assert.throws(() => checkExpression(L(bool, armed(65_536)), undefined, []), ExecutionLimit);
-    assert.throws(() => checkExpression(S(bool, armed(65_536)), undefined, []), ExecutionLimit);
+    assert.throws(() => checkExpression(L(bool, armed(65_535)), undefined, [], { steps: 65_536 }), /entry read/);
+    assert.throws(() => checkExpression(L(bool, armed(65_536)), undefined, [], { steps: 65_536 }), ExecutionLimit);
+    assert.throws(() => checkExpression(S(bool, armed(65_536)), undefined, [], { steps: 65_536 }), ExecutionLimit);
     // Inside a record the record's own field count is reserved first.
-    assert.throws(() => checkExpression(["record", [["a", L(bool, armed(65_534))]]], undefined, []), /entry read/);
-    assert.throws(() => checkExpression(["record", [["a", L(bool, armed(65_535))]]], undefined, []), ExecutionLimit);
+    assert.throws(() => checkExpression(["record", [["a", L(bool, armed(65_534))]]], undefined, [], { steps: 65_536 }), /entry read/);
+    assert.throws(() => checkExpression(["record", [["a", L(bool, armed(65_535))]]], undefined, [], { steps: 65_536 }), ExecutionLimit);
   });
   test("a cycle through the items is invalid; the same item object twice is two occurrences, each read and run", () => {
     const cyclic: unknown[] = ["list", bool, []];
@@ -161,22 +161,23 @@ describe("check: binders and limits", () => {
     assert.ok(checkExpression(L(deep, []), undefined, []).ok);
     assert.throws(() => checkExpression(S(option(deep), []), undefined, []), ExecutionLimit);
   });
-  test("size: T shares 65,536 declaration nodes; the wrapper counts in the inferred size", () => {
+  test("size: T shares 65,536 declaration nodes under lowered limits; the wrapper counts in the inferred size", () => {
     const bools = (n: number) => tuple(...Array.from({ length: n }, () => bool));
+    const cap = { valueNodes: 65_536, runNodes: 65_536 };
     // A tuple of 65,534 Bools has 65,535 nodes: List of it has 65,536 and fits.
-    assert.ok(checkExpression(L(bools(65_534), []), undefined, []).ok);
-    assert.throws(() => checkExpression(L(bools(65_535), []), undefined, []), /inferred type exceeds/);
+    assert.ok(checkExpression(L(bools(65_534), []), undefined, [], cap).ok);
+    assert.throws(() => checkExpression(L(bools(65_535), []), undefined, [], cap), /inferred type exceeds/);
     const big: ParameterDeclaration[] = [["p", "value", bools(64_999)]];
-    assert.ok(checkExpression(L(bools(535), []), undefined, big).ok);
-    assert.throws(() => checkExpression(L(bools(536), []), undefined, big), ExecutionLimit);
+    assert.ok(checkExpression(L(bools(535), []), undefined, big, cap).ok);
+    assert.throws(() => checkExpression(L(bools(536), []), undefined, big, cap), ExecutionLimit);
   });
   for (const tag of ["list", "set"]) {
     test(`empty ${tag}: the payload node must fit beside the complete type`, () => {
       // Tuple type, collection type and empty payload add three nodes to the Bool fields.
       const empty = (n: number) => checked([tag, { kind: "tuple", items: Array(n).fill(bool) }, []]);
-      assert.ok(runExpression(empty(65_533), undefined, []).ok);
+      assert.ok(runExpression(empty(65_533), undefined, [], { valueNodes: 65_536 }).ok);
       const tooWide = empty(65_534);
-      assert.throws(() => runExpression(tooWide, undefined, []), ExecutionLimit);
+      assert.throws(() => runExpression(tooWide, undefined, [], { valueNodes: 65_536 }), ExecutionLimit);
     });
   }
 });

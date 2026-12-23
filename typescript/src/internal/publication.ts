@@ -1,32 +1,15 @@
 // Program publication admission and import selection: spec/alg2/11-program-bytes.md §§5–6 and 13-invocations.md §§1, 4.
 
-import { decodeAssertion, sha256, type DecodeRefusal } from "../assertion.ts";
-import { equal, ExecutionLimit } from "../restricted.ts";
+import { sha256, type DecodeRefusal, width } from "../assertion.ts";
+import { equal } from "../restricted.ts";
+import { decodeAssertionIn } from "./assertion.ts";
+import { Budget } from "./budget.ts";
 import {
-  graphImport, graphProgram, graphPrograms, PROGRAM_LIMITS, programImportCount, programPin, resolveProgramWith,
+  graphImport, graphProgram, graphPrograms, programImportCount, programPin, resolveProgramGraph,
   type ProgramGraph, type Site,
 } from "./program.ts";
 import { copy, suppliedView } from "./octets.ts";
-import { lowerLimits, position } from "./host.ts";
-
-export interface PublicationLimits {
-  readonly choices: number;
-  readonly ordinals: number;
-  readonly ordinalBits: number;
-  readonly octets: number;
-}
-
-export const PUBLICATION_LIMITS: PublicationLimits = Object.freeze({
-  choices: 1_024,
-  ordinals: 16_384,
-  ordinalBits: 256,
-  octets: 16_777_216,
-});
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredPublication(limits: unknown): PublicationLimits {
-  return lowerLimits(PUBLICATION_LIMITS, limits);
-}
+import { position } from "./host.ts";
 
 export type AdmissionRefusal = DecodeRefusal | "invalid-publication";
 export type AdmitResult =
@@ -198,40 +181,31 @@ interface Choice {
   readonly bytes: Uint8Array;
 }
 
-/** Remaining allowances of one call. */
-interface Allowance {
-  choices: number;
-  ordinals: number;
-  octets: number;
-}
-
-function ownAssertion(x: unknown, what: string, left: Allowance): Uint8Array {
+function ownAssertion(x: unknown, what: string, budget: Budget): Uint8Array {
   const e = suppliedView(x, what);
-  if (e.length > left.octets) throw new ExecutionLimit("the assertions of one call exceed the octet ceiling");
-  left.octets -= e.length;
+  budget.checkItemOctets(e.length, what);
+  budget.spendSuppliedOctets(e.length);
   return own(e);
 }
 
 /** One choice [path, ref, pin, bytes], each field owned before the next is read. */
-function ownChoice(x: unknown, left: Allowance, limits: PublicationLimits): Choice {
+function ownChoice(x: unknown, budget: Budget): Choice {
   const fields = hostList(x, "a choice");
   if (fields.n !== 4) throw new TypeError("a choice is [path, ref, pin, bytes]");
   const ps = hostList(fields.get(0), "an import path");
-  if (ps.n > left.ordinals) throw new ExecutionLimit("the import paths of one selection exceed the ordinal ceiling");
-  left.ordinals -= ps.n;
+  budget.step(ps.n);
   const path: bigint[] = [];
-  const top = 1n << BigInt(limits.ordinalBits);
   for (let i = 0; i < ps.n; i += 1) {
     const o = ps.get(i);
     if (typeof o !== "bigint") throw new TypeError("an import ordinal is a bigint");
     if (o < 0n) throw new TypeError("an import ordinal is nonnegative");
-    if (o >= top) throw new ExecutionLimit("an import ordinal exceeds the bit ceiling");
+    budget.spendArithmetic(width(o));
     path.push(o);
   }
   Object.freeze(path);
   const ref = own32(fields.get(1), "an expected Ref");
   const pin = own32(fields.get(2), "an expected pin");
-  const bytes = ownAssertion(fields.get(3), "an assertion", left);
+  const bytes = ownAssertion(fields.get(3), "an assertion", budget);
   return { path, ref, pin, bytes };
 }
 
@@ -239,8 +213,8 @@ const DESIGNATED_ROLE = "rhizomatic.program";
 const DESIGNATED_MEDIA = "application/cbor";
 const INVALID_PUBLICATION = Object.freeze({ ok: false, reason: "invalid-publication" } as const);
 
-function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array): AdmitResult {
-  const decoded = decodeAssertion(bytes, ref);
+function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array, budget: Budget): AdmitResult {
+  const decoded = decodeAssertionIn(bytes, ref, budget);
   if (!decoded.ok) return Object.freeze({ ok: false, reason: decoded.reason });
   const pointers = decoded.body.pointers;
   let found = -1;
@@ -265,13 +239,11 @@ function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array): AdmitResult
   });
 }
 
-export function admitPublicationWith(bytes: unknown, ref: unknown, pin: unknown, requested: PublicationLimits): AdmitResult {
-  const limits = loweredPublication(requested);
-  const left: Allowance = { choices: 0, ordinals: 0, octets: limits.octets };
-  const ownedBytes = ownAssertion(bytes, "the assertion", left);
+export function admitPublicationIn(bytes: unknown, ref: unknown, pin: unknown, budget: Budget = new Budget()): AdmitResult {
+  const ownedBytes = ownAssertion(bytes, "the assertion", budget);
   const ownedRef = own32(ref, "the expected Ref");
   const ownedPin = own32(pin, "the expected pin");
-  return admit(ownedBytes, ownedRef, ownedPin);
+  return admit(ownedBytes, ownedRef, ownedPin, budget);
 }
 
 function comparePaths(a: readonly bigint[], b: readonly bigint[]): number {
@@ -324,18 +296,16 @@ export function isSelectionRefusal(x: unknown): x is SelectionRefusal {
   return typeof x === "object" && x !== null && issued.has(x);
 }
 
-export function selectPublicationsWith(
-  rootPin: unknown, lookup: unknown, choices: unknown, requested: PublicationLimits,
+export function selectPublicationsIn(
+  rootPin: unknown, lookup: unknown, choices: unknown, budget: Budget = new Budget(),
 ): SelectResult {
-  const limits = loweredPublication(requested);
   if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
   const root = own32(rootPin, "the root pin");
   const list = hostList(choices, "the choices");
-  const left: Allowance = { choices: limits.choices, ordinals: limits.ordinals, octets: limits.octets };
-  if (list.n > left.choices) throw new ExecutionLimit("a selection exceeds the choice ceiling");
+  budget.step(list.n);
   const owned: Choice[] = [];
   for (let i = 0; i < list.n; i += 1) {
-    owned.push(ownChoice(list.get(i), left, limits));
+    owned.push(ownChoice(list.get(i), budget));
   }
   const { sorted, duplicate } = sortChoices(owned);
   if (duplicate) throw new TypeError("two choices name the same import path");
@@ -343,12 +313,12 @@ export function selectPublicationsWith(
   // Admission in path order. The first refusal decides, before any program lookup.
   const publications: Publication[] = [];
   for (const choice of sorted) {
-    const a = admit(choice.bytes, choice.ref, choice.pin);
+    const a = admit(choice.bytes, choice.ref, choice.pin, budget);
     if (!a.ok) return a;
     publications.push(a.publication);
   }
 
-  const resolved = resolveProgramWith(root, lookup, PROGRAM_LIMITS);
+  const resolved = resolveProgramGraph(root, lookup, budget);
   if (!resolved.ok) {
     return resolved.reason === "invalid-encoding" ? Object.freeze(resolved) : refused(resolved.reason, resolved.site);
   }

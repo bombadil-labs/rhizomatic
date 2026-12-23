@@ -11,7 +11,6 @@ import { H, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
 import { retain } from "./retain-fixture.ts";
 import { claimOf, type Claim } from "./question-fixture.ts";
 import { clean, pin, sized } from "./listed-fixture.ts";
-import { REPLAY_LIMITS } from "../src/internal/replay.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { answersOf, collection, heldOf, nothing, verifyClaim, type Held } from "./reproduce-fixture.ts";
 
@@ -128,7 +127,7 @@ describe("§§1–3 and 8 within scope", () => {
     // §1's evaluation fits in 97 octets but its Replay takes 98.
     assert.throws(() => verifyClaim(claim, p1(), {
       rosters: () => assert.fail(), bodies: () => assert.fail(), held: () => assert.fail(),
-      limits: { retained: { ...REPLAY_LIMITS, octets: 97 } },
+      limits: { itemOctets: 97 },
     }), ExecutionLimit);
   });
 

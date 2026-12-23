@@ -1,15 +1,16 @@
 // Checking, resolving and running pinned programs: spec/alg2/09-programs.md and 11-program-bytes.md §§1–3, 6.
 
 import type { Value } from "./value.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
 import {
-  checkProgramWith, PROGRAM_LIMITS, resolveProgramWith, runContextWith, runObservedWith, runProgramWith, runSlotsWith,
+  checkProgramBytes, resolveProgramGraph, runContextIn, runObservedIn, runProgramIn, runSlotsIn,
   type Assignment, type Clock, type Decision, type Restriction, type CheckProgramResult, type ObservedResult, type ProgramGraph, type ProgramPlan,
   type ResolveProgramResult, type RunProgramResult,
 } from "./internal/program.ts";
 import type { Column } from "./internal/acquire.ts";
 
 export {
-  PROGRAM_LIMITS, ProgramGraph, ProgramPlan, ProgramRun,
+  ProgramGraph, ProgramPlan, ProgramRun,
   programBytes, programPin, programInterface, programCounts, programImport, programImportCount, programInstruction, programOutput,
   graphPrograms, graphProgram, graphImport,
   runPlan, runGraph, runArgument, runSelection, runResults, runResult, runInstruction, runOperand, runSequence, runStepInstruction,
@@ -28,15 +29,16 @@ export {
   type Section, type Site,
 } from "./internal/program.ts";
 
-export function checkProgram(bytes: Uint8Array): CheckProgramResult {
-  return checkProgramWith(bytes, PROGRAM_LIMITS);
+export function checkProgram(bytes: Uint8Array, limits?: Limits): CheckProgramResult {
+  return checkProgramBytes(bytes, freshBudget(limits));
 }
 
 export function resolveProgram(
   rootPin: Uint8Array,
   lookup: (pin: Uint8Array) => readonly Uint8Array[],
+  limits?: Limits,
 ): ResolveProgramResult {
-  return resolveProgramWith(rootPin, lookup, PROGRAM_LIMITS);
+  return resolveProgramGraph(rootPin, lookup, freshBudget(limits));
 }
 
 export function runProgram(
@@ -45,8 +47,9 @@ export function runProgram(
   selection: readonly string[],
   at: bigint | null,
   columns: readonly Column[],
+  limits?: Limits,
 ): RunProgramResult {
-  return runProgramWith(plan, args, selection, at, columns, PROGRAM_LIMITS);
+  return runProgramIn(plan, args, selection, at, columns, freshBudget(limits));
 }
 
 export function runProgramSlots(
@@ -56,8 +59,9 @@ export function runProgramSlots(
   at: bigint | null,
   table: readonly Column[],
   assignments: readonly Assignment[],
+  limits?: Limits,
 ): RunProgramResult {
-  return runSlotsWith(plan, args, selection, at, table, assignments, PROGRAM_LIMITS);
+  return runSlotsIn(plan, args, selection, at, table, assignments, freshBudget(limits));
 }
 
 export function runProgramContext(
@@ -69,8 +73,9 @@ export function runProgramContext(
   assignments: readonly Assignment[],
   restrictions: readonly Restriction[],
   decide: (decision: Decision) => boolean | undefined,
+  limits?: Limits,
 ): RunProgramResult {
-  return runContextWith(plan, args, selection, clock, table, assignments, restrictions, decide, PROGRAM_LIMITS);
+  return runContextIn(plan, args, selection, clock, table, assignments, restrictions, decide, freshBudget(limits));
 }
 
 export function runProgramObserved(
@@ -84,8 +89,9 @@ export function runProgramObserved(
   restrictions: readonly Restriction[],
   decide: (decision: Decision) => boolean | undefined,
   candidates: readonly string[] = [],
+  limits?: Limits,
 ): ObservedResult {
-  return runObservedWith(plan, args, selection, candidates, level, clock, table, assignments, restrictions, decide, PROGRAM_LIMITS);
+  return runObservedIn(plan, args, selection, candidates, level, clock, table, assignments, restrictions, decide, freshBudget(limits));
 }
 
 export interface ContextColumn extends Column {

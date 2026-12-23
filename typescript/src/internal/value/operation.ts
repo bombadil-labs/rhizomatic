@@ -1,11 +1,10 @@
 // Relation operation checking: spec/alg2/07-relations.md §§1–6.
 
 import { Unimplemented } from "../../restricted.ts";
-import { MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS } from "../limits.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { LIST, OPTION, RECORD, SET, type Ty, type ValueType } from "./rep.ts";
-import { MAX_CHECK_VISITS, typeFits } from "./budget.ts";
-import { compareText, typeEqual, type Visits } from "./order.ts";
-import { Build, Invalid } from "./construct.ts";
+import { compareText, typeEqual } from "./order.ts";
+import { Build, Invalid, typeFits } from "./construct.ts";
 import { showType } from "./inspect.ts";
 import { BOOL, NUMBER, optionOf } from "./types.ts";
 import {
@@ -16,11 +15,6 @@ import {
 import {
   checkSyntax, Compile, compile, declared, instruction, isRowType, parametersRead, relationOperand,
 } from "./expression.ts";
-
-/** Executed expression occurrences across all rows of one operation run, inclusive. */
-export { MAX_OPERATION_STEPS };
-/** Value components visited in comparisons across one operation run, inclusive. */
-export { MAX_OPERATION_COMPONENTS };
 
 export type CheckOperationResult =
   | { readonly ok: true; readonly operation: CheckedOperation }
@@ -50,16 +44,18 @@ export function operationType(operation: CheckedOperation): ValueType {
 export function checkOperation(
   item: unknown,
   parameters: readonly ParameterDeclaration[],
+  limits?: Limits,
 ): CheckOperationResult {
-  return checkOperationIn(item, parameters, undefined);
+  return checkOperationIn(item, parameters, undefined, freshBudget(limits));
 }
 
 export function checkProgramOperation(
   item: unknown,
   parameters: readonly ProgramDeclaration[],
   context: ProgramContext,
+  budget: Budget = new Budget(),
 ): CheckOperationResult {
-  return checkOperationIn(item, parameters, openContext(context));
+  return checkOperationIn(item, parameters, openContext(context), budget);
 }
 
 /** The distinct value parameter names a checked operation reads, in Text order. */
@@ -72,6 +68,7 @@ function checkOperationIn(
   syntax: unknown,
   parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
   context: ProgramState | undefined,
+  budget: Budget,
 ): CheckOperationResult {
   return checkSyntax<CheckOperationResult>((b) => {
     const decls = declared(b, parameters, context !== undefined);
@@ -112,7 +109,7 @@ function checkOperationIn(
       const rightInput = decls.types[rightAt]!;
       c.row = (rightInput as { of: Ty }).of;
       const rightRoot = compile(c, item[4], 1);
-      if (!typeEqual(root.ty, rightRoot.ty, c.visits)) throw new Invalid();
+      if (!typeEqual(root.ty, rightRoot.ty, c.b.budget)) throw new Invalid();
       right = Object.freeze({ mode, at: rightAt, input: rightInput, root: rightRoot });
       // "left" precedes "right" in name order. Both row types are the declared ones, shared.
       // attach wraps the right row type in Option.
@@ -134,9 +131,9 @@ function checkOperationIn(
       if (!isRowType(root.ty)) throw new Invalid();
       result = Object.freeze({ k: SET, of: root.ty });
     }
-    typeFits(result);
+    typeFits(result, b.budget);
     return { ok: true, operation: makeOperation(Object.freeze({ kind: tag, at, input, root, decls, result, right, second: undefined })) };
-  });
+  }, budget);
 }
 
 function checkUnion(b: Build, decls: Declarations, item: readonly unknown[]): CheckedOperation {
@@ -144,8 +141,7 @@ function checkUnion(b: Build, decls: Declarations, item: readonly unknown[]): Ch
   const secondAt = relationOperand(b, decls, item[2]);
   const input = decls.types[at]!;
   const other = decls.types[secondAt]!;
-  const visits: Visits = { left: MAX_CHECK_VISITS };
-  if (!typeEqual((input as { of: Ty }).of, (other as { of: Ty }).of, visits, true)) throw new Invalid();
+  if (!typeEqual((input as { of: Ty }).of, (other as { of: Ty }).of, b.budget, true)) throw new Invalid();
   return makeOperation(Object.freeze({
     kind: "union", at, input, root: null, decls, result: input, right: undefined,
     second: Object.freeze({ at: secondAt, input: other }),
@@ -163,14 +159,13 @@ function checkWalk(b: Build, decls: Declarations, item: readonly unknown[]): Che
     if (row.k !== RECORD) throw new Invalid();
     const r = row as Extract<Ty, { k: typeof RECORD }>;
     if (r.names.length !== names.length) throw new Invalid();
-    for (let i = 0; i < names.length; i += 1) if (compareText(r.names[i]!, names[i]!) !== 0) throw new Invalid();
+    for (let i = 0; i < names.length; i += 1) if (compareText(r.names[i]!, names[i]!, b.budget) !== 0) throw new Invalid();
     return r.types;
   };
   const vertex = named(seedRow, WALK_SEED_NAMES)[0]!;
   const ends = named(edgeRow, WALK_EDGE_NAMES);
-  const visits: Visits = { left: MAX_CHECK_VISITS };
-  if (!typeEqual(vertex, ends[0]!, visits, true)) throw new Invalid();
-  if (!typeEqual(vertex, ends[1]!, visits, true)) throw new Invalid();
+  if (!typeEqual(vertex, ends[0]!, b.budget, true)) throw new Invalid();
+  if (!typeEqual(vertex, ends[1]!, b.budget, true)) throw new Invalid();
   return makeOperation(Object.freeze({
     kind: "walk", at, input, root: null, decls, result: input, right: undefined,
     second: Object.freeze({ at: edgesAt, input: edges }),

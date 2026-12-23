@@ -1,19 +1,15 @@
 // Preflight and initial passes for fixed read/probe acquisition.
 
 import {
-  bindKeys, buildQuestion, makePrefix, MAX_REQUEST_OCTETS, PrefixBudget, questionOctets,
+  bindKeys, buildQuestion, makePrefixIn, questionOctets,
   type ColumnPrefix, type Cutoff, type IndexName, type Request,
-} from "../request.ts";
-import { ExecutionLimit } from "../restricted.ts";
+} from "./request.ts";
+import { Budget } from "./budget.ts";
 import { isValue, setSize, type Value } from "../value.ts";
 import { snapshotRoster, type Lookup, type RosterEntry } from "./coverage.ts";
 import type { Snap } from "./demands.ts";
 import { snapshotResponse, type Supplied } from "./response.ts";
-import { LIMITS, Totals } from "./totals.ts";
 import { arrayLength } from "./host.ts";
-
-export const MAX_COLUMNS = LIMITS.demands;
-export const MAX_POSITIONS = LIMITS.demands;
 
 /** The slot's declared access. Batch access permits all seven indexes; indexed access excludes all. */
 export type Access = "indexed" | "batch";
@@ -58,7 +54,7 @@ function fn(value: unknown, what: string): (q: Request) => unknown {
   return value as (q: Request) => unknown;
 }
 
-export function readColumn(columns: readonly unknown[], j: number, at: bigint | null, budget: PrefixBudget,
+export function readColumn(columns: readonly unknown[], j: number, at: bigint | null, budget: Budget,
   answers: boolean): { readonly name: string; readonly prefix: ColumnPrefix; readonly route: Route } {
   if (!Object.hasOwn(columns, j)) throw new TypeError("a column is missing");
   const raw: unknown = columns[j];
@@ -66,7 +62,7 @@ export function readColumn(columns: readonly unknown[], j: number, at: bigint | 
   const column = raw as Record<string, unknown>;
   const name: unknown = column.name;
   if (typeof name !== "string" || !isWellFormed.call(name)) throw new TypeError("a column name must be well-formed Text");
-  const prefix = makePrefix(column, at, budget);
+  const prefix = makePrefixIn(column, at, budget);
   const pins = fn(column.pins, "pin function");
   const lookup = fn(column.lookup, "lookup") as unknown as Lookup;
   const answer = answers ? fn(column.answer, "answer function") : null;
@@ -89,16 +85,16 @@ export function distinctNames(names: readonly string[]): void {
   }
 }
 
-export function askPins(pins: (q: Request) => unknown, q: Request, totals: Totals) {
+export function askPins(pins: (q: Request) => unknown, q: Request, budget: Budget) {
   const roster: unknown = pins(q);
-  return snapshotRoster(roster, totals);
+  return snapshotRoster(roster, budget);
 }
 
-export function askAnswer(answer: (q: Request) => unknown, q: Request, totals: Totals): Supplied {
+export function askAnswer(answer: (q: Request) => unknown, q: Request, budget: Budget): Supplied {
   const reply: unknown = answer(q);
   if (typeof reply !== "object" || reply === null) throw new TypeError("a strict answer is an object with response and candidates");
   const fields = reply as Record<string, unknown>;
-  return snapshotResponse(fields.response, () => fields.candidates, totals);
+  return snapshotResponse(fields.response, () => fields.candidates, budget);
 }
 
 export interface Acquisition {
@@ -110,10 +106,9 @@ export interface Acquisition {
   readonly slot: readonly Column[];
 }
 
-export function prepare({ mode, index, keys, access, at, slot }: Acquisition) {
+export function prepare({ mode, index, keys, access, at, slot }: Acquisition, budget: Budget) {
   if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");
 
-  // The operation: mode, access, index and exact key schema, permitted index and clock shape.
   if (mode !== "probe" && mode !== "strict") throw new TypeError("the mode is probe or strict");
   if (access !== "indexed" && access !== "batch") throw new TypeError("the access is indexed or batch");
   const binding = bindKeys(index, keys);
@@ -121,18 +116,12 @@ export function prepare({ mode, index, keys, access, at, slot }: Acquisition) {
   if (index === "all" && access !== "batch") throw new TypeError("the all index needs batch access");
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
 
-  // The slot: its length, then the product, before any entry.
   if (!Array.isArray(slot)) throw new TypeError("the slot must be an array of columns");
   const c = arrayLength(slot);
-  if (c > MAX_COLUMNS) throw new ExecutionLimit(`a slot has more than ${MAX_COLUMNS} columns`);
   const k = setSize(keys);
-  if (k * c > MAX_POSITIONS) throw new ExecutionLimit(`an acquisition has more than ${MAX_POSITIONS} positions`);
+  budget.spendKeyColumns(Math.max(c, k * c));
   if (c === 0) throw new TypeError("a slot names at least one column");
-  const totals = new Totals(LIMITS);
-  totals.demands(k * c);
 
-  // Each own entry once, in slot order: name, coordinates, cutoffs and clock, then the functions.
-  const budget = new PrefixBudget();
   const names: string[] = [];
   const prefixes: ColumnPrefix[] = [];
   const routes: Route[] = [];
@@ -147,37 +136,35 @@ export function prepare({ mode, index, keys, access, at, slot }: Acquisition) {
   const questions: Request[] = [];
   for (let i = 0; i < k; i += 1) {
     for (let j = 0; j < c; j += 1) {
-      const octets = questionOctets(prefixes[j]!, binding, i);
-      if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
-      totals.octets(octets);
-      questions.push(buildQuestion(prefixes[j]!, binding, i));
+      const octets = questionOctets(prefixes[j]!, binding, i, budget);
+      budget.checkItemOctets(octets, "request");
+      budget.spendOutputOctets(octets, "acquisition questions");
+      questions.push(buildQuestion(prefixes[j]!, binding, i, budget));
     }
   }
 
-  return { names: Object.freeze(names), snaps: gather(mode, questions, routes, totals), totals };
+  return { names: Object.freeze(names), snaps: gather(mode, questions, routes, budget) };
 }
 
 function gather(
   mode: "probe" | "strict",
   requests: readonly Request[],
   routes: readonly Route[],
-  totals: Totals,
+  budget: Budget,
 ): readonly Snap[] {
   const c = routes.length;
   const count = requests.length;
-  // Pass 1: the caller's pins, once per position.
   const rosters = new Array<ReturnType<typeof snapshotRoster>>(count);
   for (let d = 0; d < count; d += 1) {
-    rosters[d] = askPins(routes[d % c]!.pins, requests[d]!, totals);
+    rosters[d] = askPins(routes[d % c]!.pins, requests[d]!, budget);
   }
 
-  // Pass 2: a strict answer once per position. A probe never reaches an answer function.
   const supplied = new Array<Supplied | null>(count).fill(null);
   if (mode === "strict") {
     for (let d = 0; d < count; d += 1) {
       const answer = routes[d % c]!.answer;
       if (answer === null) throw new TypeError("a strict column needs an answer function");
-      supplied[d] = askAnswer(answer, requests[d]!, totals);
+      supplied[d] = askAnswer(answer, requests[d]!, budget);
     }
   }
 

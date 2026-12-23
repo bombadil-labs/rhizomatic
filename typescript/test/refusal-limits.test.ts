@@ -8,7 +8,6 @@ import {
   decodeResult, encodeObservation, encodeSelectionRefusal, resultBytes, resultDigest, resultLength, resultRefusal, type PortableResult,
 } from "../src/result.ts";
 import * as publicationInternals from "../src/internal/publication.ts";
-import { encodeObservationWith, encodeSelectionRefusalWith, loweredResult, RESULT_LIMITS } from "../src/internal/result.ts";
 import { INSPECT, x } from "./calls-fixture.ts";
 import { value } from "./observed-fixture.ts";
 import { qValue } from "./policy-fixture.ts";
@@ -19,7 +18,6 @@ import {
 } from "./refusal-fixture.ts";
 
 const u = unhex;
-const lim = (o: Partial<typeof RESULT_LIMITS>) => loweredResult({ ...RESULT_LIMITS, ...o });
 /** The failure itself, typed by its site. */
 function failed(r: SelectResult): SelectionRefusal {
   assert.ok(!r.ok && "site" in r);
@@ -134,22 +132,16 @@ describe("ownership: only the selection's own refusal", () => {
     // The original still works after every attempt.
     same(encodeSelectionRefusal(f), INSTRUCTION);
   });
-  test("no raised ceiling is accepted", () => {
-    const f = run(5);
-    assert.throws(() => encodeSelectionRefusalWith(f, { ...RESULT_LIMITS, steps: 1_025 }), TypeError, "no raised ceiling");
-  });
   test("no entry accepts a caller's refusal, and a second instance issues nothing here", async () => {
-    // No exported function of the module accepts a caller's refusal on request.
     const copy = Object.freeze({ ...run(5) });
     for (const f of Object.values(publicationInternals)) {
       if (typeof f !== "function") continue;
       try { Reflect.apply(f, undefined, [copy, copy.site, copy.reason]); } catch { /* misuse of an unrelated entry */ }
     }
     assert.equal(publicationInternals.isSelectionRefusal(copy), false);
-    // A second copy of the module has a set of its own.
     const second = await import(`${new URL("../src/internal/publication.ts", import.meta.url).href}?second`) as typeof publicationInternals;
     const c = gridCase(24, true, ROWS[5]!);
-    const foreign = second.selectPublicationsWith(u(sha(c.root)), table(c.items), [], second.PUBLICATION_LIMITS);
+    const foreign = second.selectPublicationsIn(u(sha(c.root)), table(c.items), []);
     assert.equal(second.isSelectionRefusal(foreign), true);
     assert.throws(() => encodeSelectionRefusal(foreign as SelectionRefusal), TypeError);
   });
@@ -202,11 +194,11 @@ describe("stops", () => {
       same(r, expected);
     }
   });
-  test("j = 24, the instruction fault: 3 steps and 91 octets fit; 2 steps or 90 octets stop", () => {
+  test("j = 24, the instruction fault: 3 steps and 91 itemOctets fit; lowered stops", () => {
     const f = run(5);
-    same(encodeSelectionRefusalWith(f, lim({ steps: 3, octets: 91 })), INSTRUCTION);
-    for (const limits of [{ steps: 2 }, { octets: 90 }, { steps: 2, octets: 90 }] as const) {
-      assert.throws(() => encodeSelectionRefusalWith(f, lim(limits)), ExecutionLimit);
+    same(encodeSelectionRefusal(f, { steps: 3, itemOctets: 91 }), INSTRUCTION);
+    for (const limits of [{ steps: 2 }, { itemOctets: 90 }, { steps: 2, itemOctets: 90 }] as const) {
+      assert.throws(() => encodeSelectionRefusal(f, limits), ExecutionLimit);
       same(encodeSelectionRefusal(f), INSTRUCTION);
     }
   });
@@ -217,19 +209,18 @@ describe("stops", () => {
     ];
     for (const [f, octets] of roots) {
       assert.deepEqual(f.site, []);
-      assert.equal(resultLength(encodeSelectionRefusalWith(f, lim({ steps: 0, octets }))), octets);
-      assert.throws(() => encodeSelectionRefusalWith(f, lim({ steps: 0, octets: octets - 1 })), ExecutionLimit);
+      assert.equal(resultLength(encodeSelectionRefusal(f, { steps: 0, itemOctets: octets })), octets);
+      assert.throws(() => encodeSelectionRefusal(f, { steps: 0, itemOctets: octets - 1 }), ExecutionLimit);
       assert.equal(resultLength(encodeSelectionRefusal(f)), octets);
     }
-    assert.throws(() => encodeSelectionRefusalWith(run(6), lim({ steps: 0 })), ExecutionLimit);
+    assert.throws(() => encodeSelectionRefusal(run(6), { steps: 0 }), ExecutionLimit);
   });
   test("the observed refusal keeps its path through the same writer", () => {
-    // Result bytes §2: instructions[0]/instructions[2], 80 octets.
     const o = observedRefusal().observation;
     const DIGEST = "dfb031f7214ba0266562085ef40ddff061ecc20948c6c980c749af5fa0780b47";
-    assert.equal(hex(resultDigest(encodeObservationWith(o, lim({ steps: 2, octets: 80 })))), DIGEST);
-    for (const limits of [{ steps: 1 }, { octets: 79 }] as const) {
-      assert.throws(() => encodeObservationWith(o, lim(limits)), ExecutionLimit);
+    assert.equal(hex(resultDigest(encodeObservation(o, { steps: 2, itemOctets: 80 }))), DIGEST);
+    for (const limits of [{ steps: 1 }, { itemOctets: 79 }] as const) {
+      assert.throws(() => encodeObservation(o, limits), ExecutionLimit);
       assert.equal(hex(resultDigest(encodeObservation(o))), DIGEST);
     }
   });

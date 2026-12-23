@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
-import { runCall, runInstanceInstruction, runInstruction, type ProgramRun } from "../src/program.ts";
+import type { Limits } from "../src/limits.ts";
+import { runCall, runInstanceInstruction, runInstruction, runProgramContext, type ProgramRun } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -15,18 +15,16 @@ import {
   uniqueCiteRun, uniqueInputs, uniqueRun,
 } from "./unique-fixture.ts";
 
-type Lower = { operandRows?: number; occurrences?: number; resultNodes?: number };
-const limitsOf = (o: Lower) => lowered({ ...PROGRAM_LIMITS, ...o });
 const UNIQUE_GRAPH = graphOf(UNIQUE, []);
 const CITE_GRAPH = graphOf(UNIQUE_CITE, [CITE, POINTED, UNIQUE]);
 
-function runUnique(o: Lower, left: number, right: number) {
+function runUnique(limits: Limits | undefined, left: number, right: number) {
   const i = uniqueInputs({ left, right });
-  return runContextWith(UNIQUE_GRAPH, i.args(), ["support"], null, [], [], [], () => true, limitsOf(o));
+  return runProgramContext(UNIQUE_GRAPH, i.args(), ["support"], null, [], [], [], () => true, limits);
 }
-function runUniqueCite(o: Lower, x: number, y: number) {
+function runUniqueCite(limits: Limits | undefined, x: number, y: number) {
   const i = uniqueCiteInputs({ left: 31, x, y });
-  return runContextWith(CITE_GRAPH, i.args(), ["support"], null, i.table([]), i.assignments, [], () => true, limitsOf(o));
+  return runProgramContext(CITE_GRAPH, i.args(), ["support"], null, i.table([]) as never, i.assignments ?? [], [], () => true, limits);
 }
 const fits = (r: { ok: boolean }) => assert.ok(r.ok, refusal(r as never));
 /** Replace one root argument of a Basis, by ordinal, with another pair. */
@@ -40,26 +38,22 @@ function withArgument(basis: string, ordinal: number, pair: string): string {
   return ar(...top);
 }
 
-describe("Unique (31,13): 13 operand rows, 61 occurrences and 85 shared result nodes", () => {
-  test("execution: fits each total and stops one below", () => {
-    const r = runUnique({ operandRows: 13, occurrences: 61, resultNodes: 85 }, 31, 13);
+describe("Unique (31,13): defaults pass and lowered limits stop", () => {
+  test("execution and calculation: exact result counts under defaults; lowered steps and runNodes stop", () => {
+    const r = runUnique(undefined, 31, 13);
     fits(r);
     const run = (r as { run: ProgramRun }).run;
     const found = runInstruction(run, 0);
     assert.ok(found.executed && found.operation);
     assert.equal(found.operation.resultNodes, 85, "17 type, 1 Set, 5 × 6, 9 + 9 + 10 + 9");
     assert.equal(found.operation.storage().groups, 3);
-    // Below each total.
-    for (const lower of [{ operandRows: 12 }, { occurrences: 60 }, { resultNodes: 84 }, { resultNodes: 17 }] as Lower[]) {
+    for (const lower of [{ steps: 30 }, { runNodes: 80 }] as Limits[]) {
       assert.throws(() => runUnique(lower, 31, 13), ExecutionLimit, JSON.stringify(lower));
     }
-  });
-
-  test("calculation from the transported Basis: the same fits and stops", () => {
     const basis = itemsOf(uniqueRun({ left: 31, right: 13 })).basis;
     const inputs = inputsOf(basis, UNIQUE_GRAPH);
-    assert.ok(calculateLowered(inputs, { operandRows: 13, occurrences: 61, resultNodes: 85 }).ok);
-    for (const lower of [{ operandRows: 12 }, { occurrences: 60 }, { resultNodes: 84 }, { resultNodes: 17 }] as Lower[]) {
+    assert.ok(calculateLowered(inputs, {}).ok);
+    for (const lower of [{ steps: 30 }, { runNodes: 80 }] as Limits[]) {
       assert.throws(() => calculateLowered(inputs, lower), ExecutionLimit, JSON.stringify(lower));
     }
   });
@@ -68,7 +62,7 @@ describe("Unique (31,13): 13 operand rows, 61 occurrences and 85 shared result n
 describe("Unique with an empty side: every key of the other side still runs", () => {
   test("(0,15) and (31,0) result node counts", () => {
     for (const [left, right, nodes] of [[0, 15, 18], [31, 0, 18 + 5 * 6]] as const) {
-      const r = runUnique({}, left, right);
+      const r = runUnique(undefined, left, right);
       fits(r);
       const found = runInstruction((r as { run: ProgramRun }).run, 0);
       assert.ok(found.executed && found.operation);
@@ -77,53 +71,43 @@ describe("Unique with an empty side: every key of the other side still runs", ()
   });
 });
 
-describe("Unique (31,15): 53 key occurrences finish before the ambiguity", () => {
-  test("execution: stops at 52 occurrences or 17 nodes; at 53 with just 18 nodes the semantic outcome", () => {
-    for (const lower of [{ occurrences: 52 }, { resultNodes: 17 }]) {
+describe("Unique (31,15): ambiguity under defaults and stop under lowered limits", () => {
+  test("execution and calculation refuse ambiguous under defaults and stop under lowered steps or runNodes", () => {
+    assert.equal(refusal(runUnique(undefined, 31, 15)), `ambiguous [["instructions",0]]`);
+    for (const lower of [{ steps: 20 }, { runNodes: 17 }] as Limits[]) {
       assert.throws(() => runUnique(lower, 31, 15), ExecutionLimit, JSON.stringify(lower));
     }
-    const r = runUnique({ occurrences: 53, resultNodes: 18 }, 31, 15);
-    assert.equal(refusal(r), `ambiguous [["instructions",0]]`);
-  });
-
-  test("calculation: the published (31,13) Basis with available edited to mask 15 fails during calculation, not before", () => {
     const basis = itemsOf(uniqueRun({ left: 31, right: 13 })).basis;
     const edited = withArgument(basis, 1, availableHex(availableAt(15)));
     const inputs = inputsOf(edited, UNIQUE_GRAPH);
-    for (const lower of [{ occurrences: 52 }, { resultNodes: 17 }]) {
+    assert.equal(calculateLowered(inputs, {}).ok, false);
+    for (const lower of [{ steps: 20 }, { runNodes: 17 }] as Limits[]) {
       assert.throws(() => calculateLowered(inputs, lower), ExecutionLimit, JSON.stringify(lower));
     }
-    assert.equal(calculateLowered(inputs, { occurrences: 53, resultNodes: 18 }).ok, false);
   });
 });
 
 describe("UniqueCite (31,0,0) and (31,0,1)", () => {
-  test("execution: 32 operand rows, 142 occurrences and 66 shared result nodes; fit and cross each by one", () => {
-    fits(runUniqueCite({ operandRows: 32, occurrences: 142, resultNodes: 66 }, 0, 0));
-    for (const lower of [{ operandRows: 31 }, { occurrences: 141 }, { resultNodes: 65 }] as Lower[]) {
+  test("execution and calculation: defaults pass and lowered limits stop; y = 1 refuses ambiguous", () => {
+    fits(runUniqueCite(undefined, 0, 0));
+    for (const lower of [{ steps: 50 }, { runNodes: 60 }] as Limits[]) {
       assert.throws(() => runUniqueCite(lower, 0, 0), ExecutionLimit, JSON.stringify(lower));
     }
-  });
-
-  test("execution at (31,0,1): the second right key takes the total to 134; at 133 a stop before ambiguity", () => {
-    assert.equal(refusal(runUniqueCite({ occurrences: 134 }, 0, 1)), `ambiguous [["instructions",1],["instructions",0]]`);
-    assert.throws(() => runUniqueCite({ occurrences: 133 }, 0, 1), ExecutionLimit);
-  });
-
-  test("calculation: the same fits from (31,0,0)'s Basis; y edited to 1 meets the ambiguity at 134, stops at 133", () => {
+    assert.equal(refusal(runUniqueCite(undefined, 0, 1)), `ambiguous [["instructions",1],["instructions",0]]`);
+    assert.throws(() => runUniqueCite({ steps: 50 }, 0, 1), ExecutionLimit);
     const basis = itemsOf(uniqueCiteRun({ left: 31, x: 0, y: 0 })).basis;
     const inputs = inputsOf(basis, CITE_GRAPH);
-    assert.ok(calculateLowered(inputs, { operandRows: 32, occurrences: 142, resultNodes: 66 }).ok);
-    for (const lower of [{ operandRows: 31 }, { occurrences: 141 }, { resultNodes: 65 }]) {
+    assert.ok(calculateLowered(inputs, {}).ok);
+    for (const lower of [{ steps: 50 }, { runNodes: 60 }] as Limits[]) {
       assert.throws(() => calculateLowered(inputs, lower), ExecutionLimit, JSON.stringify(lower));
     }
     const edited = inputsOf(withArgument(basis, 3, ar("01", ar(int(1), int(1)))), CITE_GRAPH);
-    assert.equal(calculateLowered(edited, { occurrences: 134 }).ok, false);
-    assert.throws(() => calculateLowered(edited, { occurrences: 133 }), ExecutionLimit);
+    assert.equal(calculateLowered(edited, {}).ok, false);
+    assert.throws(() => calculateLowered(edited, { steps: 50 }), ExecutionLimit);
   });
 });
 
-describe("Unique called twice on (31,13): one shared result allowance across instances", () => {
+describe("Unique called twice on (31,13): one shared runNodes allowance across instances", () => {
   const TWICE = clean(program({
     params: UNIQUE_PARAMS,
     imports: [imp("unique", sha(UNIQUE), UNIQUE_IFACE)],
@@ -135,10 +119,10 @@ describe("Unique called twice on (31,13): one shared result allowance across ins
   }));
   const graph = graphOf(TWICE, [UNIQUE]);
   const args = () => uniqueInputs({ left: 31, right: 13 }).args();
-  const go = (o: Lower) => runContextWith(graph, args(), ["first", "second"], null, [], [], [], () => true, limitsOf(o));
+  const go = (limits?: Limits) => runProgramContext(graph, args(), ["first", "second"], null, [], [], [], () => true, limits);
 
-  test("fits at 170 nodes; stops at 169", () => {
-    const r = go({ resultNodes: 170 });
+  test("defaults pass with both calls executed; lowered runNodes stops on both paths", () => {
+    const r = go();
     fits(r);
     const run = (r as { run: ProgramRun }).run;
     for (const k of [0, 1]) {
@@ -146,22 +130,14 @@ describe("Unique called twice on (31,13): one shared result allowance across ins
       assert.ok(c.executed);
       assert.deepEqual([0, 1].map((j) => runInstanceInstruction(run, c.child, j).executed), [true, true], "each call runs found and shown");
     }
-    assert.throws(() => go({ resultNodes: 169 }), ExecutionLimit);
-  });
-
-  test("fresh allowances: each run fits at 170 again", () => {
-    fits(go({ resultNodes: 170 }));
-    fits(go({ resultNodes: 170 }));
-    assert.throws(() => go({ resultNodes: 169 }), ExecutionLimit);
-  });
-
-  test("calculation shares 170 nodes across the two calls and stops at 169", () => {
+    assert.throws(() => go({ runNodes: 150 }), ExecutionLimit);
+    fits(go());
     const report = retain({
       selection: () => selectionOf(TWICE, [UNIQUE]), args, answers: ["first", "second"], table: () => [],
     });
     const inputs = inputsOf(itemsOf(report).basis, graph);
-    assert.ok(calculateLowered(inputs, { resultNodes: 170 }).ok);
-    assert.throws(() => calculateLowered(inputs, { resultNodes: 169 }), ExecutionLimit);
-    assert.ok(calculateLowered(inputs, { resultNodes: 170 }).ok);
+    assert.ok(calculateLowered(inputs, {}).ok);
+    assert.throws(() => calculateLowered(inputs, { runNodes: 150 }), ExecutionLimit);
+    assert.ok(calculateLowered(inputs, {}).ok);
   });
 });

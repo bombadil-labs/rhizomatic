@@ -1,13 +1,13 @@
 // Portable comparisons of declared support: spec/alg2/10-observations.md §4 and 12-result-bytes.md §§3–4.
 
 import { sha256 } from "../assertion.ts";
-import { equal, ExecutionLimit, Reader } from "../restricted.ts";
+import { equal, Reader } from "../restricted.ts";
 import type { Value, ValueType } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { labelOrder } from "./value/bytes.ts";
 import {
   computeSupportDelta, readSupportChanges, supportDeltaSet, supportDeltaTypes, type SupportComputed, type SupportDelta,
 } from "./value/support.ts";
-import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
 import {
   readRefusal, siteFits, isPortableResult, resultDigest, resultField, resultFields, resultForm, resultRefusal, type PortableResult, type ResultReason,
   type ResultSite,
@@ -15,19 +15,6 @@ import {
 import { headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
 import { sameOctets, suppliedView } from "./octets.ts";
 import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
-import { lowerLimits } from "./host.ts";
-
-export interface SupportLimits {
-  readonly octets: number;
-  readonly steps: number;
-}
-
-export const SUPPORT_LIMITS: SupportLimits = Object.freeze({ octets: 16_777_216, steps: 1_024 });
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredSupport(limits: unknown): SupportLimits {
-  return lowerLimits(SUPPORT_LIMITS, limits);
-}
 
 /** The six change relations in wire order. */
 export const SUPPORT_CHANGES = Object.freeze([
@@ -175,10 +162,10 @@ function pinOf(x: unknown, what: string): Uint8Array {
 }
 
 /** Well-formed host Text: its UTF-8 length, bounded by its UTF-16 length before it is measured. */
-function textOf(x: unknown, what: string, limit: number): number {
+function textOf(x: unknown, what: string, budget: Budget): number {
   if (typeof x !== "string") throw new TypeError(`${what} must be a string`);
   // UTF-8 never takes fewer octets than UTF-16 code units.
-  if (x.length > limit) throw new ExecutionLimit(`a support report exceeds ${limit} octets`);
+  budget.checkItemOctets(x.length, "support report");
   if (!x.isWellFormed()) throw new TypeError(`${what} is not well-formed Unicode`);
   return Buffer.byteLength(x, "utf8");
 }
@@ -191,17 +178,17 @@ interface Side {
   readonly octets: readonly [number, number, number];
 }
 
-function sideOf(input: unknown, what: string, limits: SupportLimits): Side {
+function sideOf(input: unknown, what: string, budget: Budget): Side {
   if (typeof input !== "object" || input === null) throw new TypeError(`${what} must be an object`);
   const x = input as Record<string, unknown>;
   // Each property is read once, in this order; each pin's octets are taken when read.
   const expectedPin = pinOf(x.expectedPin, `${what}'s expected pin`);
   const verdictLabel: unknown = x.verdictLabel;
-  const nv = textOf(verdictLabel, `${what}'s verdict label`, limits.octets);
+  const nv = textOf(verdictLabel, `${what}'s verdict label`, budget);
   const supportLabel: unknown = x.supportLabel;
-  const ns = textOf(supportLabel, `${what}'s support label`, limits.octets);
+  const ns = textOf(supportLabel, `${what}'s support label`, budget);
   const unit: unknown = x.unit;
-  const nu = textOf(unit, `${what}'s unit`, limits.octets);
+  const nu = textOf(unit, `${what}'s unit`, budget);
   const actual: unknown = x.actualPin;
   const actualPin = actual === null ? null : pinOf(actual, `${what}'s actual pin`);
   const o: unknown = x.observation;
@@ -214,7 +201,7 @@ function sideOf(input: unknown, what: string, limits: SupportLimits): Side {
     const form = resultForm(o);
     if (form === "refusal") {
       const { reason, site } = resultRefusal(o);
-      if (site.length > limits.steps) throw new ExecutionLimit(`a refusal site exceeds ${limits.steps} steps`);
+      budget.step(site.length);
       const frozen: ResultSite = Object.freeze(site.map((step) => Object.freeze(step)));
       if (!siteFits(reason, frozen)) throw new Error("a portable refusal has a site outside 12 §1");
       observation = Object.freeze({ form, reason, site: frozen });
@@ -249,10 +236,9 @@ function lookup(result: PortableResult, label: string): Value | null {
   return null;
 }
 
-export function compareSupportWith(before: unknown, after: unknown, requested: SupportLimits): SupportReport {
-  const limits = loweredSupport(requested);
-  const b = sideOf(before, "before", limits);
-  const a = sideOf(after, "after", limits);
+export function compareSupportIn(before: unknown, after: unknown, budget: Budget = new Budget()): SupportReport {
+  const b = sideOf(before, "before", budget);
+  const a = sideOf(after, "after", budget);
   let outcome: SupportOutcome;
   let computed: SupportComputed | null = null;
   if (b.result === null || a.result === null) {
@@ -271,7 +257,7 @@ export function compareSupportWith(before: unknown, after: unknown, requested: S
       b.record.unit === "" || b.record.unit !== a.record.unit) {
       outcome = "incompatible-comparison";
     } else {
-      computed = computeSupportDelta(fields[0]!, fields[1]!, fields[2]!, fields[3]!);
+      computed = computeSupportDelta(fields[0]!, fields[1]!, fields[2]!, fields[3]!, budget);
       outcome = computed === null ? "incompatible-comparison" : "changes";
     }
   }
@@ -290,11 +276,11 @@ export function compareSupportWith(before: unknown, after: unknown, requested: S
   let size = 1 + stringSize(DOMAIN.length) + 1 + stringSize(PROFILE.length);
   for (const s of [b, a]) {
     size += sideSize(s);
-    if (size > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
+    budget.checkItemOctets(size, "support report");
   }
   if (outcome !== "changes") size += 1 + stringSize(outcome.length);
-  if (size > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
-  const bytes = computed === null ? new Uint8Array(size) : computed.write(size, limits.octets);
+  budget.checkItemOctets(size, "support report");
+  const bytes = computed === null ? new Uint8Array(size) : computed.write(size, budget);
   const out = new ItemWriter(bytes);
   out.head(4, 6);
   out.text(DOMAIN, DOMAIN.length);
@@ -342,18 +328,16 @@ function seal(bytes: Uint8Array, before: SupportSide, after: SupportSide, outcom
   return constructReport(Object.freeze({ bytes, digest: sha256(bytes), before, after, outcome, delta }));
 }
 
-export function decodeSupportWith(
+export function decodeSupportIn(
   bytes: unknown,
   expected: unknown,
-  requested: SupportLimits,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): DecodeSupport {
-  const limits = loweredSupport(requested);
   const input = itemInput(bytes, expected);
-  if (input.item.length > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
+  budget.checkItemOctets(input.item.length, "support report");
   const owned = snapshotItem(input);
   const item = owned.item;
-  const read = readReport(item, limits, fractions);
+  const read = readReport(item, budget);
   if (read.ok === false) return read;
   const digest = checkedDigest(owned);
   if (digest === null) return { ok: false, reason: "address-mismatch" };
@@ -368,7 +352,7 @@ const REFUSED = refusals("invalid-comparison");
 const INVALID = REFUSED.invalid;
 
 /** One side record, or null on any violation of 12 §3. Each pin and digest read is a 32-octet copy. */
-function readSide(r: Reader, limits: SupportLimits): SupportSide | null {
+function readSide(r: Reader, budget: Budget): SupportSide | null {
   if (r.arrayHead() !== 6) return null;
   const expectedPin = r.fixed();
   if (expectedPin === null) return null;
@@ -394,7 +378,7 @@ function readSide(r: Reader, limits: SupportLimits): SupportSide | null {
     observation = Object.freeze({ form, digest });
   } else if (form === "refusal") {
     if (arity !== 3) return null;
-    const refusal = readRefusal(r, limits.steps);
+    const refusal = readRefusal(r, budget);
     if (refusal === null) return null;
     observation = Object.freeze({ form, ...refusal });
   } else if (form !== null && (STATUSES as readonly string[]).includes(form)) {
@@ -408,14 +392,14 @@ function readSide(r: Reader, limits: SupportLimits): SupportSide | null {
 
 const success = (s: SupportSide) => s.observation.form === "answer" || s.observation.form === "candidates";
 
-function readReport(item: Uint8Array, limits: SupportLimits, fractions: FractionBudget): Read {
+function readReport(item: Uint8Array, budget: Budget): Read {
   const opened = openDomain(item, DOMAIN, REFUSED);
   if (!opened.ok) return opened;
   const { count, reader: r } = opened;
   if (count !== 6) return INVALID;
-  const before = readSide(r, limits);
+  const before = readSide(r, budget);
   if (before === null) return INVALID;
-  const after = readSide(r, limits);
+  const after = readSide(r, budget);
   if (after === null) return INVALID;
   // The outcome form against the two side records, before any set payload.
   const at = r.position;
@@ -432,7 +416,7 @@ function readReport(item: Uint8Array, limits: SupportLimits, fractions: Fraction
   else return INVALID;
   let delta: SupportDelta | null = null;
   if (outcome === "changes") {
-    const changes = readSupportChanges(item, at, fractions);
+    const changes = readSupportChanges(item, at, budget);
     if (changes === null) return INVALID;
     if (changes.end !== item.length) throw new Error("a framed report was not fully consumed");
     delta = changes.delta;

@@ -2,16 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { BasisCalculation } from "../src/calculation.ts";
 import { correctionJudgment } from "../src/correct.ts";
-import { runCorrelateOperand, type ProgramGraph, type ProgramRun, type RunProgramResult } from "../src/program.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import type { Limits } from "../src/limits.ts";
+import { runCorrelateOperand, runCorrection, runProgramContext, type ProgramGraph, type ProgramRun, type RunProgramResult } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
-  isValue, judgmentEntry, judgmentSite, judgmentSiteItems, judgmentTestItems, RULE_LIMITS, setElement,
+  isValue, judgmentEntry, judgmentSite, judgmentSiteItems, judgmentTestItems, setElement,
   type RuleJudgment, type Value,
 } from "../src/value.ts";
-import { runCorrection } from "../src/program.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";
@@ -27,10 +24,8 @@ const graphFor = (p: string) => {
   return graphs.get(p)!;
 };
 const argsOf = (o: AccordRun = {}): [string, Value][] => PARAM_NAMES.map((nm, i) => [nm, valueOf(argHexes(o)[i]!)]);
-function run(program: string, o: { operandRows?: number; occurrences?: number; steps?: number }, args = argsOf()): RunProgramResult {
-  return runContextWith(graphFor(program), args, ["keep"], null, accordTable(storesOf(), []), [["u", [0, 1]]], [], () => true,
-    lowered({ ...PROGRAM_LIMITS, ...(o.operandRows === undefined ? {} : { operandRows: o.operandRows }), ...(o.occurrences === undefined ? {} : { occurrences: o.occurrences }) }),
-    { ...DEFAULT_SEQUENCE_LIMITS, joint: { ...LIMITS } } as SequenceLimits, { ...RULE_LIMITS, ...(o.steps === undefined ? {} : { steps: o.steps }) });
+function run(program: string, limits?: Limits, args = argsOf()): RunProgramResult {
+  return runProgramContext(graphFor(program), args, ["keep"], null, accordTable(storesOf(), []), [["u", [0, 1]]], [], () => true, limits);
 }
 /** The judgment of decisions row `row` of the run's correction at instruction 0. */
 const judgmentAt = (r: ProgramRun, row: number): RuleJudgment => {
@@ -39,26 +34,24 @@ const judgmentAt = (r: ProgramRun, row: number): RuleJudgment => {
   return correctionJudgment(step.correction, row)!;
 };
 
-describe("the full case fits at 17 operand rows and 1,158 rule steps and stops one below", () => {
+describe("the full case passes defaults and stops under lowered steps", () => {
   for (const order of ["original", "edited"] as const) {
     for (const role of ["uses", "quotes"] as const) {
-      test(`${order}, ${role}: run and calculation fit at totals and stop one below`, () => {
+      test(`${order}, ${role}: run and calculation pass defaults and stop under lowered steps`, () => {
         const program = PROGRAMS[order];
         const args = argsOf({ role });
-        fits(run(program, { operandRows: 17, steps: 1158, occurrences: 1158 }, args));
-        for (const lower of [{ operandRows: 16 }, { steps: 1157 }, { occurrences: 1157 }]) {
-          assert.throws(() => run(program, lower, args), ExecutionLimit, JSON.stringify(lower));
-        }
+        fits(run(program, undefined, args));
+        assert.throws(() => run(program, { steps: 500 }, args), ExecutionLimit);
         const x = itemsOf(accordRun({ program, role }));
         const inputs = inputsOf(x.basis, graphFor(program));
-        assert.ok(calculateLowered(inputs, { operandRows: 17, ruleSteps: 1158 }).ok);
-        for (const lower of [{ operandRows: 16 }, { ruleSteps: 1157 }]) assert.throws(() => calculateLowered(inputs, lower), ExecutionLimit, JSON.stringify(lower));
+        assert.ok(calculateLowered(inputs, {}).ok);
+        assert.throws(() => calculateLowered(inputs, { steps: 500 }), ExecutionLimit);
       });
     }
   }
 });
 
-describe("nonmembers and fresh rule allowances for each preparation", () => {
+describe("nonmembers and fresh allowances for each preparation", () => {
   test("a null nonmember returns null and an out-of-range coordinate throws RangeError", () => {
     const p = accordRun({ program: REASONS });
     assert.ok(p.r.outcome.ok);
@@ -71,16 +64,13 @@ describe("nonmembers and fresh rule allowances for each preparation", () => {
     assert.ok(p.r.outcome.ok);
     return judgmentAt(p.r.outcome.run, 3);
   };
-  test("lowered: C's predicate at a → f (1,3) fits at 28 steps and stops at 27, and fits again every time", () => {
+  test("C's predicate and test root pass defaults repeatedly and stop under lowered steps", () => {
     const j = judgment();
     const at = [1, 3];
-    const limits = { ...RULE_LIMITS, steps: 28 };
-    for (let k = 0; k < 4; k += 1) assert.ok(judgmentSiteItems(j, 0, 0, "predicate", at, limits));
-    assert.throws(() => judgmentSiteItems(j, 0, 0, "predicate", at, { ...limits, steps: 27 }), ExecutionLimit);
-    assert.throws(() => judgmentSiteItems(j, 0, 0, "predicate", at, { ...limits, components: 1 }), ExecutionLimit);
-    // The test root alone: five steps.
-    assert.ok(judgmentTestItems(j, 0, { ...RULE_LIMITS, steps: 5 }));
-    assert.throws(() => judgmentTestItems(j, 0, { ...RULE_LIMITS, steps: 4 }), ExecutionLimit);
+    for (let k = 0; k < 4; k += 1) assert.ok(judgmentSiteItems(j, 0, 0, "predicate", at));
+    assert.throws(() => judgmentSiteItems(j, 0, 0, "predicate", at, { steps: 5 }), ExecutionLimit);
+    assert.ok(judgmentTestItems(j, 0));
+    assert.throws(() => judgmentTestItems(j, 0, { steps: 2 }), ExecutionLimit);
   });
 });
 

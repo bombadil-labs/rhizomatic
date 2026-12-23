@@ -2,14 +2,13 @@
 
 import type { Qualification } from "../../evidence.ts";
 import type { Request } from "../../request.ts";
+import { Budget } from "../budget.ts";
 import {
   type Disposition, type Encountered, type Entry, type Lookup, traverse,
 } from "../coverage.ts";
-import type { FractionBudget } from "../fractions.ts";
 import {
   type Accepted, check, decodeCandidates, type Supplied,
 } from "../response.ts";
-import type { Totals } from "../totals.ts";
 import { constructCoverage, type Coverage, inspectCoverage } from "./coverage.ts";
 import { constructResponse, type IndividualResponse } from "./response.ts";
 
@@ -33,10 +32,9 @@ export function decideAt(
   entries: readonly Entry[],
   lookup: Lookup,
   symbolic: ((ref: Uint8Array) => Uint8Array) | null,
-  totals: Totals,
-  fractions: FractionBudget,
+  budget: Budget,
 ): { readonly coverage: Position["coverage"]; readonly encountered: readonly Encountered[] } {
-  const decision = traverse(request, entries, lookup, symbolic, totals, fractions);
+  const decision = traverse(request, entries, lookup, symbolic, budget);
   if (decision.kind !== "decided") return { coverage: { ok: false, reason: decision.kind }, encountered: decision.encountered };
   const { disposition, qualification } = decision.state;
   const handle = symbolic === null ? constructCoverage(decision.state) : null;
@@ -48,11 +46,11 @@ export function checkAt(
   request: Request,
   coverage: Position["coverage"],
   supplied: Supplied,
-  fractions: FractionBudget,
+  budget: Budget,
 ): { readonly accepted: readonly Accepted[]; readonly response: NonNullable<Position["response"]> } {
-  const accepted = decodeCandidates(supplied.copies, fractions);
+  const accepted = decodeCandidates(supplied.copies, budget);
   if (!coverage.ok || coverage.coverage === null) return { accepted, response: { ok: false, reason: "incomplete" } };
-  const checked = check(request, coverage.coverage, inspectCoverage(coverage.coverage), supplied.input, accepted, null, fractions);
+  const checked = check(request, coverage.coverage, inspectCoverage(coverage.coverage), supplied.input, accepted, null, budget);
   if (checked.kind !== "checked") return { accepted, response: { ok: false, reason: checked.kind } };
   return { accepted, response: { ok: true, response: constructResponse(checked.state) } };
 }

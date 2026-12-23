@@ -13,8 +13,6 @@ import { pairValue } from "./root-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
 import { A_REF_KEY_FLIP, EMPTY_ARG, nineRootWith } from "./reproduce-cases.ts";
 import { answersOf, collection, heldOf, nothing, verifyClaim, type Held, type Verify } from "./reproduce-fixture.ts";
-import { DEFAULT_SEQUENCE_LIMITS } from "../src/internal/limits.ts";
-import { LIMITS as JOINT } from "../src/internal/totals.ts";
 import { ar, bs, clean, tx } from "./hand.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 
@@ -263,9 +261,8 @@ describe("probes: proofs, extras and the final comparisons", () => {
 
 describe("probes: totals, meters, keys and the ordinary entry", () => {
   test("probe: reset joint totals inside a correction", () => {
-    const joint = (candidates: number) => ({ sequence: { ...DEFAULT_SEQUENCE_LIMITS, joint: { ...JOINT, candidates } } });
-    assert.equal(withdraw(ONE(), "replay", { limits: joint(99) }).r.ok, true);
-    assert.throws(() => withdraw(ONE(), "replay", { limits: joint(98) }), ExecutionLimit);
+    assert.equal(withdraw(ONE(), "replay").r.ok, true);
+    assert.throws(() => withdraw(ONE(), "replay", { limits: { candidates: 50 } }), ExecutionLimit);
   });
   test("probe: allow the ordinary entry to retain Answer", () => {
     const o = rInputs(rColumn("L"));

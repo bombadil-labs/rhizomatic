@@ -1,6 +1,7 @@
 // AT JSON record carriage for one member: spec/alg2/17-at-records.md §§1–3 and 5.
 
 import { ExecutionLimit, stableBytes } from "./restricted.ts";
+import { resolveLimits, type Limits } from "./internal/budget.ts";
 import {
   blobRecord,
   boundedView,
@@ -44,8 +45,8 @@ const table = (alphabet: string): Int8Array => {
 const BASE64_VALUES = table(BASE64);
 const BASE32_VALUES = table(BASE32);
 
-export function prepareJsonRecord(member: Uint8Array): JsonPrepareResult {
-  const { result, bytes } = prepareOwned(member);
+export function prepareJsonRecord(member: Uint8Array, limits?: Limits): JsonPrepareResult {
+  const { result, bytes } = prepareOwned(member, limits);
   if (!result.ok) return result;
   let text: string;
   if (result.blob === null) {
@@ -61,12 +62,14 @@ export function prepareJsonRecord(member: Uint8Array): JsonPrepareResult {
   return { ...result, json };
 }
 
-export function checkJsonCarrier(delivery: JsonDelivery): CarrierResult {
+export function checkJsonCarrier(delivery: JsonDelivery, limits?: Limits): CarrierResult {
+  const resolved = resolveLimits(limits);
   const input = takeDelivery(delivery);
   if (!validLocation(input)) return { ok: false, reason: "invalid-location" };
-  const view = boundedView(input.record, 0, MAX_JSON);
+  const maxJson = Math.min(MAX_JSON, resolved.itemOctets);
+  const view = boundedView(input.record, 0, maxJson);
   if (!view) {
-    throw new ExecutionLimit(`an AT JSON record above the local ceiling of ${MAX_JSON} octets`);
+    throw new ExecutionLimit(`an AT JSON record above the local ceiling of ${maxJson} octets`);
   }
   const json = stableBytes(view);
   const record = recordFromJson(json);
@@ -75,8 +78,9 @@ export function checkJsonCarrier(delivery: JsonDelivery): CarrierResult {
 }
 
 /** checkJsonCarrier once, then 16 §2 inspection, exactly as inspectDelivery. */
-export function inspectJsonDelivery(delivery: JsonDelivery): DeliveryResult {
-  return inspectCarried(checkJsonCarrier(delivery));
+export function inspectJsonDelivery(delivery: JsonDelivery, limits?: Limits): DeliveryResult {
+  const resolved = resolveLimits(limits);
+  return inspectCarried(checkJsonCarrier(delivery, resolved), resolved);
 }
 
 /** Any fault in the JSON value. Caught once, at the top. */

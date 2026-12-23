@@ -1,11 +1,10 @@
 // Caller run inputs, assignments, restrictions and hooks: spec/alg2/09-programs.md §§3–5.
 
 import { isUint8Array } from "node:util/types";
-import { type ColumnPrefix, makePrefix, PrefixBudget } from "../../request.ts";
-import { ExecutionLimit } from "../../restricted.ts";
 import type { Value } from "../../value.ts";
 import { distinctNames } from "../acquire.ts";
-import type { ProgramLimits } from "./limits.ts";
+import { Budget } from "../budget.ts";
+import { type ColumnPrefix, makePrefixIn } from "../request.ts";
 
 export function arrayLength(array: readonly unknown[]): number {
   const n: unknown = array.length;
@@ -14,10 +13,10 @@ export function arrayLength(array: readonly unknown[]): number {
 }
 
 /** Own entries of a host array, each read once. A hole or inherited entry throws TypeError. */
-export function* ownEntries(array: unknown, limit: number, what: string): Generator<unknown> {
+export function* ownEntries(array: unknown, budget: Budget, what: string): Generator<unknown> {
   if (!Array.isArray(array)) throw new TypeError(`${what} must be an array`);
   const n = arrayLength(array);
-  if (n > limit) throw new ExecutionLimit(`${what} exceeds ${limit} entries`);
+  budget.step(n);
   for (let i = 0; i < n; i += 1) {
     if (!Object.hasOwn(array, i)) throw new TypeError(`${what} has a missing entry`);
     yield array[i];
@@ -142,11 +141,10 @@ export interface Assigned {
   readonly columns: readonly number[];
 }
 
-export function snapshotAssignments(assignments: unknown, width: number, limits: ProgramLimits): Assigned[] {
+export function snapshotAssignments(assignments: unknown, width: number, budget: Budget): Assigned[] {
   if (!Array.isArray(assignments)) throw new TypeError("the assignments must be an array");
   const n = arrayLength(assignments);
-  if (n > limits.assignments) throw new ExecutionLimit(`a run exceeds ${limits.assignments} root assignments`);
-  let members = 0;
+  budget.step(n);
   const out: Assigned[] = [];
   for (let i = 0; i < n; i += 1) {
     if (!Object.hasOwn(assignments, i)) throw new TypeError("the assignments have a missing entry");
@@ -163,10 +161,9 @@ export function snapshotAssignments(assignments: unknown, width: number, limits:
     const flat: number[] = [];
     const active = new Set<object>();
     const walk = (array: readonly unknown[], level: number): void => {
-      if (level > limits.depth) throw new ExecutionLimit(`a union exceeds ${limits.depth} levels`);
+      budget.checkDepth(level, "union");
       const length = arrayLength(array);
-      if (length > limits.members - members) throw new ExecutionLimit(`a run exceeds ${limits.members} union members`);
-      members += length;
+      budget.step(length);
       if (length === 0) invalid = true;
       active.add(array);
       for (let j = 0; j < length; j += 1) {
@@ -235,12 +232,10 @@ function ownList(array: readonly unknown[], n: number, what: string): unknown[] 
   return out;
 }
 
-export function snapshotRestrictions(input: unknown, limits: ProgramLimits): Restricted[] {
+export function snapshotRestrictions(input: unknown, budget: Budget): Restricted[] {
   if (!Array.isArray(input)) throw new TypeError("the restrictions must be an array");
   const n = arrayLength(input);
-  if (n > limits.restrictions) throw new ExecutionLimit(`a run exceeds ${limits.restrictions} restrictions`);
-  let ordinals = 0;
-  let members = 0;
+  budget.step(n);
   const out: Restricted[] = [];
   for (let r = 0; r < n; r += 1) {
     if (!Object.hasOwn(input, r)) throw new TypeError("the restrictions have a missing entry");
@@ -251,14 +246,12 @@ export function snapshotRestrictions(input: unknown, limits: ProgramLimits): Res
     const [path, slot, retained, override] = ownList(entry, length, "a restriction");
     if (!Array.isArray(path)) throw new TypeError("a restriction path is an array of call ordinals");
     const p = arrayLength(path);
-    if (p > limits.pathOrdinals - ordinals) throw new ExecutionLimit(`a run exceeds ${limits.pathOrdinals} path ordinals`);
-    ordinals += p;
+    budget.step(p);
     const steps = ownList(path, p, "a restriction path").map((k) => safePosition(k, "a call ordinal"));
     const child = safePosition(slot, "a slot ordinal");
     if (!Array.isArray(retained)) throw new TypeError("a retained list is an array");
     const m = arrayLength(retained);
-    if (m > limits.retained - members) throw new ExecutionLimit(`a run exceeds ${limits.retained} retained members`);
-    members += m;
+    budget.step(m);
     const kept = ownList(retained, m, "a retained list").map((x) => {
       if (!Array.isArray(x)) throw new TypeError("a retained member is [i] or [i, j]");
       const w = arrayLength(x);
@@ -277,20 +270,15 @@ export function snapshotRestrictions(input: unknown, limits: ProgramLimits): Res
 const isWellFormed = String.prototype.isWellFormed;
 
 export function snapshotContextColumns(
-  columns: readonly unknown[], width: number, clock: bigint | null, limits: ProgramLimits,
+  columns: readonly unknown[], width: number, clock: bigint | null, budget: Budget,
 ): { readonly columns: readonly ContextColumn[]; readonly objects: readonly object[] } {
-  const budget = new PrefixBudget();
-  let trust = 0;
   // The choice getter may overwrite or resize the authority view. Own each field immediately.
   const trustBytes = (x: unknown, field: "authority" | "choice"): Uint8Array => {
     if (!isUint8Array(x)) throw new TypeError(`a trust ${field} is a Uint8Array`);
     const n: number = Reflect.get(Uint8Array.prototype, "length", x);
     if (n === 0) throw new TypeError(`a trust ${field} is nonempty`);
-    // Even the shortest choice needs one more octet.
-    if (n + (field === "authority" ? 1 : 0) > limits.trustOctets - trust) {
-      throw new ExecutionLimit(`a table exceeds ${limits.trustOctets} trust octets`);
-    }
-    trust += n;
+    budget.checkItemOctets(n, `trust ${field}`);
+    budget.spendSuppliedOctets(n);
     const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
     const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
     return new Uint8Array(new Uint8Array(buffer, offset, n));
@@ -314,7 +302,7 @@ export function snapshotContextColumns(
     const authority = trustBytes(fields.authority, "authority");
     const choice = trustBytes(fields.choice, "choice");
     const owned = Object.freeze({ authority, choice });
-    const prefix = makePrefix(column, clock, budget);
+    const prefix = makePrefixIn(column, clock, budget);
     out.push(Object.freeze({ name, generation, profile, trust: owned, prefix }));
     objects.push(raw);
   }

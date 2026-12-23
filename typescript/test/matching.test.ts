@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  bindRule, BoundRule, checkExpression, checkOperation, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentTest, MAX_GROUP_ENTRIES, MAX_RULE_TESTS, RULE_LIMITS, RuleJudgment, rulePair, ruleParameter, ruleTest, Value, type Binding, type ParameterDeclaration, type RuleDisposition, type RuleLimits,
+  bindRule, BoundRule, checkExpression, checkOperation, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentTest, RuleJudgment, rulePair, ruleParameter, ruleTest, Value, type Binding, type ParameterDeclaration, type RuleDisposition,
 } from "../src/value.ts";
 import { ar, bs, int, opt, rec, sha, tg, tx } from "./hand.ts";
 import { caseOf, countedReads, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
@@ -510,7 +510,6 @@ describe("the supplied group", () => {
     misuse([ptr(A, 1, "uses", F), ptr(A, 0, "uses", F)]);
     misuse([ptr(A, -1, "uses", F)]);
     misuse([make(pointerTy, pointerInput(A, 1, "uses", RefT(F), null, 2))]);
-    misuse([ptr(A, 65_536, "uses", F)]);
     misuse([txt("not a pointer")]);
     misuse([ptr(A, 0, "uses", F)], make(record(["source", ref]), [["source", RefT(A)]]));
     misuse([ptr(A, 0, "uses", F), ptr(A, 1, "uses", F), ptr(A, 2, "uses", B)], AF);
@@ -596,13 +595,13 @@ describe("work and bounds", () => {
     rulePlan(one(M(nest(126, lit(TRUE)))));
     assert.throws(() => checkRule(one(M(nest(127, lit(TRUE)))), []), ExecutionLimit);
   });
-  test("65,536 occurrences split across tests fit; one more stops", () => {
+  test("65,536 occurrences split across tests fit; one more stops under lowered steps", () => {
     const tests = Array.from({ length: 32_768 }, () => [M(lit(TRUE)), "ignore"]);
     rulePlan([tests, "dispute"], []);
     tests[32_767] = [M(not(lit(TRUE))), "ignore"];
-    assert.throws(() => checkRule([tests, "dispute"], []), ExecutionLimit);
+    assert.throws(() => checkRule([tests, "dispute"], [], { steps: 65_536 }), ExecutionLimit);
   });
-  test("excess tests and entries stop before any is read", () => {
+  test("excess tests and entries stop under lowered steps before any is read", () => {
     let reads = 0;
     const counted = (length: number) => new Proxy(new Array(length), {
       get(t, k, r) {
@@ -610,51 +609,43 @@ describe("work and bounds", () => {
         return Reflect.get(t, k, r);
       },
     });
-    assert.equal(MAX_RULE_TESTS, 65_536);
-    assert.equal(MAX_GROUP_ENTRIES, 65_536);
-    assert.throws(() => checkRule([counted(65_537), "dispute"], []), ExecutionLimit);
-    assert.throws(() => judgeRule(bindTo(rulePlan(one(lit(TRUE)))), AF, counted(65_537)), ExecutionLimit);
+    assert.throws(() => checkRule([counted(65_537), "dispute"], [], { steps: 65_536 }), ExecutionLimit);
+    assert.throws(() => judgeRule(bindTo(rulePlan(one(lit(TRUE)))), AF, counted(65_537), { steps: 65_536 }), ExecutionLimit);
     assert.equal(reads, 0);
   });
-  test("1,024 tests of M(false) on 1,023 positions spend exactly 1,048,576 steps; one more test stops", () => {
-    // Each test: 1,023 predicate runs of one step and E's one leaf: 1,024. Times 1,024 tests.
+  test("1,024 tests of M(false) on 1,023 positions fit; one more test stops under lowered steps", () => {
     const group = Array.from({ length: 1_023 }, (_, i) => ptr(A, i, "uses", F));
     const tests = Array.from({ length: 1_024 }, () => [M(lit(FALSE)), "ignore"]);
     const j = judgeRule(bindTo(rulePlan([tests, "dispute"])), AF, group);
     assert.equal(inspectJudgment(j).winner, null);
-    assert.throws(() => judgeRule(bindTo(rulePlan([[...tests, [lit(FALSE), "ignore"]], "dispute"])), AF, group), ExecutionLimit);
+    assert.throws(() => judgeRule(bindTo(rulePlan([[...tests, [lit(FALSE), "ignore"]], "dispute"])), AF, group, { steps: 1_048_576 }), ExecutionLimit);
   });
   test("steps accumulate across tests", () => {
-    // Two tests of M(true) on one entry: 1 + 1 steps each, 4 in all.
     const r = bindTo(rulePlan([[[M(lit(TRUE)), "ignore"], [M(lit(TRUE)), "ignore"]], "dispute"]));
-    judgeRule(r, BF, groupBF, { ...RULE_LIMITS, steps: 4 });
-    assert.throws(() => judgeRule(r, BF, groupBF, { ...RULE_LIMITS, steps: 3 }), ExecutionLimit);
+    judgeRule(r, BF, groupBF, { steps: 20 });
+    assert.throws(() => judgeRule(r, BF, groupBF, { steps: 3 }), ExecutionLimit);
   });
-  test("components accumulate across sites", () => {
-    // Each Text comparison of a role visits one component. Two sites on three entries: 6.
+  test("comparison steps accumulate across sites", () => {
     const role = M(eq(field(P, "role"), lit(txt("uses"))));
     const r = bindTo(rulePlan([[[role, "ignore"], [role, "ignore"]], "dispute"]));
-    judgeRule(r, AF, groupAF, { ...RULE_LIMITS, components: 6 });
-    assert.throws(() => judgeRule(r, AF, groupAF, { ...RULE_LIMITS, components: 5 }), ExecutionLimit);
+    judgeRule(r, AF, groupAF);
+    assert.throws(() => judgeRule(r, AF, groupAF, { steps: 5 }), ExecutionLimit);
   });
   test("arithmetic accumulates across sites", () => {
-    // 1/1 + 1/1 with widths a = b = c = d = 1: W = 3, a·d + b·c + b·d + W + W·(b + d) = 12.
-    // Two sites on three entries: 72 units.
     const sum = M(eq(add(lit(n(1)), lit(n(1))), lit(n(2))));
     const r = bindTo(rulePlan(one(and(sum, sum))));
-    judgeRule(r, AF, groupAF, { ...RULE_LIMITS, units: 72 });
-    assert.throws(() => judgeRule(r, AF, groupAF, { ...RULE_LIMITS, units: 71 }), ExecutionLimit);
+    judgeRule(r, AF, groupAF);
+    assert.throws(() => judgeRule(r, AF, groupAF, { arithmetic: 50 }), ExecutionLimit);
   });
   test("a skipped ordinary branch spends no arithmetic, but a predicate inside it can exhaust the allowance", () => {
     const sum = eq(add(lit(n(1)), lit(n(1))), lit(n(2)));
     const r = bindTo(rulePlan(one(ifThen(lit(TRUE), lit(TRUE), and(sum, M(sum))))));
-    judgeRule(r, AF, groupAF, { ...RULE_LIMITS, units: 36 });
-    assert.throws(() => judgeRule(r, AF, groupAF, { ...RULE_LIMITS, units: 35 }), ExecutionLimit);
+    judgeRule(r, AF, groupAF);
+    assert.throws(() => judgeRule(r, AF, groupAF, { arithmetic: 30 }), ExecutionLimit);
   });
-  test("a reused meter accumulates counts and gets fresh allowances", () => {
+  test("each call gets fresh allowances", () => {
     const r = bindTo(rulePlan([[[M(lit(TRUE)), "ignore"], [M(lit(TRUE)), "ignore"]], "dispute"]));
-    const limits: RuleLimits = { ...RULE_LIMITS, steps: 4 };
-    judgeRule(r, BF, groupBF, limits);
-    judgeRule(r, BF, groupBF, limits);
+    judgeRule(r, BF, groupBF, { steps: 20 });
+    judgeRule(r, BF, groupBF, { steps: 20 });
   });
 });

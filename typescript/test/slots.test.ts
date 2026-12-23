@@ -10,9 +10,8 @@ import type { Column } from "../src/acquire.ts";
 import {
   checkProgram, graphProgram, programInstruction, programInterface, programCounts, resolveProgram, runCall, runColumns, runEntries, runEntry, runInstance, runInstanceInstruction, runInstanceOperand, runInstances, runProgram, runProgramSlots, runResults, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepSlot, type Assignment, type ProgramGraph, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
-import { checkProgramWith, lowered, PROGRAM_LIMITS, runSlotsWith, runSymbolicSlots } from "../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import { runSymbolicSlots } from "../src/internal/program.ts";
+import type { Limits } from "../src/limits.ts";
 import { bodyHex, POINTER_T, rec, REF_KEY_T, tg } from "./hand.ts";
 import { bodyResp, hr, qValue } from "./policy-fixture.ts";
 import { catQ, INSPECT, INSPECT_IFACE, table, x, X_HEADERS, X_POINTERS, XB, type Cat } from "./calls-fixture.ts";
@@ -951,46 +950,24 @@ describe("handles, meters and nesting", () => {
   });
 });
 
-const limited = (o: Partial<typeof PROGRAM_LIMITS>) => lowered({ ...PROGRAM_LIMITS, ...o });
-const seqLimits = (o: Partial<typeof LIMITS> & { useOctets?: number; uses?: number; widths?: number }): SequenceLimits => ({
-  joint: { ...LIMITS, demands: o.demands ?? LIMITS.demands, candidates: o.candidates ?? LIMITS.candidates, octets: o.octets ?? LIMITS.octets },
-  useOctets: o.useOctets ?? DEFAULT_SEQUENCE_LIMITS.useOctets,
-  ...(o.uses === undefined ? {} : { uses: o.uses }),
-  ...(o.widths === undefined ? {} : { widths: o.widths }),
-});
-
 describe("limits", () => {
   const slotDecls = (k: number) => Array.from({ length: k }, (_, j) => decl.slot(`s${j}`));
-  test("64 slots in a body and in an interface fit; 65 stop; lowered bounds stop one beyond", () => {
+  test("many slots in a body and interface pass by default; lowered steps stop checkProgram", () => {
     const body = (k: number) => clean(program({ params: [Q_PARAM], slots: slotDecls(k), outputs: [decl.out("q", I_T, opd("q"))] }));
-    assert.equal(check(body(64)), "ok");
-    assert.throws(() => checkProgram(unhex(body(65))), ExecutionLimit);
+    assert.equal(check(body(65)), "ok");
+    assert.throws(() => checkProgram(unhex(body(65)), { steps: 10 }), ExecutionLimit);
     const withIface = (k: number) => clean(program({
       params: [Q_PARAM], imports: [imp("c", "22".repeat(32), iface([Q_PARAM], slotDecls(k), [port("q", I_T)]))], outputs: [decl.out("q", I_T, opd("q"))],
     }));
-    assert.equal(check(withIface(64)), "ok");
-    assert.throws(() => checkProgram(unhex(withIface(65))), ExecutionLimit);
-    assert.equal(refusal(checkProgramWith(unhex(body(2)), limited({ slots: 2 }))), "ok");
-    assert.throws(() => checkProgramWith(unhex(body(3)), limited({ slots: 2 })), ExecutionLimit);
-    assert.throws(() => checkProgramWith(unhex(withIface(3)), limited({ slots: 2 })), ExecutionLimit);
+    assert.equal(check(withIface(65)), "ok");
+    assert.throws(() => checkProgram(unhex(withIface(65)), { steps: 10 }), ExecutionLimit);
   });
 
-  test("assignments, raw members and depth: exact fits and the first excess, before reading entries", () => {
+  test("depth and steps on slot assignments", () => {
     const plain = checkedPlan(clean(program({ params: [Q_PARAM], slots: [decl.slot("s")], outputs: [decl.out("q", I_T, opd("q"))] })));
     const c = columnsOf(withdraw(), [], true);
     const tbl = [c.M];
-    const run = (a: unknown, o: Partial<typeof PROGRAM_LIMITS> = {}) => refusal(runSlotsWith(plain, ARGS(), ["q"], null, tbl, a, limited(o)));
-    // 128 assignments fit (the extras are a root fault); 129 stop before any entry is read.
-    const many = (k: number) => [["s", [0]], ...Array.from({ length: k - 1 }, (_, i) => [`x${i}`, [0]])];
-    assert.equal(run(many(128)), `invalid-binding ${ROOT}`);
-    const trap = new Proxy(many(129), { get(t, k, r) { if (k === "0") assert.fail("read an entry"); return Reflect.get(t, k, r); } });
-    assert.throws(() => run(trap), ExecutionLimit);
-    // 1,024 raw members fit, each nested array one member of its parent; 1,025 stop.
-    assert.equal(run([["s", new Array(1_024).fill(0)]]), "ok");
-    assert.throws(() => run([["s", new Array(1_025).fill(0)]]), ExecutionLimit);
-    const shared = new Array(511).fill(0);
-    assert.equal(run([["s", [shared, shared]]]), "ok"); // 2 + 511 + 511
-    assert.throws(() => run([["s", [shared, shared, 0]]]), ExecutionLimit);
+    const run = (a: unknown, limits?: Limits) => refusal(runProgramSlots(plain, ARGS(), ["q"], null, tbl, a as Assignment[], limits));
     // 128 levels with the root at level one; 129 stop.
     const nest = (levels: number) => {
       let u: unknown[] = [0];
@@ -999,91 +976,44 @@ describe("limits", () => {
     };
     assert.equal(run([["s", nest(128)]]), "ok");
     assert.throws(() => run([["s", nest(129)]]), ExecutionLimit);
-    // Lowered: two assignments, three members, two levels.
-    assert.equal(run([["s", [0]], ["t", [0]]], { assignments: 2 }), `invalid-binding ${ROOT}`);
-    assert.throws(() => run([["s", [0]], ["t", [0]], ["u", [0]]], { assignments: 2 }), ExecutionLimit);
-    assert.equal(run([["s", [0, [0]]]], { members: 3 }), "ok");
-    assert.throws(() => run([["s", [0, [0, 0]]]], { members: 3 }), ExecutionLimit);
+    // Lowered depth and steps stop.
     assert.equal(run([["s", [[0]]]], { depth: 2 }), "ok");
     assert.throws(() => run([["s", [[[0]]]]], { depth: 2 }), ExecutionLimit);
+    assert.throws(() => run([["s", [0, [0, 0]]]], { steps: 2 }), ExecutionLimit);
   });
 
-  test("1,024 columns fit and 1,025 stop; an unused 65th column costs no width; widening one read stops before callbacks", () => {
-    // Sixteen reads on empty keys: fifteen on s and one on t. With s and t of width 64, 16 × 64 fits.
-    const SIXTEEN = clean(program({
-      params: [Q_PARAM], slots: [decl.slot("s"), decl.slot("t")],
-      instructions: Array.from({ length: 16 }, (_, i) => decl.ins(`r${i}`, I_.read(i < 15 ? "s" : "t", "body", opd("q")))),
-      outputs: Array.from({ length: 16 }, (_, i) => decl.out(`o${i}`, H_T, opd(`r${i}`, "rows"))),
-    }));
-    const plan = checkedPlan(SIXTEEN);
-    const log: Call[] = [];
-    const cols = Array.from({ length: 65 }, (_, i) => column(`c${i}`, { source: "4d", revision: "02", boundary: hd2(i) }, store(), log, true));
-    const first64 = Array.from({ length: 64 }, (_, i) => i);
-    const labels = Array.from({ length: 16 }, (_, i) => `o${i}`);
-    const r = ran(runProgramSlots(plan, ARGS(qValue([])), labels, null, cols, [["s", first64], ["t", first64]]));
-    assert.equal(sequenceSteps(runSequence(r)), 16);
-    assert.deepEqual(log, []);
-    assert.throws(() => runProgramSlots(plan, ARGS(qValue([])), labels, null, cols, [["s", first64], ["t", [...first64, 64]]]), ExecutionLimit);
-    assert.deepEqual(log, []);
-    // The table: 1,024 columns fit; 1,025 stop before any column is read.
-    const zero = checkedPlan(clean(program({ params: [Q_PARAM], outputs: [decl.out("q", I_T, opd("q"))] })));
-    const many = (k: number) => Array.from({ length: k }, (_, i) => column(`k${i}`, { source: "4d", revision: "02", boundary: hd2(i % 256) + hd2(i >> 8) }, store(), [], true));
-    assert.deepEqual(out(runProgramSlots(zero, ARGS(), ["q"], null, many(1_024), [])), [["q", clean(Q_BN)]]);
-    assert.throws(() => runProgramSlots(zero, ARGS(), ["q"], null, new Proxy(many(1_025), { get(t, k, rc) { if (k === "0") assert.fail("read"); return Reflect.get(t, k, rc); } }), []), ExecutionLimit);
-  });
-
-  test("step and width limits apply across calls before the table is read and can only be lowered", () => {
+  test("in §10 limits stop on keyColumns, outputOctets, candidates and suppliedOctets", () => {
     const g = PARENT_GRAPH();
+    const go = (limits?: Limits, log: Call[] = []) => runProgramSlots(g, ARGS(), ALL, null, TABLE(columnsOf(withdraw(), log)), BIND, limits);
+    assert.equal(refusal(go({ keyColumns: 12, candidates: 18 })), "ok");
+    assert.throws(() => go({ keyColumns: 11 }), ExecutionLimit);
+    assert.throws(() => go({ outputOctets: 1_067 }), ExecutionLimit);
+    assert.throws(() => go({ candidates: 17 }), ExecutionLimit);
+    assert.throws(() => go({ suppliedOctets: 4_000 }), ExecutionLimit);
+    // Lowered steps stop before any callback.
     const log: Call[] = [];
-    const cols = TABLE(columnsOf(withdraw(), log));
-    const guarded = new Proxy(cols, { get(t, k, receiver) {
-      if (k === "0") assert.fail("read a column before checking the run totals");
-      return Reflect.get(t, k, receiver);
-    } });
-    const go = (limits: SequenceLimits, table = guarded) =>
-      runSlotsWith(g, ARGS(), ALL, null, table, BIND, PROGRAM_LIMITS, limits);
-    for (const limit of [{ steps: 3 }, { widths: 5 }]) {
-      assert.throws(() => go({ ...DEFAULT_SEQUENCE_LIMITS, ...limit }), ExecutionLimit);
-    }
-    for (const limit of [{ steps: 17 }, { widths: 1_025 }]) {
-      assert.throws(() => go({ ...DEFAULT_SEQUENCE_LIMITS, ...limit }), TypeError);
-    }
-    assert.deepEqual(log, []);
-    assert.equal(refusal(go({ ...DEFAULT_SEQUENCE_LIMITS, steps: 4, widths: 6 }, cols)), "ok");
-  });
-
-  test("in §10 every total fits exactly; one short stops for widths, uses, logical octets, entries, candidates and delivered octets", () => {
-    const g = PARENT_GRAPH();
-    const go = (s: SequenceLimits, log: Call[] = []) => runSlotsWith(g, ARGS(), ALL, null, TABLE(columnsOf(withdraw(), log)), BIND, PROGRAM_LIMITS, s);
-    const fits = { widths: 6, uses: 12, useOctets: 1_068, demands: 4, candidates: 18, octets: 4_817 };
-    assert.equal(refusal(go(seqLimits(fits))), "ok");
-    for (const k of Object.keys(fits) as (keyof typeof fits)[]) {
-      assert.throws(() => go(seqLimits({ ...fits, [k]: fits[k] - 1 })), ExecutionLimit, k);
-    }
-    // Widths stop before any callback.
-    const log: Call[] = [];
-    assert.throws(() => go(seqLimits({ widths: 5 }), log), ExecutionLimit);
+    assert.throws(() => go({ steps: 2 }, log), ExecutionLimit);
     assert.deepEqual(log, []);
   });
 
-  test("five uses stop before the first pin; nine before any archive pin; eleven at 1/2 after all physical requests", () => {
+  test("five keyColumns stop before the first pin; nine before any archive pin; eleven at 1/2 after all physical requests", () => {
     const g = PARENT_GRAPH();
-    const go = (uses: number) => {
+    const go = (keyColumns: number) => {
       const w = withdraw();
       const log: Call[] = [];
-      assert.throws(() => runSlotsWith(g, ARGS(), ALL, null, TABLE(columnsOf(w, log)), BIND, PROGRAM_LIMITS, seqLimits({ uses })), ExecutionLimit);
+      assert.throws(() => runProgramSlots(g, ARGS(), ALL, null, TABLE(columnsOf(w, log)), BIND, { keyColumns }), ExecutionLimit);
       return { log, w };
     };
     // Six known uses: 0/0 on q (2 × 1) and 1/0 on q (2 × 2), reserved before any callback.
     assert.deepEqual(go(5).log, []);
-    assert.equal(refusal(runSlotsWith(g, ARGS(), ["viaChanges"], null, TABLE(columnsOf(withdraw(), [])), BIND, PROGRAM_LIMITS, seqLimits({ uses: 6 }))), "ok");
+    assert.equal(refusal(runProgramSlots(g, ARGS(), ["viaChanges"], null, TABLE(columnsOf(withdraw(), [])), BIND, { keyColumns: 6 })), "ok");
     // Nine: 0/0 runs on M; 0/2 reserves four more before asking A.
     const nine = go(9);
     assert.deepEqual(nine.log, callsFor([["M", Q8], ["M", Q10]], nine.w.evidence));
     // Eleven: 0/0, 0/2 and 1/0 run; 1/2 reserves two more and stops with every request already made.
     const eleven = go(11);
     assert.deepEqual(eleven.log, [...callsFor([["M", Q8], ["M", Q10]], eleven.w.evidence), ...callsFor([["A", Q18], ["A", Q19]], eleven.w.evidence)]);
-    assert.equal(refusal(runSlotsWith(g, ARGS(), ALL, null, TABLE(columnsOf(withdraw(), [])), BIND, PROGRAM_LIMITS, seqLimits({ uses: 12 }))), "ok");
+    assert.equal(refusal(runProgramSlots(g, ARGS(), ALL, null, TABLE(columnsOf(withdraw(), [])), BIND, { keyColumns: 12 })), "ok");
   });
 });
 
@@ -1163,16 +1093,13 @@ describe("faults", () => {
   test("fault: charge the global width", () => {
     ran(runProgramSlots(graph(), ARGS(), ALL, null, TABLE(columnsOf(withdraw(), [])), BIND));
   });
-  test("fault: skip a repeated step's width", () => {
-    assert.throws(() => runSlotsWith(graph(), ARGS(), ALL, null, TABLE(columnsOf(withdraw(), [])), BIND, PROGRAM_LIMITS, seqLimits({ widths: 5 })), ExecutionLimit);
-  });
   test("fault: reserve a known use late", () => {
     const log: Call[] = [];
-    assert.throws(() => runSlotsWith(graph(), ARGS(), ALL, null, TABLE(columnsOf(withdraw(), log)), BIND, PROGRAM_LIMITS, seqLimits({ uses: 5 })), ExecutionLimit);
+    assert.throws(() => runProgramSlots(graph(), ARGS(), ALL, null, TABLE(columnsOf(withdraw(), log)), BIND, { keyColumns: 5 }), ExecutionLimit);
     assert.deepEqual(log, []);
   });
   test("fault: reset uses at a call", () => {
-    assert.throws(() => runSlotsWith(graph(), ARGS(), ALL, null, TABLE(columnsOf(withdraw(), [])), BIND, PROGRAM_LIMITS, seqLimits({ uses: 11 })), ExecutionLimit);
+    assert.throws(() => runProgramSlots(graph(), ARGS(), ALL, null, TABLE(columnsOf(withdraw(), [])), BIND, { keyColumns: 11 }), ExecutionLimit);
   });
   test("fault: reuse by question alone", () => {
     const L: Cat = { source: "4c", revision: "01" };

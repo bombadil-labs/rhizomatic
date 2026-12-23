@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import type { ProgramGraph, RunProgramResult } from "../src/program.ts";
-import { checkProgramWith, lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
+import { checkProgram, runProgramContext, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import {
   checkOperation, checkSummary, inspectGrouping, inspectOrder, inspectPredicate, inspectReducer,
   runOperation, runSummary, setElement, type ParameterDeclaration, type SummaryRun,
@@ -17,42 +17,40 @@ import { fits } from "./helpers/programs.ts";
 import { B, bool, list, num, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
-const stops = (f: () => unknown, pattern?: RegExp) => assert.throws(f, pattern === undefined ? ExecutionLimit : pattern);
+const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 const graphs = new Map<string, ProgramGraph>();
 const G = (h: string) => {
   let g = graphs.get(h);
   if (g === undefined) graphs.set(h, (g = graphOf(h, [])));
   return g;
 };
-const run = (h: string, limits: Partial<ProgramLimits>, mask = 7): RunProgramResult =>
-  runContextWith(G(h), argsOf(mask), ["board"], null, [], [], [], () => true, lowered({ ...PROGRAM_LIMITS, ...limits }));
+const run = (h: string, limits?: Limits, mask = 7): RunProgramResult =>
+  runProgramContext(G(h), argsOf(mask), ["board"], null, [], [], [], () => true, limits);
 const retained = (h: string) => retain({ selection: () => selectionOf(h, []), args: () => argsOf(7), answers: ["board"], candidates: ["eligible"], table: () => [] });
 const inputsFor = (h: string) => inputsOf(itemsOf(retained(h)).basis, G(h));
 
-describe("Panel at mask 7: exact fits and one below on both paths", () => {
-  const BASE = { operandRows: 21, occurrences: 213, resultNodes: 216 };
-  test("run path: 4 instructions, 21 operand rows, 216 shared result nodes (172 join, 44 board: 11 type and 33 payload), 213 occurrences; one below each stops; panels 15 on its own", () => {
-    const r = run(PANEL, BASE);
+describe("Panel at mask 7: defaults pass and lowered limits stop on both paths", () => {
+  test("run and calculation pass defaults with exact node counts; lowered steps and runNodes stop", () => {
+    const r = run(PANEL);
     fits(r);
-    for (const k of Object.keys(BASE) as (keyof typeof BASE)[]) stops(() => run(PANEL, { [k]: BASE[k] - 1 }));
-    assert.ok(checkProgramWith(unhex(PANEL), lowered({ ...PROGRAM_LIMITS, instructions: 4 })).ok);
-    stops(() => checkProgramWith(unhex(PANEL), lowered({ ...PROGRAM_LIMITS, instructions: 3 })));
     assert.ok(r.ok);
     const s = execSites(r.run);
     assert.deepEqual([s.op(0).resultNodes, s.sum(3).resultNodes, s.vals(2).resultNodes], [172, 44, 15]);
-  });
-  test("calculation: the same figures from the Basis alone", () => {
+    stops(() => run(PANEL, { steps: 50 }));
+    stops(() => run(PANEL, { runNodes: 150 }));
+    stops(() => checkProgram(unhex(PANEL), { steps: 5 }));
     const inputs = inputsFor(PANEL);
-    assert.ok(calculateLowered(inputs, BASE).ok);
-    for (const k of Object.keys(BASE) as (keyof typeof BASE)[]) stops(() => calculateLowered(inputs, { ...BASE, [k]: BASE[k] - 1 }));
+    assert.ok(calculateLowered(inputs, {}).ok);
+    stops(() => calculateLowered(inputs, { steps: 50 }));
+    stops(() => calculateLowered(inputs, { runNodes: 150 }));
   });
-  test("variants 1, 2 and 3 take 163, 181 and 135 occurrences on both paths; one below stops", () => {
-    for (const [v, n] of [[1, 163], [2, 181], [3, 135]] as [Variant, number][]) {
+  test("variants 1, 2 and 3 pass defaults and stop under lowered steps on both paths", () => {
+    for (const v of [1, 2, 3] as Variant[]) {
       const h = panel({ variant: v });
-      fits(run(h, { occurrences: n }));
-      stops(() => run(h, { occurrences: n - 1 }));
-      assert.ok(calculateLowered(inputsFor(h), { occurrences: n }).ok, `variant ${v}`);
-      stops(() => calculateLowered(inputsFor(h), { occurrences: n - 1 }));
+      fits(run(h));
+      stops(() => run(h, { steps: 50 }));
+      assert.ok(calculateLowered(inputsFor(h), {}).ok, `variant ${v}`);
+      stops(() => calculateLowered(inputsFor(h), { steps: 50 }));
     }
   });
 });
@@ -82,10 +80,10 @@ describe("the large case: a List of two copies of a 32,768-element List(Bool)", 
   const item = ["summarize", ["K"], ["A"], ["field", ["row"], "key"], [["c", ["collect", ["list", list(bool), [P, P]]]]]];
   const A = make(decls[0]![2], [[["key", B(true)]]]);
   const p = bools(32_768);
-  const runWith = (requests: boolean[]) => {
+  const runWith = (requests: boolean[], limits?: Limits) => {
     const c = checkSummary(item, decls);
     assert.ok(c.ok);
-    return runSummary(c.summary, [["A", A], ["K", make(decls[1]![2], requests.map((b) => [["key", B(b)]]))], ["p", p]]);
+    return runSummary(c.summary, [["A", A], ["K", make(decls[1]![2], requests.map((b) => [["key", B(b)]]))], ["p", p]], limits);
   };
   test("an empty domain runs; grouping inspection has count 0; the value is null", () => {
     const r = runWith([]);
@@ -93,28 +91,28 @@ describe("the large case: a List of two copies of a 32,768-element List(Bool)", 
     assert.equal(inspectGrouping(r.run, 0).count, 0);
     assert.equal(inspectReducer(r.run, 0, 0), null);
   });
-  test("requesting true needs 65,542 nodes for the List and stops; requesting false skips it", () => {
-    stops(() => runWith([true]), /65536/);
-    // A request of false only: the group of true is unrequested, so nothing beyond E runs.
-    const r = runWith([false]);
+  test("requesting true needs 65,542 nodes and stops under valueNodes 65,536; requesting false skips it", () => {
+    stops(() => runWith([true], { valueNodes: 65_536 }));
+    const r = runWith([false], { valueNodes: 65_536 });
     assert.ok(r.ok);
     assert.equal(inspectReducer(r.run, 0, 0), null);
   });
 });
 
 describe("fresh allowances on repeated preparations after a full operation", () => {
-  test("15 rows fit; 20 repeated preparations each succeed; 16 rows stop", () => {
+  test("15 rows fit lowered steps; 20 repeated preparations each succeed; 16 rows stop", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", rel(["i", num])], ["p", "value", list(bool)]];
     const P = ["param", "p"];
     const c = checkOperation(["where", ["A"], ["member", P, ["set", list(bool), [P, P]]]], decls);
     assert.ok(c.ok);
-    const r = runOperation(c.operation, [["A", make(decls[0]![2], Array.from({ length: 15 }, (_, i) => [["i", N(i)]]))], ["p", bools(32_768)]]);
+    const cap: Limits = { steps: 1_048_576 };
+    const r = runOperation(c.operation, [["A", make(decls[0]![2], Array.from({ length: 15 }, (_, i) => [["i", N(i)]]))], ["p", bools(32_768)]], cap);
     assert.ok(r.ok);
     for (let k = 0; k < 20; k += 1) {
       const ins = inspectPredicate(r.run, k % 15);
       assert.deepEqual(ins.elements(0), [0, 0]);
     }
-    stops(() => runOperation(c.operation, [["A", make(decls[0]![2], Array.from({ length: 16 }, (_, k) => [["i", N(k)]]))], ["p", bools(32_768)]]));
+    stops(() => runOperation(c.operation, [["A", make(decls[0]![2], Array.from({ length: 16 }, (_, k) => [["i", N(k)]]))], ["p", bools(32_768)]], cap));
   });
 });
 

@@ -1,13 +1,12 @@
 // Probe report relations over compared demands: spec/alg2/04-coverage.md §4.
 
 import type { Demands } from "./demands.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
 import { coverageReport } from "./internal/decisions.ts";
 import { checkSlot } from "./internal/slot.ts";
 import type { IndexName } from "./request.ts";
 import { type Value } from "./value.ts";
 import { buildReports, textNames, type TextNames } from "./internal/value/probe-report.ts";
-
-export { MAX_REPORTS } from "./internal/probe.ts";
 
 interface State {
   readonly index: IndexName;
@@ -80,16 +79,18 @@ export function assembleReports(
   keys: Value,
   names: readonly string[],
   demands: Demands,
+  limits?: Limits,
 ): ProbeReports {
+  const budget = freshBudget(limits);
   const { names: slot, keys: k, components: c, entries } =
-    checkSlot("probe", index, keys, names, demands);
+    checkSlot("probe", index, keys, names, demands, budget);
   const codes = new Uint8Array(k * c);
   for (let d = 0; d < k * c; d += 1) {
     const report = coverageReport(entries[d]!.coverage);
     codes[d] = CODES[report.disposition] + report.qualification;
   }
 
-  const built = buildReports(keys, slot, codes);
+  const built = buildReports(keys, slot, codes, budget);
   return construct(Object.freeze({
     index, keys, names: slot, demands, value: built.value, links: built.demands, components: c,
   }));

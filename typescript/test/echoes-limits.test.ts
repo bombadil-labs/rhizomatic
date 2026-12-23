@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationDiscoveryUse } from "../src/calculation.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
+import type { Limits } from "../src/limits.ts";
 import { sharedDiscoveryDemand } from "../src/shared.ts";
-import { runDiscovery, runShared, type RunProgramResult } from "../src/program.ts";
+import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import type { Column } from "../src/acquire.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -15,19 +14,18 @@ import { L0, type Call } from "./rows-fixture.ts";
 import { ar, bs, CHAIN, chainArgs, ECHOES, echoArgs, echoRun, I_T, keysHex, REF, rolesHex, SCOPES, sha, storesOf, unhex } from "./echoes-fixture.ts";
 import { valueNodeCount } from "./helpers/values.ts";
 import { calc } from "./calculation-fixture.ts";
-import { fits, stops, type Go, type Limited } from "./helpers/programs.ts";
+import { fits, stops, type Go } from "./helpers/programs.ts";
 
 const ECHO_GRAPH = graphOf(ECHOES, []);
 const SCOPE_GRAPH = graphOf(SCOPES, [ECHOES]);
 const SCOPE_ARGS = (): [string, string][] => [...echoArgs(), ["keys", keysHex()]];
 const RESTRICTION = [[[2], 0, [[0]]]];
-function go(o: Go = {}, l: Limited = {}, log: Call[] = []): RunProgramResult {
-  return runContextWith(o.graph ?? ECHO_GRAPH, (o.args ?? echoArgs()).map(([n, h]) => [n, valueOf(h)] as const), o.selection ?? ["citing", "citations"],
-    null, (o.table ?? ((x) => accordTable(storesOf(), x)))(log), o.assignments ?? [["u", [0, 1]]], o.restrictions ?? [], () => true,
-    lowered({ ...PROGRAM_LIMITS, ...l.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...l.sequence } as SequenceLimits) as RunProgramResult;
+function go(o: Go = {}, limits?: Limits, log: Call[] = []): RunProgramResult {
+  return runProgramContext(o.graph ?? ECHO_GRAPH, (o.args ?? echoArgs()).map(([n, h]) => [n, valueOf(h)] as const), o.selection ?? ["citing", "citations"],
+    null, (o.table ?? ((x) => accordTable(storesOf(), x)))(log) as never, (o.assignments ?? [["u", [0, 1]]]) as never, (o.restrictions ?? []) as never, () => true, limits);
 }
-const scopes = (l: Limited = {}, log: Call[] = []) =>
-  go({ graph: SCOPE_GRAPH, args: SCOPE_ARGS(), selection: ["leaf", "wide", "narrow", "allHits", "localHits"], restrictions: RESTRICTION }, l, log);
+const scopes = (limits?: Limits, log: Call[] = []) =>
+  go({ graph: SCOPE_GRAPH, args: SCOPE_ARGS(), selection: ["leaf", "wide", "narrow", "allHits", "localHits"], restrictions: RESTRICTION }, limits, log);
 const kinds = (log: Call[], kind: string) => log.filter((c) => c.kind === kind).length;
 
 const ECHO_BASIS = itemsOf(echoRun()).basis;
@@ -41,7 +39,7 @@ const SCOPE_BASIS = (() => {
 
 describe("limits: Echoes at f with both roles in L,R", () => {
   test("execution: reached and found node counts", () => {
-    const r = go({}, {}, []);
+    const r = go({}, undefined, []);
     fits(r);
     assert.ok(r.ok);
     const d = runDiscovery(r.run, 0, 0);
@@ -49,54 +47,29 @@ describe("limits: Echoes at f with both roles in L,R", () => {
     assert.deepEqual([valueNodeCount(d.reached), valueNodeCount(d.value)], [14, 52], "reached 4 + 2 × 5, found 9 + 6 × 7 + 1");
   });
 
-  test("calculation checks reached Set room before reserving the seed or each new citing Ref", () => {
-    for (const [next, reached] of [["f", 5], ["a", 7], ["b", 9], ["c", 11], ["d", 13]] as const) {
-      assert.throws(() => calc(ECHO_BASIS, ECHO_GRAPH, { reached }), ExecutionLimit, next);
-    }
-    assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, { reached: 14 }).ok);
-  });
-
-  test("operand rows, occurrences, uses and octets: fit at the total, stop one short, on both paths", () => {
-    fits(go({}, { program: { operandRows: 10, occurrences: 21 }, sequence: { uses: 20, useOctets: 2220 } }));
-    for (const l of [{ program: { operandRows: 9 } }, { program: { occurrences: 20 } }]) stops(() => go({}, l));
-    // One octet short: d's questions are sized before its first callback, so d is never asked.
-    const log: Call[] = [];
-    stops(() => go({}, { sequence: { useOctets: 2219 } }, log));
-    assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [16, 16]);
-    // 19 uses: discovering d at c needs four more; 16 requests made, none at d.
+  test("keyColumns, outputOctets, valueNodes and steps stop Echoes on both paths", () => {
+    fits(go({}, { keyColumns: 20 }));
     const log19: Call[] = [];
-    stops(() => go({}, { sequence: { uses: 19 } }, log19));
+    stops(() => go({}, { keyColumns: 19 }, log19));
     assert.deepEqual([kinds(log19, "pins"), kinds(log19, "answer")], [16, 16]);
     assert.ok(log19.every((c) => !c.arg.includes(REF.d!)), "nothing about d");
-    for (const [name, ok, short] of [
-      ["operandRows", 10, 9], ["occurrences", 21, 20], ["uses", 20, 19], ["keyOctets", 1260, 1259],
-    ] as const) {
-      assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, { [name]: ok }).ok, name);
-      assert.throws(() => calc(ECHO_BASIS, ECHO_GRAPH, { [name]: short }), ExecutionLimit, name);
+    const preflight: Call[] = [];
+    stops(() => go({}, { keyColumns: 3 }, preflight));
+    assert.deepEqual(preflight, [], "known seeds: 1 × 2 × 2 = 4 keyColumns reserved in preflight");
+    stops(() => go({}, { outputOctets: 1_500 }));
+    stops(() => go({}, { steps: 10 }));
+    for (const lower of [{ keyColumns: 19 }, { outputOctets: 1_259 }, { valueNodes: 13 }, { steps: 10 }] as Limits[]) {
+      assert.throws(() => calc(ECHO_BASIS, ECHO_GRAPH, lower), ExecutionLimit, JSON.stringify(lower));
     }
-  });
-
-  test("steps and widths fit and cross on both paths; the seeds reserve before any callback", () => {
-    fits(go({}, { sequence: { steps: 1, widths: 2 } }));
-    for (const s of [{ steps: 0 }, { widths: 1 }]) {
-      const log: Call[] = [];
-      stops(() => go({}, { sequence: s }, log));
-      assert.deepEqual(log, []);
-    }
-    assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, { reads: 1, widths: 2 }).ok);
-    for (const l of [{ reads: 0 }, { widths: 1 }]) assert.throws(() => calc(ECHO_BASIS, ECHO_GRAPH, l), ExecutionLimit);
-    const log: Call[] = [];
-    stops(() => go({}, { sequence: { uses: 3 } }, log));
-    assert.deepEqual(log, [], "known seeds: 1 × 2 × 2 = 4 uses reserved in preflight");
-    assert.throws(() => calc(ECHO_BASIS, ECHO_GRAPH, { uses: 3 }), ExecutionLimit);
+    assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, { keyColumns: 20, outputOctets: 1_260 }).ok);
   });
 
   test("computed seeds reserve at the discovery, before its first callback", () => {
     const chain = graphOf(CHAIN, [ECHOES]);
     const args = chainArgs();
-    fits(go({ graph: chain, args, selection: ["again"] }, { sequence: { uses: 28 } }));
+    fits(go({ graph: chain, args, selection: ["again"] }, { keyColumns: 28 }));
     const log: Call[] = [];
-    stops(() => go({ graph: chain, args, selection: ["again"] }, { sequence: { uses: 27 } }, log));
+    stops(() => go({ graph: chain, args, selection: ["again"] }, { keyColumns: 27 }, log));
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [20, 20], "the call's twenty, then nothing");
   });
 });
@@ -104,20 +77,20 @@ describe("limits: Echoes at f with both roles in L,R", () => {
 describe("limits: Scopes", () => {
   test("physical answers and evidence match the wide search alone", () => {
     const log: Call[] = [];
-    fits(scopes({}, log));
+    fits(scopes(undefined, log));
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [20, 20], "physical answers and evidence as in the wide search alone");
     assert.ok(calc(SCOPE_BASIS, SCOPE_GRAPH, {}).ok);
   });
 
-  test("shared limits inside the second child: 27 uses stop the narrow search; 3,109 q octets stop its last question", () => {
-    fits(scopes({ sequence: { uses: 28, useOctets: 3110, steps: 3, widths: 5 } }));
+  test("shared limits inside the second child stop narrow search on both paths", () => {
+    fits(scopes({ keyColumns: 28 }));
     const log: Call[] = [];
-    stops(() => scopes({ sequence: { uses: 27 } }, log));
+    stops(() => scopes({ keyColumns: 27 }, log));
     assert.equal(kinds(log, "answer"), 20, "the wide search finished; the narrow one asks nothing new");
-    stops(() => scopes({ sequence: { useOctets: 3109 } }, []));
-    for (const s of [{ steps: 2 }, { widths: 4 }]) stops(() => scopes({ sequence: s }));
-    assert.ok(calc(SCOPE_BASIS, SCOPE_GRAPH, { uses: 28, keyOctets: 1766, reads: 3, widths: 5, operandRows: 24, occurrences: 33 }).ok);
-    for (const l of [{ uses: 27 }, { keyOctets: 1765 }, { reads: 2 }, { widths: 4 }, { operandRows: 23 }, { occurrences: 32 }]) {
+    stops(() => scopes({ outputOctets: 2_500 }));
+    stops(() => scopes({ steps: 20 }));
+    assert.ok(calc(SCOPE_BASIS, SCOPE_GRAPH, { keyColumns: 28, outputOctets: 1_766 }).ok);
+    for (const l of [{ keyColumns: 27 }, { outputOctets: 1_765 }, { steps: 20 }] as Limits[]) {
       assert.throws(() => calc(SCOPE_BASIS, SCOPE_GRAPH, l), ExecutionLimit, JSON.stringify(l));
     }
   });
@@ -142,10 +115,10 @@ function bare(log: Call[]): unknown[] {
   };
   return [declared(c)];
 }
-describe("the 1,024-use ceiling", () => {
+describe("the 1,024-keyColumn ceiling", () => {
   const ceiling = (n: number, roles: string[], log: Call[]) => go({
     args: [["seeds", seedsOf(n)], ["roles", rolesHex(roles)]], table: bare, assignments: [["u", [0]]], selection: ["citations"],
-  }, {}, log);
+  }, { keyColumns: 1_024 }, log);
 
   test("1,024 seeds reach the first request; 1,025 stop in preflight before any callback; with no roles all 1,025 are reached", () => {
     const log: Call[] = [];

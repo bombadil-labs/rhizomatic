@@ -1,12 +1,8 @@
 // Correction rule checking and binding: spec/alg2/08-discovery.md §§3–4.
 
-import { MAX_POINTERS } from "../../assertion.ts";
-import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
-import {
-  MAX_ARITHMETIC_UNITS, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, RULE_LIMITS,
-} from "../limits.ts";
+import { Unimplemented } from "../../restricted.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { open, type P, SCALARS, SET, type Ty, typeNodes, Value, type ValueType } from "./rep.ts";
-import { MAX_COMPARISON_OCTETS, MAX_CONVERSION_OCTETS, type RunBudget } from "./budget.ts";
 import { typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { at, showType } from "./inspect.ts";
@@ -19,19 +15,13 @@ import {
 } from "./plan.ts";
 import {
   CheckedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, isRowType,
-  MAX_EXPRESSION_OCCURRENCES, operandPair, parametersRead, relationName, type Snap, SyntaxReader,
+  operandPair, parametersRead, relationName, type Snap, SyntaxReader,
 } from "./expression.ts";
 import { bindParameters } from "./evaluate.ts";
-import { lowerLimits } from "../host.ts";
 
 /** The three dispositions of a correction rule (08 §3). */
 export type RuleDisposition = "ignore" | "dispute" | "suppress";
 const RULE_DISPOSITIONS: readonly RuleDisposition[] = Object.freeze(["ignore", "dispute", "suppress"]);
-/** Tests of one rule and entries of one supplied group, inclusive. */
-export const MAX_RULE_TESTS = MAX_EXPRESSION_OCCURRENCES;
-export const MAX_GROUP_ENTRIES = MAX_POINTERS;
-/** The largest authored position: one below the local body ceiling of 65,536 pointers. */
-export const MAX_GROUP_POSITION = MAX_POINTERS - 1;
 export const ENDPOINT_TYPES: readonly Ty[] = Object.freeze([
   optionOf(HEADER_TY), Object.freeze({ k: SET, of: SCALARS[7]! }), optionOf(HEADER_TY), Object.freeze({ k: SET, of: SCALARS[7]! }),
 ]);
@@ -156,8 +146,9 @@ function ruleDisposition(b: Build, x: unknown): RuleDisposition {
 export function checkRule(
   rule: unknown,
   parameters: readonly ParameterDeclaration[],
+  limits?: Limits,
 ): CheckRuleResult {
-  return checkRuleIn(rule, parameters, undefined);
+  return checkRuleIn(rule, parameters, undefined, undefined, freshBudget(limits));
 }
 
 export function checkProgramRule(
@@ -165,14 +156,16 @@ export function checkProgramRule(
   parameters: readonly ProgramDeclaration[],
   context: ProgramContext,
   operand?: (A: unknown) => ProgramType | null,
+  budget: Budget = new Budget(),
 ): CheckRuleResult {
   if (operand !== undefined && typeof operand !== "function") throw new TypeError("the operand resolver must be a function");
-  return checkRuleIn(rule, parameters, openContext(context), operand);
+  return checkRuleIn(rule, parameters, openContext(context), operand, budget);
 }
 
 function checkRuleIn(
   rule: unknown, parameters: unknown, context: ProgramState | undefined,
   operand?: (A: unknown) => ProgramType | null,
+  budget: Budget = new Budget(),
 ): CheckRuleResult {
   return checkSyntax((b) => {
     const decls = declared(b, parameters, context !== undefined);
@@ -183,10 +176,7 @@ function checkRuleIn(
     if (!Array.isArray(tests)) throw new Invalid();
     const count: number = tests.length;
     if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
-    if (count > MAX_RULE_TESTS) throw new ExecutionLimit(`a rule exceeds ${MAX_RULE_TESTS} tests`);
-    // Resolution: one read of every appearance, before any type is checked.
     const r = new Resolve(b, context, operand);
-    // Each test has at least one occurrence.
     r.requireOccurrences(count);
     const snapshots: Snap[] = [];
     const dispositions: RuleDisposition[] = [];
@@ -237,7 +227,7 @@ function checkRuleIn(
         operands: Object.freeze(r.operands.slice()),
       })),
     };
-  });
+  }, budget);
 }
 
 /** State of one resolution pass over a rule: one allowance of occurrences shared by every test, and
@@ -409,8 +399,7 @@ function relationSnap(r: Resolve, operand: unknown): Snap {
   const ty = openProgramType(checked);
   if (!(ty.k === SET && isRowType((ty as { of: Ty }).of))) throw new Invalid();
   const size = typeNodes(ty);
-  r.b.requireNodes(size);
-  r.b.remaining -= size;
+  r.b.consumeNodes(size);
   r.operands.push(ty);
   return Object.freeze([r.operands.length - 1]);
 }
@@ -628,17 +617,4 @@ export function ruleOperands(plan: CheckedRule): number {
 /** The bound Value at one position of the checked declarations, which are in name order. */
 export function ruleParameter(rule: BoundRule, position: number): Value {
   return at(openBound(rule).values, position);
-}
-
-export interface RuleLimits {
-  readonly steps: number;
-  readonly components: number;
-  readonly units: number;
-}
-export { RULE_LIMITS };
-
-export function ruleBudget(limits: unknown): RunBudget {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("the limits must be RuleLimits");
-  const lowered = lowerLimits({ steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS }, limits);
-  return { ...lowered, ceiling: MAX_NODES, octets: MAX_CONVERSION_OCTETS, comparisonOctets: MAX_COMPARISON_OCTETS };
 }

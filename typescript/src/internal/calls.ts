@@ -1,52 +1,25 @@
 // Authorized execution recording entered calls: spec/alg2/13-invocations.md §§1–4.
 
 import { sha256 } from "../assertion.ts";
-import { ExecutionLimit } from "../restricted.ts";
-import { isRecordValue, isValue, MAX_NODES, MAX_TYPE_LEVELS, type Value } from "../value.ts";
+import { isRecordValue, isValue, type Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { sizeArgumentPairs, type SizedArguments, type RecordField } from "./value/bytes.ts";
-import { compareCallBytes, identityKind, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
+import { compareCallBytes, identityKind, type InvocationIdentity } from "./invocation.ts";
 import {
-  bindRootWith, lowered, produceRootWith, PROGRAM_LIMITS, runCandidate, runInstances, runObserved, runRootWith, type BasisInputs, type BoundRoot,
-  type CallHook, type ObservedResult, type ProgramLimits, type VerifySupply,
+  bindRootIn as bindProgramRoot, produceRootIn, runCandidate, runInstances, runObserved, runRootIn, type BasisInputs, type BoundRoot,
+  type CallHook, type ObservedResult, type VerifySupply,
 } from "./program.ts";
-import { DEFAULT_SEQUENCE_LIMITS } from "./limits.ts";
-import type { SequenceLimits } from "./sequence.ts";
-import { assembleBasis, loweredProduce, type BasisLinks, type Prepared, type ProduceLimits } from "./produce.ts";
-import { assembleReplay, loweredRetain, type ReplayRecord, type RetainLimits } from "./retain.ts";
-import { REPLAY_LIMITS, sameReplayItemWith } from "./replay.ts";
+import { assembleBasis, type BasisLinks, type Prepared } from "./produce.ts";
+import { assembleReplay, type ReplayRecord, replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
+import { sameReplayItemIn } from "./replay.ts";
 import { selectionChoices } from "./publication.ts";
 import { observationField, observationFields } from "./observation.ts";
-import { BASIS_LIMITS, sameBasisWith, type BasisItem } from "./basis.ts";
-import { beginRoot, ROOT_LIMITS, rootBindingDigest, type RootBinding, type RootLimits } from "./root.ts";
-import { beginQuestion, finishQuestion, NEGATIVE, QUESTION_LIMITS, type MatchQuestionResult, type QuestionLimits } from "./question.ts";
-import { checkListedFor } from "./listed.ts";
-import { loweredVerify, prepareSupply, type Answer, type Supply } from "./reproduce.ts";
-import { replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
+import { sameBasisIn, type BasisItem } from "./basis.ts";
+import { beginRoot, rootBindingDigest, type RootBinding } from "./root.ts";
+import { beginQuestion, finishQuestion, NEGATIVE, type MatchQuestionResult } from "./question.ts";
+import { checkListedIn } from "./listed.ts";
+import { prepareSupply, type Answer, type Supply } from "./reproduce.ts";
 import { envelope, headSize, ItemWriter } from "./wire.ts";
-import { lowerLimits } from "./host.ts";
-
-export interface CallLimits {
-  readonly octets: number;
-  readonly arguments: number;
-  readonly pairLevels: number;
-  readonly pairNodes: number;
-  readonly argumentNodes: number;
-  readonly total: number;
-}
-
-export const CALL_LIMITS: CallLimits = Object.freeze({
-  octets: INVOCATION_LIMITS.octets,
-  arguments: INVOCATION_LIMITS.arguments,
-  pairLevels: MAX_TYPE_LEVELS,
-  pairNodes: MAX_NODES,
-  argumentNodes: INVOCATION_LIMITS.argumentNodes,
-  total: 16_777_216,
-});
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredCalls(limits: unknown): CallLimits {
-  return lowerLimits(CALL_LIMITS, limits);
-}
 
 interface EntryState {
   /** The entry position of the immediate caller, or -1 for the root. */
@@ -138,17 +111,15 @@ export interface RunCallsResult {
 /** The array head of a 13 §3 item, the domain, the generation and the profile: 28 octets. */
 const ENVELOPE = envelope(6, "rhizomatic.call");
 
-export function runCallsFor(
+export function runCallsIn(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown,
-  requested: CallLimits = CALL_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
+  budget: Budget = new Budget(),
 ): RunCallsResult {
-  const limits = loweredCalls(requested);
-  const begun = beginRoot(selection, batch, rootLimits);
+  const begun = beginRoot(selection, batch, budget);
   const entries: EntryState[] = [];
   /** The entry position of each entered instance; the root instance is absent. */
   const entered = new Map<number, number>();
-  let used = 0;
   let rootDigest: Uint8Array | null = null;
 
   const enter = (caller: number, instruction: number, child: number, path: readonly number[], values: readonly Value[]): void => {
@@ -156,14 +127,13 @@ export function runCallsFor(
     if (parent === undefined) throw new Error("a caller is entered before its children");
     if (parent < 0) rootDigest ??= rootBindingDigest(begun.binding()!);
     const parentDigest = parent < 0 ? rootDigest! : entries[parent]!.digest;
-    if (values.length > limits.arguments) throw new ExecutionLimit(`a call item exceeds ${limits.arguments} arguments`);
-    // The item may use the smaller of its own ceiling and what remains of the execution's.
-    const cap = Math.min(limits.octets, limits.total - used);
+    budget.step(values.length);
+    // The item may use the smaller of its own ceiling and what remains of the output ceiling.
+    const cap = Math.min(budget.limits.itemOctets, budget.outputOctets);
     const start = ENVELOPE.length + 34 + headSize(instruction) + headSize(values.length);
-    if (start > cap) throw new ExecutionLimit(`a call item exceeds ${cap} octets`);
-    const sized: SizedArguments = sizeArgumentPairs(values, start, {
-      levels: limits.pairLevels, pairNodes: limits.pairNodes, nodes: limits.argumentNodes, octets: cap,
-    });
+    budget.checkItemOctets(start, "call item");
+    const sized: SizedArguments = sizeArgumentPairs(values, start, budget, cap);
+    budget.spendOutputOctets(sized.total, "call trace");
     // Write once into storage of the exact size, then hash once.
     const out = new ItemWriter(new Uint8Array(sized.total));
     const bytes = out.bytes;
@@ -174,14 +144,13 @@ export function runCallsFor(
     out.at = sized.write(bytes, out.at);
     if (out.at !== bytes.length) throw new Error("a call item's size disagrees with its encoding");
     const digest = sha256(bytes);
-    used += bytes.length;
     entered.set(child, entries.length);
     entries.push(Object.freeze({ parent, instruction, path, bytes, digest, instance: child }));
   };
   const hook: CallHook = Object.freeze({ enter });
 
-  const outcome = runRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide,
-    Object.freeze({ ...begun.hook, calls: hook }), programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits));
+  const outcome = runRootIn(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide,
+    Object.freeze({ ...begun.hook, calls: hook }), budget);
   const root = begun.binding();
   if (root === null) {
     // Only a binding refusal comes back without a root; it gives no diagnostic.
@@ -201,7 +170,7 @@ export function runCallsFor(
   return Object.freeze({ outcome, diagnostic });
 }
 
-export function compareCallWith(trace: unknown, i: unknown, identity: unknown): boolean {
+export function compareCallIn(trace: unknown, i: unknown, identity: unknown): boolean {
   traceOf(trace);
   if (identityKind(identity as InvocationIdentity) !== "call") throw new TypeError("a root identity is not a call; compare it with the trace's root");
   const mine = entryOf(trace, i).bytes;
@@ -212,14 +181,12 @@ export type RunBasisResult =
   | { readonly outcome: ObservedResult & { readonly ok: true }; readonly basis: BasisItem; readonly links: BasisLinks }
   | { readonly outcome: ObservedResult & { readonly ok: false }; readonly basis: null; readonly links: null };
 
-export function runBasisFor(
+export function runBasisIn(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown,
-  requested: ProduceLimits = BASIS_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
+  budget: Budget = new Budget(),
 ): RunBasisResult {
-  const limits = loweredProduce(requested);
-  const r = produceCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, limits, rootLimits,
-    programLimits, null);
+  const r = produceCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, budget, null);
   if (r.ok === false) return Object.freeze({ outcome: r.outcome, basis: null, links: null });
   return Object.freeze({ outcome: r.outcome, basis: r.basis, links: r.links });
 }
@@ -234,13 +201,12 @@ type Core =
 function produceCore(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown,
-  limits: ProduceLimits, rootLimits: RootLimits, programLimits: ProgramLimits,
+  budget: Budget,
   context: { readonly value: unknown } | null,
 ): Core {
-  const r = executeCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, rootLimits,
-    programLimits, context, DEFAULT_SEQUENCE_LIMITS, null);
+  const r = executeCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, budget, context, null);
   if (r.ok === false) return r;
-  const { basis, links, order } = basisOf(selection, r, limits, false);
+  const { basis, links, order } = basisOf(selection, r, budget, false);
   return Object.freeze({ ok: true, outcome: r.outcome, basis, links, order, bound: r.bound, binding: r.binding, inputs: r.inputs });
 }
 
@@ -255,10 +221,10 @@ type Continue = (bound: BoundRoot, binding: RootBinding) => readonly object[];
 
 function executeCore(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
-  table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, rootLimits: RootLimits, programLimits: ProgramLimits,
-  context: { readonly value: unknown } | null, sequenceLimits: SequenceLimits, verify: Continue | null,
+  table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, budget: Budget,
+  context: { readonly value: unknown } | null, verify: Continue | null,
 ): Executed {
-  const begun = beginRoot(selection, batch, rootLimits);
+  const begun = beginRoot(selection, batch, budget);
   if (context !== null && (!isValue(context.value) || !isRecordValue(context.value))) {
     throw new TypeError("the context is one checked Value of a named record");
   }
@@ -274,8 +240,8 @@ function executeCore(
       return emitted;
     },
   });
-  const { outcome, inputs } = produceRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook,
-    programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), context !== null, sequenceLimits, supply);
+  const { outcome, inputs } = produceRootIn(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook,
+    budget, context !== null, supply);
   if (!outcome.ok) {
     if (begun.binding() === null && outcome.reason !== "invalid-binding") {
       throw new Error("only a binding refusal precedes the root");
@@ -288,7 +254,7 @@ function executeCore(
   return Object.freeze({ ok: true, outcome, bound: root, binding, inputs });
 }
 
-function basisOf(selection: unknown, r: Executed & { readonly ok: true }, limits: ProduceLimits, designated: boolean) {
+function basisOf(selection: unknown, r: Executed & { readonly ok: true }, budget: Budget, designated: boolean) {
   const { outcome, bound: root, inputs } = r;
   const o = outcome.observation;
   const fields = (record: "answer" | "candidates"): RecordField[] => {
@@ -320,23 +286,19 @@ function basisOf(selection: unknown, r: Executed & { readonly ok: true }, limits
     entry: inputs.entry,
     outputs: fields("answer"),
     candidates: fields("candidates"),
-  }, limits);
+  }, budget);
 }
 
 export type RunReplayResult =
   | { readonly outcome: ObservedResult & { readonly ok: true }; readonly basis: BasisItem; readonly links: BasisLinks; readonly record: ReplayRecord }
   | { readonly outcome: ObservedResult & { readonly ok: false }; readonly basis: null; readonly links: null; readonly record: null };
 
-export function runReplayFor(
+export function runReplayIn(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, context: unknown,
-  requested: RetainLimits = REPLAY_LIMITS, basisLimits: ProduceLimits = BASIS_LIMITS, rootLimits: RootLimits = ROOT_LIMITS,
-  programLimits: ProgramLimits = PROGRAM_LIMITS,
+  budget: Budget = new Budget(),
 ): RunReplayResult {
-  const limits = loweredRetain(requested);
-  const produced = loweredProduce(basisLimits);
-  const r = produceCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, produced,
-    rootLimits, programLimits, { value: context });
+  const r = produceCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, budget, { value: context });
   if (r.ok === false) return Object.freeze({ outcome: r.outcome, basis: null, links: null, record: null });
   const record = assembleReplay({
     root: r.binding,
@@ -349,19 +311,19 @@ export function runReplayFor(
     entry: r.inputs.entry,
     basis: r.basis,
     links: r.links,
-  }, limits);
+  }, budget);
   return Object.freeze({ outcome: r.outcome, basis: r.basis, links: r.links, record });
 }
 
-export function matchQuestionFor(
+export function matchQuestionIn(
   expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown,
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, context: unknown,
-  requested: QuestionLimits = QUESTION_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
+  budget: Budget = new Budget(),
 ): MatchQuestionResult {
-  const begun = beginQuestion(requested, rootLimits, programLimits, expected, replay, evaluation, basis, invocation, context);
+  const begun = beginQuestion(budget, expected, replay, evaluation, basis, invocation, context);
   if (begun === null) return NEGATIVE;
-  const root = beginRoot(selection, batch, begun.rootLimits);
+  const root = beginRoot(selection, batch, budget);
   let bound: BoundRoot | null = null;
   const inner = root.hook;
   const hook = Object.freeze({
@@ -372,7 +334,7 @@ export function matchQuestionFor(
       return emitted;
     },
   });
-  const r = bindRootWith(root.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook, begun.programLimits);
+  const r = bindProgramRoot(root.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook, budget);
   if (!r.ok) return NEGATIVE;
   const snapshot = bound as BoundRoot | null;
   const binding = root.binding();
@@ -384,17 +346,16 @@ export type VerifyResult = { readonly ok: true } | { readonly ok: false };
 const VERIFIED: VerifyResult = Object.freeze({ ok: true });
 const UNVERIFIED: VerifyResult = Object.freeze({ ok: false });
 
-export function verifyReplayFor(
+export function verifyReplayIn(
   expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown,
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, context: unknown,
-  roster: unknown, resolve: unknown, answer: unknown, requested: unknown = undefined,
+  roster: unknown, resolve: unknown, answer: unknown, budget: Budget = new Budget(),
 ): VerifyResult {
-  const limits = loweredVerify(requested);
   if (typeof roster !== "function") throw new TypeError("the roster must be a function");
   if (typeof resolve !== "function") throw new TypeError("the resolver must be a function");
   if (typeof answer !== "function") throw new TypeError("the answer function must be a function");
-  const begun = beginQuestion(limits.question, limits.root, limits.program, expected, replay, evaluation, basis, invocation, context);
+  const begun = beginQuestion(budget, expected, replay, evaluation, basis, invocation, context);
   if (begun === null) return UNVERIFIED;
 
   const stop = Object.freeze({});
@@ -402,10 +363,10 @@ export function verifyReplayFor(
   let executed: Executed;
   try {
     executed = executeCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide,
-      limits.root, limits.program, null, limits.sequence, (bound, binding) => {
+      budget, null, (bound, binding) => {
         const q = finishQuestion(begun, bound, binding);
         if (!q.ok) throw stop;
-        const l = checkListedFor(q.description, roster, resolve, limits.listed);
+        const l = checkListedIn(q.description, roster, resolve, budget);
         if (!l.ok) throw stop;
         supply = prepareSupply(q.description, l.description, bound.columns.length, answer as Answer, stop);
         return supply.objects;
@@ -426,7 +387,7 @@ export function verifyReplayFor(
 
   // Step 6: every listed position used; then Basis, evaluation and Replay from this run.
   if (!s.complete()) return UNVERIFIED;
-  const rebuilt = basisOf(selection, executed, limits.basis, true);
+  const rebuilt = basisOf(selection, executed, budget, true);
   const record = assembleReplay({
     root: executed.binding,
     invocation: rootBindingDigest(executed.binding),
@@ -438,11 +399,11 @@ export function verifyReplayFor(
     entry: executed.inputs.entry,
     basis: rebuilt.basis,
     links: rebuilt.links,
-  }, limits.retained);
+  }, budget);
 
   // The three comparisons, in order, each by length and octets through the first difference.
-  if (!sameReplayItemWith(replayRecordEvaluation(record), evaluation)) return UNVERIFIED;
-  if (!sameBasisWith(rebuilt.basis, basis)) return UNVERIFIED;
-  if (!sameReplayItemWith(replayRecordReplay(record), replay)) return UNVERIFIED;
+  if (!sameReplayItemIn(replayRecordEvaluation(record), evaluation)) return UNVERIFIED;
+  if (!sameBasisIn(rebuilt.basis, basis)) return UNVERIFIED;
+  if (!sameReplayItemIn(replayRecordReplay(record), replay)) return UNVERIFIED;
   return VERIFIED;
 }

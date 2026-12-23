@@ -6,10 +6,10 @@ import { Coverage, decideCoverage, type RosterEntry } from "../src/coverage.ts";
 import { runResponse as check } from "../src/internal/decisions.ts";
 import { type Request, responseType } from "../src/request.ts";
 import {
-  checkResponse, IndividualResponse, inspectResponse, isIndividualResponse, MAX_RESPONSE_CANDIDATE_OCTETS, MAX_RESPONSE_CANDIDATES, rowEvidence,
+  checkResponse, IndividualResponse, inspectResponse, isIndividualResponse, rowEvidence,
 } from "../src/response.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
-import { checkOperation, inspectValue, MAX_NODES, runOperation } from "../src/value.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
+import { checkOperation, inspectValue, runOperation } from "../src/value.ts";
 import {
   A, ALL_KEY, ALL_KEY_T, AUTHOR_KEY_T, A_HEX, A_SPEC, B, B_HEX, B_SPEC, C, C1, C2, CBOR, COVERAGE, E, HEADER_T,
   INCOMING_T, J, K, L, LOCATION_KEY_T, M, MA, MA_SPEC, MB, MB_SPEC, N, NULL, N_SPEC, O1, O1_PROOF, O1_SPEC,
@@ -818,9 +818,9 @@ describe("order, repetition, ownership and handles", () => {
     }
   });
 
-  test("a reused meter accumulates; each call's ceilings start afresh", () => {
+  test("each call's ceilings start afresh", () => {
     const cov = covering(Q_AUTHOR_K, AUTH);
-    const empties = Array.from({ length: MAX_RESPONSE_CANDIDATES - 2 }, () => new Uint8Array(0));
+    const empties = Array.from({ length: 4_094 }, () => new Uint8Array(0));
     for (let i = 0; i < 3; i += 1) passed(Q_AUTHOR_K, cov, AUTH, [A, B, ...empties]);
   });
 });
@@ -865,14 +865,13 @@ describe("symbolic collisions", () => {
 
 describe("local ceilings", () => {
   const H = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);
-  test("4,096 candidates fit: A once and empty strings; one more stops before any entry is read", () => {
-    assert.equal(MAX_RESPONSE_CANDIDATES, 4_096);
+  test("4,096 candidates fit; one more stops under lowered candidates before any entry is read", () => {
     const cov = covering(Q_BODY_A, H);
     const fits = [A, ...Array.from({ length: 4_095 }, () => new Uint8Array(0))];
     passed(Q_BODY_A, cov, H, fits);
     const over = [A, ...Array.from({ length: 4_096 }, () => new Uint8Array(0))];
     Object.defineProperty(over, 0, { get: () => assert.fail("read after the count") });
-    assert.throws(() => checkResponse(request(Q_BODY_A), cov, unhex(H), over), ExecutionLimit);
+    assert.throws(() => checkResponse(request(Q_BODY_A), cov, unhex(H), over, { candidates: 4_096 }), ExecutionLimit);
   });
 
   test("a response above 16,777,216 octets stops before any candidate is read", () => {
@@ -883,12 +882,11 @@ describe("local ceilings", () => {
     assert.equal(outcome(Q_BODY_A, cov, "00".repeat(16), [A]), "incomplete");
   });
 
-  test("16,777,216 candidate octets fit with A and 16,777,138 zeros; one more octet stops", () => {
-    assert.equal(MAX_RESPONSE_CANDIDATE_OCTETS, 16_777_216);
+  test("16,777,216 candidate octets fit with A and 16,777,138 zeros; one more octet stops under lowered suppliedOctets", () => {
     const cov = covering(Q_BODY_A, H);
     passed(Q_BODY_A, cov, H, [A, new Uint8Array(16_777_216 - 78)]);
     const tail = [A, new Uint8Array(16_777_216 - 77)];
-    assert.throws(() => checkResponse(request(Q_BODY_A), cov, unhex(H), tail), ExecutionLimit);
+    assert.throws(() => checkResponse(request(Q_BODY_A), cov, unhex(H), tail, { suppliedOctets: 16_777_216 }), ExecutionLimit);
   });
 
   // X(w) = 256^(w−1) has w magnitude octets. The pair is reduced: a power of two over an odd number.
@@ -898,7 +896,7 @@ describe("local ceilings", () => {
     return { spec, body: unhex(bodyHex(spec)) };
   };
 
-  test("fraction budget: a body of 1,048,575 units and its Header's 1 fit; at 1,024 × 1,024 the Header stops", () => {
+  test("fraction budget: a body of 1,048,575 units and its Header's 1 fit; at 1,024 × 1,024 the Header stops under lowered arithmetic", () => {
     const fits = wide(1_023, 1_025);
     const r = sha(fits.body);
     const q = lab("body", REF_KEY_T, refKey(r));
@@ -909,17 +907,16 @@ describe("local ceilings", () => {
     const s = sha(stops.body);
     const qs = lab("body", REF_KEY_T, refKey(s));
     const rs = response(REF_KEY_T, HEADER_T, [row(refKey(s), header(s, stops.spec))]);
-    assert.ok(decodeAssertion(stops.body, undefined).ok); // the body fits on its own
-    assert.throws(() => checkResponse(request(qs), covering(qs, rs), unhex(rs), [stops.body]), ExecutionLimit);
+    assert.ok(decodeAssertion(stops.body, undefined, { arithmetic: 1_048_576 }).ok);
+    assert.throws(() => checkResponse(request(qs), covering(qs, rs), unhex(rs), [stops.body], { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 
-  test("a body that fits on its own stops a pointers response that copies its Number", () => {
+  test("a body that fits on its own stops a pointers response that copies its Number under lowered arithmetic", () => {
     const fits = wide(1_023, 1_025);
     const r = sha(fits.body);
     const q = lab("pointers", REF_KEY_T, refKey(r));
     const resp = response(REF_KEY_T, POINTER_T, [row(refKey(r), pointer(null, 0, r, "x", tg.num(X(1_023), X(1_025) + 1n)))]);
-    assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [fits.body]), ExecutionLimit);
-    // Half the widths: body and row each pay 262,144, the position 1.
+    assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [fits.body], { arithmetic: 1_048_576 }), ExecutionLimit);
     const half = wide(512, 512);
     const h = sha(half.body);
     const qh = lab("pointers", REF_KEY_T, refKey(h));
@@ -965,7 +962,7 @@ describe("work", () => {
     // Each row is a record of key {ref} and value {proof, ref, signer}: 7 nodes. The decode holds
     // the 8 type nodes and the Set: 9. So at most ⌊(65,536 − 9) / 7⌋ = 9,361 rows, one verification
     // each. The octet ceiling allows more: each Proof row takes 292 octets, ⌊16,777,216 / 292⌋ ≫ 9,361.
-    assert.equal(Math.floor((MAX_NODES - fixedInDecode) / step), 9_361);
+    assert.equal(Math.floor((65_536 - fixedInDecode) / step), 9_361);
     assert.equal(unhex(row(refKey(a), proofRow(P, a, K))).length, 292);
   });
 });
@@ -1048,6 +1045,6 @@ describe("named faults", () => {
     const r = sha(body);
     const q = lab("body", REF_KEY_T, refKey(r));
     const resp = response(REF_KEY_T, HEADER_T, [row(refKey(r), header(r, spec))]);
-    assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [body]), ExecutionLimit);
+    assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [body], { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 });

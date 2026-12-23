@@ -155,45 +155,45 @@ describe("host inputs and storage", () => {
   });
 });
 
-describe("one fraction budget across members and files", () => {
-  test("each heavy member passes alone with the whole allowance", () => {
+describe("one arithmetic budget across members and files", () => {
+  const CAP = { arithmetic: 1_048_576 } as const;
+  test("each heavy member passes alone with the allowance", () => {
     for (const [kind, member, octets] of heavy()) {
       assert.equal(member.length, octets, kind);
-      assert.equal(kindOf(inspectMember(member)), kind);
+      assert.equal(kindOf(inspectMember(member, CAP)), kind);
     }
   });
 
   test("after the standalone Number 1/1 in one file, each stops", () => {
     for (const [kind, member] of heavy()) {
-      assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, member]))), ExecutionLimit, kind);
-      // The Number sorts first: the heavy member is the second one attempted.
+      assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, member])), undefined, CAP), ExecutionLimit, kind);
       assert.equal(hex(sorted([NUMBER_ONE, member])[0]!), hex(NUMBER_ONE));
     }
   });
 
-  test("x/(x+2): alone a domain refusal with the whole allowance; after 1/1 the same stop", () => {
+  test("x/(x+2): alone a domain refusal with the allowance; after 1/1 the same stop", () => {
     for (const [kind, member, , refusal] of heavy(true)) {
-      assert.equal(kindOf(inspectMember(member)), refusal, kind);
-      assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, member]))), ExecutionLimit, kind);
+      assert.equal(kindOf(inspectMember(member, CAP)), refusal, kind);
+      assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, member])), undefined, CAP), ExecutionLimit, kind);
     }
   });
 
   test("the reverse boundary: the heavy standalone Number, then 2.1's one-unit assertion", () => {
-    assert.equal(kindOf(inspectMember(NUMBER_HEAVY)), "value");
-    assert.equal(kindOf(inspectMember(ONE_UNIT_BODY)), "body");
+    assert.equal(kindOf(inspectMember(NUMBER_HEAVY, CAP)), "value");
+    assert.equal(kindOf(inspectMember(ONE_UNIT_BODY, CAP)), "body");
     assert.equal(hex(sorted([ONE_UNIT_BODY, NUMBER_HEAVY])[0]!), hex(NUMBER_HEAVY));
-    assert.throws(() => inspectFile(fileOf(NUMBER_HEAVY, ONE_UNIT_BODY)), ExecutionLimit);
+    assert.throws(() => inspectFile(fileOf(NUMBER_HEAVY, ONE_UNIT_BODY), undefined, CAP), ExecutionLimit);
   });
 
   test("a heavy result alone and after 1/1", () => {
     assert.deepEqual([HEAVY_RESULT.length, sha(HEAVY_RESULT)], [2_186, HEAVY_RESULT_SHA]);
-    assert.equal(kindOf(inspectMember(HEAVY_RESULT)), "result");
-    assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, HEAVY_RESULT]))), ExecutionLimit);
+    assert.equal(kindOf(inspectMember(HEAVY_RESULT, CAP)), "result");
+    assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, HEAVY_RESULT])), undefined, CAP), ExecutionLimit);
   });
 
-  test("claim receipt shares one fraction budget across files in one call", () => {
+  test("claim receipt shares one arithmetic budget across files in one call", () => {
     for (const [kind, member] of heavy()) {
-      assert.throws(() => receiveClaim([fileOf(NUMBER_ONE), fileOf(member)], h(A_REF)), ExecutionLimit, kind);
+      assert.throws(() => receiveClaim([fileOf(NUMBER_ONE), fileOf(member)], h(A_REF), CAP), ExecutionLimit, kind);
     }
   });
 });

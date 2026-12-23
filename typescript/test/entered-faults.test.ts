@@ -7,7 +7,8 @@ import { rootBindingBytes } from "../src/root.ts";
 import {
   compareCall, instanceEntry, isCallTrace, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot, type CallTrace,
 } from "../src/calls.ts";
-import { runCallsFor } from "../src/internal/calls.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runCallsIn } from "../src/internal/calls.ts";
 import {
   arm, catalogStore, clean, ctxColumn, decider, derive, directSelection, ECHO16, exec, hex, KEYS, PAIR, PAIR_EMPTY, PAIR_X, runPairCase, SCAN, sha, T,
   unhex, x, type Logged,
@@ -30,7 +31,7 @@ function pairWith(o: { table?: (log: Logged[], a: ReturnType<typeof arm>) => unk
   const a = arm();
   const table = o.table?.(log, a) ?? [ctxColumn("C", 2, catalogStore("C", 2), log, a), ctxColumn("D", 2, catalogStore("D", 2), log, a)];
   return {
-    r: runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), o.args ?? [["keys", KEYS()]], o.answers ?? ["left", "right"], [], "answer", false, null, table,
+    r: runCallsIn(directSelection(PAIR, [SCAN, ECHO16]), o.args ?? [["keys", KEYS()]], o.answers ?? ["left", "right"], [], "answer", false, null, table,
       [["a", [0]], ["b", [1]]], [], o.decide ?? (() => true)),
     log,
   };
@@ -186,8 +187,8 @@ describe("host faults and ordering", () => {
     assert.throws(() => pairWith({ decide, answers: [, "left"] }), TypeError);
     assert.throws(() => pairWith({ decide, args: [["keys", KEYS()], ,] }), TypeError);
     assert.throws(() => pairWith({ decide, table: () => [undefined, undefined] }), TypeError);
-    assert.throws(() => runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left"], [], "answer", "false" as never, null, [], [], [], decide), TypeError);
-    assert.throws(() => runCallsFor({} as never, [["keys", KEYS()]], ["left"], [], "answer", false, null, [], [], [], decide), TypeError);
+    assert.throws(() => runCallsIn(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left"], [], "answer", "false" as never, null, [], [], [], decide), TypeError);
+    assert.throws(() => runCallsIn({} as never, [["keys", KEYS()]], ["left"], [], "answer", false, null, [], [], [], decide), TypeError);
     assert.throws(() => pairWith({ decide: () => "yes" as never }), TypeError);
     assert.deepEqual(seen, []);
   });
@@ -234,24 +235,23 @@ describe("host faults and ordering", () => {
     assert.deepEqual(items(i.r.diagnostic!), items(outer.r.diagnostic!));
     assert.notEqual(i.r.diagnostic, outer.r.diagnostic);
     let nested = false;
-    runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "answer", false, null,
+    runCallsIn(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "answer", false, null,
       [ctxColumn("C", 2, catalogStore("C", 2), [], arm()), ctxColumn("D", 2, catalogStore("D", 2), [], arm())], [["a", [0]], ["b", [1]]], [], (d: Decision) => {
         if (!nested && d.kind === "execution") {
           nested = true;
-          runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "answer", false, null,
-            [ctxColumn("C", 2, catalogStore("C", 2), [], arm()), ctxColumn("D", 2, catalogStore("D", 2), [], arm())], [["a", [0]], ["b", [1]]], [], () => true, { ...limits544 });
+          runCallsIn(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "answer", false, null,
+            [ctxColumn("C", 2, catalogStore("C", 2), [], arm()), ctxColumn("D", 2, catalogStore("D", 2), [], arm())], [["a", [0]], ["b", [1]]], [], () => true, freshBudget({ outputOctets: 5_000 }));
         }
         return true;
-      }, { ...limits544 });
+      }, freshBudget({ outputOctets: 5_000 }));
   });
 
   test("selection misuse: a forged selection throws before any decision", () => {
     const seen: Decision[] = [];
-    assert.throws(() => runCallsFor(new Proxy(directSelection(PAIR, [SCAN, ECHO16]), {}), [["keys", KEYS()]], ["left"], [], "answer", false, null, [], [], [],
+    assert.throws(() => runCallsIn(new Proxy(directSelection(PAIR, [SCAN, ECHO16]), {}), [["keys", KEYS()]], ["left"], [], "answer", false, null, [], [], [],
       (d: Decision) => (seen.push(d), true)), TypeError);
     assert.deepEqual(seen, []);
   });
 });
 
-const limits544 = { octets: 16_777_216, arguments: 64, pairLevels: 128, pairNodes: 65_536, argumentNodes: 262_144, total: 544 };
 void [ExecutionLimit, decider, exec];

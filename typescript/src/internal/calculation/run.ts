@@ -1,6 +1,6 @@
 // Basis calculation driver: spec/alg2/14-basis.md §3 steps 2–4.
 
-import { ExecutionLimit } from "../../restricted.ts";
+import { Budget } from "../budget.ts";
 import { demandsPerRef, indexParts, partitionMisses, type PartsRanges } from "../discover.ts";
 import {
   type Binding, encodeValuePair, makeValue, type RuleDisposition, setElement, setSize, type Value,
@@ -32,58 +32,6 @@ import {
   type DiscoveryRun, type EndpointReadRun, type InstanceRun, type PairRun, type ProbeRun, type Ran,
   type ReadRun, type SourceReadRun,
 } from "./state.ts";
-
-export interface CalculationLimits {
-  readonly occurrences: number;
-  readonly operandRows: number;
-  readonly resultNodes: number;
-  readonly reads: number;
-  readonly widths: number;
-  readonly uses: number;
-  readonly keyOctets: number;
-  readonly ruleSteps: number;
-  readonly ruleComponents: number;
-  readonly ruleUnits: number;
-  readonly reached: number;
-  readonly members: number;
-  readonly pairs: number;
-  readonly outputNodes: number;
-  readonly unionNodes: number;
-  readonly pairNodes: number;
-}
-
-export const CALCULATION_LIMITS: CalculationLimits = Object.freeze({
-  occurrences: 67_108_864,
-  operandRows: 8_388_608,
-  resultNodes: 4_194_304,
-  reads: 16,
-  widths: 1_024,
-  uses: 1_024,
-  keyOctets: 16_777_216,
-  ruleSteps: 1_048_576,
-  ruleComponents: 1_048_576,
-  ruleUnits: 1_048_576,
-  reached: 65_536,
-  members: 65_536,
-  pairs: 65_536,
-  outputNodes: 65_536,
-  unionNodes: 65_536,
-  pairNodes: 65_536,
-});
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredCalculation(limits: unknown): CalculationLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(CALCULATION_LIMITS) as (keyof CalculationLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > CALCULATION_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as CalculationLimits);
-}
 
 // For both endpoint and source reads, invert each contributor once. A local row belongs to
 // one union row. A component with no rows still has a global use number.
@@ -127,11 +75,10 @@ const INDEX_CODES: Readonly<Record<IndexName, number>> = Object.freeze({
   all: 0, author: 1, body: 2, incoming: 3, location: 4, pointers: 5, proof: 6,
 });
 
-export function calculateWith(inputs: unknown, requested: CalculationLimits): CalculateBasis {
+export function calculateIn(inputs: unknown, budget: Budget = new Budget()): CalculateBasis {
   const state = inputsState(inputs);
-  const limits = requested === CALCULATION_LIMITS ? requested : loweredCalculation(requested);
   try {
-    const calculated = calculate(inputs as BasisInputs, state, limits);
+    const calculated = calculate(inputs as BasisInputs, state, budget);
     return Object.freeze({ ok: true, calculation: constructCalculation(calculated) });
   } catch (e) {
     if (!(e instanceof Negative)) throw e;
@@ -164,7 +111,7 @@ function sortBig(items: number[], keys: readonly bigint[]): number[] {
 function calculate(
   inputs: BasisInputs,
   state: InputsState,
-  limits: CalculationLimits,
+  budget: Budget,
 ): CalculationState {
   const { basis, bodies } = state;
 
@@ -189,7 +136,7 @@ function calculate(
       entryForm[e] = q.response.form === "commitment" ? 1 : 2;
       entryRows[e] = null;
     }
-    const bytes = encodeValuePair(q.key).bytes;
+    const bytes = encodeValuePair(q.key, budget.limits).bytes;
     entryKeys[e] = bytes;
     const g = state.entries[e]! * 8 + INDEX_CODES[q.index];
     if (g === current) {
@@ -221,17 +168,12 @@ function calculate(
   };
 
   // 2. Execute every demanded instance in place, the root on its sparse arguments.
-  const evaluator = calculationEvaluator(limits.occurrences, limits.resultNodes);
-  const rules = evaluator.rules({ steps: limits.ruleSteps, components: limits.ruleComponents, units: limits.ruleUnits });
-  let rows = 0;
+  const evaluator = calculationEvaluator(budget);
+  const rules = evaluator.rules();
   const chargeRows = (k: number): void => {
-    if (k > limits.operandRows - rows) throw new ExecutionLimit(`a calculation exceeds ${limits.operandRows} operand rows`);
-    rows += k;
+    budget.step(k);
   };
-  let reads = 0;
-  let widths = 0;
-  let reserved = 0;
-  let keyOctets = 0;
+  const keyCap = () => Math.min(budget.limits.itemOctets, budget.outputOctets);
   const readRuns: ReadRun[] = [];
   const probeRuns: ProbeRun[] = [];
   const correctionRuns: CorrectionRun[] = [];
@@ -261,25 +203,19 @@ function calculate(
     let operandRows = s + rc;
     for (const g of relations) operandRows += setSize(g);
     chargeRows(operandRows);
-    // One of the steps shared with ordinary reads, then S, H and P in that order.
-    if (reads + 1 > limits.reads) throw new ExecutionLimit(`a calculation exceeds ${limits.reads} reads and corrections`);
-    reads += 1;
+    budget.step(1);
     const S = inst.slots[cf.S]!.list.components;
     const H = inst.slots[cf.H]!.list.components;
     const P = inst.slots[cf.P]!.list.components;
-    for (const w of [S.length, H.length, P.length]) {
-      if (w > limits.widths - widths) throw new ExecutionLimit(`a calculation exceeds ${limits.widths} slot positions`);
-      widths += w;
-    }
+    for (const w of [S.length, H.length, P.length]) budget.checkKeyColumns(w);
     const width = S.length;
     // Each reached Ref costs |roles| × |S| uses. The seeds: the reached Set's room, then all their
     // uses together. Every factor is bounded by checked Values and the slot ceiling.
     const perRef = rc * width;
     const reserve = (refs: number): void => {
-      if (refs * perRef > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
-      reserved += refs * perRef;
+      budget.spendKeyColumns(refs * perRef);
     };
-    if (reachedNodes(s) > limits.reached) throw new ExecutionLimit(`a reached set exceeds ${limits.reached} expanded nodes`);
+    budget.checkValueNodes(reachedNodes(s), "reached set");
     reserve(s);
     const bound = rules.bind(cf.rule, bindings, sparse, relations);
     if (bound === null) throw new Error("a checked rule refused its checked bindings");
@@ -298,18 +234,16 @@ function calculate(
       const slot = (f & 1) === 0 ? cf.H : cf.P;
       const components = (f & 1) === 0 ? H : P;
       const w = components.length;
-      if (w > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
-      reserved += w;
+      budget.spendKeyColumns(w);
       const at = endpointReads.length;
       const keyValue = setElement(pointersKeys(ref), 0);
-      const size = pairOctets(keyValue, limits.keyOctets - keyOctets);
+      const size = pairOctets(keyValue, keyCap());
       let bytes: Uint8Array | null = null;
       const first = useKind.length;
       const responses: Value[] = new Array(w);
       for (let j = 0; j < w; j += 1) {
-        if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
-        keyOctets += size;
-        if (bytes === null) bytes = encodeValuePair(keyValue).bytes;
+        budget.spendOutputOctets(size, "key octets");
+        if (bytes === null) bytes = encodeValuePair(keyValue, budget.limits).bytes;
         const e = lookup(components[j]!, index, bytes);
         if (e < 0) no();
         entryCount[e] = entryCount[e]! + 1;
@@ -325,8 +259,7 @@ function calculate(
         sizes.push(rows);
         rowStarts.push(rowsAfterVisit);
       }
-      const union = endpointUnion(index, ref, responses, w);
-      if (union.nodes > limits.unionNodes) throw new ExecutionLimit(`an endpoint union exceeds ${limits.unionNodes} expanded nodes`);
+      const union = endpointUnion(index, ref, responses, w, budget);
       const projection = projectCalculationRead(index, union.value);
       const { unionRows, misses } = indexUnion(union, first);
       readOf.set(key, at);
@@ -345,18 +278,16 @@ function calculate(
       const key = refKey(ref);
       const known = sourceOf.get(key);
       if (known !== undefined) return known;
-      if (width > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
-      reserved += width;
+      budget.spendKeyColumns(width);
       const at = sourceReads.length;
       const keyValue = setElement(pointersKeys(ref), 0);
-      const size = pairOctets(keyValue, limits.keyOctets - keyOctets);
+      const size = pairOctets(keyValue, keyCap());
       let bytes: Uint8Array | null = null;
       const first = useKind.length;
       const responses: Value[] = new Array(width);
       for (let j = 0; j < width; j += 1) {
-        if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
-        keyOctets += size;
-        if (bytes === null) bytes = encodeValuePair(keyValue).bytes;
+        budget.spendOutputOctets(size, "key octets");
+        if (bytes === null) bytes = encodeValuePair(keyValue, budget.limits).bytes;
         const e = lookup(S[j]!, "pointers", bytes);
         if (e < 0) no();
         entryCount[e] = entryCount[e]! + 1;
@@ -373,8 +304,7 @@ function calculate(
         rowStarts.push(rowsAfterVisit);
       }
       // One typed union of the keyed responses: equal whole rows merge, every copy is kept.
-      const union = sourceUnion(ref, responses, width);
-      if (union.nodes > limits.unionNodes) throw new ExecutionLimit(`a source union exceeds ${limits.unionNodes} expanded nodes`);
+      const union = sourceUnion(ref, responses, width, budget);
       const source = projectCalculationSource(union.value);
       const { unionRows, misses } = indexUnion(union, first);
       sourceOf.set(key, at);
@@ -396,12 +326,11 @@ function calculate(
     const visitFirst: number[] = [];
     const first = useKind.length;
     let visits = 0;
-    let pairCount = 0;
     for (let v = 0; rc > 0 && v < reached.length; v += 1) {
       const t = reached[v]!;
       visits += 1;
       // Every lookup of the visit before any judgment; the first absent triple is a negative.
-      const keys = incomingRefKeys(roles, t);
+      const keys = incomingRefKeys(roles, t, budget);
       const responses: Value[] = new Array(perRef);
       const visitBase = useKind.length;
       visitFirst.push(visitBase);
@@ -409,12 +338,11 @@ function calculate(
       let visitRows = 0;
       for (let i = 0; i < rc; i += 1) {
         const key = setElement(keys, i);
-        const size = pairOctets(key, limits.keyOctets - keyOctets);
+        const size = pairOctets(key, keyCap());
         let bytes: Uint8Array | null = null;
         for (let j = 0; j < width; j += 1) {
-          if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
-          keyOctets += size;
-          if (bytes === null) bytes = encodeValuePair(key).bytes;
+          budget.spendOutputOctets(size, "key octets");
+          if (bytes === null) bytes = encodeValuePair(key, budget.limits).bytes;
           const e = lookup(S[j]!, "incoming", bytes);
           if (e < 0) no();
           entryCount[e] = entryCount[e]! + 1;
@@ -434,8 +362,6 @@ function calculate(
       }
       rowsAfterVisit = rowBase + visitRows;
       const visited = bound.visit(t, responses, {
-        members: limits.members,
-        pairNodes: limits.pairNodes,
         // Each selected field in field order: sourceHeader and sourceSigners at n, then targetHeader
         // and targetSigners at t, each from its own read of H or P.
         fields: (_g, source) => {
@@ -460,8 +386,7 @@ function calculate(
           return sourceReads[r]!.run.source;
         },
         pair: () => {
-          if (pairCount + 1 > limits.pairs) throw new ExecutionLimit(`a correction exceeds ${limits.pairs} pairs`);
-          pairCount += 1;
+          budget.step(1);
         },
         decided: (judged) => {
           // An admitted source is offered at once: on first reach, the reached Set's room and its
@@ -471,9 +396,7 @@ function calculate(
           if (judged.disposition !== "ignore") {
             const key = refKey(judged.source);
             if (!vertexOf.has(key)) {
-              if (reachedNodes(reached.length + 1) > limits.reached) {
-                throw new ExecutionLimit(`a reached set exceeds ${limits.reached} expanded nodes`);
-              }
+              budget.checkValueNodes(reachedNodes(reached.length + 1), "reached set");
               reserve(1);
               vertexOf.set(key, reached.length);
               reachedBy.push(pairs.length);
@@ -504,7 +427,7 @@ function calculate(
       if (at === undefined) throw new Error("standing reaches only reached Refs");
       return groups[at]!;
     };
-    const st = runStanding(D, lookupGroup, { pairs: limits.pairs, nodes: limits.outputNodes });
+    const st = runStanding(D, lookupGroup, budget);
     if (!st.ok) {
       if (st.reason !== "cycle") throw new Error("every reached Ref has its complete group");
       no();
@@ -557,19 +480,16 @@ function calculate(
     const s = setSize(K);
     const rc = setSize(roles);
     chargeRows(s + rc);
-    if (reads + 1 > limits.reads) throw new ExecutionLimit(`a calculation exceeds ${limits.reads} reads, discoveries and corrections`);
-    reads += 1;
+    budget.step(1);
     const S = inst.slots[local]!.list.components;
     const width = S.length;
-    if (width > limits.widths - widths) throw new ExecutionLimit(`a calculation exceeds ${limits.widths} slot positions`);
-    widths += width;
+    budget.checkKeyColumns(width);
     const perRef = demandsPerRef(mode, rc, width);
     const reserveUses = (n: number): void => {
-      if (n > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
-      reserved += n;
+      budget.spendKeyColumns(n);
     };
     const reserve = (refs: number): void => reserveUses(refs * perRef);
-    if (reachedNodes(s) > limits.reached) throw new ExecutionLimit(`a reached set exceeds ${limits.reached} expanded nodes`);
+    budget.checkValueNodes(reachedNodes(s), "reached set");
     reserve(s);
     const order = seedRefs(K);
     const marked = new Set<string>();
@@ -581,13 +501,12 @@ function calculate(
     const incomingDemand: number[] = [];
     let visits = 0;
     const ask = (key: Value, index: IndexName, v: number, role: number): number[] => {
-      const size = pairOctets(key, limits.keyOctets - keyOctets);
+      const size = pairOctets(key, keyCap());
       let bytes: Uint8Array | null = null;
       const out: number[] = [];
       for (let j = 0; j < width; j += 1) {
-        if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
-        keyOctets += size;
-        if (bytes === null) bytes = encodeValuePair(key).bytes;
+        budget.spendOutputOctets(size, "key octets");
+        if (bytes === null) bytes = encodeValuePair(key, budget.limits).bytes;
         const e = lookup(S[j]!, index, bytes);
         if (e < 0) no();
         entryCount[e] = entryCount[e]! + 1;
@@ -609,7 +528,7 @@ function calculate(
         for (const ref of refs) {
           const key = refKey(ref);
           if (marked.has(key)) continue;
-          if (reachedNodes(order.length + 1) > limits.reached) throw new ExecutionLimit(`a reached set exceeds ${limits.reached} expanded nodes`);
+          budget.checkValueNodes(reachedNodes(order.length + 1), "reached set");
           reserve(1);
           marked.add(key);
           order.push(ref);
@@ -621,7 +540,7 @@ function calculate(
       for (let v = 0; rc > 0 && v < order.length; v += 1) {
         const t = order[v]!;
         visits += 1;
-        const keys = incomingRefKeys(roles, t);
+        const keys = incomingRefKeys(roles, t, budget);
         const base = incoming.length;
         for (let i = 0; i < rc; i += 1) {
           for (const e of ask(setElement(keys, i), "incoming", v, i)) {
@@ -685,7 +604,7 @@ function calculate(
         // each target every role in typed order, every component in slot order.
         const base = incoming.length;
         for (let x0 = -1; x0 < sorted.length; x0 += 1) {
-          const keys = incomingTargetKeys(roles, t, x0 < 0 ? null : found[sorted[x0]!]!);
+          const keys = incomingTargetKeys(roles, t, x0 < 0 ? null : found[sorted[x0]!]!, budget);
           for (let i = 0; i < rc; i += 1) {
             for (const e of ask(setElement(keys, i), "incoming", v, i)) {
               incomingDemand.push(all.length);
@@ -703,10 +622,10 @@ function calculate(
         exposeStarts: Uint32Array.from(exposeStarts), exposeDemands: Uint32Array.from(exposeDemands), exposeRows: Uint32Array.from(exposeRows),
       };
     }
-    const empty = makeValue(DISCOVERY_T, []);
+    const empty = makeValue(DISCOVERY_T, [], budget.limits);
     if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
-    const union = buildPointerUnion(empty.value, incoming);
-    const reached = reachedRefs(K, order.slice(s));
+    const union = buildPointerUnion(empty.value, incoming, budget);
+    const reached = reachedRefs(K, order.slice(s), budget);
     const sizes = new Uint32Array(all.length);
     for (let p = 0; p < all.length; p += 1) sizes[p] = setSize(all[p]!);
     const parts = ranges === null ? null : indexParts(ranges, width, sizes);
@@ -755,28 +674,24 @@ function calculate(
           chargeRows(kc);
           const members = inst.slots[ins.slot!]!.list.components;
           const w = members.length;
-          if (reads + 1 > limits.reads) throw new ExecutionLimit(`a calculation exceeds ${limits.reads} reads and corrections`);
-          reads += 1;
-          if (w > limits.widths - widths) throw new ExecutionLimit(`a calculation exceeds ${limits.widths} slot positions`);
-          widths += w;
-          if (kc * w > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
-          reserved += kc * w;
+          budget.step(1);
+          budget.checkKeyColumns(w);
+          budget.spendKeyColumns(kc * w);
           const index = ins.index!;
           const type: ValueType | null = keySetResponseType(index, keys);
           if (type === null) throw new Error("a checked read has a key schema of its index");
-          const empty = makeValue(type, []);
+          const empty = makeValue(type, [], budget.limits);
           if (!empty.ok) throw new Error("a response schema is a legal type");
           const first = useRead.length;
           const r = readRuns.length;
           const responses: Value[] = new Array(kc * w);
           for (let i = 0; i < kc; i += 1) {
             const key = setElement(keys, i);
-            const size = pairOctets(key, limits.keyOctets - keyOctets);
+            const size = pairOctets(key, keyCap());
             let bytes: Uint8Array | null = null;
             for (let j = 0; j < w; j += 1) {
-              if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
-              keyOctets += size;
-              if (bytes === null) bytes = encodeValuePair(key).bytes;
+              budget.spendOutputOctets(size, "key octets");
+              if (bytes === null) bytes = encodeValuePair(key, budget.limits).bytes;
               const e = lookup(members[j]!, index, bytes);
               if (e < 0) no();
               entryCount[e] = entryCount[e]! + 1;
@@ -790,7 +705,7 @@ function calculate(
               responses[i * w + j] = entryRows[e]!;
             }
           }
-          const union = buildUnion(keys, empty.value, responses, w);
+          const union = buildUnion(keys, empty.value, responses, w, budget);
           readRuns.push(Object.freeze({ instance: x, instruction: k, slot: ins.slot!, index, keys, members, first, union }));
           ran[k] = Object.freeze({ kind: "read", value: union.value, read: r });
           break;
@@ -801,24 +716,20 @@ function calculate(
           chargeRows(kc);
           const members = inst.slots[ins.slot!]!.list.components;
           const w = members.length;
-          if (reads + 1 > limits.reads) throw new ExecutionLimit(`a calculation exceeds ${limits.reads} reads and corrections`);
-          reads += 1;
-          if (w > limits.widths - widths) throw new ExecutionLimit(`a calculation exceeds ${limits.widths} slot positions`);
-          widths += w;
-          if (kc * w > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
-          reserved += kc * w;
+          budget.step(1);
+          budget.checkKeyColumns(w);
+          budget.spendKeyColumns(kc * w);
           const index = ins.index!;
           const first = useRead.length;
           const r = probeRuns.length;
           const codes = new Uint8Array(kc * w);
           for (let i = 0; i < kc; i += 1) {
             const key = setElement(keys, i);
-            const size = pairOctets(key, limits.keyOctets - keyOctets);
+            const size = pairOctets(key, keyCap());
             let bytes: Uint8Array | null = null;
             for (let j = 0; j < w; j += 1) {
-              if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
-              keyOctets += size;
-              if (bytes === null) bytes = encodeValuePair(key).bytes;
+              budget.spendOutputOctets(size, "key octets");
+              if (bytes === null) bytes = encodeValuePair(key, budget.limits).bytes;
               const e = lookup(members[j]!, index, bytes);
               if (e < 0) no();
               entryCount[e] = entryCount[e]! + 1;
@@ -831,8 +742,8 @@ function calculate(
               codes[i * w + j] = (entryForm[e] === 2 ? 4 : 0) + entryQualification[e]!;
             }
           }
-          const names = readTextNames(members.map((m) => state.components[m]!.name));
-          const built = buildReports(keys, names, codes);
+          const names = readTextNames(members.map((m) => state.components[m]!.name), budget);
+          const built = buildReports(keys, names, codes, budget);
           const rowOf = new Uint32Array(built.demands.length);
           for (let u = 0; u < built.demands.length; u += 1) rowOf[built.demands[u]!] = u;
           probeRuns.push(Object.freeze({

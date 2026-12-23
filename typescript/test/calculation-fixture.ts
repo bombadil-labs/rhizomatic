@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { BasisItem } from "../src/basis.ts";
 import { calculateBasis, type BasisCalculation, type CalculateBasis } from "../src/calculation.ts";
-import { calculateWith, loweredCalculation, CALCULATION_LIMITS, type CalculationLimits } from "../src/internal/calculation.ts";
+import type { Limits } from "../src/limits.ts";
 import { checkBasisInputs, type BasisInputs } from "../src/inputs.ts";
 import type { ProgramGraph } from "../src/program.ts";
 import { produce as runProducer, type Inputs } from "./produce-fixture.ts";
@@ -30,9 +30,9 @@ export function calculated(item: string | BasisItem | BasisInputs, graph: Progra
   return r.calculation;
 }
 
-/** The calculation under private lower limits: every unnamed limit stays at its default. */
-export function calculateLowered(inputs: BasisInputs, lower: Partial<CalculationLimits>): CalculateBasis {
-  return calculateWith(inputs, loweredCalculation({ ...CALCULATION_LIMITS, ...lower }));
+/** The calculation under lowered limits: every unnamed limit stays at its default. */
+export function calculateLowered(inputs: BasisInputs, lower: Limits): CalculateBasis {
+  return calculateBasis(inputs, lower);
 }
 
 /** Keep the guard on the callbacks themselves, including any copy taken during execution. */
@@ -57,5 +57,5 @@ export function produce(o: Inputs) {
   return p;
 }
 /** The calculation of a Basis item under lowered limits. */
-export const calc = (basis: string, graph: ProgramGraph, lower: Partial<CalculationLimits> = {}) =>
+export const calc = (basis: string, graph: ProgramGraph, lower: Limits = {}) =>
   calculateLowered(inputsOf(basis, graph), lower);

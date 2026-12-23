@@ -1,11 +1,10 @@
 // Shared checks for flattened-slot probe and strict read assembly.
 
 import { demandAt, demandCount, isDemands, type DemandEntry, type Demands } from "../demands.ts";
-import { ExecutionLimit } from "../restricted.ts";
 import { keySetResponseType, requestQuestion, sameScope, type IndexName, type Request } from "../request.ts";
 import { isValue, setSize, type Value, type ValueType } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { readTextNames, sameElement, type TextNames } from "./value/probe-report.ts";
-import { MAX_REPORTS } from "./probe.ts";
 
 export interface Slot {
   readonly names: TextNames;
@@ -22,6 +21,7 @@ export function checkSlot(
   keys: Value,
   names: readonly string[],
   demands: Demands,
+  budget: Budget = new Budget(),
 ): Slot {
   if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");
   if (!isDemands(demands)) throw new TypeError("expected Demands from compareDemands");
@@ -31,12 +31,12 @@ export function checkSlot(
   if (responseType === null) throw new TypeError("the keys must be a Set of an exact key schema of the index");
 
   // The names: the ceiling before any entry, then each entry once, then distinctness.
-  const slot = readTextNames(names);
+  const slot = readTextNames(names, budget);
   const c = slot.length;
 
   // The product before any allocation by it, then the count.
   const k = setSize(keys);
-  if (k * c > MAX_REPORTS) throw new ExecutionLimit(`a ${mode === "probe" ? "probe reports" : "strict read has"} more than ${MAX_REPORTS} demands`);
+  budget.checkKeyColumns(Math.max(c, k * c));
   if (demandCount(demands) !== k * c) throw new TypeError("the comparison must hold exactly one demand per key and component");
 
   // The positions: key i for component j at i × c + j.

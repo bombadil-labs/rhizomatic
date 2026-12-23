@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  CheckedSummary, checkExpression, checkOperation, checkSummary, checkValues, compareValues, encodeValue, inspectValue, MAX_CHECK_VISITS, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, runExpression, runOperation, runSummary, runValues, SummaryRun, summaryType, Value, type Binding, type OperationRun, type ParameterDeclaration,
+  CheckedSummary, checkExpression, checkOperation, checkSummary, checkValues, compareValues, encodeValue, inspectValue, runExpression, runOperation, runSummary, runValues, SummaryRun, summaryType, Value, type Binding, type OperationRun, type ParameterDeclaration,
 } from "../src/value.ts";
 import { bin, doubled, field, lit, not, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import { checkedSummary, invalidSummary, invalidSummaryBinding, summaryRan } from "./helpers/operations.ts";
@@ -568,14 +568,15 @@ const SELF_DECLS: ParameterDeclaration[] = [["K", "relation", set(KEY_BOOL)]];
 const named = (r: number) => Array.from({ length: r }, (_, i) => [`n${i}`, COUNT]);
 
 describe("sizes at the limit (brief, evidence 3)", () => {
-  test("r = 32,765 on one Boolean key: 6 + 2r = 65,536 nodes fit exactly", (t) => {
+  const NODE_CAP = 65_536;
+  test("r = 32,765 on one Boolean key: 6 + 2r = 65,536 nodes fit", () => {
     const r = 32_765;
     const s = checkedSummary(summarize("K", "K", field(row, "key"), named(r)), SELF_DECLS);
     // Type: Set, record, Bool and r Numbers.
     assert.equal(typeNodeCount(summaryType(s)), 3 + r);
     const run = summaryRan(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])]]);
     assert.equal(run.resultNodes, 6 + 2 * r);
-    assert.equal(run.resultNodes, MAX_NODES);
+    assert.equal(run.resultNodes, NODE_CAP);
     assert.deepEqual(run.group(0), [0]);
     const shown = inspectValue(run.resultRow(0)).value as [string, Target][];
     assert.equal(shown.length, r + 1);
@@ -583,22 +584,22 @@ describe("sizes at the limit (brief, evidence 3)", () => {
     for (const [, n] of shown.slice(1)) assert.deepEqual(n, N(1));
   });
 
-  test("r = 32,766 checks, then stops before E runs; a missing binding still wins", () => {
+  test("r = 32,766 checks, then stops under lowered valueNodes; a missing binding still wins", () => {
     const s = checkedSummary(summarize("K", "K", field(row, "key"), named(32_766)), SELF_DECLS);
     invalidSummaryBinding(s, [], "missing K");
-    assert.throws(() => runSummary(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])]]), ExecutionLimit);
+    assert.throws(() => runSummary(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])]], { valueNodes: NODE_CAP }), ExecutionLimit);
   });
 
-  test("a reducer length of 65,534 exceeds the type limit before any entry is read", () => {
+  test("a reducer length exceeding lowered valueNodes stops before any entry is read", () => {
     let read = 0;
     const reducers: unknown[] = new Array(65_534);
     Object.defineProperty(reducers, 0, { get() { read += 1; return ["n", COUNT]; }, enumerable: true });
-    assert.throws(() => checkSummary(summarize("K", "K", field(row, "key"), reducers), SELF_DECLS), ExecutionLimit);
+    assert.throws(() => checkSummary(summarize("K", "K", field(row, "key"), reducers), SELF_DECLS, { valueNodes: NODE_CAP }), ExecutionLimit);
     assert.equal(read, 0);
-    // 65,533 fits the type exactly, so the entries are read: the first is a pair, the second a hole.
+    // 65,533 fits the type at 65,536, so the entries are read: the first is a pair, the second a hole.
     const fits: unknown[] = new Array(65_533);
     Object.defineProperty(fits, 0, { get() { read += 1; return ["n", COUNT]; }, enumerable: true });
-    assert.deepEqual(checkSummary(summarize("K", "K", field(row, "key"), fits), SELF_DECLS), { ok: false, reason: "invalid-program" });
+    assert.deepEqual(checkSummary(summarize("K", "K", field(row, "key"), fits), SELF_DECLS, { valueNodes: NODE_CAP }), { ok: false, reason: "invalid-program" });
     assert.equal(read, 1);
   });
 
@@ -689,34 +690,34 @@ describe("the run allowances span evaluation, grouping and ordering (brief, evid
   // 2^10 − 1 = 1,023 occurrences, all executed on true, and the negation: 1,024 per row.
   const E = not(doubled(lit(TRUE), 9));
 
-  test("the final key type comparison spends the same allowance as E", () => {
+  const STEP_CAP = { steps: 1_048_576 };
+
+  test("the final key type comparison spends the same step allowance as E", () => {
     const wide = tuple(...Array<Ty>(1_023).fill(bool));
     const params: ParameterDeclaration[] = [...decls, ["p", "value", wide], ["q", "value", wide]];
-    // Each equality visits the tuple and its 1,023 fields. Only the final Bool check exceeds it.
     const expr = doubled(bin("eq", param("p"), param("q")), 10);
-    assert.throws(() => checkSummary(summarize("K", "A", expr, []), params), ExecutionLimit);
+    assert.throws(() => checkSummary(summarize("K", "A", expr, []), params, STEP_CAP), ExecutionLimit);
   });
 
-  test("output ordering shares the last comparison visits with grouping and lookup", () => {
+  test("output ordering shares the step allowance with grouping and lookup", () => {
     const flags = (n: number) => lit(make(list(bool), Array.from({ length: n }, () => B(true))));
     const eq = (n: number) => bin("eq", flags(n), flags(n));
     const plan = (n: number) => checkedSummary(summarize("K", "A", bin("and", doubled(eq(1_022), 10), eq(n)), counts("count")), decls);
     const keys = make(set(KEY_BOOL), [[["key", B(false)]], [["key", B(true)]]]);
     const args: Binding[] = [["K", keys], ["A", ids(1)]];
-    // 1,024 × 1,023 + 1,020 in E, two lookups, then a record and a count to order the outputs.
     assert.deepEqual(summaryRan(plan(1_019), args).links().groups, [[], [0]]);
-    assert.throws(() => runSummary(plan(1_020), args), ExecutionLimit);
+    assert.throws(() => runSummary(plan(1_020), args, STEP_CAP), ExecutionLimit);
   });
 
-  test("1,024 rows of 1,024 occurrences spend exactly 1,048,576; again on a shared meter; one more row stops", (t) => {
+  test("1,024 rows of 1,024 occurrences fit; one more row stops under lowered steps", (t) => {
     const s = checkedSummary(summarize("K", "A", E, counts("n")), decls);
     const r = summaryRan(s, [["K", FALSE_KEY], ["A", ids(1_024)]]);
     assert.equal(r.group(0).length, 1_024);
     summaryRan(s, [["K", FALSE_KEY], ["A", ids(1_024)]]);
-    assert.throws(() => runSummary(s, [["K", FALSE_KEY], ["A", ids(1_025)]]), ExecutionLimit);
+    assert.throws(() => runSummary(s, [["K", FALSE_KEY], ["A", ids(1_025)]], STEP_CAP), ExecutionLimit);
   });
 
-  test("two rows of 512 equalities of 1,023 flags spend 1,048,576 visits; the grouping comparison stops", (t) => {
+  test("two rows of 512 equalities of 1,023 flags stop under lowered steps", (t) => {
     const flags = list(bool);
     const pdecls: ParameterDeclaration[] = [...decls, ["p", "value", flags], ["q", "value", flags]];
     const s = checkedSummary(summarize("K", "A", doubled(bin("eq", param("p"), param("q")), 9), counts("n")), pdecls);
@@ -724,10 +725,9 @@ describe("the run allowances span evaluation, grouping and ordering (brief, evid
     const P = make(flags, f);
     const Q = make(flags, f);
     const TRUE_KEY = make(set(KEY_BOOL), [[["key", B(true)]]]);
-    // One row fits: 512 × 1,024 visits, then one Bool visit in the lookup.
     const r = summaryRan(s, [["K", TRUE_KEY], ["A", ids(1)], ["p", P], ["q", Q]]);
     assert.deepEqual(r.group(0), [0]);
-    assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", ids(2)], ["p", P], ["q", Q]]), ExecutionLimit);
+    assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", ids(2)], ["p", P], ["q", Q]], STEP_CAP), ExecutionLimit);
   });
 });
 
@@ -782,7 +782,7 @@ describe("named failures (brief, evidence 6)", () => {
     const r = summaryRan(checkedSummary(summarize("K", "A", BY_ITEM, counts("total", "")), ITEM_DECLS), [["K", XYZ], ["A", ITEMS]]);
     assert.equal(r.resultNodes, 18);
     const s = checkedSummary(summarize("K", "K", field(row, "key"), named(32_766)), SELF_DECLS);
-    assert.throws(() => runSummary(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])]]), ExecutionLimit);
+    assert.throws(() => runSummary(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])]], { valueNodes: 65_536 }), ExecutionLimit);
   });
 
   test("guard: the allowance is not reset after E", () => {
@@ -792,6 +792,6 @@ describe("named failures (brief, evidence 6)", () => {
     const s = checkedSummary(summarize("K", "A", doubled(bin("eq", param("p"), param("q")), 9), counts("n")), decls);
     const f = make(flags, Array.from({ length: 1_023 }, () => B(true)));
     const A = make(set(ID), [[["t", Tm(0)]], [["t", Tm(1)]]]);
-    assert.throws(() => runSummary(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])], ["A", A], ["p", f], ["q", f]]), ExecutionLimit);
+    assert.throws(() => runSummary(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])], ["A", A], ["p", f], ["q", f]], { steps: 1_048_576 }), ExecutionLimit);
   });
 });

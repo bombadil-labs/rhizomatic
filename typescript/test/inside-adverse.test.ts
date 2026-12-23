@@ -433,15 +433,15 @@ describe("claimed positions after transport", () => {
     try {
       const inputs = inputsOf(negative, GRAPH);
       checking = true;
-      assert.equal(calculateLowered(inputs, { uses: 10 }).ok, false);
+      assert.equal(calculateLowered(inputs, { keyColumns: 10 }).ok, false);
       assert.deepEqual(rows, ["0"]);
     } finally {
       checking = false;
       guard.mock.restore();
     }
     // Neither case asks incoming at a: the eight lookups are f's six and a's two pointers.
-    // The unedited example at ten uses: ExecutionLimit reserving four more uses for a's two positions.
-    assert.throws(() => calculateLowered(inputsOf(X.basis, GRAPH), { uses: 10 }), ExecutionLimit);
+    // The unedited example at ten keyColumns: ExecutionLimit reserving four more uses for a's two positions.
+    assert.throws(() => calculateLowered(inputsOf(X.basis, GRAPH), { keyColumns: 10 }), ExecutionLimit);
   });
 });
 

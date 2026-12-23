@@ -8,7 +8,7 @@ import { inspectOwned, type MemberOutcome, type MemberRefusal } from "./internal
 import type { Site } from "./internal/program.ts";
 import { checkProof, checkShape, type ProofShapeOk } from "./proof.ts";
 import { compareBytes, equal, Writer } from "./restricted.ts";
-import { freshFractionBudget } from "./internal/fractions.ts";
+import { Budget, freshBudget, type Limits } from "./internal/budget.ts";
 import { hexOf, suppliedView } from "./internal/octets.ts";
 
 export { ExecutionLimit, Unimplemented } from "./restricted.ts";
@@ -72,11 +72,13 @@ export type ReceiveResult =
 
 export function encodeFile(
   members: readonly Uint8Array[],
+  limits?: Limits,
 ): { readonly bytes: Uint8Array; readonly digest: Uint8Array } {
+  const budget = freshBudget(limits);
   if (!Array.isArray(members)) throw new TypeError("the members must be an array");
-  const stable = snapshotList(members);
+  const stable = snapshotList(members, budget);
   if (stable.some((member) => member.length === 0)) throw new TypeError("a member must not be empty");
-  const bytes = writeSet(distinct(stable));
+  const bytes = writeSet(distinct(stable), budget.limits.outputOctets);
   return { bytes, digest: sha256(bytes) };
 }
 
@@ -91,21 +93,24 @@ function distinct(items: readonly Uint8Array[]): Uint8Array[] {
 }
 
 /** The envelope of members already sorted and distinct, written into one buffer. */
-function writeSet(sorted: readonly Uint8Array[]): Uint8Array {
-  const writer = new Writer();
+function writeSet(sorted: readonly Uint8Array[], maxOctets?: number): Uint8Array {
+  const writer = new Writer(maxOctets);
   writer.head(4, 4).text(FILE_DOMAIN).head(0, GENERATION).text(PROFILE).head(4, sorted.length);
   for (const member of sorted) writer.stableBstr(member);
   return writer.finish();
 }
 
 // Reading a later array entry can run caller code. Take ownership of each value as it arrives.
-function snapshotList(items: readonly Uint8Array[]): Uint8Array[] {
+function snapshotList(items: readonly Uint8Array[], budget: Budget): Uint8Array[] {
   const copies: Uint8Array[] = [];
   const count = items.length;
+  budget.step(count);
   for (let i = 0; i < count; i++) {
     const item = items[i];
     if (!(item instanceof Uint8Array)) throw new TypeError("each entry must be a Uint8Array");
-    copies.push(new Uint8Array(plainView(item, "each entry")));
+    const view = plainView(item, "each entry");
+    budget.checkItemOctets(view.length, "member");
+    copies.push(new Uint8Array(view));
   }
   return copies;
 }
@@ -121,7 +126,12 @@ function stable(view: Uint8Array): Uint8Array {
   return new Uint8Array(view);
 }
 
-export function readFile(bytes: Uint8Array, expectedDigest?: Uint8Array): ReadResult {
+export function readFile(bytes: Uint8Array, expectedDigest?: Uint8Array, limits?: Limits): ReadResult {
+  const budget = freshBudget(limits);
+  return readFileIn(bytes, expectedDigest, budget);
+}
+
+function readFileIn(bytes: Uint8Array, expectedDigest: Uint8Array | undefined, budget: Budget): ReadResult {
   const view = plainView(bytes, "the file");
   let pin: Uint8Array | undefined;
   if (expectedDigest !== undefined) {
@@ -129,10 +139,11 @@ export function readFile(bytes: Uint8Array, expectedDigest?: Uint8Array): ReadRe
     if (want.length !== 32) throw new TypeError("an expected file digest must be 32 octets");
     pin = new Uint8Array(want);
   }
-  return readStable(stable(view), pin);
+  budget.spendOutputOctets(view.length, "file");
+  return readStable(stable(view), pin, budget);
 }
 
-function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined): ReadResult {
+function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined, budget: Budget): ReadResult {
   // Step 1: one framed array with the file domain first.
   const head = readHead(bytes);
   if (!head.ok || head.domain !== FILE_DOMAIN) return { ok: false, reason: "invalid-encoding" };
@@ -143,6 +154,7 @@ function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined): 
   if (head.count !== 4) return { ok: false, reason: "invalid-file" };
   const count = r.arrayHead();
   if (count === null) return { ok: false, reason: "invalid-file" };
+  budget.step(count);
   const views: Uint8Array[] = [];
   for (let i = 0; i < count; i += 1) {
     const member = r.bstrView();
@@ -159,19 +171,20 @@ function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined): 
   return { ok: true, digest, members };
 }
 
-export function inspectMember(bytes: Uint8Array): MemberOutcome {
+export function inspectMember(bytes: Uint8Array, limits?: Limits): MemberOutcome {
+  const budget = freshBudget(limits);
   const view = plainView(bytes, "the member");
-  return inspectOwned(stable(view), freshFractionBudget()).outcome;
+  return inspectOwned(stable(view), budget).outcome;
 }
 
-export function inspectFile(bytes: Uint8Array, expectedDigest?: Uint8Array): InspectResult {
-  const file = readFile(bytes, expectedDigest);
+export function inspectFile(bytes: Uint8Array, expectedDigest?: Uint8Array, limits?: Limits): InspectResult {
+  const budget = freshBudget(limits);
+  const file = readFileIn(bytes, expectedDigest, budget);
   if (!file.ok) return file;
-  const fractions = freshFractionBudget();
   const members: InspectedMember[] = [];
   for (let position = 0; position < file.members.length; position += 1) {
     const member = file.members[position]!;
-    members.push({ position, bytes: member, outcome: inspectOwned(member, fractions).outcome });
+    members.push({ position, bytes: member, outcome: inspectOwned(member, budget).outcome });
   }
   return { ok: true, digest: file.digest, members };
 }
@@ -179,16 +192,20 @@ export function inspectFile(bytes: Uint8Array, expectedDigest?: Uint8Array): Ins
 export function exportClaim(
   bodyBytes: Uint8Array,
   proofs: readonly Uint8Array[],
+  limits?: Limits,
 ): ExportResult {
-  const body = new Uint8Array(plainView(bodyBytes, "the body"));
+  const budget = freshBudget(limits);
+  const view = plainView(bodyBytes, "the body");
+  budget.checkItemOctets(view.length, "body");
+  const body = new Uint8Array(view);
   const head = readHead(body);
   if (!head.ok || head.domain !== ASSERTION_DOMAIN) return { ok: false, reason: "invalid-encoding" };
   if (!bound(head.reader, head.count)) return { ok: false, reason: "unsupported" };
-  const accepted = acceptBody(body, head.reader, head.count, freshFractionBudget());
+  const accepted = acceptBody(body, head.reader, head.count, budget);
   if (!accepted.ok) return { ok: false, reason: "invalid-body" };
 
   if (!Array.isArray(proofs)) throw new TypeError("the proofs must be an array");
-  const selection = distinct(snapshotList(proofs));
+  const selection = distinct(snapshotList(proofs, budget));
   let author = false;
   for (const proof of selection) {
     const check = checkProof(accepted.ref, accepted.body.author, proof);
@@ -196,7 +213,7 @@ export function exportClaim(
     author ||= check.supportsAuthor;
   }
   if (!author) return { ok: false, reason: "unavailable" };
-  const bytes = writeSet(distinct([body, ...selection]));
+  const bytes = writeSet(distinct([body, ...selection]), budget.limits.outputOctets);
   return { ok: true, bytes, digest: sha256(bytes) };
 }
 
@@ -227,23 +244,24 @@ export class BodyIndex {
   }
 }
 
-export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array): ReceiveResult {
+export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, limits?: Limits): ReceiveResult {
+  const budget = freshBudget(limits);
   const refView = plainView(ref, "the requested Ref");
   if (refView.length !== 32) throw new TypeError("the requested Ref must be 32 octets");
   const wanted = new Uint8Array(refView);
   if (!Array.isArray(files)) throw new TypeError("the files must be an array");
 
-  const fractions = freshFractionBudget();
   const bodies = new BodyIndex();
   const proofs = new Map<string, Map<string, { bytes: Uint8Array; shape: ProofShapeOk }>>();
+  budget.step(files.length);
   for (let i = 0; i < files.length; i += 1) {
-    const file = readFile(files[i]!);
+    const file = readFileIn(files[i]!, undefined, budget);
     if (!file.ok) {
       return { ok: false, reason: file.reason as Exclude<FileRefusal, "address-mismatch">, file: i, member: null };
     }
     for (let j = 0; j < file.members.length; j += 1) {
       const member = file.members[j]!;
-      const { outcome, shape } = inspectOwned(member, fractions);
+      const { outcome, shape } = inspectOwned(member, budget);
       if (outcome.kind === "refused") {
         return outcome.reason === "invalid-program"
           ? { ok: false, reason: outcome.reason, file: i, member: j, site: outcome.site }

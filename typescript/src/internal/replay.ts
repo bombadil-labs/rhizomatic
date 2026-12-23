@@ -1,39 +1,14 @@
 // Standalone evaluation and Replay items: spec/alg2/15-replay.md §§1–3 and 5.
 
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
-import { ExecutionLimit, Reader } from "../restricted.ts";
-import { type FractionBudget, freshFractionBudget } from "./fractions.ts";
+import { Reader } from "../restricted.ts";
 import type { Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import {
   checkedDigest, compareSpans, fault, itemInput, openDomain, readPair, readShape, readText, refusals, snapshotItem, type Span,
 } from "./items.ts";
 import { compareOctets, copy, sameOctets } from "./octets.ts";
-import { lowerLimits, position } from "./host.ts";
-
-export interface ReplayLimits {
-  readonly octets: number;
-  readonly revisions: number;
-  readonly requests: number;
-  readonly authorities: number;
-  readonly authorityAppearances: number;
-  readonly authentications: number;
-  readonly keyNodes: number;
-}
-
-export const REPLAY_LIMITS: ReplayLimits = Object.freeze({
-  octets: 16_777_216,
-  revisions: 17_408,
-  requests: 1_024,
-  authorities: 1_024,
-  authorityAppearances: 65_536,
-  authentications: 65_536,
-  keyNodes: 262_144,
-});
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredReplay(limits: unknown): ReplayLimits {
-  return lowerLimits(REPLAY_LIMITS, limits);
-}
+import { position } from "./host.ts";
 
 export type ReplayKind = "evaluation" | "replay";
 export type ReplayRefusal = "invalid-encoding" | "unsupported" | "invalid-evaluation" | "invalid-replay" | "address-mismatch";
@@ -175,7 +150,7 @@ export function evaluationAuthentication(x: ReplayItem, i: number): {
   return { proof: copy(a.proof), signer: copy(a.signer), ref: copy(a.ref), signature: copy(a.signature) };
 }
 
-export function sameReplayItemWith(a: unknown, b: unknown): boolean {
+export function sameReplayItemIn(a: unknown, b: unknown): boolean {
   const sa = stateOf(a);
   const sb = stateOf(b);
   if (sa.kind !== sb.kind) throw new TypeError("only items of the same kind are compared");
@@ -188,17 +163,16 @@ const REFUSED = { evaluation: EVALUATION, replay: { ...EVALUATION, invalid: refu
 const SIGNATURE_DOMAIN = "rhizomatic.signature";
 const PROOF_OCTETS = 167;
 
-export function decodeReplayWith(
-  domain: unknown, bytes: unknown, expected: unknown, requested: ReplayLimits, fractions: FractionBudget = freshFractionBudget(),
+export function decodeReplayIn(
+  domain: unknown, bytes: unknown, expected: unknown, budget: Budget = new Budget(),
 ): DecodeReplayItem {
-  const limits = loweredReplay(requested);
   if (domain !== "evaluation" && domain !== "replay") throw new TypeError("the domain is \"evaluation\" or \"replay\"");
   const input = itemInput(bytes, expected);
-  if (input.item.length > limits.octets) throw new ExecutionLimit(`a ${domain} item exceeds ${limits.octets} octets`);
+  budget.checkItemOctets(input.item.length, `${domain} item`);
   const owned = snapshotItem(input);
   const item = owned.item;
   const read = readShape(item, DOMAINS[domain], REFUSED[domain], (r, count): Fields => {
-    const shape = new ShapeReader(item, r, limits, fractions);
+    const shape = new ShapeReader(item, r, budget);
     return domain === "evaluation" ? { evaluation: shape.evaluation(count), replay: null } : { evaluation: null, replay: shape.replay(count) };
   });
   if (read.ok === false) return read;
@@ -224,16 +198,12 @@ function proofShape(view: Uint8Array): { signer: Uint8Array; ref: Uint8Array; si
 class ShapeReader {
   readonly #item: Uint8Array;
   readonly #r: Reader;
-  readonly #limits: ReplayLimits;
-  readonly #fractions: FractionBudget;
-  #keyNodes = 0;
-  #authorities = 0;
+  readonly #budget: Budget;
 
-  constructor(item: Uint8Array, r: Reader, limits: ReplayLimits, fractions: FractionBudget) {
+  constructor(item: Uint8Array, r: Reader, budget: Budget) {
     this.#item = item;
     this.#r = r;
-    this.#limits = limits;
-    this.#fractions = fractions;
+    this.#budget = budget;
   }
 
   replay(count: number): ReplayFields {
@@ -260,17 +230,17 @@ class ShapeReader {
     return v!;
   }
 
-  /** A sequence head, its count checked against the remaining allowance before any entry is read. */
-  #sequence(remaining: number, what: string): number {
+  /** A sequence head, its count checked against the step budget before any entry is read. */
+  #sequence(): number {
     const n = this.#r.arrayHead();
     if (n === null) fault();
-    if (n! > remaining) throw new ExecutionLimit(`an item exceeds its allowance of ${what}`);
+    this.#budget.step(n!);
     return n!;
   }
 
   /** [Text name, nonempty Bstr] in strictly increasing name order (unsigned UTF-8, a proper prefix first). */
   #revisions(): readonly RevisionState[] {
-    const n = this.#sequence(this.#limits.revisions, "revisions");
+    const n = this.#sequence();
     const out: RevisionState[] = [];
     for (let i = 0; i < n; i += 1) {
       if (this.#r.arrayHead() !== 2) fault();
@@ -286,8 +256,9 @@ class ShapeReader {
   /** Canonical embedded pair whose type must be a named record (head 82 0e after the pair head). */
   #context(): Value {
     const start = this.#r.position;
-    const pair = readPair(this.#item, this.#r, this.#fractions);
+    const pair = readPair(this.#item, this.#r, this.#budget);
     if (this.#item[start + 1] !== 0x82 || this.#item[start + 2] !== 0x0e) fault();
+    this.#budget.spendRunNodes(pair.nodes, "evaluation context");
     this.#r.seek(pair.end);
     return pair.value;
   }
@@ -299,7 +270,7 @@ class ShapeReader {
 
   /** Checks name membership via a forward pass over sorted revisions (at most one fallback search on out-of-order names, which then fails). */
   #requests(revisions: readonly RevisionState[]): readonly RequestState[] {
-    const n = this.#sequence(this.#limits.requests, "requests");
+    const n = this.#sequence();
     const out: RequestState[] = [];
     let prev: { readonly name: Span; readonly index: Span; readonly key: Span } | null = null;
     let cursor = 0;
@@ -335,10 +306,10 @@ class ShapeReader {
       if (!isIndexName(index.text)) fault();
       // The key: a complete canonical pair with one of the index's key schemas.
       const keyStart = this.#r.position;
-      const key = readPair(this.#item, this.#r, this.#fractions);
+      const key = readPair(this.#item, this.#r, this.#budget);
       if (keyResponseType(index.text, key.value) === null) fault();
       const triple = { name: name.span, index: index.span, key: [keyStart, key.end] as const };
-      // Order before the key's nodes join the aggregate: a repeat at the crossing key is a fault.
+      // Order before the key's nodes join the run total: a repeat at the crossing key is a fault.
       if (prev !== null) {
         if (nameOrder < 0) fault();
         if (nameOrder === 0) {
@@ -348,10 +319,7 @@ class ShapeReader {
         }
       }
       prev = triple;
-      if (key.nodes > this.#limits.keyNodes - this.#keyNodes) {
-        throw new ExecutionLimit(`request keys exceed ${this.#limits.keyNodes} expanded nodes`);
-      }
-      this.#keyNodes += key.nodes;
+      this.#budget.spendRunNodes(key.nodes, "request keys");
       this.#r.seek(key.end);
       const strict = this.#r.bool();
       if (strict === null) fault();
@@ -365,11 +333,7 @@ class ShapeReader {
 
   /** A nonempty list of [issuer, observer, observation Ref], issuers strictly increasing by unsigned octets. */
   #authorityList(): readonly AuthorityState[] {
-    const n = this.#sequence(this.#limits.authorities, "authorities");
-    if (n > this.#limits.authorityAppearances - this.#authorities) {
-      throw new ExecutionLimit(`an evaluation exceeds ${this.#limits.authorityAppearances} authority appearances`);
-    }
-    this.#authorities += n;
+    const n = this.#sequence();
     if (n === 0) fault();
     const out: AuthorityState[] = [];
     for (let j = 0; j < n; j += 1) {
@@ -385,7 +349,7 @@ class ShapeReader {
 
   /** Bstrs of exactly 167 octets, each one complete proof shape, in strict unsigned order of all 167 octets. */
   #authentications(): readonly AuthenticationState[] {
-    const n = this.#sequence(this.#limits.authentications, "authentications");
+    const n = this.#sequence();
     const out: AuthenticationState[] = [];
     for (let i = 0; i < n; i += 1) {
       // The length is read from the head before the contents are opened.

@@ -1,8 +1,8 @@
 // Exact Replay file export: spec/alg2/16-files.md §§1, 4 and 5.
 
 import { sha256 } from "../assertion.ts";
-import { ExecutionLimit } from "../restricted.ts";
 import { basisBorrowed } from "./basis.ts";
+import { Budget } from "./budget.ts";
 import { coverageBodies, responseBodies } from "./decisions.ts";
 import { graphProgramBytes } from "./program.ts";
 import { selectionBorrowed } from "./publication.ts";
@@ -11,18 +11,6 @@ import { recordBorrowed } from "./retain.ts";
 import { rootBorrowed } from "./root.ts";
 import { envelope, headSize, ItemWriter, stringSize } from "./wire.ts";
 import { compareOctets, hexOf, orderOctets } from "./octets.ts";
-import { lowerLimits } from "./host.ts";
-
-export interface ExportLimits {
-  readonly selections: number;
-  readonly octets: number;
-}
-export const EXPORT_LIMITS: ExportLimits = Object.freeze({ selections: 65_536, octets: 67_108_864 });
-
-/** Each limit a nonnegative integer no greater than its default, both supplied. Otherwise TypeError. */
-export function loweredExport(limits: unknown): ExportLimits {
-  return lowerLimits(EXPORT_LIMITS, limits, "a limit");
-}
 
 /** What the policy learns about one distinct member. Frozen; digests are lowercase hex. */
 export interface MemberDisclosure {
@@ -50,20 +38,19 @@ const apply = Reflect.apply;
 /** The 28 octets of [ "rhizomatic.file", 2, "preview.1", before the items array head. */
 const PREFIX = envelope(4, "rhizomatic.file");
 
-export function exportReplayWith(record: unknown, policy: unknown, limits: unknown): ExportReplayResult {
-  const lim = limits === undefined ? EXPORT_LIMITS : loweredExport(limits);
+export function exportReplayIn(record: unknown, policy: unknown, budget: Budget = new Budget()): ExportReplayResult {
   const parts = record === null ? null : recordBorrowed(record);
   if (policy !== undefined && policy !== null && typeof policy !== "function") throw new TypeError("a policy is a function, null or undefined");
   if (parts === null || policy === undefined || policy === null) return UNAVAILABLE;
   const ask = policy as DisclosurePolicy;
 
-  // 1. Selections, in walk order. Each appearance is checked against the ceiling, then grouped by
+  // 1. Selections, in walk order. Each appearance is checked against the step budget, then grouped by
   // the identity of its retained storage: one Map lookup each, O(s) in all.
   const groups = new Map<Uint8Array, number>();
   const stored: Uint8Array[] = [];
   const appearances: number[] = [];
   const admit = (bytes: Uint8Array): void => {
-    if (appearances.length >= lim.selections) throw new ExecutionLimit(`an export exceeds ${lim.selections} selections`);
+    budget.step(1);
     let g = groups.get(bytes);
     if (g === undefined) {
       g = stored.length;
@@ -118,10 +105,11 @@ export function exportReplayWith(record: unknown, policy: unknown, limits: unkno
 
   // 4. Size the complete file, framing included, before any policy call or buffer.
   let total = PREFIX.length + headSize(members.length);
-  if (total > lim.octets) throw new ExecutionLimit(`an export exceeds ${lim.octets} octets`);
+  budget.spendOutputOctets(total, "export");
   for (const m of members) {
-    total += stringSize(m.length);
-    if (total > lim.octets) throw new ExecutionLimit(`an export exceeds ${lim.octets} octets`);
+    const n = stringSize(m.length);
+    budget.spendOutputOctets(n, "export");
+    total += n;
   }
 
   // 5. One local decision per distinct member, in file order, each hashed just before it is asked.

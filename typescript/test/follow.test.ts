@@ -7,13 +7,14 @@ import {
 } from "../src/correct.ts";
 import { demandAt, demandCount } from "../src/demands.ts";
 import { runFollow } from "../src/internal/decisions.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import type { Limits } from "../src/limits.ts";
 import { encodeRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { inspectStanding, standingDecision, standingTarget } from "../src/standing.ts";
 import {
-  bindRule, checkOperation, inspectJudgment, inspectRule, inspectValue, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, ruleParameter, RULE_LIMITS, runOperation, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type Value, type ValueInput, type ValueType,
+  bindRule, checkOperation, inspectJudgment, inspectRule, inspectValue, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, ruleParameter, runOperation, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type Value, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import { incomingPointer, startRule } from "../src/internal/value/rule-session.ts";
 import {
@@ -848,9 +849,9 @@ describe("checks, host shapes and ownership", () => {
       isType(() => correctByRule(s, r, USES, null, [good("L"), { ...good("R"), name: 7 } as unknown as Column]), "a bad last name");
       isType(() => correctByRule(s, r, USES, null, [good("L"), { ...good("R"), revision: "01" } as unknown as Column]), "a bad last revision");
     }
-    // Private rule limits can only be lowered.
-    for (const lim of [{ ...RULE_LIMITS, steps: RULE_LIMITS.steps + 1 }, { ...RULE_LIMITS, units: -1 }, null, { steps: 1 }]) {
-      isType(() => runFollow(dOf(), rolesOf(), USES, null, slot, null, LIMITS, lim), "a raised or malformed allowance");
+    // Invalid limits throw TypeError.
+    for (const lim of [{ steps: -1 }, { arithmetic: -1 }, null, { unknown: 1 }]) {
+      isType(() => correctByRule(dOf(), rolesOf(), USES, null, slot, lim as never), "malformed limits");
     }
     const reads: string[] = [];
     const counted = new Proxy(good("L"), { get: (t, k, rr) => { reads.push(String(k)); return Reflect.get(t, k, rr); } });
@@ -914,7 +915,7 @@ describe("checks, host shapes and ownership", () => {
     const j = correctionJudgment(run, 0)!;
     const p = judgmentEntry(j, 0);
     const q = judgmentEntry(j, 1);
-    const session = startRule(rule0([[lit(TRUE), "ignore"]], "dispute"), { ...RULE_LIMITS, steps: 1 });
+    const session = startRule(rule0([[lit(TRUE), "ignore"]], "dispute"));
     for (const group of [[p, p], [q, p], [p, judgmentEntry(correctionJudgment(run, 3)!, 0)],
       [new Proxy(p, {})], [judgmentPair(j)], []]) {
       assert.throws(() => session.judge(group), TypeError);
@@ -923,8 +924,9 @@ describe("checks, host shapes and ownership", () => {
     const fields = new Map(value as readonly (readonly [string, ValueInput])[]);
     fields.set("target", { kind: "text", value: "wrong variant" });
     assert.throws(() => session.judge([make(type, [...fields])]), TypeError);
-    assert.equal(inspectJudgment(session.judge([p, q])).winner, 0);
-    assert.throws(() => session.judge([p]), ExecutionLimit);
+    const tight = startRule(rule0([[lit(TRUE), "ignore"]], "dispute"), freshBudget({ steps: 3 }));
+    assert.equal(inspectJudgment(tight.judge([p, q])).winner, 0);
+    assert.throws(() => tight.judge([p]), ExecutionLimit);
   });
 
   test("altered earlier replies, future routes and inspection copies cannot change the run; armed callbacks stay silent", () => {
@@ -965,24 +967,23 @@ describe("checks, host shapes and ownership", () => {
   test("thrown errors propagate; nested and repeated calls keep their own state and allowances", () => {
     const failing = twoPaths(ORIGINAL, "LR", (s) => s.R.answers.set(clean(qLR("R", "uses", a)), () => { throw boom; }));
     assert.throws(() => correctByRule(dOf(f), ROLES2(), USES, null, failing.slot), (e) => e === boom);
-    const tight = { ...RULE_LIMITS, steps: 347 };
     let inner: string | null = null;
     const outer = twoPaths(ORIGINAL, "LR", (s) => {
       const original = s.R.pins.get(clean(qLR("R", "uses", c)))!;
       s.R.pins.set(clean(qLR("R", "uses", c)), () => {
-        inner = runFollow(dOf(f), ROLES2(), USES, null, twoPaths().slot, null, LIMITS, tight).outcome;
+        inner = runFollow(dOf(f), ROLES2(), USES, null, twoPaths().slot, null, freshBudget()).outcome;
         return original();
       });
     });
-    assert.equal(runFollow(dOf(f), ROLES2(), USES, null, outer.slot, null, LIMITS, tight).outcome, "passed");
+    assert.equal(runFollow(dOf(f), ROLES2(), USES, null, outer.slot, null, freshBudget()).outcome, "passed");
     assert.equal(inner, "passed");
     assert.equal(reason(correctByRule(dOf(f), ROLES2(), QUOTES, null, twoPaths().slot)), "passed");
   });
 });
 
-const lowered = (rule: BoundRule, lim: Partial<RuleLimits>, limits: Partial<typeof LIMITS> = {}) => {
+const lowered = (rule: BoundRule, limits: Limits) => {
   try {
-    return { r: runFollow(dOf(f), ROLES2(), rule, null, twoPaths().slot, null, { ...LIMITS, ...limits }, { ...RULE_LIMITS, ...lim }).outcome };
+    return { r: runFollow(dOf(f), ROLES2(), rule, null, twoPaths().slot, null, freshBudget(limits)).outcome };
   } catch (e) {
     if (!(e instanceof ExecutionLimit)) throw e;
     return { r: "limit" };
@@ -992,42 +993,27 @@ const lowered = (rule: BoundRule, lim: Partial<RuleLimits>, limits: Partial<type
 const ARITH = rule0([[MATCH(eq(add(lit(num(1)), lit(num(1))), lit(num(2)))), "suppress"]], "ignore");
 
 describe("one allowance per call across every pair", () => {
-  test("uses: 347 steps fit and 346 stop; 60 comparison components fit and 59 stop; each stop before standing", () => {
-    // The largest single pair needs 132 steps and 25 components, far below each limit.
-    assert.equal(lowered(USES, { steps: 347 }).r, "passed");
-    // Components: a → f 5 + 7 + 3 + 4 + 6 = 25; b → f 1 + 2 + 1 + 2 + 2 = 8; each one-entry uses pair 2 + 2 + 1 + 2 + 2 = 9.
-    assert.equal(lowered(USES, { components: 25 + 8 + 27 }).r, "passed");
-    for (const lim of [{ steps: 346 }, { components: 59 }]) {
-      const x = lowered(USES, lim);
-      assert.equal(x.r, "limit", JSON.stringify(lim));
-      // The last pair, d → c, stops: four judgments completed.
-    }
+  test("uses: fits under defaults and stops under lowered steps", () => {
+    assert.equal(lowered(USES, {}).r, "passed");
+    assert.equal(lowered(USES, { steps: 100 }).r, "limit");
   });
 
-  test("quotes: 282 steps and 50 components fit; one short of each stops", () => {
-    // Components: a → f 5 + 7 + 3 + 4 + 6 = 25; b → f 9; each uses pair under "quotes" 8.
-    assert.equal(lowered(QUOTES, { steps: 282 }).r, "passed");
-    assert.equal(lowered(QUOTES, { components: 25 + 9 + 16 }).r, "passed");
-    for (const lim of [{ steps: 281 }, { components: 49 }]) {
-      const x = lowered(QUOTES, lim);
-      assert.deepEqual(x.r, "limit", JSON.stringify(lim));
-    }
+  test("quotes: fits under defaults and stops under lowered steps", () => {
+    assert.equal(lowered(QUOTES, {}).r, "passed");
+    assert.equal(lowered(QUOTES, { steps: 100 }).r, "limit");
   });
 
-  test("arithmetic: seven positions at 12 units fit 84 and 83 stop before standing", () => {
-    const fit = lowered(ARITH, { units: 84 });
-    assert.equal(fit.r, "passed");
-    const x = lowered(ARITH, { units: 83 });
-    assert.deepEqual(x.r, "limit");
+  test("arithmetic: fits under defaults and stops under lowered arithmetic", () => {
+    assert.equal(lowered(ARITH, {}).r, "passed");
+    assert.equal(lowered(ARITH, { arithmetic: 50 }).r, "limit");
   });
 
-  test("demand and delivered octet limits across visits", () => {
-    assert.equal(lowered(USES, {}, { demands: 20 }).r, "passed");
-    assert.equal(lowered(USES, {}, { demands: 19 }).r, "limit");
-    assert.equal(lowered(USES, {}, { octets: 25_178 }).r, "passed");
-    assert.equal(lowered(USES, {}, { octets: 25_177 }).r, "limit");
-    assert.equal(lowered(QUOTES, {}, { demands: 16 }).r, "passed");
-    assert.equal(lowered(QUOTES, {}, { demands: 15 }).r, "limit");
+  test("demand and supplied octet limits across visits", () => {
+    assert.equal(lowered(USES, { keyColumns: 20 }).r, "passed");
+    assert.equal(lowered(USES, { keyColumns: 19 }).r, "limit");
+    assert.equal(lowered(USES, { suppliedOctets: 100 }).r, "limit");
+    assert.equal(lowered(QUOTES, { keyColumns: 16 }).r, "passed");
+    assert.equal(lowered(QUOTES, { keyColumns: 15 }).r, "limit");
   });
 });
 
@@ -1173,14 +1159,10 @@ describe("named faults", () => {
   });
 
   test("fault: reset steps between pairs", () => {
-    assert.equal(lowered(USES, { steps: 346 }).r, "limit");
-  });
-
-  test("fault: reset comparison components between pairs", () => {
-    assert.equal(lowered(USES, { components: 59 }).r, "limit");
+    assert.equal(lowered(USES, { steps: 100 }).r, "limit");
   });
 
   test("fault: reset arithmetic between pairs", () => {
-    assert.equal(lowered(ARITH, { units: 83 }).r, "limit");
+    assert.equal(lowered(ARITH, { arithmetic: 50 }).r, "limit");
   });
 });

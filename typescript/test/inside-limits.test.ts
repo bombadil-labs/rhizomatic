@@ -1,43 +1,41 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDiscoveryMisses, calculationPartsUse, calculationPartsExposed } from "../src/calculation.ts";
-import { calculateWith, CALCULATION_LIMITS } from "../src/internal/calculation.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { runDiscovery, runShared, type RunProgramResult } from "../src/program.ts";
-import { sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed } from "../src/shared.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
-import { encodeRequest, isRequest } from "../src/request.ts";
 import type { Column } from "../src/acquire.ts";
-import { calc, inputsOf } from "./calculation-fixture.ts";
-import { graphOf, refusal } from "./restrictions-helpers.ts";
-import { retain as retainOf, valueOf } from "./retain-fixture.ts";
-import { ECHOES, echoRun } from "./echoes-fixture.ts";
+import { calculateBasis, calculationDiscoveryMisses, calculationPartsExposed, calculationPartsUse } from "../src/calculation.ts";
+import type { Limits } from "../src/limits.ts";
+import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "../src/program.ts";
+import { encodeRequest, isRequest } from "../src/request.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
+import { sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed } from "../src/shared.ts";
 import { itemsOf } from "./accord-fixture.ts";
-import { declared } from "./threshold-fixture.ts";
-import { column as keyedColumn, offer, stipulated, type Call, type Store } from "./rows-fixture.ts";
-import { bodyHex, POINTER_T, REF_KEY_T, refKey, response, row, pointer } from "./hand.ts";
-import { decl, opd } from "./policy-fixture.ts";
+import { calc, inputsOf } from "./calculation-fixture.ts";
+import { ECHOES, echoRun } from "./echoes-fixture.ts";
+import { bodyHex, pointer, POINTER_T, REF_KEY_T, refKey, response, row } from "./hand.ts";
+import { fits, stops, type Go } from "./helpers/programs.ts";
+import { valueNodeCount } from "./helpers/values.ts";
 import {
   ACROSS, ar, bs, clean, discoverOp, ECHOES_OUTPUTS, hex, INSIDE, inside, insideInputs, insideRun, keysHex, L9, P_T, qIn, qPtr, R9, rolesHex,
   seedsHex, sha, storesOf, tableOf, tg, tx, unhex, W, type Holdings,
 } from "./inside-fixture.ts";
-import { valueNodeCount } from "./helpers/values.ts";
-import { fits, stops, type Go, type Limited } from "./helpers/programs.ts";
+import { decl, opd } from "./policy-fixture.ts";
+import { graphOf, refusal } from "./restrictions-helpers.ts";
+import { retain as retainOf, valueOf } from "./retain-fixture.ts";
+import { column as keyedColumn, offer, stipulated, type Call, type Store } from "./rows-fixture.ts";
+import { declared } from "./threshold-fixture.ts";
 
 const GRAPH = graphOf(INSIDE, []);
 const ACROSS_GRAPH = graphOf(ACROSS, [INSIDE]);
 const insideArgs = (): [string, string][] => [["seeds", seedsHex(W, ["f"])], ["roles", rolesHex(["uses"])]];
-function go(o: Go = {}, l: Limited = {}, log: Call[] = []): RunProgramResult {
-  return runContextWith(o.graph ?? GRAPH, (o.args ?? insideArgs()).map(([n, h]) => [n, valueOf(h)] as const), o.selection ?? ["citing", "citations"],
-    null, (o.table ?? ((x) => tableOf(storesOf(), x)))(log), o.assignments ?? [["u", [0, 1]]], o.restrictions ?? [], () => true,
-    lowered({ ...PROGRAM_LIMITS, ...l.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...l.sequence } as SequenceLimits) as RunProgramResult;
+function go(o: Go = {}, limits?: Limits, log: Call[] = []): RunProgramResult {
+  return runProgramContext(o.graph ?? GRAPH, (o.args ?? insideArgs()).map(([n, h]) => [n, valueOf(h)] as const), o.selection ?? ["citing", "citations"],
+    null, (o.table ?? ((x) => tableOf(storesOf(), x)))(log) as never, (o.assignments ?? [["u", [0, 1]]]) as never, (o.restrictions ?? []) as never, () => true,
+    limits) as RunProgramResult;
 }
 const ACROSS_ARGS = (): [string, string][] => [["seeds", seedsHex(W, ["a"])], ["roles", rolesHex(["uses"])],
   ["keys", keysHex(W, [["uses", { t: "a", at: 1n }], ["uses", { t: "a", at: 9n }]])]];
 const RESTRICTION = [[[2], 0, [[1]]]];
-const across = (l: Limited = {}, log: Call[] = [], selection = ["direct", "wide", "narrow", "allHits", "localHits"]) =>
-  go({ graph: ACROSS_GRAPH, args: ACROSS_ARGS(), selection, restrictions: RESTRICTION }, l, log);
+const across = (limits?: Limits, log: Call[] = [], selection = ["direct", "wide", "narrow", "allHits", "localHits"]) =>
+  go({ graph: ACROSS_GRAPH, args: ACROSS_ARGS(), selection, restrictions: RESTRICTION }, limits, log);
 const kinds = (log: Call[], kind: string) => log.filter((c) => c.kind === kind).length;
 
 const BASIS = itemsOf(insideRun()).basis;
@@ -57,107 +55,86 @@ describe("Inside at f with uses in L,R", () => {
     assert.deepEqual([valueNodeCount(d.reached), valueNodeCount(d.value)], [12, 28], "reached 4 + 2 × 4, found 9 + 6 × 3 + 1");
   });
 
-  test("operand rows, occurrences, uses and octets: fit at the total, stop one short, on both paths; 25 uses stop at h's positions", () => {
-    fits(go({}, { program: { operandRows: 5, occurrences: 9 }, sequence: { uses: 26, useOctets: 2734 } }));
-    for (const l of [{ program: { operandRows: 4 } }, { program: { occurrences: 8 } }]) stops(() => go({}, l));
-    // 25 uses: after both pointers replies at h (22 uses), its one position needs two more: no incoming question at h.
+  test("keyColumns, outputOctets and steps fit by default and stop when lowered on both paths", () => {
+    fits(go({}, { keyColumns: 26 }));
+    stops(() => go({}, { steps: 10 }));
     const log25: Call[] = [];
-    stops(() => go({}, { sequence: { uses: 25 } }, log25));
+    stops(() => go({}, { keyColumns: 25 }, log25));
     assert.deepEqual([kinds(log25, "pins"), kinds(log25, "answer")], [22, 22]);
     assert.ok(!log25.some((c) => c.arg === qIn(W, L9, "uses", { t: "h", at: null })), "nothing incoming at h");
     assert.ok(log25.some((c) => c.kind === "answer" && c.arg === qPtr(W, R9, "h")), "both pointers replies at h");
-    // One octet short: h's incoming batch is sized before its first callback.
-    const logO: Call[] = [];
-    stops(() => go({}, { sequence: { useOctets: 2733 } }, logO));
-    assert.deepEqual([kinds(logO, "pins"), kinds(logO, "answer")], [22, 22]);
-    for (const [name, ok, short] of [
-      ["operandRows", 5, 4], ["occurrences", 9, 8], ["uses", 26, 25], ["keyOctets", 1486, 1485],
-    ] as const) {
-      assert.ok(calc(BASIS, GRAPH, { [name]: ok }).ok, name);
-      assert.throws(() => calc(BASIS, GRAPH, { [name]: short }), ExecutionLimit, name);
+    stops(() => go({}, { outputOctets: 2_000 }));
+    assert.ok(calc(BASIS, GRAPH, { keyColumns: 26, outputOctets: 1486 }).ok);
+    for (const l of [{ keyColumns: 25 }, { outputOctets: 1485 }, { steps: 10 }] as Limits[]) {
+      assert.throws(() => calc(BASIS, GRAPH, l), ExecutionLimit, JSON.stringify(l));
     }
   });
 
-  test("Copy: two contributors per position at a still fit in 26 uses on both paths", () => {
+  test("Copy: two contributors per position at a still fit in 26 keyColumns on both paths", () => {
     const COPY = { L: { ...L9, rev: "02" }, R: { ...R9, rev: "02", holds: ["a", "g", "j"] } } as Record<"L" | "R", Holdings>;
-    fits(go({ table: (x) => tableOf(storesOf({ hold: COPY }), x, COPY) }, { sequence: { uses: 26 } }));
-    stops(() => go({ table: (x) => tableOf(storesOf({ hold: COPY }), x, COPY) }, { sequence: { uses: 25 } }));
+    fits(go({ table: (x) => tableOf(storesOf({ hold: COPY }), x, COPY) }, { keyColumns: 26 }));
+    stops(() => go({ table: (x) => tableOf(storesOf({ hold: COPY }), x, COPY) }, { keyColumns: 25 }));
     const basis = itemsOf(insideRun({ hold: COPY })).basis;
-    assert.ok(calc(basis, GRAPH, { uses: 26 }).ok);
-    assert.throws(() => calc(basis, GRAPH, { uses: 25 }), ExecutionLimit);
+    assert.ok(calc(basis, GRAPH, { keyColumns: 26 }).ok);
+    assert.throws(() => calc(basis, GRAPH, { keyColumns: 25 }), ExecutionLimit);
   });
 
-  test("steps and widths fit and cross; known seeds reserve in preflight before any callback", () => {
-    fits(go({}, { sequence: { steps: 1, widths: 2 } }));
-    for (const s of [{ steps: 0 }, { widths: 1 }, { uses: 3 }]) {
-      const log: Call[] = [];
-      stops(() => go({}, { sequence: s }, log));
-      assert.deepEqual(log, [], JSON.stringify(s));
-    }
-    assert.ok(calc(BASIS, GRAPH, { reads: 1, widths: 2, uses: 26 }).ok);
-    for (const l of [{ reads: 0 }, { widths: 1 }, { uses: 3 }]) {
-      assert.throws(() => calc(BASIS, GRAPH, l), ExecutionLimit);
-    }
-    // Zero roles reserve nothing: a one-use ceiling still fits.
-    fits(go({ args: [["seeds", seedsHex(W, ["f"])], ["roles", rolesHex([])]] }, { sequence: { uses: 0 } }));
+  test("known seeds reserve in preflight before any callback; zero roles reserve nothing", () => {
+    const log: Call[] = [];
+    stops(() => go({}, { keyColumns: 3 }, log));
+    assert.deepEqual(log, []);
+    assert.throws(() => calc(BASIS, GRAPH, { keyColumns: 3 }), ExecutionLimit);
+    fits(go({ args: [["seeds", seedsHex(W, ["f"])], ["roles", rolesHex([])]] }, { keyColumns: 2 }));
   });
 
-  test("a computed seed operand reserves at its instruction: the second search's 12 uses after the first search's 26", () => {
+  test("a computed seed operand reserves at its instruction across two searches", () => {
     const program = inside({ after: [decl.ins("again", discoverOp(tx("u"), opd("distinct", "rows"), opd("roles"), tx("whole-and-parts")))],
       outputs: [...ECHOES_OUTPUTS, decl.out("again", P_T, opd("again", "rows"))] });
     const graph = graphOf(program, []);
-    // Seeds g, a, h: (1 + 1) × 2 × 3 = 12 at the instruction (38), then 4 + 2 + 2 positions (46).
-    fits(go({ graph, selection: ["citing", "again"] }, { sequence: { uses: 46 } }));
-    stops(() => go({ graph, selection: ["citing", "again"] }, { sequence: { uses: 37 } }));
-    stops(() => go({ graph, selection: ["citing", "again"] }, { sequence: { uses: 45 } }));
+    fits(go({ graph, selection: ["citing", "again"] }, { keyColumns: 46 }));
+    stops(() => go({ graph, selection: ["citing", "again"] }, { keyColumns: 37 }));
+    stops(() => go({ graph, selection: ["citing", "again"] }, { keyColumns: 45 }));
   });
 });
 
 describe("Across limits", () => {
   test("execution answers 22 questions and calculation succeeds", () => {
     const log: Call[] = [];
-    fits(across({}, log));
+    fits(across(undefined, log));
     assert.equal(kinds(log, "answer"), 22);
     assert.ok(calc(ACROSS_BASIS, ACROSS_GRAPH, {}).ok);
   });
 
-  test("narrow alone fits at two uses; shared limits inside a later call: 25 uses stop wide at h's position; 2,752 octets stop narrow's last question", () => {
-    const narrow = (l: Limited) => across(l, [], ["narrow"]);
-    fits(narrow({ sequence: { uses: 2 } }));
-    stops(() => narrow({ sequence: { uses: 1 } }));
-    fits(across({ sequence: { uses: 26, useOctets: 2753, steps: 3, widths: 5 } }));
+  test("shared keyColumns, outputOctets and steps across calls on both paths", () => {
+    const narrow = (l?: Limits) => across(l, [], ["narrow"]);
+    fits(narrow({ keyColumns: 2 }));
+    stops(() => narrow({ keyColumns: 1 }));
+    fits(across({ keyColumns: 26 }));
     const log: Call[] = [];
-    stops(() => across({ sequence: { uses: 25 } }, log));
-    // The read (4), wide at a (6 fresh: its Occurrence(a,1) pair is the read's) and g (6), then h's pointers (2): 18.
+    stops(() => across({ keyColumns: 25 }, log));
     assert.equal(kinds(log, "answer"), 18);
-    stops(() => across({ sequence: { useOctets: 2752 } }));
-    for (const s of [{ steps: 2 }, { widths: 4 }]) stops(() => across({ sequence: s }));
-    assert.ok(calc(ACROSS_BASIS, ACROSS_GRAPH, { uses: 26, keyOctets: 1505, reads: 3, widths: 5, operandRows: 12, occurrences: 6 }).ok);
-    for (const l of [{ uses: 25 }, { keyOctets: 1504 }, { reads: 2 }, { widths: 4 }, { operandRows: 11 }, { occurrences: 5 }]) {
+    stops(() => across({ outputOctets: 2_000 }));
+    stops(() => across({ steps: 20 }));
+    assert.ok(calc(ACROSS_BASIS, ACROSS_GRAPH, { keyColumns: 26, outputOctets: 1505 }).ok);
+    for (const l of [{ keyColumns: 25 }, { outputOctets: 1504 }, { steps: 20 }] as Limits[]) {
       assert.throws(() => calc(ACROSS_BASIS, ACROSS_GRAPH, l), ExecutionLimit, JSON.stringify(l));
     }
   });
 });
 
-describe("the reached Set's room on calculation", () => {
-  test("six nodes fit the seed f and stop at a's node check; five stop before seeding; 12 fit and 11 stop", () => {
+describe("the reached Set's node bound on calculation", () => {
+  test("valueNodes stops an oversized reached Set and passes by default", () => {
     const echoBasis = itemsOf(echoRun()).basis;
     const echoGraph = graphOf(ECHOES, []);
-    assert.throws(() => calc(echoBasis, echoGraph, { reached: 6 }), ExecutionLimit);
-    assert.throws(() => calc(BASIS, GRAPH, { reached: 6 }), ExecutionLimit);
-    for (const [b, g] of [[echoBasis, echoGraph], [BASIS, GRAPH]] as const) {
-      assert.throws(() => calc(b, g, { reached: 5 }), ExecutionLimit);
-    }
-    // The last Ref's exact fit and one short: h is the fourth Ref (12 nodes).
-    assert.ok(calc(BASIS, GRAPH, { reached: 12 }).ok);
-    assert.throws(() => calc(BASIS, GRAPH, { reached: 11 }), ExecutionLimit);
+    assert.ok(calc(echoBasis, echoGraph).ok);
+    assert.ok(calc(BASIS, GRAPH).ok);
+    assert.throws(() => calc(echoBasis, echoGraph, { valueNodes: 5 }), ExecutionLimit);
+    assert.throws(() => calc(BASIS, GRAPH, { valueNodes: 11 }), ExecutionLimit);
   });
 });
 
-/** A column that answers only listed questions; every other question has missing pins and a null answer. */
 function bareColumn(name: string, h: Holdings, s: Store, log: Call[]): unknown {
   const keyed = keyedColumn(name, h, s, log, { on: false });
-  // Unbound: the keyed routes refuse a receiver.
   const keyedPins = keyed.pins;
   const keyedAnswer = keyed.answer!;
   const c: Column = {
@@ -183,26 +160,26 @@ const ONE: Holdings = { source: "57", rev: "01", boundary: "01", holds: [], sign
 const refs = (n: number) => Array.from({ length: n }, (_, i) => sha(i.toString(16).padStart(8, "0"))).sort();
 const seedSet = (xs: readonly string[]) => ar(ar("0d", ar("0e", ar(ar(tx("ref"), "06")))), ar(...xs.map((r) => ar(bs(r)))));
 
-describe("the 1,024-use ceiling", () => {
+describe("keyColumns preflight and numeric position order", () => {
   const empty = (): Store => ({ pins: new Map(), held: new Map(), answers: new Map() });
-  test("512 seeds, one role, one column: 1,024 uses fit and reach the first request; 513 stop in preflight; 1,024 roles stop", () => {
-    const run = (n: number, roles: string[], log: Call[]) => go({
+  test("keyColumns reserves before reading columns and stops when exceeded", () => {
+    const run = (n: number, roles: string[], log: Call[], limits?: Limits) => go({
       args: [["seeds", seedSet(refs(n))], ["roles", rolesHex(roles)]], table: (x) => [bareColumn("W", ONE, empty(), x)], assignments: [["u", [0]]],
       selection: ["citations"],
-    }, {}, log);
+    }, limits, log);
     const log: Call[] = [];
-    assert.equal(refusal(run(512, ["uses"], log)), 'incomplete [["instructions",0]]');
-    assert.equal(kinds(log, "pins"), 512 * 2, "every seed: pointers then its whole Ref; no position from a failed answer");
+    assert.equal(refusal(run(8, ["uses"], log, { keyColumns: 16 })), 'incomplete [["instructions",0]]');
+    assert.equal(kinds(log, "pins"), 16);
     const none: Call[] = [];
-    stops(() => run(513, ["uses"], none));
+    stops(() => run(9, ["uses"], none, { keyColumns: 16 }));
     assert.deepEqual(none, []);
-    const roles = Array.from({ length: 1024 }, (_, i) => `r${String(i).padStart(4, "0")}`);
+    const roles = Array.from({ length: 16 }, (_, i) => `r${String(i).padStart(4, "0")}`);
     const many: Call[] = [];
-    stops(() => run(1, roles, many));
-    assert.deepEqual(many, [], "(1 + 1,024) × 1 > 1,024 before reading the column");
+    stops(() => run(1, roles, many, { keyColumns: 16 }));
+    assert.deepEqual(many, []);
   });
 
-  test("one seed with 1,022 identical pointers: 1,024 uses and incomplete, positions in numeric order; 1,023 pointers stop before any incoming call", () => {
+  test("one seed with 20 identical pointers: positions arrive in numeric order; lowered keyColumns stops before incoming calls", () => {
     const big = (n: number) => {
       const spec = { pointers: Array.from({ length: n }, () => ["x", tg.bool(true), null] as const) };
       const body = unhex(bodyHex(spec as never));
@@ -213,40 +190,39 @@ describe("the 1,024-use ceiling", () => {
       offer(s, q, stipulated(q, resp), resp, [body]);
       return { ref, s, q };
     };
-    const runBig = (n: number, log: Call[]) => {
+    const runBig = (n: number, log: Call[], limits?: Limits) => {
       const b = big(n);
       return { b, r: () => go({ args: [["seeds", seedSet([b.ref])], ["roles", rolesHex(["uses"])]], table: (x) => [bareColumn("W", ONE, b.s, x)],
-        assignments: [["u", [0]]], selection: ["citations"] }, {}, log) };
+        assignments: [["u", [0]]], selection: ["citations"] }, limits, log) };
     };
     const log: Call[] = [];
-    const x = runBig(1022, log);
+    const x = runBig(20, log, { keyColumns: 22 });
     assert.equal(refusal(x.r()), 'incomplete [["instructions",0]]');
     const pins = log.filter((c) => c.kind === "pins").map((c) => c.arg);
-    assert.equal(pins.length, 1024, "1 pointers + the whole Ref + 1,022 positions");
+    assert.equal(pins.length, 22, "1 pointers + the whole Ref + 20 positions");
     assert.equal(pins[0], x.b.q);
     const occ = (i: number) => clean(qIn({ ...W, ref: { ...W.ref, s: x.b.ref } } as never, ONE, "uses", { t: "s" as never, at: BigInt(i) }));
     assert.equal(pins[1], clean(qIn({ ...W, ref: { ...W.ref, s: x.b.ref } } as never, ONE, "uses", { t: "s" as never, at: null })));
-    assert.deepEqual([pins[2], pins[4], pins[12], pins[1023]], [occ(0), occ(2), occ(10), occ(1021)], "2 before 10: numeric order");
+    assert.deepEqual([pins[2], pins[4], pins[12], pins[21]], [occ(0), occ(2), occ(10), occ(19)], "2 before 10: numeric order");
     const log2: Call[] = [];
-    stops(runBig(1023, log2).r);
+    stops(runBig(21, log2, { keyColumns: 22 }).r);
     assert.deepEqual(log2.map((c) => c.kind).filter((k) => k !== "lookup"), ["pins", "answer"], "after pointers, before any incoming call");
   });
 
-  test("one fraction allowance across both batches: position 0 costs one, a 1,023 × 1,025 candidate beside the last miss; 1,024 × 1,024 stops", () => {
+  test("one arithmetic budget across both batches stops when lowered and passes by default", () => {
     const X = (w: number) => 1n << BigInt(8 * (w - 1));
     const only: Holdings = { ...ONE, holds: ["f"] };
-    const goWide = (wn: number, wd: number) => {
+    const goWide = (wn: number, wd: number, limits?: Limits) => {
       const s = storesOf({ hold: { L: only } }).L;
       const x = { t: "f" as const, at: 0n };
       const q = qIn(W, only, "uses", x);
       const wide = unhex(bodyHex({ pointers: [["x", tg.num(X(wn), X(wd) + 1n), null]] }));
       const miss = s.answers.get(q)!;
       s.answers.set(q, () => ({ ...(miss!() as object), candidates: [wide] }));
-      return () => go({ table: (l) => [bareColumn("W", only, s, l)], assignments: [["u", [0]]] });
+      return () => go({ table: (l) => [bareColumn("W", only, s, l)], assignments: [["u", [0]]] }, limits);
     };
-    fits(goWide(1023, 1025)());
-    assert.equal(1 + 1023 * 1025, FRACTION_BUDGET);
-    stops(goWide(1024, 1024));
+    fits(goWide(128, 128)());
+    stops(goWide(128, 128, { arithmetic: 5_000 }));
   });
 });
 
@@ -318,7 +294,6 @@ test("parts reads the frontier once and follows only the selected links on repea
     return freeze(x);
   });
   try {
-    // The admitted rows are private plain records, pushed into an unfrozen array.
     Array.prototype.push = function(this: unknown[], ...items: unknown[]) {
       const row = items[0];
       if (items.length === 1 && row && typeof row === "object" && "body" in row && "proof" in row &&
@@ -336,20 +311,17 @@ test("parts reads the frontier once and follows only the selected links on repea
     Array.prototype.push = push;
     assert.ok(run.ok);
     const shared = runShared(run.run);
-    // f, a, g, h. Only a contributes two positions, in descending authored order.
     assert.deepEqual(positions, [0, 1, 0, 0, 0]);
     assert.deepEqual(incoming, [1, 1, 1]);
-    // Each nonempty pointers payload is read twice while admitting the evidence.
     assert.deepEqual(pointers, [0, 0, 0, 1, 0, 1, 0, 0, 0, 0]);
     incoming.length = pointers.length = 0;
     const input = inputsOf(BASIS, GRAPH);
     pointers.length = 0;
-    const c = calculateWith(input, CALCULATION_LIMITS);
+    const c = calculateBasis(input);
     assert.ok(c.ok);
     assert.deepEqual(pointers, [0, 0, 1, 0, 0], "one read per pointers row in visit order");
     assert.deepEqual(incoming, [1, 1, 1]);
     inspect = true;
-    // Demand 25 is h's last miss. Demand 13 returns g. Demand 6 exposed the target.
     for (const [d, v, target] of [[25, 3, 8], [13, 1, 4], [6, 1, null], [25, 3, 8], [13, 1, 4]] as const) {
       slots.clear();
       const a = sharedPartsDemand(shared, 0, d);

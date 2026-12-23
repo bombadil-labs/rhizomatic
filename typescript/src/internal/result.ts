@@ -1,29 +1,15 @@
 // Portable result encoding and decoding: spec/alg2/12-result-bytes.md §§1, 2 and 4.
 
 import { sha256 } from "../assertion.ts";
-import { ExecutionLimit, Reader, Writer } from "../restricted.ts";
+import { Reader, Writer } from "../restricted.ts";
 import type { Value } from "../value.ts";
-import { labelOrder, MAX_RESULT_FIELDS, readResultRecord, writeResultRecords, type RecordField } from "./value/bytes.ts";
-import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
+import { Budget } from "./budget.ts";
+import { labelOrder, readResultRecord, writeResultRecords, type RecordField } from "./value/bytes.ts";
 import { isObservation, observationField, observationFields, observationForm, observationRefusal, type Observation } from "./observation.ts";
 import type { Section, Site } from "./program.ts";
 import { isSelectionRefusal } from "./publication.ts";
 import { envelope, headSize, integerSize, textSize } from "./wire.ts";
 import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
-import { lowerLimits } from "./host.ts";
-
-export interface ResultLimits {
-  readonly octets: number;
-  readonly fields: number;
-  readonly steps: number;
-}
-
-export const RESULT_LIMITS: ResultLimits = Object.freeze({ octets: 16_777_216, fields: MAX_RESULT_FIELDS, steps: 1_024 });
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredResult(limits: unknown): ResultLimits {
-  return lowerLimits(RESULT_LIMITS, limits);
-}
 
 export type ResultForm = "answer" | "candidates" | "refusal";
 /** The reasons of 12 §1, including those the current runner never produces. */
@@ -176,18 +162,17 @@ function disjoint(answer: readonly RecordField[], candidates: readonly RecordFie
   return true;
 }
 
-export function encodeObservationWith(observation: unknown, requested: ResultLimits): PortableResult {
-  const limits = loweredResult(requested);
+export function encodeObservationIn(observation: unknown, budget: Budget = new Budget()): PortableResult {
   if (!isObservation(observation)) throw new TypeError("expected an Observation from an observed run");
   const o = observation as Observation;
   const form = observationForm(o);
   if (form === "refusal") {
     const { reason, site } = observationRefusal(o);
-    return encodeRefusal(reason, site, limits);
+    return encodeRefusal(reason, site, budget);
   }
   const answers = observationFields(o, "answer");
   const designated = form === "candidates" ? observationFields(o, "candidates") : 0;
-  if (answers + designated > limits.fields) throw new ExecutionLimit(`a result exceeds ${limits.fields} fields`);
+  budget.step(answers + designated);
   const take = (record: "answer" | "candidates", n: number): RecordField[] => {
     const out: RecordField[] = [];
     for (let i = 0; i < n; i += 1) {
@@ -209,19 +194,18 @@ export function encodeObservationWith(observation: unknown, requested: ResultLim
     if (!disjoint(answer, candidates)) throw new Error("an observed label is in both records");
     records.push(candidates);
   }
-  const { bytes, spans } = writeResultRecords(form === "answer" ? ANSWER_HEAD : CANDIDATES_HEAD, records, limits.octets);
+  const { bytes, spans } = writeResultRecords(form === "answer" ? ANSWER_HEAD : CANDIDATES_HEAD, records, budget);
   return sealed(form, bytes, records, spans[0]!);
 }
 
-export function encodeSelectionRefusalWith(failure: unknown, requested: ResultLimits): PortableResult {
-  const limits = loweredResult(requested);
+export function encodeSelectionRefusalIn(failure: unknown, budget: Budget = new Budget()): PortableResult {
   if (!isSelectionRefusal(failure)) throw new TypeError("expected a refusal with a site returned by selectPublications");
-  return encodeRefusal(failure.reason, failure.site, limits);
+  return encodeRefusal(failure.reason, failure.site, budget);
 }
 
-/** The one refusal writer: the step ceiling, the site table, then the octet ceiling, before any output. */
-function encodeRefusal(reason: ResultReason, local: Site, limits: ResultLimits): PortableResult {
-  if (local.length > limits.steps) throw new ExecutionLimit(`a refusal site exceeds ${limits.steps} steps`);
+/** The one refusal writer: the step budget, the site table, then the octet ceiling, before any output. */
+function encodeRefusal(reason: ResultReason, local: Site, budget: Budget): PortableResult {
+  budget.step(local.length);
   const site: ResultSite = Object.freeze(local.map(([section, ordinal]) => {
     if (!Number.isSafeInteger(ordinal) || ordinal < 0) throw new Error("a local site ordinal is not a nonnegative integer");
     return Object.freeze([section, BigInt(ordinal)] as const);
@@ -229,8 +213,8 @@ function encodeRefusal(reason: ResultReason, local: Site, limits: ResultLimits):
   if (!REASONS.includes(reason) || !siteFits(reason, site)) throw new Error(`a local ${reason} refusal has a site outside 12 §1`);
   let size = 1 + textSize(DOMAIN) + 1 + textSize(PROFILE) + textSize("refusal") + textSize(reason) + headSize(site.length);
   for (const [section, ordinal] of site) size += 1 + textSize(section) + integerSize(ordinal);
-  if (size > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
-  const w = new Writer().head(4, 6).text(DOMAIN).head(0, 2).text(PROFILE).text("refusal").text(reason).head(4, site.length);
+  budget.checkItemOctets(size, "result");
+  const w = new Writer(budget.limits.itemOctets).head(4, 6).text(DOMAIN).head(0, 2).text(PROFILE).text("refusal").text(reason).head(4, site.length);
   for (const [section, ordinal] of site) w.head(4, 2).text(section).integer(ordinal);
   const bytes = w.finish();
   if (bytes.length !== size) throw new Error("a refusal's size disagrees with its encoding");
@@ -248,7 +232,7 @@ function sealed(form: "answer" | "candidates", bytes: Uint8Array, records: reado
   }));
 }
 
-export function projectResultWith(result: unknown): PortableResult {
+export function projectResultIn(result: unknown): PortableResult {
   const s = stateOf(result);
   if (s.form !== "candidates") return result as PortableResult;
   const [start, end] = s.outputs!;
@@ -258,18 +242,16 @@ export function projectResultWith(result: unknown): PortableResult {
   return sealed("answer", bytes, [s.answer!], [ANSWER_HEAD.length, bytes.length]);
 }
 
-export function decodeResultWith(
+export function decodeResultIn(
   bytes: unknown,
   expected: unknown,
-  requested: ResultLimits,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): DecodeResult {
-  const limits = loweredResult(requested);
   const input = itemInput(bytes, expected);
-  if (input.item.length > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
+  budget.checkItemOctets(input.item.length, "result");
   const owned = snapshotItem(input);
   const item = owned.item;
-  const read = readItem(item, limits, fractions);
+  const read = readItem(item, budget);
   if (read.ok === false) return read;
   const digest = checkedDigest(owned);
   if (digest === null) return { ok: false, reason: "address-mismatch" };
@@ -283,7 +265,7 @@ type Read =
 const REFUSED = refusals("invalid-result");
 const INVALID = REFUSED.invalid;
 
-function readItem(item: Uint8Array, limits: ResultLimits, fractions: FractionBudget): Read {
+function readItem(item: Uint8Array, budget: Budget): Read {
   const opened = openDomain(item, DOMAIN, REFUSED);
   if (!opened.ok) return opened;
   const { count, reader: r } = opened;
@@ -291,12 +273,12 @@ function readItem(item: Uint8Array, limits: ResultLimits, fractions: FractionBud
   const form = r.textOrNull();
   if (form === "answer" || form === "candidates") {
     if (count !== (form === "answer" ? 5 : 6)) return INVALID;
-    const answer = readResultRecord(item, r.position, limits.fields, 1, fractions);
+    const answer = readResultRecord(item, r.position, 1, budget);
     if (answer === null) return INVALID;
     let candidates: readonly RecordField[] | null = null;
     let end = answer.end;
     if (form === "candidates") {
-      const c = readResultRecord(item, answer.end, limits.fields - answer.fields.length, 0, fractions);
+      const c = readResultRecord(item, answer.end, 0, budget);
       if (c === null || !disjoint(answer.fields, c.fields)) return INVALID;
       candidates = c.fields;
       end = c.end;
@@ -308,7 +290,7 @@ function readItem(item: Uint8Array, limits: ResultLimits, fractions: FractionBud
     };
   }
   if (form !== "refusal" || count !== 6) return INVALID;
-  const refusal = readRefusal(r, limits.steps);
+  const refusal = readRefusal(r, budget);
   if (refusal === null) return INVALID;
   if (r.position !== item.length) throw new Error("a framed refusal was not fully consumed");
   return { ok: true, state: { form, answer: null, candidates: null, outputs: null, ...refusal } };
@@ -316,12 +298,12 @@ function readItem(item: Uint8Array, limits: ResultLimits, fractions: FractionBud
 
 /** The reason and site follow the refusal tag in both a standalone result and a report side.
  * The caller has checked the framing, arity and tag and owns the reader. */
-export function readRefusal(r: Reader, limit: number): { reason: ResultReason; site: ResultSite } | null {
+export function readRefusal(r: Reader, budget: Budget): { reason: ResultReason; site: ResultSite } | null {
   const reason = r.textOrNull();
   if (reason === null || !(REASONS as readonly string[]).includes(reason)) return null;
   const steps = r.arrayHead();
   if (steps === null) return null;
-  if (steps > limit) throw new ExecutionLimit(`a refusal site exceeds ${limit} steps`);
+  budget.step(steps);
   const site: (readonly [Section, bigint])[] = [];
   for (let i = 0; i < steps; i += 1) {
     if (r.arrayHead() !== 2) return null;

@@ -6,7 +6,6 @@ import {
 import { element, typeEqual } from "./order.ts";
 import { at } from "./inspect.ts";
 import { OCCURRENCE_VARIANT, POINTER_TY, recordTy, REF, REF_VARIANT, SEED_TY } from "./types.ts";
-import { MAX_GROUP_POSITION } from "./rule.ts";
 
 /** The pointers response row of 04 §2: {key {ref Ref}, value Pointer}. */
 const POINTERS_ROW_TY = recordTy(["key", "value"], [SEED_TY, POINTER_TY]);
@@ -60,7 +59,7 @@ export function prepareSource(ref: Value, rows: Value): SourcePointers {
   const address = r.payload as Uint8Array;
   const payloads = set.payload as readonly (readonly P[])[];
   const pointers: (readonly P[])[] = [];
-  const seen = new Uint8Array((MAX_GROUP_POSITION + 1) >>> 3);
+  const seen = new Set<bigint>();
   for (const row of payloads) {
     const key = row[0] as readonly P[];
     const value = row[1] as readonly P[];
@@ -69,13 +68,11 @@ export function prepareSource(ref: Value, rows: Value): SourcePointers {
     if (element(REF, owner!, address) !== 0) throw new TypeError("a source Pointer is not at n");
     if (role === "") throw new TypeError("a source Pointer has an empty role");
     const n = position as Num;
-    if (n.d !== 1n || n.n < 0n || n.n > BigInt(MAX_GROUP_POSITION)) {
-      throw new TypeError(`a source position is not an integer from 0 to ${MAX_GROUP_POSITION}`);
+    if (n.d !== 1n || n.n < 0n) {
+      throw new TypeError("a source position is not a nonnegative integer");
     }
-    const z = Number(n.n);
-    const bit = 1 << (z & 7);
-    if ((seen[z >>> 3]! & bit) !== 0) throw new TypeError("a source position appears twice");
-    seen[z >>> 3] = seen[z >>> 3]! | bit;
+    if (seen.has(n.n)) throw new TypeError("a source position appears twice");
+    seen.add(n.n);
     if (context !== NONE) {
       if ((context as Some).some === "") throw new TypeError("a source Pointer has Some empty context");
       if (!CONTEXT_VARIANTS.includes((target as Tgt).v)) {

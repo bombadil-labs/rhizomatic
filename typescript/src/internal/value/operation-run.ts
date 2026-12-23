@@ -5,9 +5,7 @@ import {
   construct, LIST, NONE, OPTION, type P, payloadCounts, payloadNodes, sized, type Some, type Ty,
   typeNodes, type Value,
 } from "./rep.ts";
-import {
-  freshBudget, grow, nodeCeiling, type ProgramOccurrences, type RunBudget, sizeLimit,
-} from "./budget.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { element } from "./order.ts";
 import { at } from "./inspect.ts";
 import {
@@ -364,14 +362,15 @@ function attachedRight(index: Keyed, group: number): number | null {
 export function runOperation(
   operation: CheckedOperation,
   bindings: readonly Binding[],
+  limits?: Limits,
 ): RunOperationResult {
-  return runProgramOperation(operation, bindings, undefined);
+  return runProgramOperation(operation, bindings, freshBudget(limits));
 }
 
 export function runProgramOperation(
   operation: CheckedOperation,
   bindings: readonly Binding[],
-  program: ProgramOccurrences | undefined,
+  budget: Budget,
   sparse = false,
 ): RunOperationResult {
   const op = openOperation(operation);
@@ -379,11 +378,7 @@ export function runProgramOperation(
   if (bound === undefined) return { ok: false, reason: "invalid-binding" };
   const { params, values } = bound;
   const input = params[op.at] as readonly P[];
-  const shared = program !== undefined && (op.kind === "join" || op.kind === "attach" || op.kind === "expand") ? program : undefined;
-  const ceiling = nodeCeiling(shared);
-  // The Set itself needs a payload node, even when there are no rows to add.
-  sizeLimit(typeNodes(op.result) + 1, ceiling, shared);
-  const budget = freshBudget(program, ceiling);
+  budget.checkValueNodes(typeNodes(op.result) + 1, "result set");
   let ran: Produced;
   if (op.kind === "walk") {
     ran = walk(op, input, params[op.second!.at] as readonly P[], budget);
@@ -399,11 +394,17 @@ export function runProgramOperation(
     const execute = op.kind === "where" ? where : op.kind === "expand" ? expand : project;
     ran = execute(op, params, input, budget);
   }
-  if (shared !== undefined) shared.nodes -= ran.resultNodes;
+  budget.spendRunNodes(ran.resultNodes, "run");
   return {
     ok: true,
     run: makeRun(Object.freeze({ ...ran, op, operation, values, input })),
   };
+}
+
+function grow(total: number, nodes: number, budget: Budget): number {
+  const next = total + nodes;
+  budget.checkValueNodes(next, "result set");
+  return next;
 }
 
 type Produced = Omit<Ran, "op" | "operation" | "values" | "input">;
@@ -419,7 +420,7 @@ const NO_LINKS: Links = Object.freeze({
 });
 
 /** Sizes each kept row before deciding the next so a node-limit stop leaves later rows undecided (spec/alg2/07-relations.md §6). */
-function keepRows(op: Op, rows: readonly P[], budget: RunBudget, decide: (i: number) => boolean) {
+function keepRows(op: Op, rows: readonly P[], budget: Budget, decide: (i: number) => boolean) {
   const rowTy = (op.input as { of: Ty }).of;
   const decisions: boolean[] = [];
   const kept: number[] = [];
@@ -437,18 +438,18 @@ function keepRows(op: Op, rows: readonly P[], budget: RunBudget, decide: (i: num
 }
 
 /** One expression on every row in order, each result retained before the next row runs. */
-export function evaluateRows(root: Node, params: readonly P[], rows: readonly P[], budget: RunBudget): P[] {
+export function evaluateRows(root: Node, params: readonly P[], rows: readonly P[], budget: Budget): P[] {
   const out: P[] = [];
   for (const row of rows) out.push(evaluate(rowEnv(params, row, budget), root));
   return out;
 }
 
-function where(op: Op, params: readonly P[], input: readonly P[], budget: RunBudget): Produced {
+function where(op: Op, params: readonly P[], input: readonly P[], budget: Budget): Produced {
   const { output, total, links } = keepRows(op, input, budget, (i) => evaluate(rowEnv(params, input[i]!, budget), rootOf(op)) === true);
   return finish(op, output, total, links);
 }
 
-function project(op: Op, params: readonly P[], input: readonly P[], budget: RunBudget): Produced {
+function project(op: Op, params: readonly P[], input: readonly P[], budget: Budget): Produced {
   const rows = evaluateRows(rootOf(op), params, input, budget);
   const { output, contributors, total } = coalesce(rootOf(op).ty, op.result, rows, budget);
   return finish(op, output, total, { contributors });
@@ -458,7 +459,7 @@ export function coalesce(
   rowTy: Ty,
   result: Ty,
   rows: readonly P[],
-  budget: RunBudget,
+  budget: Budget,
 ): { output: P[]; contributors: readonly (readonly number[])[]; total: number } {
   const order = mergeSort(rows.map((_, i) => i), (i, j) => element(rowTy, rows[i]!, rows[j]!, budget));
   const output: P[] = [];
@@ -497,7 +498,7 @@ function keyed(
   params: readonly P[],
   left: readonly P[],
   right: readonly P[],
-  budget: RunBudget,
+  budget: Budget,
 ): Sides {
   const leftKeys = evaluateRows(rootOf(op), params, left, budget);
   const groups = groupPositions(root.ty, evaluateRows(root, params, right, budget), budget);
@@ -508,7 +509,7 @@ function keyed(
   };
 }
 
-function match(op: Op, { left, right, index, find }: Sides, budget: RunBudget): Produced {
+function match(op: Op, { left, right, index, find }: Sides, budget: Budget): Produced {
   const present = op.right!.mode === "present";
   const requests: number[] = [];
   const { output, total, links } = keepRows(op, left, budget, (i) => {
@@ -520,7 +521,7 @@ function match(op: Op, { left, right, index, find }: Sides, budget: RunBudget): 
 }
 
 /** Emits pairs in ascending left then right input order, which is already Set order so no sort or deduplication follows. */
-function join(op: Op, { left, right, leftTy, rightTy, index: k, find }: Sides, budget: RunBudget): Produced {
+function join(op: Op, { left, right, leftTy, rightTy, index: k, find }: Sides, budget: Budget): Produced {
   const requests = left.map((_, i) => find(i));
   // The payload nodes of each group, summed over every row of the group.
   const weights: number[] = [];
@@ -567,7 +568,7 @@ const AMBIGUOUS = Symbol("ambiguous");
 function attach(
   op: Op,
   { left, right, leftTy, rightTy, index: k, find }: Sides,
-  budget: RunBudget,
+  budget: Budget,
 ): Produced | typeof AMBIGUOUS {
   const requests: number[] = [];
   for (let i = 0; i < left.length; i += 1) {
@@ -596,7 +597,7 @@ function attach(
 }
 
 /** Emits in input order then Set order or ascending list position, which is already Set order so no sort or coalescing follows. */
-function expand(op: Op, params: readonly P[], input: readonly P[], budget: RunBudget): Produced {
+function expand(op: Op, params: readonly P[], input: readonly P[], budget: Budget): Produced {
   const rowTy = (op.input as { of: Ty }).of;
   const selection = rootOf(op).ty;
   const k = selection.k;
@@ -645,7 +646,7 @@ function expand(op: Op, params: readonly P[], input: readonly P[], budget: RunBu
   });
 }
 
-function union(op: Op, left: readonly P[], right: readonly P[], budget: RunBudget): Produced {
+function union(op: Op, left: readonly P[], right: readonly P[], budget: Budget): Produced {
   const rowTy = (op.input as { of: Ty }).of;
   const output: P[] = [];
   const fromLeft: number[] = [];
@@ -678,7 +679,7 @@ function union(op: Op, left: readonly P[], right: readonly P[], budget: RunBudge
   return finish(op, output, total, { right, fromLeft: Object.freeze(fromLeft), fromRight: Object.freeze(fromRight) });
 }
 
-function walk(op: Op, seeds: readonly P[], edges: readonly P[], budget: RunBudget): Produced {
+function walk(op: Op, seeds: readonly P[], edges: readonly P[], budget: Budget): Produced {
   const rowTy = (op.input as { of: Ty }).of;
   const T = (rowTy as { types: readonly Ty[] }).types[0]!;
   const m = seeds.length;

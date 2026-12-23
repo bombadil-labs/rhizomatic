@@ -1,17 +1,11 @@
 // Coverage traversal for one pinned question: spec/alg2/06-receipts.md §§2–4.
-import { decodeEvidenceIn, type DecodeEvidenceResult, type Qualification } from "../evidence.ts";
+import { decodeEvidenceIn, type DecodeEvidenceResult, type Qualification } from "./evidence.ts";
 import { checkProof } from "../proof.ts";
 import { isRequest, sameRequest, type Request } from "../request.ts";
-import { compareBytes, equal, ExecutionLimit } from "../restricted.ts";
-import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
-import type { Totals } from "./totals.ts";
+import { compareBytes, equal } from "../restricted.ts";
+import { Budget } from "./budget.ts";
 import { extent, latin1, owned } from "./octets.ts";
 import { arrayLength } from "./host.ts";
-
-export const MAX_ROSTER = 1_024;
-export const MAX_FOLLOWED = 65_536;
-export const MAX_CANDIDATES = 4_096;
-export const MAX_CANDIDATE_OCTETS = 16_777_216;
 
 /** Every chapter 03 proof has exactly this length. Any other length cannot authenticate. */
 const PROOF_OCTETS = 167;
@@ -70,11 +64,10 @@ export interface Entry {
   readonly pin: { readonly observer: Uint8Array; readonly observation: Uint8Array } | null;
 }
 
-export function snapshotRoster(roster: unknown, totals: Totals | null): Entry[] {
+export function snapshotRoster(roster: unknown, budget: Budget): Entry[] {
   if (!Array.isArray(roster)) throw new TypeError("the roster must be an array");
   const count = arrayLength(roster);
-  if (count > MAX_ROSTER) throw new ExecutionLimit(`a roster exceeds ${MAX_ROSTER} entries`);
-  totals?.rosters(count);
+  budget.step(count);
   const entries: Entry[] = [];
   for (let i = 0; i < count; i += 1) {
     const raw: unknown = roster[i];
@@ -117,36 +110,28 @@ const ABSENT = Object.freeze({ kind: "absent" } as const);
 const CONFLICT = Object.freeze({ kind: "conflict" } as const);
 
 class Call {
-  readonly #fractions: FractionBudget;
+  readonly #budget: Budget;
   readonly #expected: Request;
   readonly #lookup: Lookup;
   readonly #label: ((ref: Uint8Array) => Uint8Array) | null;
-  readonly #totals: Totals | null;
   readonly #cache = new Map<string, Bucket>();
   /** Every accepted body at a demanded address, in order of resolution, eligible or not. */
   readonly encountered: Found[] = [];
-  #followed = 0;
-  #candidates = 0;
-  #octets = 0;
 
   constructor(
-    fractions: FractionBudget,
+    budget: Budget,
     expected: Request,
     lookup: Lookup,
     label: ((ref: Uint8Array) => Uint8Array) | null,
-    totals: Totals | null,
   ) {
-    this.#fractions = fractions;
+    this.#budget = budget;
     this.#expected = expected;
     this.#lookup = lookup;
     this.#label = label;
-    this.#totals = totals;
   }
 
   follow(count: number): void {
-    this.#followed += count;
-    if (this.#followed > MAX_FOLLOWED) throw new ExecutionLimit(`a call follows more than ${MAX_FOLLOWED} members`);
-    this.#totals?.members(count);
+    this.#budget.step(count);
   }
 
   /** Each distinct address is resolved at most once per call, misses included. */
@@ -161,7 +146,6 @@ class Call {
   }
 
   #fetch(ref: Uint8Array): Bucket {
-    // Pass only the copied address. A method call would give the provider this Call as its receiver.
     const lookup = this.#lookup;
     const reply: unknown = lookup(new Uint8Array(ref));
     if (reply === null) return ABSENT;
@@ -172,10 +156,7 @@ class Call {
     if (!Array.isArray(bodies) || !Array.isArray(proofs)) throw new TypeError("a lookup returns arrays of bodies and proofs");
     const nb = arrayLength(bodies);
     const np = arrayLength(proofs);
-    // Bound the whole pair before reading any entry.
-    this.#candidates += nb + np;
-    if (this.#candidates > MAX_CANDIDATES) throw new ExecutionLimit(`a call reads more than ${MAX_CANDIDATES} candidates`);
-    this.#totals?.candidates(nb + np);
+    this.#budget.spendCandidates(nb + np);
 
     let found: Found | null = null;
     let conflict = false;
@@ -184,31 +165,28 @@ class Call {
       const length = this.#charge(entry);
       const copy = owned(entry, length);
       if (conflict) continue;
-      // A repeat is compared to the one representative, never hashed or decoded again.
       if (found !== null && found.bytes.length === length && compareBytes(found.bytes, copy) === 0) continue;
       const decoded = this.#label === null
-        ? decodeEvidenceIn(copy, ref, this.#fractions)
-        : decodeEvidenceIn(copy, undefined, this.#fractions);
+        ? decodeEvidenceIn(copy, ref, this.#budget)
+        : decodeEvidenceIn(copy, undefined, this.#budget);
       if (!decoded.ok || (this.#label !== null && !equal(this.#label(decoded.ref), ref))) {
         continue;
       }
       if (found === null) {
         found = { kind: "found", bytes: decoded.bytes, decoded, candidates: new Map(), sameQ: undefined, authors: undefined };
       } else {
-        conflict = true; // unequal accepted bytes at one address, in either arrival order
+        conflict = true;
       }
     }
     for (let i = 0; i < np; i += 1) {
       const entry: unknown = proofs[i];
       const length = this.#charge(entry);
-      // Proofs need a unique body. Any length but 167 cannot authenticate and is never copied.
       if (found === null || conflict || length !== PROOF_OCTETS) continue;
       const copy = owned(entry, length);
       const k = latin1(copy);
       if (!found.candidates.has(k)) found.candidates.set(k, copy);
     }
     if (conflict) return CONFLICT;
-    // Symbolic labels can exercise a conflict, never supply a body at a false address.
     if (found === null || (this.#label !== null && !equal(found.decoded.ref, ref))) return ABSENT;
     return found;
   }
@@ -216,11 +194,7 @@ class Call {
   #charge(entry: unknown): number {
     const length = extent(entry);
     if (length === null) throw new TypeError("each candidate must be a Uint8Array");
-    this.#octets += length;
-    if (this.#octets > MAX_CANDIDATE_OCTETS) {
-      throw new ExecutionLimit(`a call reads more than ${MAX_CANDIDATE_OCTETS} candidate octets`);
-    }
-    this.#totals?.octets(length);
+    this.#budget.spendSuppliedOctets(length);
     return length;
   }
 
@@ -276,12 +250,12 @@ export function run(
   roster: readonly RosterEntry[],
   lookup: Lookup,
   label: ((ref: Uint8Array) => Uint8Array) | null,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): Outcome {
   if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
   if (typeof lookup !== "function") throw new TypeError("the lookup must be a function");
-  const entries = snapshotRoster(roster, null);
-  return traverse(request, entries, lookup, label, null, fractions);
+  const entries = snapshotRoster(roster, budget);
+  return traverse(request, entries, lookup, label, budget);
 }
 
 export function traverse(
@@ -289,10 +263,9 @@ export function traverse(
   entries: readonly Entry[],
   lookup: Lookup,
   label: ((ref: Uint8Array) => Uint8Array) | null,
-  totals: Totals | null,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): Outcome {
-  const call = new Call(fractions, request, lookup, label, totals);
+  const call = new Call(budget, request, lookup, label);
   const decision = decide(call, request, entries);
   const reached: Encountered[] = call.encountered.map((b) => ({ ref: b.decoded.ref, bytes: b.bytes }));
   return { ...decision, encountered: reached };

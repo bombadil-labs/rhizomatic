@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
 import { questionRequest } from "../src/question.ts";
-import { decodeRequest, inspectRequest, responseType, makePrefix, PrefixBudget, sizeKeyQuestion } from "../src/request.ts";
+import { decodeRequest, inspectRequest, responseType, makePrefix, sizeKeyQuestion } from "../src/request.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import { replayRecordRoot } from "../src/retain.ts";
 import {
@@ -186,7 +186,7 @@ describe("all ten key schemas", () => {
   });
 
   test("the single-key writer checks the schema before sizing and writes a fitted q once", () => {
-    const prefix = makePrefix({ ...L_COLUMN() }, null, new PrefixBudget());
+    const prefix = makePrefix({ ...L_COLUMN() }, null);
     const body = decodeRequest(unhex(Q));
     assert.ok(body.ok);
     const { key } = inspectRequest(body.request);
@@ -235,7 +235,7 @@ describe("eight names at equal coordinates in one slot", () => {
       ...spec, revisions: spec.revisions.map(([n, v]) => [rename(n), v] as const),
       requests: spec.requests.map((r) => ({ ...r, name: rename(r.name) })),
     };
-    const other = ask(itemsOf(claimOf(evaluationHex(renamed), TWO_BASIS, root)), recipient, { limits: { questions: 0 } });
+    const other = ask(itemsOf(claimOf(evaluationHex(renamed), TWO_BASIS, root)), recipient);
     assert.deepEqual(other.r, { ok: false });
     const changed: EvaluationSpec = { ...spec, revisions: spec.revisions.map(([n], i) => [n, i === 0 ? "02" : "01"] as const) };
     assert.equal(ask(itemsOf(claimOf(evaluationHex(changed), TWO_BASIS, root)), recipient).r.ok, false);

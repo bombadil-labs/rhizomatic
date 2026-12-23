@@ -5,7 +5,7 @@ import {
   type Byt, type Int, isChecked, KINDS, LIST, NONE, type Num, type Occ, open, OPTION, type P,
   RECORD, SET, type Some, TARGET, type Tgt, type Ty, type Value, type ValueInput, type ValueType,
 } from "./rep.ts";
-import type { Comparisons } from "./budget.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { expectedType } from "./construct.ts";
 
@@ -20,8 +20,9 @@ export type MemberResult =
 const ORDER: readonly Ordering[] = ["less", "equal", "greater"];
 
 /** Exact type equality, inspecting the full types even of empty sets and None. */
-export function sameType(a: Value, b: Value): boolean {
-  return typeEqual(open(a).type, open(b).type);
+export function sameType(a: Value, b: Value, limits?: Limits): boolean {
+  const budget = freshBudget(limits);
+  return typeEqual(open(a).type, open(b).type, budget);
 }
 
 export function isValue(x: unknown): x is Value {
@@ -32,32 +33,35 @@ export function isRecordValue(value: Value): boolean {
   return open(value).type.k === RECORD;
 }
 
-export function hasType(value: Value, type: ValueType): boolean {
+export function hasType(value: Value, type: ValueType, limits?: Limits): boolean {
+  const budget = freshBudget(limits);
   const x = open(value);
-  const want = expectedType(type);
+  const want = expectedType(type, budget);
   if (want === undefined) throw new TypeError("hasType needs a ValueType");
-  return typeEqual(x.type, want);
+  return typeEqual(x.type, want, budget);
 }
 
 /** One element comparison at a shared type. Different types are ill-typed. */
-export function compareValues(a: Value, b: Value): CompareResult {
+export function compareValues(a: Value, b: Value, limits?: Limits): CompareResult {
+  const budget = freshBudget(limits);
   const x = open(a);
   const y = open(b);
-  if (!typeEqual(x.type, y.type)) return { ok: false, reason: "ill-typed" };
-  return { ok: true, order: ORDER[element(x.type, x.payload, y.payload) + 1]! };
+  if (!typeEqual(x.type, y.type, budget)) return { ok: false, reason: "ill-typed" };
+  return { ok: true, order: ORDER[element(x.type, x.payload, y.payload, budget) + 1]! };
 }
 
-export function memberOf(x: Value, s: Value): MemberResult {
+export function memberOf(x: Value, s: Value, limits?: Limits): MemberResult {
+  const budget = freshBudget(limits);
   const e = open(x);
   const set = open(s);
   if (set.type.k !== SET) return { ok: false, reason: "ill-typed" };
   const of = (set.type as { of: Ty }).of;
-  if (!typeEqual(e.type, of)) return { ok: false, reason: "ill-typed" };
-  return { ok: true, member: contains(of, e.payload, set.payload as readonly P[]) };
+  if (!typeEqual(e.type, of, budget)) return { ok: false, reason: "ill-typed" };
+  return { ok: true, member: contains(of, e.payload, set.payload as readonly P[], budget) };
 }
 
 /** The argument and the set elements already have the same checked type. */
-export function contains(of: Ty, needle: P, items: readonly P[], budget?: Comparisons): boolean {
+export function contains(of: Ty, needle: P, items: readonly P[], budget?: Budget): boolean {
   let lo = 0;
   let hi = items.length;
   while (lo < hi) {

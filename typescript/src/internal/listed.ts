@@ -3,39 +3,15 @@
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, type ReplayItem } from "./replay.ts";
 import { isReplayQuestion, questionEvaluation, questionRequest, type ReplayQuestion } from "./question.ts";
 import { snapshotRoster, type Candidates, type Disposition, type Entry, type Kept, type Lookup, type RosterEntry } from "./coverage.ts";
+import { Budget } from "./budget.ts";
 import { runListedJoint } from "./decisions.ts";
 import type { Snap } from "./demands.ts";
-import { LIMITS as JOINT_LIMITS, Totals, type Limits as JointLimits } from "./totals.ts";
 import type { Qualification } from "../evidence.ts";
 import { checkProof } from "../proof.ts";
 import { requestOctets, type Request } from "../request.ts";
-import { equal, ExecutionLimit } from "../restricted.ts";
-import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
+import { equal } from "../restricted.ts";
 import { copy, latin1, sameOctets } from "./octets.ts";
-import { lowerLimits, position } from "./host.ts";
-
-export interface ListedLimits {
-  readonly entries: number;
-  readonly rosters: number;
-  readonly members: number;
-  readonly candidates: number;
-  readonly octets: number;
-  readonly authentications: number;
-}
-
-export const LISTED_LIMITS: ListedLimits = Object.freeze({
-  entries: JOINT_LIMITS.demands,
-  rosters: JOINT_LIMITS.rosters,
-  members: JOINT_LIMITS.members,
-  candidates: JOINT_LIMITS.candidates,
-  octets: JOINT_LIMITS.octets,
-  authentications: 4_096,
-});
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredListed(limits: unknown): ListedLimits {
-  return lowerLimits(LISTED_LIMITS, limits);
-}
+import { position } from "./host.ts";
 
 type Role = "observation" | "receipt";
 
@@ -214,28 +190,23 @@ interface Group {
   readonly proofs: Uint8Array[];
 }
 
-export function checkListedFor(
+export function checkListedIn(
   description: unknown,
   roster: unknown,
   resolve: unknown,
-  requested: unknown = LISTED_LIMITS,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): ListedResult {
   // Step 1: preflight.
-  const limits = loweredListed(requested);
   if (!isReplayQuestion(description)) throw new TypeError("expected a ReplayQuestion from matchReplayQuestion");
   if (typeof roster !== "function") throw new TypeError("the roster must be a function");
   if (typeof resolve !== "function") throw new TypeError("the resolver must be a function");
   const rosterOf = roster as Roster;
   const resolver = resolve as Resolve;
-  const totals = new Totals({
-    demands: limits.entries, rosters: limits.rosters, members: limits.members, candidates: limits.candidates, octets: limits.octets,
-  } satisfies JointLimits);
   const ev: ReplayItem = questionEvaluation(description);
   const m = evaluationRequests(ev);
 
   // Step 2: each roster once, in evaluation order, compared with the recorded issuers and pins.
-  totals.demands(m);
+  budget.spendKeyColumns(m);
   const questions: Request[] = [];
   const stricts: boolean[] = [];
   const rosters: Entry[][] = [];
@@ -243,7 +214,7 @@ export function checkListedFor(
     const { column, question } = questionRequest(description, p);
     const reply: unknown = rosterOf(column, question);
     if (reply === null) return NEGATIVE; // no established roster
-    const entries = snapshotRoster(reply, totals); // count first, single reads, copies, order, duplicates
+    const entries = snapshotRoster(reply, budget); // count first, single reads, copies, order, duplicates
     const recorded = evaluationRequest(ev, p);
     const authorities = recorded.authorities;
     if (entries.length === 0 || entries.length !== authorities.length) return NEGATIVE;
@@ -260,7 +231,7 @@ export function checkListedFor(
 
   // Step 3: the recorded authentications, fitted, then indexed once by exact Ref in wire order.
   const n = evaluationAuthentications(ev);
-  if (n > limits.authentications) throw new ExecutionLimit(`an evaluation records more than ${limits.authentications} authentications`);
+  budget.step(n);
   const index = new Map<string, Group>();
   const refs: Uint8Array[] = [];
   const proofs: Uint8Array[] = [];
@@ -278,7 +249,7 @@ export function checkListedFor(
     g.proofs.push(proof);
   }
 
-  for (const question of questions) totals.octets(requestOctets(question)); // repeats included
+  for (const question of questions) budget.spendOutputOctets(requestOctets(question), "listed questions"); // repeats included
   const lookup: Lookup = (ref) => {
     const g = index.get(latin1(ref));
     const selected: readonly Uint8Array[] = g === undefined ? [] : [g.proofs[0]!];
@@ -289,7 +260,7 @@ export function checkListedFor(
     return { bodies, proofs: selected } as Candidates;
   };
   const snaps: Snap[] = questions.map((request, p) => ({ mode: "probe", request, entries: rosters[p]!, lookup, supplied: null }));
-  const joint = runListedJoint(snaps, totals, fractions);
+  const joint = runListedJoint(snaps, budget);
 
   // Step 5: identity, inventory and every individual decision; then strict entries need complete.
   if (joint.outcome !== "passed") return NEGATIVE;

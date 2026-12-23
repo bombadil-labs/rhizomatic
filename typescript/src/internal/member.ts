@@ -1,16 +1,18 @@
 // Standalone member inspection across all domains: spec/alg2/16-files.md §2.
 
-import { acceptBody, ASSERTION_DOMAIN, bound, readHead, type AssertionBody } from "../assertion.ts";
+import { ASSERTION_DOMAIN, bound, readHead, type AssertionBody } from "../assertion.ts";
 import { proofFields, SIGNATURE_DOMAIN, type ProofShapeOk } from "../proof.ts";
-import { decodeRequestIn, type Request } from "../request.ts";
+import type { Request } from "../request.ts";
 import type { Value } from "../value.ts";
-import { BASIS_LIMITS, decodeBasisWith, type BasisItem } from "./basis.ts";
-import { type FractionBudget, freshFractionBudget } from "./fractions.ts";
-import { decodeInvocationWith, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
-import { checkProgramWith, PROGRAM_LIMITS, type ProgramPlan, type Site } from "./program.ts";
-import { decodeReplayWith, REPLAY_LIMITS, type ReplayItem } from "./replay.ts";
-import { decodeResultWith, RESULT_LIMITS, type PortableResult } from "./result.ts";
-import { decodeSupportWith, SUPPORT_LIMITS, type SupportReport } from "./support.ts";
+import { acceptBody } from "./assertion.ts";
+import { decodeBasisIn, type BasisItem } from "./basis.ts";
+import { Budget } from "./budget.ts";
+import { decodeInvocationIn, type InvocationIdentity } from "./invocation.ts";
+import { checkProgramBytes, type ProgramPlan, type Site } from "./program.ts";
+import { decodeReplayIn, type ReplayItem } from "./replay.ts";
+import { decodeRequestIn } from "./request.ts";
+import { decodeResultIn, type PortableResult } from "./result.ts";
+import { decodeSupportIn, type SupportReport } from "./support.ts";
 import { decodeValueIn } from "./value/bytes.ts";
 
 /** The literal domains of 16 §2, in its table order. */
@@ -80,7 +82,7 @@ function narrow<R extends MemberRefusal>(reason: string, allowed: readonly R[]):
   return reason as R;
 }
 
-export function inspectOwned(bytes: Uint8Array, fractions: FractionBudget = freshFractionBudget()): Inspected {
+export function inspectOwned(bytes: Uint8Array, budget: Budget = new Budget()): Inspected {
   const head = readHead(bytes);
   if (!head.ok) return refused("invalid-encoding");
   const { domain, reader, count } = head;
@@ -88,7 +90,7 @@ export function inspectOwned(bytes: Uint8Array, fractions: FractionBudget = fres
   if (!bound(reader, count)) return refused("unsupported");
   switch (domain) {
     case ASSERTION_DOMAIN: {
-      const body = acceptBody(bytes, reader, count, fractions);
+      const body = acceptBody(bytes, reader, count, budget);
       return body.ok ? accepted({ kind: "body", ref: body.ref, body: body.body }) : refused("invalid-body");
     }
     case SIGNATURE_DOMAIN: {
@@ -97,42 +99,42 @@ export function inspectOwned(bytes: Uint8Array, fractions: FractionBudget = fres
       return { outcome: { kind: "proof", ref: shape.ref, signer: shape.signer }, shape };
     }
     case "rhizomatic.value": {
-      const r = decodeValueIn(bytes, undefined, fractions);
+      const r = decodeValueIn(bytes, undefined, budget);
       return r.ok ? accepted({ kind: "value", value: r.value, digest: r.digest }) : refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-value"]));
     }
     case "rhizomatic.request": {
-      const r = decodeRequestIn(bytes, fractions);
+      const r = decodeRequestIn(bytes, budget);
       return r.ok ? accepted({ kind: "request", request: r.request }) : refused(r.reason);
     }
     case "rhizomatic.program": {
-      const r = checkProgramWith(bytes, PROGRAM_LIMITS, fractions);
+      const r = checkProgramBytes(bytes, budget);
       if (r.ok) return accepted({ kind: "program", plan: r.plan });
       if (r.reason === "invalid-program") return { outcome: { kind: "refused", reason: r.reason, site: r.site }, shape: null };
       return refused(r.reason);
     }
     case "rhizomatic.result": {
-      const r = decodeResultWith(bytes, undefined, RESULT_LIMITS, fractions);
+      const r = decodeResultIn(bytes, undefined, budget);
       return r.ok ? accepted({ kind: "result", result: r.result }) : refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-result"]));
     }
     case "rhizomatic.support": {
-      const r = decodeSupportWith(bytes, undefined, SUPPORT_LIMITS, fractions);
+      const r = decodeSupportIn(bytes, undefined, budget);
       return r.ok ? accepted({ kind: "support", report: r.report }) : refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-comparison"]));
     }
     case "rhizomatic.invocation":
     case "rhizomatic.call": {
       const kind = domain === "rhizomatic.call" ? "call" : "root";
-      const r = decodeInvocationWith(kind, bytes, undefined, INVOCATION_LIMITS, fractions);
+      const r = decodeInvocationIn(kind, bytes, undefined, budget);
       if (!r.ok) return refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-invocation"]));
       return accepted(kind === "call" ? { kind: "call", identity: r.identity } : { kind: "invocation", identity: r.identity });
     }
     case "rhizomatic.basis": {
-      const r = decodeBasisWith(bytes, undefined, BASIS_LIMITS, fractions);
+      const r = decodeBasisIn(bytes, undefined, budget);
       return r.ok ? accepted({ kind: "basis", basis: r.basis }) : refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-basis"]));
     }
     case "rhizomatic.evaluation":
     case "rhizomatic.replay": {
       const kind = domain === "rhizomatic.replay" ? "replay" : "evaluation";
-      const r = decodeReplayWith(kind, bytes, undefined, REPLAY_LIMITS, fractions);
+      const r = decodeReplayIn(kind, bytes, undefined, budget);
       if (!r.ok) return refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-evaluation", "invalid-replay"]));
       return accepted(kind === "replay" ? { kind: "replay", item: r.item } : { kind: "evaluation", item: r.item });
     }

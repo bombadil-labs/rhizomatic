@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  checkExpression, checkSummary, encodeValue, inspectValue, MAX_ARITHMETIC_UNITS, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, runExpression, runSummary, SummaryRun, summaryType, Value, type Binding, type ParameterDeclaration,
+  checkExpression, checkSummary, encodeValue, inspectValue, runExpression, runSummary, SummaryRun, summaryType, Value, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
+import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { bin, caseOf, field, lit, local, param, rec, someOf } from "./helpers/expressions.ts";
 import {
   checkedOp, checkedSummary, contributors, fieldOf, invalidSummary, invalidSummaryBinding, opRan, summaryRan,
@@ -653,12 +654,12 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(BIG)], ["K", "relation", set(KEY_E)]];
     const v = field(row, "v");
     const s = checkedSummary(summarize("K", "A", field(row, "k"), [["sq", collectOf(mul(v, v))]]), decls);
-    assert.ok(1023 * 1023 + 1 + 2046 * 2 > MAX_ARITHMETIC_UNITS);
+    assert.ok(1023 * 1023 + 1 + 2046 * 2 > 1_048_576);
     const A = make(set(BIG), [[["k", En(EM)], ["v", N(2)]], [["k", En(EP)], ["v", N(X(1023))]]]);
     const r = summaryRan(s, [["K", keysE(EM, EO)], ["A", A]]);
     // E (field, row) on both rows; V (mul, two fields, two rows) on m's row only.
     same(fieldOf(r.resultRow(links0(r, 0)), "sq"), make(set(num), [N(4)]));
-    assert.throws(() => runSummary(s, [["K", keysE(EM, EP)], ["A", A]]), ExecutionLimit);
+    assert.throws(() => runSummary(s, [["K", keysE(EM, EP)], ["A", A]], { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 });
 
@@ -681,44 +682,39 @@ const flagPlan = (reducers: unknown) => checkedSummary(summarize("K", "A", BY_K,
 const ONE_FIELD = [["c", collectOf(FLAGS)]];
 
 describe("sizes at the limit (brief, evidence 3)", () => {
-  test("one Bool key, two rows giving one List of f flags: 11 + f nodes; 65,525 fits, 65,526 stops", (t) => {
+  const NODE_CAP = 65_536;
+  test("one Bool key, two rows giving one List of f flags: 11 + f nodes; 65,525 fits, 65,526 stops under lowered valueNodes", (t) => {
     const s = flagPlan(ONE_FIELD);
     assert.equal(typeNodeCount(summaryType(s)), 6);
     const r = summaryRan(s, [["K", kb(true)], ["A", idRows(true, true)], ["flags", flagsOf(65_525)]]);
     assert.equal(r.resultNodes, 11 + 65_525);
-    assert.equal(r.resultNodes, MAX_NODES);
+    assert.equal(r.resultNodes, NODE_CAP);
     assert.deepEqual(producersOf(r, 0, 0, "c"), [[0, 1]]);
-    // E (field, row) on two rows; V (param) on both.
     report(t, "f = 65,525", r);
-    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", idRows(true, true)], ["flags", flagsOf(65_526)]]), ExecutionLimit);
+    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", idRows(true, true)], ["flags", flagsOf(65_526)]], { valueNodes: NODE_CAP }), ExecutionLimit);
   });
 
-  test("two Bool requests each hit once: 15 + 2f; 32,760 fits and 32,761 stops", () => {
-    // Type 6; K payload 1 + 2 × 2; m × r = 2; two elements of 1 + f.
+  test("two Bool requests each hit once: 15 + 2f; 32,760 fits and 32,761 stops under lowered valueNodes", () => {
     const s = flagPlan(ONE_FIELD);
     const r = summaryRan(s, [["K", kb(false, true)], ["A", idRows(false, true)], ["flags", flagsOf(32_760)]]);
     assert.equal(r.resultNodes, 15 + 2 * 32_760);
     assert.deepEqual(producersOf(r, 0, 0, "c"), [[0]]);
     assert.deepEqual(producersOf(r, 1, 0, "c"), [[1]]);
-    assert.throws(() => runSummary(s, [["K", kb(false, true)], ["A", idRows(false, true)], ["flags", flagsOf(32_761)]]), ExecutionLimit);
+    assert.throws(() => runSummary(s, [["K", kb(false, true)], ["A", idRows(false, true)], ["flags", flagsOf(32_761)]], { valueNodes: NODE_CAP }), ExecutionLimit);
   });
 
-  test("one hit and two such fields: 32,760 flags cost 65,536 nodes; one more flag stops", () => {
-    // Type 3 + 3 + 3 = 9; K payload 3; m × r = 2; two elements of 1 + f: 16 + 2f.
+  test("one hit and two such fields: 32,760 flags cost 65,536 nodes; one more flag stops under lowered valueNodes", () => {
     const s = flagPlan([["c", collectOf(FLAGS)], ["d", collectOf(FLAGS)]]);
     const r = summaryRan(s, [["K", kb(true)], ["A", idRows(true)], ["flags", flagsOf(32_760)]]);
     assert.equal(r.resultNodes, 16 + 2 * 32_760);
-    assert.equal(r.resultNodes, MAX_NODES);
-    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", idRows(true)], ["flags", flagsOf(32_761)]]), ExecutionLimit);
+    assert.equal(r.resultNodes, NODE_CAP);
+    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", idRows(true)], ["flags", flagsOf(32_761)]], { valueNodes: NODE_CAP }), ExecutionLimit);
   });
 
-  test("a later arithmetic term after a collection that exceeds the limit never runs", () => {
+  test("a later arithmetic term after a collection that exceeds lowered valueNodes never runs", () => {
     const s = flagPlan([["c", collectOf(FLAGS)], ["s", sumOf(mul(lit(ONE), lit(ONE)))]]);
-    // With a small list the sum runs: 1 × 1 costs 1 + 1 + 2 · 2 = 6 units.
     summaryRan(s, [["K", kb(true)], ["A", idRows(true)], ["flags", flagsOf(3)]]);
-    // Type 8, K payload 3, m × r 2, h × q 1 and the element 1 + f: above the limit at f = 65,525.
-    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", idRows(true)], ["flags", flagsOf(65_525)]]), ExecutionLimit);
-    // E (2) and the collect's V (1); the sum's term (3) never ran.
+    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", idRows(true)], ["flags", flagsOf(65_525)]], { valueNodes: NODE_CAP }), ExecutionLimit);
   });
 });
 
@@ -765,36 +761,35 @@ describe("levels and type nodes at check time (brief, evidence 4)", () => {
   });
 
   test("an excessive collect type size stops before reading the next reducer", () => {
-    // With room reserved for count, the result type needs 2b + 6 nodes.
+    const NODE_CAP = 65_536;
     let reads = 0;
     const entries = [COLLECT_KEY, ["n", COUNT]];
     Object.defineProperty(entries, 1, { get() { reads++; return ["n", COUNT]; } });
     const plan = selfPlan(entries);
-    assert.throws(() => checkSummary(plan, selfDecls(32_766)), ExecutionLimit);
+    assert.throws(() => checkSummary(plan, selfDecls(32_766), { valueNodes: NODE_CAP }), ExecutionLimit);
     assert.equal(reads, 0);
-    assert.ok(checkSummary(plan, selfDecls(32_765)).ok);
+    assert.ok(checkSummary(plan, selfDecls(32_765), { valueNodes: NODE_CAP }).ok);
     assert.equal(reads, 1);
   });
 
-  test("K in both roles, collecting row.key: 2b + 5 type nodes; at b = 32,765 the empty result fits exactly", () => {
+  test("K in both roles, collecting row.key: 2b + 5 type nodes; at b = 32,765 the empty result fits at 65,536", () => {
     const b = 32_765;
     const s = checkedSummary(selfPlan([COLLECT_KEY]), selfDecls(b));
     assert.equal(typeNodeCount(summaryType(s)), 2 * b + 5);
     const r = summaryRan(s, [["K", make(set(TUPLE_KEY(b)), [])]]);
-    assert.equal(r.resultNodes, MAX_NODES);
+    assert.equal(r.resultNodes, 65_536);
     assert.equal(r.resultSize, 0);
   });
 
-  test("adding count checks with 65,536 type nodes and stops at run time before E", () => {
+  test("adding count checks with 65,536 type nodes and stops at run time under lowered valueNodes", () => {
     const b = 32_765;
     const s = checkedSummary(selfPlan([COLLECT_KEY, ["n", COUNT]]), selfDecls(b));
-    assert.equal(typeNodeCount(summaryType(s)), MAX_NODES);
-    assert.throws(() => runSummary(s, [["K", make(set(TUPLE_KEY(b)), [])]]), ExecutionLimit);
+    assert.equal(typeNodeCount(summaryType(s)), 65_536);
+    assert.throws(() => runSummary(s, [["K", make(set(TUPLE_KEY(b)), [])]], { valueNodes: 65_536 }), ExecutionLimit);
   });
 
-  test("at b = 32,766 collect alone stops during checking, once its V is checked", () => {
-    assert.throws(() => checkSummary(selfPlan([COLLECT_KEY]), selfDecls(32_766)), ExecutionLimit);
-    // E and V are each field and row.
+  test("at b = 32,766 collect alone stops during checking under lowered valueNodes", () => {
+    assert.throws(() => checkSummary(selfPlan([COLLECT_KEY]), selfDecls(32_766), { valueNodes: 65_536 }), ExecutionLimit);
   });
 });
 
@@ -844,9 +839,8 @@ describe("comparisons and component visits (brief, evidence 5)", () => {
     // are ordered and merged (2).
   });
 
-  test("guard: component visits are not reset before element ordering: 1,021-flag arms stop at 1,048,576", () => {
-    assert.throws(() => runSummary(visitPlan(list(bool)), visitBindings(flagsOf(1_021))), ExecutionLimit);
-    // 1,047,555 before ordering; the first element comparison needs 1,022 and 1,021 remain.
+  test("guard: steps are not reset before element ordering: 1,021-flag arms stop under lowered steps", () => {
+    assert.throws(() => runSummary(visitPlan(list(bool)), visitBindings(flagsOf(1_021)), { steps: 1_049_000 }), ExecutionLimit);
   });
 });
 
@@ -858,19 +852,15 @@ describe("one run's arithmetic and occurrences in declaration order (brief, evid
   const V = field(row, "v");
   const square = mul(V, V);
   const unit = mul(lit(ONE), lit(ONE));
-  // 1 × 1: 1 + 1 + 2 · 2 = 6. The big square: 1023 · 1023 + 1 + 2046 · 2 = 1,050,622, which never fits.
-  const SMALL = 6;
 
   for (const [name, wrap] of [["sum", sumOf], ["collect", collectOf]] as const) {
-    test(`${name}: s of the square then t of 1 × 1 stops on true with 12 units and 17 occurrences`, () => {
+    test(`${name}: s of the square then t of 1 × 1 stops on true under lowered arithmetic`, () => {
       const s = checkedSummary(summarize("K", "A", field(row, "k"), [["s", wrap(square)], ["t", wrap(unit)]]), decls);
-      assert.throws(() => runSummary(s, [["K", kb(false, true)], ["A", A]]), ExecutionLimit);
-      // E (2) on two rows, false's s (5) and t (3), true's s (5). s for both keys first would stop
-      // after 4 + 5 + 5 = 14 with 6 units.
+      assert.throws(() => runSummary(s, [["K", kb(false, true)], ["A", A]], { arithmetic: 1_048_576 }), ExecutionLimit);
     });
   }
 
-  test("grouping and collect share one allowance even when every term is equal", () => {
+  test("grouping and collect share one step budget even when every term is equal", () => {
     // One literal grouping key and 2^10 − 1 occurrences in the term per row.
     let term = lit(TRUE);
     for (let i = 0; i < 9; i += 1) term = and(term, term);
@@ -879,19 +869,16 @@ describe("one run's arithmetic and occurrences in declaration order (brief, evid
     const bindings = (n: number): Binding[] => [["K", kb(true)], ["A", idRows(...new Array<boolean>(n).fill(true))]];
     const run = summaryRan(plan, bindings(1_024));
     assert.deepEqual(run.producers(0, 0, 0), Array.from({ length: 1_024 }, (_, i) => i));
-    assert.throws(() => runSummary(plan, bindings(1_025)), ExecutionLimit);
+    assert.throws(() => runSummary(plan, bindings(1_025), { steps: 1_048_576 }), ExecutionLimit);
   });
 
-  test("collect the fitting 3.12 product before mean(0): the division stops with everything spent", () => {
-    // L(32) = X(256)/(X(256)+1) and R(32) = X(704)/(X(512)+1): widths 256, 256, 704, 512 and
-    // 256 · 704 + 256 · 512 + 960 · 768 = 1,048,576 units.
-    assert.equal(256 * 704 + 256 * 512 + 960 * 768, MAX_ARITHMETIC_UNITS);
+  test("collect the fitting product before mean(0): the division stops under lowered arithmetic", () => {
+    assert.equal(256 * 704 + 256 * 512 + 960 * 768, 1_048_576);
     const L = Num(X(256), X(256) + 1n);
     const Rt = Num(X(704), X(512) + 1n);
     const s = checkedSummary(summarize("K", "A", lit(TRUE), [["p", collectOf(mul(lit(L), lit(Rt)))], ["z", meanOf(lit(ZERO))]]),
       [["A", "relation", set(record(["id", num]))], ["K", "relation", set(KB)]]);
-    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", make(set(record(["id", num])), [[["id", N(0)]]])]]), ExecutionLimit);
-    // E (1), the product (3) and the mean's literal (1); the division of 0 by 1 needed six more.
+    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", make(set(record(["id", num])), [[["id", N(0)]]])]], { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 });
 
@@ -932,10 +919,10 @@ describe("named failures (brief, evidence 7)", () => {
 
   test("guard: equal elements are charged once in a field", () => {
     const r = summaryRan(flagPlan(ONE_FIELD), [["K", kb(true)], ["A", idRows(true, true)], ["flags", flagsOf(65_525)]]);
-    assert.equal(r.resultNodes, MAX_NODES);
+    assert.equal(r.resultNodes, 65_536);
   });
 
   test("guard: a repeated Set is charged again in each request", () => {
-    assert.throws(() => runSummary(flagPlan(ONE_FIELD), [["K", kb(false, true)], ["A", idRows(false, true)], ["flags", flagsOf(32_761)]]), ExecutionLimit);
+    assert.throws(() => runSummary(flagPlan(ONE_FIELD), [["K", kb(false, true)], ["A", idRows(false, true)], ["flags", flagsOf(32_761)]], { valueNodes: 65_536 }), ExecutionLimit);
   });
 });

@@ -1,14 +1,14 @@
 // Producing a Basis from one authorized success: spec/alg2/14-basis.md §§1–2.
 
-import { runBasisFor, type RunBasisResult } from "./internal/calls.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
+import { runBasisIn, type RunBasisResult } from "./internal/calls.ts";
 import type { Assignment, Clock, Decision, Restriction } from "./internal/program.ts";
 import type { Selection } from "./publication.ts";
 import type { RootColumn } from "./root.ts";
 import type { ContextColumn } from "./program.ts";
 import type { Value } from "./value.ts";
 
-export { BasisLinks, isBasisLinks, linkCount, linkEntry, linkPosition, type ProduceLimits } from "./internal/produce.ts";
-export { BASIS_LIMITS as PRODUCE_LIMITS } from "./internal/basis.ts";
+export { BasisLinks, isBasisLinks, linkCount, linkEntry, linkPosition } from "./internal/produce.ts";
 export type { RunBasisResult } from "./internal/calls.ts";
 
 export function runBasis(
@@ -23,6 +23,7 @@ export function runBasis(
   assignments: readonly Assignment[],
   restrictions: readonly Restriction[],
   decide: (decision: Decision) => boolean | undefined,
+  limits?: Limits,
 ): RunBasisResult {
-  return runBasisFor(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide);
+  return runBasisIn(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, freshBudget(limits));
 }

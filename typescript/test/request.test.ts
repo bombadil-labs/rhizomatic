@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { FRACTION_BUDGET } from "../src/restricted.ts";
+import { DEFAULT_LIMITS } from "../src/limits.ts";
 import {
-  decodeRequest, encodeRequest, inspectRequest, makeRequest, MAX_CUTOFFS, MAX_REQUEST_OCTETS, Request, responseType, sameRequest, type Cutoff, type RequestInput,
+  decodeRequest, encodeRequest, inspectRequest, makeRequest, Request, responseType, sameRequest, type Cutoff, type RequestInput,
 } from "../src/request.ts";
 import { decodeValue, encodeValue, hasType, isValue, makeValue, Value, type ValueType } from "../src/value.ts";
 import { bs, clean, hd, hex, int, NULL, sha, tx } from "./hand.ts";
@@ -791,13 +791,13 @@ describe("refusals", () => {
   });
 
   test("construction checks fields in wire order: an earlier refusal precedes a later limit", () => {
-    const huge = new Uint8Array(MAX_REQUEST_OCTETS);
+    const huge = new Uint8Array(DEFAULT_LIMITS.itemOctets);
     refuseMake(base({ revision: new Uint8Array(0), boundary: huge }), "invalid-request");
     assert.throws(() => makeRequest(base({ revision: huge, boundary: new Uint8Array(0) })), ExecutionLimit);
     // For one cutoff: shape before size, size before order.
-    refuseMake(base({ revision: new Uint8Array(MAX_REQUEST_OCTETS - 100), cutoffs: [[1, 1n << 800n, 0]] }), "invalid-request");
+    refuseMake(base({ revision: new Uint8Array(DEFAULT_LIMITS.itemOctets - 100), cutoffs: [[1, 1n << 800n, 0]] }), "invalid-request");
     assert.throws(
-      () => makeRequest(base({ revision: new Uint8Array(MAX_REQUEST_OCTETS - 100), cutoffs: [[1, 1n, false], [0, 1n << 800n, false]] })),
+      () => makeRequest(base({ revision: new Uint8Array(DEFAULT_LIMITS.itemOctets - 100), cutoffs: [[1, 1n, false], [0, 1n << 800n, false]] })),
       ExecutionLimit,
     );
     refuseMake(base({ cutoffs: [[1, 1n, false], [0, 1n << 800n, false]] }), "invalid-request");
@@ -832,7 +832,6 @@ describe("limits and work", () => {
       unhex(handQ({ source: "53", revision: "01", boundary: "50", cutoffs: cuts.map((c) => [...c]), index: "body", key: refPair(A_REF) }));
 
     test("[1,i,false] for i to 65,535: 393,029 octets and 65,535 comparisons on each path", () => {
-      assert.equal(MAX_CUTOFFS, 65_536);
       const cuts = many(65_536);
       const bytes = wire(cuts);
       assert.equal(bytes.length, 393_029);
@@ -849,7 +848,7 @@ describe("limits and work", () => {
       refuseDecode(wire(cuts), "invalid-request");
     });
 
-    test("one extra ordered triple stops before any entry is visited; truncated it fails framing", () => {
+    test("one extra ordered triple stops under lowered steps before any entry is visited; truncated it fails framing", () => {
       const cuts = many(65_537);
       let indexed = 0;
       const watched = new Proxy(cuts, {
@@ -858,10 +857,10 @@ describe("limits and work", () => {
           return Reflect.get(t, p, r);
         },
       });
-      assert.throws(() => makeRequest(base({ cutoffs: watched })), ExecutionLimit);
+      assert.throws(() => makeRequest(base({ cutoffs: watched }), { steps: 65_536 }), ExecutionLimit);
       assert.deepEqual(indexed, 0);
       const bytes = wire(cuts);
-      assert.throws(() => decodeRequest(bytes), ExecutionLimit);
+      assert.throws(() => decodeRequest(bytes, { steps: 65_536 }), ExecutionLimit);
       // The same count head with only three triples after it.
       const head = clean(`${bs("53")}${bs("01")}${bs("50")}9a00010001`);
       const at = hex(bytes).indexOf(head) + head.length;
@@ -885,7 +884,7 @@ describe("limits and work", () => {
 
     test("fits exactly on both paths; one more octet stops before output assembly or input framing", () => {
       const bytes = wire(WIDE);
-      assert.equal(bytes.length, MAX_REQUEST_OCTETS);
+      assert.equal(bytes.length, DEFAULT_LIMITS.itemOctets);
       const q = make(base({ revision: new Uint8Array(WIDE).fill(0x07) }));
       assert.ok(sameRequest(q, decode(bytes)));
       assert.equal(inspectRequest(q).revision.length, WIDE);
@@ -909,7 +908,7 @@ describe("limits and work", () => {
       const x = 1n << 8184n;
       const bytes = hand(x);
       const q = decode(bytes);
-      assert.equal(FRACTION_BUDGET, 1024 * 1024);
+      assert.equal(DEFAULT_LIMITS.arithmetic, 16_777_216);
       encodeRequest(q);
       assert.ok(sameRequest(make(inspectRequest(q)), q));
       const k = incomingKey({ kind: "number", numerator: x, denominator: x + 1n });
@@ -917,8 +916,8 @@ describe("limits and work", () => {
       assert.equal(hex(encodeRequest(built)), hex(bytes));
     });
 
-    test("x = 2^8192: a fresh meter stops with nothing spent", () => {
-      assert.throws(() => decodeRequest(hand(1n << 8192n)), ExecutionLimit);
+    test("x = 2^8192: stops under lowered arithmetic", () => {
+      assert.throws(() => decodeRequest(hand(1n << 8192n), { arithmetic: 1_048_576 }), ExecutionLimit);
     });
   });
 });

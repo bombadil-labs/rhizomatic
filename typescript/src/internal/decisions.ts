@@ -3,29 +3,25 @@
 import { type Acquisition, askAnswer, askPins, prepare, type Route } from "./acquire.ts";
 import type { Qualification } from "../evidence.ts";
 import {
-  bindKeys, buildQuestion, type ColumnPrefix, type KeyBinding, MAX_REQUEST_OCTETS, questionOctets,
+  bindKeys, buildQuestion, type ColumnPrefix, type KeyBinding, questionOctets,
   type Request, requestInventory, requestSuffix,
-} from "../request.ts";
-import { ExecutionLimit } from "../restricted.ts";
-import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
+} from "./request.ts";
+import { Budget } from "./budget.ts";
 import {
-  type CheckedColumns, DEFAULT_SEQUENCE_LIMITS, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USE_OCTETS,
-  MAX_USES, type Plan, prepareCheckedStepwise, prepareSequence, prepareStepwise, questionIndex,
-  type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
+  type CheckedColumns, type Plan, prepareCheckedStepwise, prepareSequence, prepareStepwise,
+  questionIndex, type SequenceColumns, type SequenceEntry, type SequenceRun, type Use,
 } from "./sequence.ts";
-import { MAX_NODES, RULE_LIMITS } from "../value.ts";
 import { incomingTargetKeys, pointersKeys, seedRefs } from "./value/discovery.ts";
 import { startRule, startSourceRule } from "./value/rule-session.ts";
 import { demandsPerRef, Frontier, prepareDiscovery, prepareEndpoints } from "./discover.ts";
 import type { State as CoverageState } from "./coverage.ts";
 import { type Demand, type Snap, snapshot } from "./demands.ts";
 import { Encounters } from "./identity.ts";
-import { type Limits, LIMITS, Totals } from "./totals.ts";
 import { openCoverage } from "./decisions/coverage.ts";
 import { type IndividualResponse, runImplied } from "./decisions/response.ts";
 import { checkAt, decideAt, type Failure, type Position } from "./decisions/position.ts";
 import {
-  askBatch, boundsOf, buildBatch, closureRows, type DiscoveryRun, explore, exposedPositions,
+  askBatch, buildBatch, closureRows, type DiscoveryRun, explore, exposedPositions,
   newBatch, type PartsRun, type PartsVisit, walkWhole,
 } from "./decisions/discovery.ts";
 import {
@@ -33,7 +29,7 @@ import {
   type OpenPair, orderedPair, type Rules,
 } from "./decisions/correction.ts";
 import {
-  type EndpointLimits, type EndpointRun, slotBatch, traverseEndpoints,
+  type EndpointRun, slotBatch, traverseEndpoints,
 } from "./decisions/endpoints.ts";
 
 export {
@@ -50,7 +46,7 @@ export type { Failure, Position } from "./decisions/position.ts";
 export type { DiscoveryRun, DiscoveryVisit, PartsRun, PartsVisit } from "./decisions/discovery.ts";
 export type { CorrectionPair, CorrectionRun, Fallback } from "./decisions/correction.ts";
 export {
-  type EndpointLimits, type EndpointPlan, type EndpointRead, type EndpointRun, type SourceRead,
+  type EndpointPlan, type EndpointRead, type EndpointRun, type SourceRead,
   type SourceRun, traverseEndpoints,
 } from "./decisions/endpoints.ts";
 export {
@@ -72,32 +68,23 @@ export interface Traversal {
 export function runJoint(
   demands: readonly Demand[],
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  limits: Limits = LIMITS,
+  budget: Budget = new Budget(),
   traversal: Traversal | null = null,
-  fractions: FractionBudget = freshFractionBudget(),
 ): Joint {
-  const bounds = { ...LIMITS };
-  for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
-    const n = limits[k];
-    if (!Number.isInteger(n) || n < 0 || n > LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    bounds[k] = n;
-  }
-  const totals = new Totals(bounds);
-  const snaps = snapshot(demands, totals);
-  return runSnaps(snaps, totals, label, traversal, fractions);
+  const snaps = snapshot(demands, budget);
+  return runSnaps(snaps, budget, label, traversal);
 }
 
-export function runAcquisition(input: Acquisition, fractions: FractionBudget = freshFractionBudget()) {
-  const { names, snaps, totals } = prepare(input);
-  return { names, joint: runSnaps(snaps, totals, null, null, fractions) };
+export function runAcquisition(input: Acquisition, budget: Budget = new Budget()) {
+  const { names, snaps } = prepare(input, budget);
+  return { names, joint: runSnaps(snaps, budget, null, null) };
 }
 
 export function runListedJoint(
   snaps: readonly Snap[],
-  totals: Totals,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget,
 ): { readonly outcome: "passed" | Failure; readonly states: readonly CoverageState[] } {
-  const joint = runSnaps(snaps, totals, null, null, fractions);
+  const joint = runSnaps(snaps, budget, null, null);
   if (joint.outcome !== "passed") return { outcome: joint.outcome, states: [] };
   return {
     outcome: "passed",
@@ -110,19 +97,17 @@ export function runListedJoint(
 
 function runSnaps(
   snaps: readonly Snap[],
-  totals: Totals,
+  budget: Budget,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   traversal: Traversal | null,
-  fractions: FractionBudget,
 ): Joint {
   const comparison = new Comparison(label);
   const positions: Position[] = [];
 
   snaps.forEach((snap, i) => {
     const symbolic = traversal !== null && traversal.position === i ? traversal.label : null;
-    const decided = decideAt(snap.request, snap.entries, snap.lookup, symbolic, totals, fractions);
-    const strict = snap.mode === "strict" ? checkAt(snap.request, decided.coverage, snap.supplied!, fractions) : null;
-    // Encountered identity across all uses: the reached coverage bodies, then the accepted candidates.
+    const decided = decideAt(snap.request, snap.entries, snap.lookup, symbolic, budget);
+    const strict = snap.mode === "strict" ? checkAt(snap.request, decided.coverage, snap.supplied!, budget) : null;
     comparison.encounter(decided.encountered);
     if (strict !== null) comparison.encounter(strict.accepted);
     comparison.inventory(snap.request, decided.coverage);
@@ -130,7 +115,6 @@ function runSnaps(
   });
 
   const outcome = comparison.outcome(positions);
-  // Never return handles from a symbolic experiment, including real ones at other positions.
   return { outcome, positions: label === null && traversal === null ? positions : [] };
 }
 
@@ -182,26 +166,6 @@ class Comparison {
   }
 }
 
-export function sequenceBounds(limits: SequenceLimits): {
-  readonly joint: Limits; readonly useOctets: number; readonly uses: number; readonly steps: number; readonly widths: number;
-} {
-  const bounds = { ...LIMITS };
-  for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
-    const n = limits.joint[k];
-    if (!Number.isInteger(n) || n < 0 || n > LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    bounds[k] = n;
-  }
-  const useOctets = limits.useOctets;
-  if (!Number.isInteger(useOctets) || useOctets < 0 || useOctets > MAX_USE_OCTETS) throw new TypeError("a private limit can only be lowered");
-  const uses = limits.uses ?? MAX_USES;
-  if (!Number.isInteger(uses) || uses < 0 || uses > MAX_USES) throw new TypeError("a private limit can only be lowered");
-  const steps = limits.steps ?? MAX_STEPS;
-  if (!Number.isInteger(steps) || steps < 0 || steps > MAX_STEPS) throw new TypeError("a private limit can only be lowered");
-  const widths = limits.widths ?? MAX_SLOT_ENTRIES;
-  if (!Number.isInteger(widths) || widths < 0 || widths > MAX_SLOT_ENTRIES) throw new TypeError("a private limit can only be lowered");
-  return { joint: bounds, useOctets, uses, steps, widths };
-}
-
 /** The outcome of one step of a stepper. A passed step carries its uses in local demand order. */
 export type StepOutcome =
   | { readonly outcome: "passed"; readonly uses: readonly Use[] }
@@ -209,20 +173,15 @@ export type StepOutcome =
 
 class Stepper {
   readonly #columns: SequenceColumns;
-  readonly #totals: Totals;
-  readonly #fractions: FractionBudget;
+  readonly #budget: Budget;
   readonly #comparison: Comparison;
   readonly #intern: ReturnType<typeof questionIndex>;
   /** Each entry occurs once in the first table, and once in the second if it needs delivery. */
   readonly #tables = Object.freeze({ byFirstUse: [] as SequenceEntry[], byFirstStrictUse: [] as SequenceEntry[] });
-  readonly #useOctets: number;
-  readonly #maxUses: number;
   /** Each strict entry's one Position, to its entry number. */
   readonly #positions = new Map<Position, number>();
   /** Every logical use in the order asked: step, kind, local demand and entry. */
   readonly #log: { step: number[]; kind: UseKind[]; demand: number[]; entry: number[] } = Object.freeze({ step: [], kind: [], demand: [], entry: [] });
-  #logical = 0;
-  #uses: number;
   #steps = 0;
   #open = true;
   /** Inside one correction of a run of reads and corrections, between open and close. */
@@ -230,22 +189,15 @@ class Stepper {
   /** Whether the current correction has added an entry. */
   #added = false;
 
-  /** Only startSequence makes one. */
-  private constructor(columns: SequenceColumns, label: ((ref: Uint8Array) => Uint8Array) | null,
-    bounds: ReturnType<typeof sequenceBounds>, reserved: number, fractions: FractionBudget) {
+  private constructor(columns: SequenceColumns, label: ((ref: Uint8Array) => Uint8Array) | null, budget: Budget) {
     this.#columns = columns;
-    this.#totals = new Totals(bounds.joint);
-    this.#fractions = fractions;
+    this.#budget = budget;
     this.#comparison = new Comparison(label);
     this.#intern = questionIndex();
-    this.#useOctets = bounds.useOctets;
-    this.#maxUses = bounds.uses;
-    this.#uses = reserved;
   }
 
-  static start(columns: SequenceColumns, label: ((ref: Uint8Array) => Uint8Array) | null,
-    bounds: ReturnType<typeof sequenceBounds>, reserved: number, fractions: FractionBudget): Stepper {
-    return new Stepper(columns, label, bounds, reserved, fractions);
+  static start(columns: SequenceColumns, label: ((ref: Uint8Array) => Uint8Array) | null, budget: Budget): Stepper {
+    return new Stepper(columns, label, budget);
   }
 
   /** The distinct (column, q) entries so far. */
@@ -253,11 +205,12 @@ class Stepper {
 
   reserve(uses: number): void {
     if (!this.#open && !this.#inStep) throw new Error("a closed stepper takes no further step");
-    this.#uses += uses;
-    if (this.#uses > this.#maxUses) {
+    try {
+      this.#budget.spendKeyColumns(uses);
+    } catch (e) {
       this.#open = false;
       this.#inStep = false;
-      throw new ExecutionLimit(`a sequence has more than ${this.#maxUses} uses`);
+      throw e;
     }
   }
 
@@ -280,22 +233,20 @@ class Stepper {
 
   step(plan: Plan): StepOutcome {
     if (!this.#open) throw new Error("a closed stepper takes no further step");
-    this.#open = false; // reopened only when this step passes
+    this.#open = false;
     this.#steps += 1;
     const { prefixes, routes } = this.#columns;
-    const totals = this.#totals;
+    const budget = this.#budget;
     const entries = this.#tables.byFirstUse;
     const comparison = this.#comparison;
 
-    // Every question of this step, sized and built before its first callback: key order, then slot order.
     const uses: SequenceEntry[] = [];
     for (let i = 0; i < plan.k; i += 1) {
       for (const column of plan.slot) {
-        const octets = questionOctets(prefixes[column]!, plan.binding, i);
-        if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
-        this.#logical += octets;
-        if (this.#logical > this.#useOctets) throw new ExecutionLimit(`a sequence builds more than ${this.#useOctets} octets of questions`);
-        const q = buildQuestion(prefixes[column]!, plan.binding, i);
+        const octets = questionOctets(prefixes[column]!, plan.binding, i, budget);
+        budget.checkItemOctets(octets, "request");
+        budget.spendOutputOctets(octets, "sequence questions");
+        const q = buildQuestion(prefixes[column]!, plan.binding, i, budget);
         const question = requestSuffix(q);
         const number = this.#intern(column, question, entries.length);
         this.#use(plan.mode === "probe" ? "probe" : "read", uses.length, number);
@@ -303,8 +254,6 @@ class Stepper {
           uses.push(entries[number]!);
           continue;
         }
-        totals.demands(1);
-        totals.octets(octets); // each distinct q once in delivered octets
         const entry: SequenceEntry = {
           number, column, request: q, roster: null, supplied: null, coverage: null, response: null, position: null,
         };
@@ -315,30 +264,27 @@ class Stepper {
 
     for (const e of uses) {
       if (e.roster !== null) continue;
-      e.roster = askPins(routes[e.column]!.pins, e.request, totals);
+      e.roster = askPins(routes[e.column]!.pins, e.request, budget);
     }
     if (plan.mode === "strict") {
-      // First strict uses (new or probed so far) must pass the verification gate before the step's first answer.
       const firsts = firstStrict(uses);
       for (const e of firsts) routes[e.column]!.gate?.(e.request);
       for (const e of firsts) {
         const answer = routes[e.column]!.answer;
         if (answer === null) throw new Error("a column of a strict slot has an answer function");
-        e.supplied = askAnswer(answer, e.request, totals);
+        e.supplied = askAnswer(answer, e.request, budget);
       }
     }
     let added = false;
     for (const e of uses) {
       if (e.coverage === null) {
-        // Coverage on first use only, through this column's own lookup.
-        const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, null, totals, this.#fractions);
+        const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, null, budget);
         e.coverage = decided.coverage;
         comparison.encounter(decided.encountered);
         comparison.inventory(e.request, decided.coverage);
       }
       if (plan.mode === "strict" && e.response === null) {
-        // Candidates and response once, on first strict use, under the entry's original coverage.
-        const checked = checkAt(e.request, e.coverage, e.supplied!, this.#fractions);
+        const checked = checkAt(e.request, e.coverage, e.supplied!, budget);
         e.response = checked.response;
         this.#strictPosition(e);
         comparison.encounter(checked.accepted);
@@ -384,38 +330,33 @@ class Stepper {
   ask(parts: readonly BatchPart[]): Position[] {
     if (!this.#inStep) throw new Error("a batch belongs to an open correction");
     const { prefixes, routes } = this.#columns;
-    const totals = this.#totals;
+    const budget = this.#budget;
     const entries = this.#tables.byFirstUse;
     const comparison = this.#comparison;
 
     const uses: SequenceEntry[] = [];
     const fresh: SequenceEntry[] = [];
-    /** The first strict uses of this batch in demand order, new or only probed before. */
     const firsts: SequenceEntry[] = [];
     const upgraded = new Set<SequenceEntry>();
     for (const part of parts) {
       let d = part.first;
       for (let i = 0; i < part.keys; i += 1) {
         for (const column of part.slot) {
-          const octets = questionOctets(prefixes[column]!, part.binding, i);
-          if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
-          this.#logical += octets;
-          if (this.#logical > this.#useOctets) throw new ExecutionLimit(`a sequence builds more than ${this.#useOctets} octets of questions`);
-          const q = buildQuestion(prefixes[column]!, part.binding, i);
+          const octets = questionOctets(prefixes[column]!, part.binding, i, budget);
+          budget.checkItemOctets(octets, "request");
+          budget.spendOutputOctets(octets, "sequence questions");
+          const q = buildQuestion(prefixes[column]!, part.binding, i, budget);
           const number = this.#intern(column, requestSuffix(q), entries.length);
           this.#use(part.kind, d++, number);
           if (number < entries.length) {
             const e = entries[number]!;
             uses.push(e);
-            // An entry only probed so far asks its answer once under its original coverage, with no new pin.
             if (e.position === null && e.supplied === null && !upgraded.has(e)) {
               upgraded.add(e);
               firsts.push(e);
             }
             continue;
           }
-          totals.demands(1);
-          totals.octets(octets);
           const entry: SequenceEntry = {
             number, column, request: q, roster: null, supplied: null, coverage: null, response: null, position: null,
           };
@@ -429,26 +370,24 @@ class Stepper {
     }
 
     for (const e of fresh) {
-      e.roster = askPins(routes[e.column]!.pins, e.request, totals);
+      e.roster = askPins(routes[e.column]!.pins, e.request, budget);
     }
     for (const e of firsts) routes[e.column]!.gate?.(e.request);
     for (const e of firsts) {
       const answer = routes[e.column]!.answer;
       if (answer === null) throw new Error("a column of a correction slot has an answer function");
-      e.supplied = askAnswer(answer, e.request, totals);
+      e.supplied = askAnswer(answer, e.request, budget);
     }
-    // Coverage on first use and the response check on first strict use, under the entry's own
-    // original coverage, in demand order.
     const positions: Position[] = [];
     for (const e of uses) {
       if (e.position === null) {
         if (e.coverage === null) {
-          const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, null, totals, this.#fractions);
+          const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, null, budget);
           e.coverage = decided.coverage;
           comparison.encounter(decided.encountered);
           comparison.inventory(e.request, decided.coverage);
         }
-        const checked = checkAt(e.request, e.coverage, e.supplied!, this.#fractions);
+        const checked = checkAt(e.request, e.coverage, e.supplied!, budget);
         e.response = checked.response;
         comparison.encounter(checked.accepted);
         this.#tables.byFirstStrictUse.push(e);
@@ -463,7 +402,7 @@ class Stepper {
   traverse(): Traverse {
     const { prefixes, routes } = this.#columns;
     return {
-      c: prefixes.length, prefixes, routes, totals: this.#totals, comparison: this.#comparison, fractions: this.#fractions,
+      c: prefixes.length, prefixes, routes, budget: this.#budget, comparison: this.#comparison,
     };
   }
 
@@ -550,11 +489,9 @@ export interface SharedStepper extends CorrectionStepper {
 export function startSharedStepper(
   columns: SequenceColumns,
   label: ((ref: Uint8Array) => Uint8Array) | null,
-  bounds: ReturnType<typeof sequenceBounds>,
-  reserved: number,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): SharedStepper {
-  return Stepper.start(columns, label, bounds, reserved, fractions);
+  return Stepper.start(columns, label, budget);
 }
 
 export function startSequence(
@@ -565,15 +502,13 @@ export function startSequence(
   answering: ReadonlySet<number>,
   reserved: number,
   label: ((ref: Uint8Array) => Uint8Array) | null,
-  limits: SequenceLimits,
+  budget: Budget,
   checked: CheckedColumns | null = null,
-  fractions: FractionBudget = freshFractionBudget(),
 ) {
-  const bounds = sequenceBounds(limits);
   const prepared = checked === null
-    ? prepareStepwise(at, columns, count, widths, answering, reserved, bounds)
-    : prepareCheckedStepwise(checked, count, widths, answering, reserved, bounds);
-  return { names: prepared.names, stepper: Stepper.start(prepared, label, bounds, reserved, fractions) };
+    ? prepareStepwise(at, columns, count, widths, answering, reserved, budget)
+    : prepareCheckedStepwise(checked, count, widths, answering, reserved, budget);
+  return { names: prepared.names, stepper: Stepper.start(prepared, label, budget) };
 }
 
 export function runSequence(
@@ -581,12 +516,10 @@ export function runSequence(
   columns: unknown,
   steps: unknown,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  limits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): SequenceRun | { readonly outcome: "passed" } {
-  const bounds = sequenceBounds(limits);
-  const prepared = prepareSequence(at, columns, steps, bounds.uses);
-  const stepper = Stepper.start(prepared, label, bounds, 0, fractions);
+  const prepared = prepareSequence(at, columns, steps, budget);
+  const stepper = Stepper.start(prepared, label, budget);
   const done: { readonly plan: Plan; readonly uses: readonly Use[] }[] = [];
   for (let s = 0; s < prepared.plans.length; s += 1) {
     const plan = prepared.plans[s]!;
@@ -595,7 +528,6 @@ export function runSequence(
     done.push({ plan, uses: stepped.uses });
   }
 
-  // Never return handles from a symbolic experiment.
   if (label !== null) return { outcome: "passed" };
   return {
     outcome: "passed",
@@ -615,19 +547,17 @@ interface Traverse {
   readonly c: number;
   readonly prefixes: readonly ColumnPrefix[];
   readonly routes: readonly Route[];
-  readonly totals: Totals;
+  readonly budget: Budget;
   readonly comparison: Comparison;
-  readonly fractions: FractionBudget;
 }
 
 function traverseOf(
   plan: ReturnType<typeof prepareDiscovery>,
   label: ((ref: Uint8Array) => Uint8Array) | null,
-  fractions: FractionBudget,
 ): Traverse {
   return {
-    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, totals: plan.totals,
-    comparison: new Comparison(label), fractions,
+    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, budget: plan.budget,
+    comparison: new Comparison(label),
   };
 }
 
@@ -637,11 +567,10 @@ export function runDiscover(
   at: unknown,
   slot: unknown,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  limits: Limits = LIMITS,
+  budget: Budget = new Budget(),
 ): DiscoveryRun | { readonly outcome: "passed" } {
-  const bounds = boundsOf(limits);
-  const plan = prepareDiscovery(seeds, roles, at, slot, () => new Totals(bounds));
-  const x = traverseOf(plan, label, freshFractionBudget());
+  const plan = prepareDiscovery(seeds, roles, at, slot, budget);
+  const x = traverseOf(plan, label);
   const result = walkWhole(plan, x, explore);
   if (label !== null && result.outcome === "passed") return { outcome: "passed" };
   return result;
@@ -653,19 +582,17 @@ export function runDiscoverParts(
   at: unknown,
   slot: unknown,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  limits: Limits = LIMITS,
+  budget: Budget = new Budget(),
 ): PartsRun | { readonly outcome: "passed" } {
-  const bounds = boundsOf(limits);
-  const plan = prepareDiscovery(seeds, roles, at, slot, () => new Totals(bounds), "whole-and-parts");
-  const { r, c, totals } = plan;
-  const x = traverseOf(plan, label, freshFractionBudget());
+  const plan = prepareDiscovery(seeds, roles, at, slot, budget, "whole-and-parts");
+  const { r, c } = plan;
+  const x = traverseOf(plan, label);
 
-  // Zero roles or zero seeds: no visits and no requests. The seeds are the reached set.
   const perRef = demandsPerRef("whole-and-parts", r, c);
   const visits: PartsVisit[] = [];
   const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds), () => {
-    totals.demands(perRef);
-  });
+    budget.spendKeyColumns(perRef);
+  }, budget);
   let failed = false;
   const settle = (positions: readonly Position[]): boolean => {
     const outcome = x.comparison.outcome(positions);
@@ -673,7 +600,6 @@ export function runDiscoverParts(
     return outcome === "identity-conflict";
   };
   for (let t = frontier.next(); t !== null; t = frontier.next()) {
-    // Batch 1: pointers at {ref = t} in slot order, built and sized before its first callback.
     const pointersBinding = bindKeys("pointers", pointersKeys(t));
     if (pointersBinding === null) throw new Error("a pointers key has an exact key schema");
     const pointersBatch = newBatch();
@@ -681,16 +607,13 @@ export function runDiscoverParts(
     const pointers = askBatch(x, pointersBatch);
     if (settle(pointers)) return { outcome: "identity-conflict" };
 
-    // The exposed positions. Reserve p × r × c more demands before building any incoming question.
     const { exposed, contributors } = exposedPositions(pointers);
     const more = exposed.length * r * c;
-    totals.demands(more);
+    budget.spendKeyColumns(more);
 
-    // Batch 2: incoming at Ref(t), then at Occurrence(t, i) for each exposed i in increasing
-    // order; at each target every role in Text order, then every column in slot order.
     const incomingBatch = newBatch();
     for (let i = -1; i < exposed.length; i += 1) {
-      const keys = incomingTargetKeys(plan.roles, t, i < 0 ? null : exposed[i]!);
+      const keys = incomingTargetKeys(plan.roles, t, i < 0 ? null : exposed[i]!, budget);
       const binding = bindKeys("incoming", keys);
       if (binding === null) throw new Error("incoming keys of a target have an exact key schema");
       buildBatch(x, binding, r, incomingBatch);
@@ -702,7 +625,6 @@ export function runDiscoverParts(
     }));
     if (settle(incoming)) return { outcome: "identity-conflict" };
 
-    // Only incoming rows of individually valid responses emit citations.
     explore(incoming, frontier);
   }
   if (failed || x.comparison.disagreement) return { outcome: "incomplete" };
@@ -720,16 +642,15 @@ export function runCorrect(
   at: unknown,
   slot: unknown,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  limits: Limits = LIMITS,
+  budget: Budget = new Budget(),
 ): CorrectionRun | { readonly outcome: "passed" } {
   if (typeof fallback !== "string" || !FALLBACKS.includes(fallback)) {
     throw new TypeError("the fallback is exactly the Text ignore, dispute or suppress");
   }
   const rule = fallback as Fallback;
-  const bounds = boundsOf(limits);
-  const plan = prepareDiscovery(seeds, roles, at, slot, () => new Totals(bounds), "whole");
+  const plan = prepareDiscovery(seeds, roles, at, slot, budget, "whole");
   const pairs: OpenPair[] = [];
-  const x = traverseOf(plan, label, freshFractionBudget());
+  const x = traverseOf(plan, label);
   const result = walkWhole(plan, x, (positions, frontier, visit) => {
     groupPairs(visit, visit * plan.r * plan.c, positions, pairs, (source) => {
       if (rule !== "ignore") frontier.encounter(source);
@@ -738,7 +659,6 @@ export function runCorrect(
   if (result.outcome !== "passed") return result;
   if (label !== null) return { outcome: "passed" };
 
-  // The positions of each pair in increasing order, by one merge sort per pair.
   const done = pairs.map((p) => orderedPair(p));
   return {
     outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(done),
@@ -753,15 +673,13 @@ export function runFollow(
   at: unknown,
   slot: unknown,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  limits: Limits = LIMITS,
-  ruleLimits: unknown = RULE_LIMITS,
+  budget: Budget = new Budget(),
 ): CorrectionRun | { readonly outcome: "passed" } {
-  const session = startRule(rule, ruleLimits);
-  const bounds = boundsOf(limits);
-  const plan = prepareDiscovery(seeds, roles, at, slot, () => new Totals(bounds), "whole");
+  const session = startRule(rule, budget);
+  const plan = prepareDiscovery(seeds, roles, at, slot, budget, "whole");
   const rules: Rules = { session, judgments: [], dispositions: [] };
   const pairs: CorrectionPair[] = [];
-  const x = traverseOf(plan, label, freshFractionBudget());
+  const x = traverseOf(plan, label);
   const result = walkWhole(plan, x, (positions, frontier, visit) => {
     followPairs(rules, visit, visit * plan.r * plan.c, positions, frontier, pairs);
   });
@@ -783,30 +701,25 @@ export function runEndpoints(
   slotH: unknown,
   slotP: unknown,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  limits: EndpointLimits = { joint: LIMITS, rule: RULE_LIMITS, pairNodes: MAX_NODES },
+  budget: Budget = new Budget(),
 ): (CorrectionRun & { readonly endpoints?: EndpointRun }) | { readonly outcome: "passed" } {
-  const session = startSourceRule(rule, limits.rule);
-  const bounds = boundsOf(limits.joint);
-  const pairNodes = limits.pairNodes;
-  if (!Number.isSafeInteger(pairNodes) || pairNodes < 0 || pairNodes > MAX_NODES) throw new TypeError("a private limit can only be lowered");
-  const plan = prepareEndpoints(seeds, roles, at, columns, slotS, slotH, slotP, () => new Totals(bounds));
+  const session = startSourceRule(rule, budget);
+  const plan = prepareEndpoints(seeds, roles, at, columns, slotS, slotH, slotP, budget);
   const comparison = new Comparison(label);
   const xs: Traverse = {
-    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, totals: plan.totals, comparison,
-    fractions: freshFractionBudget(),
+    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, budget, comparison,
   };
-  // The standalone acquirer: every demand is new, reserved before its questions are built.
   const acquirer: Acquirer = {
     x: xs,
-    target(n) { plan.totals.demands(n); },
-    read(width) { plan.totals.demands(width); },
+    target(n) { budget.spendKeyColumns(n); },
+    read(width) { budget.spendKeyColumns(width); },
     ask(parts) {
       const batch = newBatch();
       for (const part of parts) slotBatch(xs, part.binding, part.keys, part.slot, batch);
       return askBatch(xs, batch);
     },
   };
-  const run = traverseEndpoints({ ...plan, names: plan.names }, session, acquirer, pairNodes);
+  const run = traverseEndpoints({ ...plan, names: plan.names }, session, acquirer);
   if (run.outcome !== "passed") return run;
 
   const e = run.endpoints;

@@ -1,7 +1,8 @@
 // Standing step over a decided correction graph: spec/alg2/08-discovery.md §§3, 5 and 6.
 
 import { isValue, type Value } from "./value.ts";
-import { DISPOSITIONS, LIMITS, runStanding, type GroupLookup, type Judged } from "./internal/standing.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
+import { DISPOSITIONS, runStanding, type GroupLookup, type Judged } from "./internal/standing.ts";
 import { namedPosition } from "./internal/host.ts";
 
 export type { DecidedPair, GroupLookup } from "./internal/standing.ts";
@@ -104,9 +105,10 @@ export function isStanding(x: unknown): x is Standing {
   }
 }
 
-export function standing(candidates: Value, lookup: GroupLookup): StandingResult {
+export function standing(candidates: Value, lookup: GroupLookup, limits?: Limits): StandingResult {
+  const budget = freshBudget(limits);
   if (!isValue(candidates)) throw new TypeError("D must be a checked Value");
-  const result = runStanding(candidates, lookup, LIMITS);
+  const result = runStanding(candidates, lookup, budget);
   if (!result.ok) return result;
   return { ok: true, run: construct(link(result.judged)) };
 }

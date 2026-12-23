@@ -5,10 +5,8 @@ import { runDecision, type Decision } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { makeValue, type Value } from "../src/value.ts";
 import { linkEntry, linkPosition } from "../src/produce.ts";
-import { runBasisFor } from "../src/internal/calls.ts";
-import { BASIS_LIMITS, loweredBasis } from "../src/internal/basis.ts";
-import { PROGRAM_LIMITS } from "../src/internal/program.ts";
-import { loweredRoot, ROOT_LIMITS } from "../src/internal/root.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runBasisIn } from "../src/internal/calls.ts";
 import { ar, clean, hex, sha, tx } from "./hand.ts";
 import { decl, I_, OK_FIELD, OK_T, opd, program, X } from "./policy-fixture.ts";
 import {
@@ -119,7 +117,7 @@ describe("probes: binding, decisions and assembly", () => {
     const armed: Armed = { log: [] };
     const o = rInputs();
     const table = () => [col({ name: "L", source: "53", revision: "01", boundary: "50" }, armed)];
-    assert.throws(() => runBasisFor(o.selection(), o.args(), o.answers, [], "basis", false, null, table(), o.assignments, [], () => true, BASIS_LIMITS, loweredRoot({ ...ROOT_LIMITS, octets: 100 }), PROGRAM_LIMITS), ExecutionLimit);
+    assert.throws(() => runBasisIn(o.selection(), o.args(), o.answers, [], "basis", false, null, table(), o.assignments, [], () => true, freshBudget({ itemOctets: 100 })), ExecutionLimit);
     assert.deepEqual(armed.log, []);
   });
   test("probe: attempt assembly on a refusal", () => {
@@ -248,17 +246,17 @@ describe("probes: the request table and links", () => {
 
 describe("probes: sizing and lookups", () => {
   test("probe: count a shared pair once", () => {
-    assert.throws(() => produce({ selection: () => selectionOf(F, []), args: () => [["r", wide()]], answers: ["out"], candidates: ["also"], table: () => [] }),
+    assert.throws(() => produce({ selection: () => selectionOf(F, []), args: () => [["r", wide()]], answers: ["out"], candidates: ["also"], table: () => [] }, { arithmetic: 1_048_576 }),
       ExecutionLimit);
   });
   test("probe: reset fractions at the result", () => {
-    assert.throws(() => produce({ selection: () => selectionOf(F, []), args: () => [["r", wide()]], answers: ["out"], candidates: ["also"], table: () => [] }),
+    assert.throws(() => produce({ selection: () => selectionOf(F, []), args: () => [["r", wide()]], answers: ["out"], candidates: ["also"], table: () => [] }, { arithmetic: 1_048_576 }),
       ExecutionLimit);
   });
   test("probe: leave out the envelope when sizing", () => {
     const o = pair(1, 1);
-    assert.throws(() => runBasisFor(o.selection(), o.args(), o.answers, [], "basis", false, null, o.table([]), o.assignments, [], () => true,
-      loweredBasis({ ...BASIS_LIMITS, octets: PUB.pair11[0] - 1 }), ROOT_LIMITS, PROGRAM_LIMITS), ExecutionLimit);
+    assert.throws(() => runBasisIn(o.selection(), o.args(), o.answers, [], "basis", false, null, o.table([]), o.assignments, [], () => true,
+      freshBudget({ itemOctets: PUB.pair11[0] - 1 })), ExecutionLimit);
   });
   test("probe: skip the neighbour check on a result", () => {
     const ROW = ar("0e", ar(ar(tx("n"), "01"), ar(tx("z"), "00")));
@@ -272,8 +270,8 @@ describe("probes: sizing and lookups", () => {
       [["n", { kind: "number", numerator: 1n << 8192n, denominator: 1n }], ["z", { kind: "bool", value: true }]],
     ]);
     assert.ok(v.ok);
-    assert.throws(() => produce({ selection: () => selectionOf(FILTERED, []), args: () => [["r", v.value]], answers: ["o"], table: () => [] }),
-      /Number comparison exceeds/);
+    assert.throws(() => produce({ selection: () => selectionOf(FILTERED, []), args: () => [["r", v.value]], answers: ["o"], table: () => [] }, { arithmetic: 1_048_576 }),
+      ExecutionLimit);
   });
   test("probe: scan all entries for each lookup", () => {
     const p = produce(one());

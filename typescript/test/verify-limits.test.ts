@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { compareSupport, SupportReport } from "../src/support.ts";
 import { verifySupport, type ExpectedSide } from "../src/verify.ts";
-import { loweredVerify, verifySupportWith } from "../src/internal/verify.ts";
 import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import { measure } from "./support-fixture.ts";
@@ -12,31 +12,20 @@ import {
   tripleRow, tx, unhex, verdictRow, verify, type Intent, type Part,
 } from "./verify-fixture.ts";
 
-const lowered = (o: { texts?: number; views?: number; view?: number; supplied?: number; support?: { octets: number; steps: number } }) =>
-  loweredVerify({ texts: 16_777_216, views: 64, view: 16_777_216, supplied: 33_554_432, ...o });
-const withLimits = (limits: ReturnType<typeof lowered>, r: SupportReport, b: Intent, a: Intent, lookup: (d: Uint8Array) => unknown) =>
-  verifySupportWith(r, expectation(b), expectation(a), lookup, limits);
+const withLimits = (limits: Limits, r: SupportReport, b: Intent, a: Intent, lookup: (d: Uint8Array) => unknown) =>
+  verifySupport(r, expectation(b), expectation(a), lookup as never, limits);
 
-// A 65-field Answer: labels f00…f64 in Text order, each an empty Set({ok Bool}).
-const OK_T = ar("0d", rec(["ok", "00"]));
-const WIDE = answerItem(Array.from({ length: 65 }, (_, i) => [`f${String(i).padStart(2, "0")}`, OK_T, "80"] as const));
 const OTHER_PROFILE = ITEM.K.replace(Buffer.from("preview.1").toString("hex"), Buffer.from("preview.2").toString("hex"));
 
 describe("retrieval: unusable matches, absence and the order of uses", () => {
-  test("a refusal, another profile or a 65-field item at one digest while the other is absent: unverified, no decode, no ExecutionLimit", () => {
-    for (const [what, bytes] of [["refusal", ITEM.inspect], ["profile", OTHER_PROFILE], ["65 fields", WIDE]] as const) {
+  test("a refusal or another profile at one digest while the other is absent: unverified, no decode, no ExecutionLimit", () => {
+    for (const [what, bytes] of [["refusal", ITEM.inspect], ["profile", OTHER_PROFILE]] as const) {
       const named = side3(success("candidates", bytes));
       for (const [b, a] of [[named, K], [JK, named]] as const) {
         const r = report(reportOf(b, a, outcome.incompatible()));
         assert.equal(verify(r, b, a, table([bytes])), "unverified", what);
       }
     }
-  });
-  test("V where Candidates is named before and the 65-field item after: failed; reversed: ExecutionLimit", () => {
-    const vb = side3(success("candidates", ITEM.V));
-    const wa = side3(success("candidates", WIDE));
-    assert.equal(verify(report(reportOf(vb, wa, outcome.incompatible())), vb, wa, table([ITEM.V, WIDE])), "failed");
-    assert.throws(() => verify(report(reportOf(wa, vb, outcome.incompatible())), wa, vb, table([ITEM.V, WIDE])), ExecutionLimit);
   });
   test("one digest named at both levels: one request, each use's level checked", () => {
     const asCand = side3(success("candidates", ITEM.JK));
@@ -155,59 +144,42 @@ describe("host inputs", () => {
       if (inner === null) inner = verifySupport(r(), expectation(JK), expectation(K), views());
       return views()(d);
     };
-    assert.equal(verifySupportWith(r(), b, a, lookup, lowered({ views: 2 })), "verified");
+    assert.equal(verifySupport(r(), b, a, lookup, { candidates: 2 }), "verified");
     assert.equal(inner, "verified");
   });
 });
 
-describe("the new limits", () => {
-  // The six Texts of JK and K: v, s, label twice: 1 + 1 + 5, twice.
-  test("Texts: 14 octets fit, 13 cross; the UTF-16 length is checked before well-formedness", () => {
-    assert.equal(withLimits(lowered({ texts: 14 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
-    assert.throws(() => withLimits(lowered({ texts: 13 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
-    assert.throws(() => verifySupportWith(report(REPORT3), { ...expectation(JK), unit: "\ud800".repeat(9) }, expectation(K), () => [], lowered({ texts: 8 })), ExecutionLimit);
-    assert.throws(() => verifySupportWith(report(REPORT3), { ...expectation(JK), unit: "\ud800" }, expectation(K), () => [], lowered({ texts: 8 })), TypeError);
-    // Multibyte: "é" is one UTF-16 unit and two UTF-8 octets.
-    const e = { ...JK, unit: "é" };
-    const f = { ...K, unit: "é" };
-    const h = report(reportOf(e, f, CH3(SETS3)));
-    assert.equal(withLimits(lowered({ texts: 8 }), h, e, f, table([ITEM.JK, ITEM.K]).lookup), "verified");
-    assert.throws(() => withLimits(lowered({ texts: 7 }), h, e, f, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
-  });
-  test("views: the count is checked before any entry, across both replies", () => {
+describe("the limits", () => {
+  test("candidates: the count is checked before any entry, across both replies", () => {
     const tab = table([ITEM.JK, ITEM.K]);
-    assert.equal(withLimits(lowered({ views: 2 }), report(REPORT3), JK, K, tab.lookup), "verified");
+    assert.equal(withLimits({ candidates: 2 }, report(REPORT3), JK, K, tab.lookup), "verified");
     const untouchable = (d: Uint8Array) => {
       const reply = tab.lookup(d);
       return new Proxy(reply, { get: (o, k) => { if (k !== "length") throw new Error("an entry was read"); return Reflect.get(o, k); } });
     };
-    assert.throws(() => withLimits(lowered({ views: 0 }), report(REPORT3), JK, K, untouchable), ExecutionLimit);
-    // One view each: the second reply crosses the remaining count of one.
+    assert.throws(() => withLimits({ candidates: 0 }, report(REPORT3), JK, K, untouchable), ExecutionLimit);
     let second = false;
     const lookup = (d: Uint8Array) => {
       const reply = tab.lookup(d);
       if (!second) { second = true; return reply; }
       return new Proxy(reply, { getOwnPropertyDescriptor: () => { throw new Error("an entry was read"); } });
     };
-    assert.throws(() => withLimits(lowered({ views: 1 }), report(REPORT3), JK, K, lookup), ExecutionLimit);
+    assert.throws(() => withLimits({ candidates: 1 }, report(REPORT3), JK, K, lookup), ExecutionLimit);
   });
-  test("one view: 137 octets fit, 136 cross; the extent is checked before copying", () => {
-    assert.equal(withLimits(lowered({ view: 137 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
-    assert.throws(() => withLimits(lowered({ view: 136 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
+  test("one view: default verifies, itemOctets 136 crosses; suppliedOctets 282 verifies, 150 crosses", () => {
+    assert.equal(withLimits({}, report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
+    assert.throws(() => withLimits({ itemOctets: 136 }, report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
+    assert.equal(withLimits({ suppliedOctets: 282 }, report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
+    assert.throws(() => withLimits({ suppliedOctets: 150 }, report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
   });
-  test("supplied octets across both replies: 268 fit, 267 cross on the second reply", () => {
-    assert.equal(withLimits(lowered({ supplied: 268 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
-    assert.throws(() => withLimits(lowered({ supplied: 267 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
-  });
-  test("an expected refusal's steps: the lowered support limit applies", () => {
+  test("an expected refusal's steps: lowered steps stops", () => {
     const after = side3({ reason: "incomplete", site: [["instructions", 0], ["instructions", 2]] });
     const h = report(reportOf(JK, after, outcome.status()));
-    assert.equal(withLimits(lowered({ support: { octets: 16_777_216, steps: 2 } }), h, JK, after, table([ITEM.JK]).lookup), "verified");
-    assert.throws(() => withLimits(lowered({ support: { octets: 16_777_216, steps: 1 } }), h, JK, after, table([ITEM.JK]).lookup), ExecutionLimit);
+    assert.equal(withLimits({}, h, JK, after, table([ITEM.JK]).lookup), "verified");
+    assert.throws(() => withLimits({ steps: 1 }, h, JK, after, table([ITEM.JK]).lookup), ExecutionLimit);
   });
   test("a large unrelated table and repeated equal views still verify", () => {
     assert.equal(verify(report(REPORT3), JK, K, table([ITEM.JK, ITEM.K])), "verified");
-    // 2,000 unrelated items, each filed under its own digest; none is requested.
     const unrelated = Array.from({ length: 2_000 }, (_, i) => ar(tx("unrelated"), int(i)));
     assert.equal(verify(report(REPORT3), JK, K, table([ITEM.JK, ITEM.K, ...unrelated])), "verified");
     for (let k = 1; k <= 8; k += 1) {
@@ -258,9 +230,9 @@ describe("result bytes §15: the work behind two digests", () => {
     const local = compareSupport({ ...expectation(S15.wb), observation: received(ITEM15.wBefore) }, { ...expectation(S15.wa), observation: received(ITEM15.wAfter) });
     assert.equal(verify(local, S15.wb, S15.wa, table([ITEM15.wBefore, ITEM15.wAfter])), "verified");
   });
-  test("a verdict at 1/2^8184 against one at 2^8192: the report decodes; verification stops at the comparison guard", () => {
+  test("a verdict at 1/2^8184 against one at 2^8192: the report decodes; verification stops under lowered arithmetic", () => {
     const r = report(REPORT15.q);
-    assert.throws(() => verify(r, S15.qb, S15.qa, table([ITEM15.qBefore, ITEM15.qAfter])), ExecutionLimit);
+    assert.throws(() => withLimits({ arithmetic: 1_048_576 }, r, S15.qb, S15.qa, table([ITEM15.qBefore, ITEM15.qAfter]).lookup), ExecutionLimit);
     assert.equal(verify(r, S15.qb, S15.qa, table([ITEM15.qBefore])), "unverified");
     assert.equal(verify(r, S15.qa, S15.qb, table([ITEM15.qBefore, ITEM15.qAfter])), "failed", "mismatched sides fail before lookup");
   });

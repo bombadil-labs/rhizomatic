@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
+import { DEFAULT_LIMITS } from "../src/limits.ts";
 import {
-  checkExpression, checkOperation, checkSummary, checkValues, decodeValue, encodeValue, expressionType, inspectValue, MAX_ARITHMETIC_UNITS, MAX_PRODUCT_UNITS, runExpression, runOperation, runSummary, runValues, Value, type Binding, type ParameterDeclaration,
+  checkExpression, checkOperation, checkSummary, checkValues, decodeValue, encodeValue, expressionType, inspectValue, runExpression, runOperation, runSummary, runValues, Value, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { bin, caseOf, checkedExpression, field, lit, local, param, rec, run, someOf } from "./helpers/expressions.ts";
 import { checkedOp, opRan } from "./helpers/operations.ts";
@@ -29,9 +30,10 @@ function invalidProgram(e: unknown, rowTy: Ty | undefined, params: readonly Para
 function evaluate(e: unknown): Value {
   return run(checkedExpression(e, undefined, []), undefined, []);
 }
+const ARITH_CAP = { arithmetic: 1_048_576 };
 function stops(e: unknown) {
   const c = checkedExpression(e, undefined, []);
-  assert.throws(() => runExpression(c, undefined, []), ExecutionLimit);
+  assert.throws(() => runExpression(c, undefined, [], ARITH_CAP), ExecutionLimit);
 }
 /** The exact numerator and denominator of a Number, as the encoder spells them. */
 function pair(v: Value): [bigint, bigint] {
@@ -567,9 +569,8 @@ const R = (s: number) => Num(X(22 * s), X(16 * s) + 1n);
 const R_INV = (s: number, extra = 0) => Num(X(16 * s) + 1n, X(22 * s + extra));
 
 describe("one arithmetic allowance for all four tags", () => {
-  test("the allowance is 1,048,576 units and its arithmetic", () => {
-    assert.equal(MAX_ARITHMETIC_UNITS, 1_048_576);
-    assert.equal(MAX_PRODUCT_UNITS, MAX_ARITHMETIC_UNITS);
+  test("the default arithmetic allowance is 16,777,216 units", () => {
+    assert.equal(DEFAULT_LIMITS.arithmetic, 16_777_216);
     assert.equal(1023 * 256 + 256 * 252 + 256 * 256 + 1280 + 1280 * 512, 1_048_576);
     assert.equal(1023 * 256 + 256 * 253 + 256 * 256 + 1280 + 1280 * 512, 1_048_576 + 256);
     assert.equal(256 * 704 + 256 * 512 + 960 * 768, 1_048_576);
@@ -671,7 +672,7 @@ describe("many operations share one allowance", () => {
       assert.ok(l.kind === "project");
       assert.deepEqual(l.contributors, [range(1024)]);
       report(t, `project ${name} 1024`, ` ${ms.toFixed(1)} ms unmetered`);
-      assert.throws(() => runOperation(op, [["r", rowsOf(1025)]]), ExecutionLimit);
+      assert.throws(() => runOperation(op, [["r", rowsOf(1025)]], ARITH_CAP), ExecutionLimit);
     });
   }
 
@@ -693,7 +694,7 @@ describe("many operations share one allowance", () => {
     assert.deepEqual(l.decisions, range(512).map(() => true));
     // Three occurrences per left key and five per right key.
     report(t, "match 512/512", ` ${ms.toFixed(1)} ms unmetered storage ${json(r.storage())}`);
-    assert.throws(() => runOperation(op, [["a", rowsOf(512)], ["b", rowsOf(513, 1000)]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["a", rowsOf(512)], ["b", rowsOf(513, 1000)]], ARITH_CAP), ExecutionLimit);
   });
 
   test("a nested public run during binding cannot pool its charges with the outer call", () => {
@@ -709,7 +710,7 @@ describe("many operations share one allowance", () => {
       enumerable: true,
     });
     const outer = checkedExpression(add(add(lit(F()), lit(G(252))), param("p")), undefined, [["p", "value", num]]);
-    assert.throws(() => runExpression(outer, undefined, bindings as Binding[]), ExecutionLimit);
+    assert.throws(() => runExpression(outer, undefined, bindings as Binding[], ARITH_CAP), ExecutionLimit);
     assert.equal(nested, 1);
     const op = checkedOp(["project", ["r"], rec(["s", add(lit(Num(X(254))), lit(Num(1)))])], [["r", "relation", I_ROWS]]);
     const opBindings: unknown[] = [];
@@ -735,8 +736,8 @@ describe("many operations share one allowance", () => {
     assert.equal(r.run.resultSize, 2);
     const over = checkValues(["values", record(["p", num]), [...range(512).map(() => sumRoot), ...range(513).map(() => productRoot)]], []);
     assert.ok(over.ok);
-    assert.throws(() => runValues(over.values, []), ExecutionLimit);
-    // A summary grouping key: 1,024 sums fit in one group, 1,025 stop.
+    assert.throws(() => runValues(over.values, [], ARITH_CAP), ExecutionLimit);
+    // A summary grouping key: 1,024 sums fit in one group, 1,025 stop under lowered arithmetic.
     const DOMAIN_ROW = record(["key", num]);
     const s = checkSummary(["summarize", ["k"], ["a"], add(lit(Num(X(254))), lit(Num(1))), [["total", ["count"]]]], [["a", "relation", I_ROWS], ["k", "relation", set(DOMAIN_ROW)]]);
     assert.ok(s.ok);
@@ -744,6 +745,6 @@ describe("many operations share one allowance", () => {
     const sr = runSummary(s.summary, [["k", k], ["a", rowsOf(1024)]]);
     assert.ok(sr.ok);
     assert.deepEqual(sr.run.group(0), range(1024));
-    assert.throws(() => runSummary(s.summary, [["k", k], ["a", rowsOf(1025)]]), ExecutionLimit);
+    assert.throws(() => runSummary(s.summary, [["k", k], ["a", rowsOf(1025)]], ARITH_CAP), ExecutionLimit);
   });
 });

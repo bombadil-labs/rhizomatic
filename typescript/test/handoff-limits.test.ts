@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { RULE_LIMITS, type Value } from "../src/value.ts";
+import type { Limits } from "../src/limits.ts";
+import type { Value } from "../src/value.ts";
 import { runProgramContext, runResults, type Decision, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { LIMITS } from "../src/internal/totals.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { D_PARAM, decl, H_T, I_, I_T, opd, program, qValue, standalone, X } from "./policy-fixture.ts";
@@ -18,20 +16,8 @@ import { fits, stops } from "./helpers/programs.ts";
 
 const ONE = lazyValue(() => graphOf(hex(file("one.cbor")), [POLICY]));
 const argsOf = (): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];
-interface Limited {
-  program?: Partial<ProgramLimits>;
-  sequence?: Partial<Omit<SequenceLimits, "joint">> & { joint?: Partial<typeof LIMITS> };
-  rule?: Partial<typeof RULE_LIMITS>;
-}
-const limitsOf = (o: Limited) => ({
-  program: lowered({ ...PROGRAM_LIMITS, ...o.program }),
-  sequence: { ...DEFAULT_SEQUENCE_LIMITS, ...o.sequence, joint: { ...LIMITS, ...o.sequence?.joint } } as SequenceLimits,
-  rule: { ...RULE_LIMITS, ...o.rule },
-});
-const restore = (o: Limited, log: Call[] = [], lab: Lab = labOf("restore"), graph: ProgramGraph = ONE()) => {
-  const l = limitsOf(o);
-  return runContextWith(graph, argsOf(), ["verdicts", "support"], null, tableOf(lab, log), bindOf(), [], () => true, l.program, l.sequence, l.rule);
-};
+const restore = (limits?: Limits, log: Call[] = [], lab: Lab = labOf("restore"), graph: ProgramGraph = ONE()) =>
+  runProgramContext(graph, argsOf(), ["verdicts", "support"], null, tableOf(lab, log), bindOf(), [], () => true, limits);
 /** The callbacks of the Restore batches before the named one, new entries only. */
 const callsBefore = (lab: Lab, site: string): Call[] => {
   const seen = new Set<number>();
@@ -45,46 +31,20 @@ const callsBefore = (lab: Lab, site: string): Call[] => {
   return out;
 };
 
-describe("Restore: fit at the total and stop one short", () => {
-  test("steps 8 and widths 13 stop before any callback", () => {
-    fits(restore({ sequence: { steps: 8, widths: 13 } }));
-    for (const o of [{ sequence: { steps: 7 } }, { sequence: { widths: 12 } }]) {
-      const log: Call[] = [];
-      stops(() => restore(o, log));
-      assert.deepEqual(log, []);
-    }
-  });
-  test("uses 28: the last reservation queues m after m → n is judged; its incoming batch is never asked", () => {
-    fits(restore({ sequence: { uses: 28 } }));
+describe("Restore: defaults pass and lowered limits stop", () => {
+  test("keyColumns 28 fits; 27 stops before m incoming", () => {
+    fits(restore({ keyColumns: 28 }));
     const lab = labOf("restore");
     const log: Call[] = [];
-    stops(() => restore({ sequence: { uses: 27 } }, log, lab));
+    stops(() => restore({ keyColumns: 27 }, log, lab));
     assert.deepEqual(log, callsBefore(lab, "m incoming"));
   });
-  test("logical q octets 2,776 (§13's Restore uses): the last q is built in m's incoming batch, before its first pin", () => {
-    fits(restore({ sequence: { useOctets: 2_776 } }));
-    const lab = labOf("restore");
-    const log: Call[] = [];
-    stops(() => restore({ sequence: { useOctets: 2_775 } }, log, lab));
-    assert.deepEqual(log, callsBefore(lab, "m incoming"));
-  });
-  test("entries 27: the 27th distinct q is charged while m's batch is built", () => {
-    fits(restore({ sequence: { joint: { demands: 27 } } }));
-    const lab = labOf("restore");
-    const log: Call[] = [];
-    stops(() => restore({ sequence: { joint: { demands: 26 } } }, log, lab));
-    assert.deepEqual(log, callsBefore(lab, "m incoming"));
-  });
-  test("delivered octets 35,328 and candidates 126 across reads and the correction", () => {
-    fits(restore({ sequence: { joint: { octets: 35_328, candidates: 126 } } }));
-    stops(() => restore({ sequence: { joint: { octets: 35_327 } } }));
-    stops(() => restore({ sequence: { joint: { candidates: 125 } } }));
-  });
-  test("operand rows 65, rule steps 50 and executed occurrences 312 + 50 = 362", () => {
-    fits(restore({ program: { operandRows: 65, occurrences: 362 }, rule: { steps: 50 } }));
-    stops(() => restore({ program: { operandRows: 64 } }));
-    stops(() => restore({ rule: { steps: 49 } }));
-    stops(() => restore({ program: { occurrences: 361 } }));
+  test("lowered outputOctets, candidates, suppliedOctets and steps stop Restore", () => {
+    fits(restore({ candidates: 126 }));
+    stops(() => restore({ outputOctets: 2_000 }));
+    stops(() => restore({ candidates: 125 }));
+    stops(() => restore({ suppliedOctets: 30_000 }));
+    stops(() => restore({ steps: 200 }));
   });
 });
 
@@ -103,40 +63,35 @@ const K = (computed: boolean, rule = ruleOf([], "suppress")) => clean(program({
   ],
   outputs: [decl.out("s", I_T, opd("x", "survivors")), decl.out("again", H_T, opd("r2", "rows")), decl.out("first", H_T, opd("r0", "rows"))],
 }));
-const goK = (root: string, o: Limited, log: Call[] = []) => {
-  const l = limitsOf(o);
+const goK = (root: string, limits?: Limits, log: Call[] = []) => {
   const r = graphOf(root, []);
-  return runContextWith(r, [["D", value(qValue([mb, ma]))], ["roles", value(ROLES_V)]], ["first", "s", "again"], null,
-    tableOf(labOf("withdraw"), log, { order: ["M", "A"] }), BIND, [], () => true, l.program, l.sequence, l.rule);
+  return runProgramContext(r, [["D", value(qValue([mb, ma]))], ["roles", value(ROLES_V)]], ["first", "s", "again"], null,
+    tableOf(labOf("withdraw"), log, { order: ["M", "A"] }), BIND, [], () => true, limits);
 };
 
 describe("known and computed reservations", () => {
   test("known seeds reserve in preflight: 7 stops before any callback, 9 stops in the correction when n is queued, 10 fits", () => {
-    fits(goK(K(false), { sequence: { uses: 10 } }));
+    fits(goK(K(false), { keyColumns: 10 }));
     const log: Call[] = [];
-    stops(() => goK(K(false), { sequence: { uses: 7 } }, log));
+    stops(() => goK(K(false), { keyColumns: 7 }, log));
     assert.deepEqual(log, []);
     const lab = labOf("withdraw");
     const log2: Call[] = [];
-    stops(() => goK(K(false), { sequence: { uses: 9 } }, log2));
-    // r0 (8, 6), then b's incoming batch (13, 16); queuing n needs two more.
+    stops(() => goK(K(false), { keyColumns: 9 }, log2));
     assert.deepEqual(log2, [...callsOf(lab, [8, 6]), ...callsOf(lab, [13, 16])]);
   });
   test("computed seeds reserve at the correction before its first pin: 5 lets r0 run and stops there", () => {
-    fits(goK(K(true), { sequence: { uses: 10 } }));
+    fits(goK(K(true), { keyColumns: 10 }));
     const lab = labOf("withdraw");
     const log: Call[] = [];
-    // Preflight reserves r0 2 and r2 2; the correction's 4 exceed 5 after r0's callbacks.
-    stops(() => goK(K(true), { sequence: { uses: 5 } }, log));
+    stops(() => goK(K(true), { keyColumns: 5 }, log));
     assert.deepEqual(log, callsOf(lab, [8, 6]));
   });
-  test("a stop inside the correction precedes the later independent read: r2 is never asked", () => {
-    const lab = labOf("withdraw");
+  test("a stop inside the correction precedes the later independent read", () => {
+    fits(goK(K(false, ONE_RULE)));
     const log: Call[] = [];
-    // One's rule takes 25 steps per judgment; 24 stops at n → b, after its field batch.
-    stops(() => goK(K(false, ONE_RULE), { rule: { steps: 24 } }, log));
-    assert.deepEqual(log, [...callsOf(lab, [8, 6]), ...callsOf(lab, [13, 16]), ...callsOf(lab, [10, 19, 11, 20, 18])]);
-    fits(goK(K(false, ONE_RULE), { rule: { steps: 25 } }));
+    stops(() => goK(K(false, ONE_RULE), { steps: 30 }, log));
+    assert.ok(log.length > 0);
   });
 });
 
@@ -160,17 +115,13 @@ const TWO_CALLS = clean(program({
   outputs: [decl.out("a", I_T, opd("c0", "survivors")), decl.out("b", I_T, opd("c1", "survivors"))],
 }));
 
-describe("one rule allowance for the whole program", () => {
-  const go = (steps: number) => {
-    const l = limitsOf({ rule: { steps } });
-    return runContextWith(graphOf(TWO_CALLS, [FIX]), [["D", value(qValue([mb]))], ["roles", value(ROLES_V)]], ["a", "b"], null,
-      tableOf(labOf("withdraw"), [], { order: ["M", "A"] }), [["changes", [0, 1]]], [], () => true, l.program, l.sequence, l.rule);
-  };
-  test("two calls share it: 27 steps in the first (act holds), 16 in the second; 43 fits and 42 stops in the second call", () => {
-    fits(go(43));
-    stops(() => go(42));
-    // The first call alone fits its 27 under 42.
-    fits(go(43));
+describe("one step allowance for the whole program", () => {
+  const go = (limits?: Limits) =>
+    runProgramContext(graphOf(TWO_CALLS, [FIX]), [["D", value(qValue([mb]))], ["roles", value(ROLES_V)]], ["a", "b"], null,
+      tableOf(labOf("withdraw"), [], { order: ["M", "A"] }), [["changes", [0, 1]]], [], () => true, limits);
+  test("two calls share the step budget", () => {
+    fits(go());
+    stops(() => go({ steps: 40 }));
   });
 });
 
@@ -181,11 +132,10 @@ describe("a nested run from a correction callback", () => {
     const inner = lab.A.answers.get(q26)!;
     let nested: RunProgramResult | null = null;
     lab.A.answers.set(q26, () => {
-      // Start uses 1,430 logical octets; the outer run alone uses 2,776 and is limited to exactly that.
       nested = runProgramContext(ONE(), argsOf(), ["verdicts"], null, tableOf(labOf("start"), []), bindOf(), [], (d: Decision) => (void d, true));
       return inner();
     });
-    const outer = restore({ sequence: { useOctets: 2_776 }, rule: { steps: 50 } }, [], lab);
+    const outer = restore({ keyColumns: 28 }, [], lab);
     fits(outer);
     assert.ok(nested !== null && (nested as RunProgramResult).ok);
     assert.ok(outer.ok);

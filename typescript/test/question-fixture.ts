@@ -8,10 +8,7 @@ import {
   isReplayQuestion, matchReplayQuestion, questionBasis, questionEvaluation, questionInvocation, questionReplay, questionRequest, questionRequests,
   questionRevisionColumn, questionRevisions, questionRoot, type MatchQuestionResult, type ReplayQuestion,
 } from "../src/question.ts";
-import { matchQuestionFor } from "../src/internal/calls.ts";
-import { QUESTION_LIMITS, type QuestionLimits } from "../src/internal/question.ts";
-import { ROOT_LIMITS, type RootLimits } from "../src/internal/root.ts";
-import { PROGRAM_LIMITS, type ProgramLimits } from "../src/internal/program.ts";
+import type { Limits } from "../src/limits.ts";
 import type { Decision } from "../src/program.ts";
 import type { Value } from "../src/value.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
@@ -83,7 +80,7 @@ const closedLog = (): unknown[] => {
  * The decision function records each decision before answering.
  */
 export function ask(items: Items, o: Recipient, x: {
-  readonly limits?: Partial<QuestionLimits>; readonly rootLimits?: RootLimits; readonly programLimits?: ProgramLimits;
+  readonly limits?: Limits;
   readonly context?: Value;
 } = {}): Asked {
   const seen: Decision[] = [];
@@ -95,13 +92,9 @@ export function ask(items: Items, o: Recipient, x: {
   const context = x.context ?? (o.context === undefined ? emptyContext() : o.context());
   const table = o.table(log);
   const level = o.level ?? "replay";
-  const r = x.limits !== undefined || x.rootLimits !== undefined || x.programLimits !== undefined
-    ? matchQuestionFor(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args(), o.answers,
-      o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table, o.assignments ?? [], o.restrictions ?? [], decide, context,
-      { ...QUESTION_LIMITS, ...x.limits }, x.rootLimits ?? ROOT_LIMITS, x.programLimits ?? PROGRAM_LIMITS)
-    : matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args() as never,
-      o.answers, o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table as never, (o.assignments ?? []) as never,
-      (o.restrictions ?? []) as never, decide, context);
+  const r = matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args() as never,
+    o.answers, o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table as never, (o.assignments ?? []) as never,
+    (o.restrictions ?? []) as never, decide, context, x.limits);
   return { r, seen, log };
 }
 

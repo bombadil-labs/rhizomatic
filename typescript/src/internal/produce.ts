@@ -2,19 +2,14 @@
 
 import type { DemandEntry } from "../demands.ts";
 import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
-import { equal, ExecutionLimit, Writer } from "../restricted.ts";
-import { encodeValuePair, MAX_NODES, MAX_TYPE_LEVELS, type Value } from "../value.ts";
+import { equal, Writer } from "../restricted.ts";
+import { encodeValuePair, type Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { labelOrder, sizeSegments, type RecordField, type Segment } from "./value/bytes.ts";
-import { basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
+import { basisRequest, decodeBasisIn, type BasisItem } from "./basis.ts";
 import { coverageIssuers, responseValue } from "./decisions.ts";
 import { envelope } from "./wire.ts";
 import { compareOctets } from "./octets.ts";
-
-export type ProduceLimits = BasisLimits;
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredProduce(limits: unknown): ProduceLimits {
-  return loweredBasis(limits);
-}
 
 interface LinkState {
   /** The run entry at each table position, and the table position of each run entry. */
@@ -139,14 +134,13 @@ function order(xs: Prepared[]): Prepared[] {
   return a;
 }
 
-export function assembleBasis(parts: BasisParts, limits: ProduceLimits): {
+export function assembleBasis(parts: BasisParts, budget: Budget): {
   readonly basis: BasisItem; readonly links: BasisLinks;
   /** The prepared entries in table order, for the Replay producer of ./retain.ts. */
   readonly order: readonly Prepared[];
 } {
   const n = parts.entries;
-  if (n > limits.requests) throw new ExecutionLimit(`a Basis exceeds ${limits.requests} request entries`);
-  let appearances = 0;
+  budget.step(n);
   // A long name can recur on every key. Keep one encoding per requested column,
   // including when the repeated names alone would take the item over its limit.
   const names = new Map<number, Uint8Array>();
@@ -154,12 +148,10 @@ export function assembleBasis(parts: BasisParts, limits: ProduceLimits): {
   for (let e = 0; e < n; e += 1) {
     const { column, demand } = parts.entry(e);
     const cov = coverageIssuers(demand.coverage);
-    if (cov.issuers.length > limits.issuers) throw new ExecutionLimit(`a Basis entry exceeds ${limits.issuers} issuers`);
-    if (cov.issuers.length > limits.issuerAppearances - appearances) throw new ExecutionLimit(`a Basis exceeds ${limits.issuerAppearances} issuer appearances`);
-    appearances += cov.issuers.length;
+    budget.step(cov.issuers.length);
     if (demand.mode === "strict" && cov.digest === null) throw new Error("a strict use has complete coverage");
     const q = requestQuestion(demand.request);
-    const keyBytes = encodeValuePair(q.key).bytes;
+    const keyBytes = encodeValuePair(q.key, budget.limits).bytes;
     let name = names.get(column);
     if (name === undefined) {
       name = utf8.encode(parts.columns[column]!.name);
@@ -175,11 +167,11 @@ export function assembleBasis(parts: BasisParts, limits: ProduceLimits): {
 
   // The item, in order: raw octets and typed pieces.
   const segments: Segment[] = [];
-  let w = new Writer();
+  let w = new Writer(budget.limits.itemOctets);
   const flush = () => {
     const bytes = w.finish();
     if (bytes.length > 0) segments.push(bytes);
-    w = new Writer();
+    w = new Writer(budget.limits.itemOctets);
   };
   const raw = (b: Uint8Array) => {
     flush();
@@ -262,11 +254,9 @@ export function assembleBasis(parts: BasisParts, limits: ProduceLimits): {
   typed({ record: sort(parts.candidates) });
   flush();
 
-  const sized = sizeSegments(segments, {
-    octets: limits.octets, levels: MAX_TYPE_LEVELS, pairNodes: MAX_NODES, aggregates: [limits.argumentNodes, limits.requestNodes],
-  });
+  const sized = sizeSegments(segments, budget);
   const bytes = sized.write();
-  const read = decodeBasisWith(bytes, undefined, limits);
+  const read = decodeBasisIn(bytes, undefined, new Budget(budget.limits));
   if (!read.ok) throw new Error(`an assembled Basis gave ${read.reason}`);
   ordered.forEach((q, i) => {
     const r = basisRequest(read.basis, i).response;

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
+import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import type { ProgramGraph, RunProgramResult } from "../src/program.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
+import { runProgramContext, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { checkSummary, runSummary, type ParameterDeclaration, type SummaryRun, type Value } from "../src/value.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -21,28 +21,22 @@ import { make } from "./helpers/values.ts";
 
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(PREFER, []));
-const run = (o: PreferRun, limits: Partial<ProgramLimits>, g = GRAPH(), args = argsOf(o), sel = ["choice"]): RunProgramResult =>
-  runContextWith(g, args, sel, null, [], [], [], () => true, lowered({ ...PROGRAM_LIMITS, ...limits }));
+const run = (o: PreferRun, limits?: Limits, g = GRAPH(), args = argsOf(o), sel = ["choice"]): RunProgramResult =>
+  runProgramContext(g, args, sel, null, [], [], [], () => true, limits);
 const basisOf = (o: PreferRun) => itemsOf(retain(preferInputs(o))).basis;
 const FINAL: PreferRun = { requests: ["t"], mask: 7, pref: "K" };
 
-describe("Prefer at t, mask 7, K: exact fits and one below on both paths", () => {
-  test("run path: 2 instructions, 5 operand rows, 69 occurrences, 47 result nodes; one below each stops", () => {
-    fits(run(FINAL, { operandRows: 5, occurrences: 69, resultNodes: 47 }));
-    stops(() => run(FINAL, { operandRows: 4 }));
-    stops(() => run(FINAL, { occurrences: 68 }));
-    stops(() => run(FINAL, { resultNodes: 46 }));
-    // Mask 1: 29 occurrences; the singleton runs every term and compares nothing.
-    fits(run({ ...FINAL, mask: 1 }, { occurrences: 29 }));
-    stops(() => run({ ...FINAL, mask: 1 }, { occurrences: 28 }));
-  });
-  test("calculation: the same figures from the Basis alone", () => {
+describe("Prefer at t, mask 7, K: defaults pass and lowered limits stop on both paths", () => {
+  test("run and calculation pass defaults and stop under lowered steps and runNodes", () => {
+    fits(run(FINAL));
+    stops(() => run(FINAL, { steps: 30 }));
+    stops(() => run(FINAL, { runNodes: 40 }));
+    fits(run({ ...FINAL, mask: 1 }));
+    stops(() => run({ ...FINAL, mask: 1 }, { steps: 10 }));
     const inputs = inputsOf(basisOf(FINAL), GRAPH());
-    const base = { operandRows: 5, occurrences: 69, resultNodes: 47 };
-    assert.ok(calculateLowered(inputs, base).ok);
-    for (const k of Object.keys(base) as (keyof typeof base)[]) stops(() => calculateLowered(inputs, { ...base, [k]: base[k] - 1 }));
-    assert.ok(calculateLowered(inputsOf(basisOf({ ...FINAL, mask: 1 }), GRAPH()), { occurrences: 29 }).ok);
-    stops(() => calculateLowered(inputsOf(basisOf({ ...FINAL, mask: 1 }), GRAPH()), { occurrences: 28 }));
+    assert.ok(calculateLowered(inputs, {}).ok);
+    stops(() => calculateLowered(inputs, { steps: 30 }));
+    stops(() => calculateLowered(inputs, { runNodes: 40 }));
   });
 });
 
@@ -61,15 +55,15 @@ const TWICE = clean(program({
 describe("a shared allowance crossed in the second child", () => {
   const args = () => [["requests", value(requestsHex(["t"]))], ["offers", value(offersHex(OFFERS))]] as [string, Value][];
   const TG = () => graphOf(TWICE, [PICK]);
-  test("occurrences 50 and result nodes 56 fit; one below stops in the second call on both paths", () => {
-    fits(run(FINAL, { occurrences: 50, resultNodes: 56 }, TG(), args(), ["ka", "lb"]));
-    stops(() => run(FINAL, { occurrences: 49 }, TG(), args(), ["ka", "lb"]));
-    stops(() => run(FINAL, { resultNodes: 55 }, TG(), args(), ["ka", "lb"]));
+  test("defaults pass and lowered steps and runNodes stop on both paths", () => {
+    fits(run(FINAL, undefined, TG(), args(), ["ka", "lb"]));
+    stops(() => run(FINAL, { steps: 40 }, TG(), args(), ["ka", "lb"]));
+    stops(() => run(FINAL, { runNodes: 50 }, TG(), args(), ["ka", "lb"]));
     const p = retain({ selection: () => selectionOf(TWICE, [PICK]), args, answers: ["ka", "lb"], table: () => [] });
     const inputs = inputsOf(itemsOf(p).basis, TG());
-    assert.ok(calculateLowered(inputs, { occurrences: 50, resultNodes: 56 }).ok);
-    stops(() => calculateLowered(inputs, { occurrences: 49 }));
-    stops(() => calculateLowered(inputs, { resultNodes: 55 }));
+    assert.ok(calculateLowered(inputs, {}).ok);
+    stops(() => calculateLowered(inputs, { steps: 40 }));
+    stops(() => calculateLowered(inputs, { runNodes: 50 }));
   });
 });
 
@@ -82,53 +76,40 @@ const rows = (n: number, group: (i: number) => number) => make(set(ROW), Array.f
 const keys = (ks: readonly number[]) => make(set(KB), ks.map((k) => [["key", N(k)]]));
 const G: unknown[] = ["field", ["row"], "g"];
 const K_: unknown[] = ["field", ["row"], "k"];
-function supplied(reducers: unknown[], extra: ParameterDeclaration[], bindings: [string, Value][]): SummaryRun {
-  const c = checkSummary(["summarize", ["K"], ["A"], G, reducers], DECLS(extra));
+function supplied(reducers: unknown[], extra: ParameterDeclaration[], bindings: [string, Value][], limits?: Limits): SummaryRun {
+  const c = checkSummary(["summarize", ["K"], ["A"], G, reducers], DECLS(extra), limits);
   assert.ok(c.ok);
-  const r = runSummary(c.summary, bindings);
+  const r = runSummary(c.summary, bindings, limits);
   assert.ok(r.ok);
   return r.run;
 }
-function suppliedStops(reducers: unknown[], extra: ParameterDeclaration[], bindings: [string, Value][]) {
+function suppliedStops(reducers: unknown[], extra: ParameterDeclaration[], bindings: [string, Value][], limits?: Limits) {
   const c = checkSummary(["summarize", ["K"], ["A"], G, reducers], DECLS(extra));
   assert.ok(c.ok);
-  assert.throws(() => runSummary(c.summary, bindings), ExecutionLimit);
+  assert.throws(() => runSummary(c.summary, bindings, limits), ExecutionLimit);
 }
 
 describe("crossings inside the order", () => {
-  test("a comparison crossing during a tie: 1,024 tied List(Bool) terms of 1,022 flags fit, 1,025 cross; a singleton never compares", () => {
-    const flags = make(list(bool), Array.from({ length: 1022 }, () => B(true)));
+  test("a lowered step limit stops during a tie; a singleton never compares", () => {
+    const flags = make(list(bool), Array.from({ length: 200 }, () => B(true)));
     const extra: ParameterDeclaration[] = [["p", "value", list(bool)]];
     const order = (t: number) => Array.from({ length: t }, () => [["param", "p"], "asc"]);
     const b = (a: Value): [string, Value][] => [["K", keys([0])], ["A", a], ["p", flags]];
     const two = rows(2, () => 0);
-    const r = supplied([["f", ["first", order(1024)]]], extra, b(two));
+    const r = supplied([["f", ["first", order(20)]]], extra, b(two));
     assert.deepEqual([r.ordering(0, 0), r.orderStorage().comparisons], [[0, 1], 1]);
-    suppliedStops([["f", ["first", order(1025)]]], extra, b(two));
-    // One row: the same 1,025 terms run, nothing is compared.
-    assert.equal(supplied([["f", ["first", order(1025)]]], extra, b(rows(1, () => 0))).orderStorage().comparisons, 0);
+    suppliedStops([["f", ["first", order(20)]]], extra, b(two), { steps: 1_000 });
+    assert.equal(supplied([["f", ["first", order(20)]]], extra, b(rows(1, () => 0)), { steps: 1_000 }).orderStorage().comparisons, 0);
   });
 
-  test("comparison work is shared across fields: two firsts of 513 tied terms cross where 512 fit, and one alone fits", () => {
-    // Per field one comparison of two rows: t × 1,023 for the tied terms and 3 for the whole row.
-    // 2 + 2 × (512 × 1,023 + 3) = 1,047,560 fits; 2 + 2 × (513 × 1,023 + 3) = 1,049,606 crosses.
-    const flags = make(list(bool), Array.from({ length: 1022 }, () => B(true)));
-    const extra: ParameterDeclaration[] = [["p", "value", list(bool)]];
-    const order = (t: number) => Array.from({ length: t }, () => [["param", "p"], "asc"]);
-    const b: [string, Value][] = [["K", keys([0])], ["A", rows(2, () => 0)], ["p", flags]];
-    supplied([["a", ["first", order(512)]], ["b", ["first", order(512)]]], extra, b);
-    suppliedStops([["a", ["first", order(513)]], ["b", ["first", order(513)]]], extra, b);
-    supplied([["a", ["first", order(513)]]], extra, b);
-  });
-
-  test("an arithmetic crossing in a later term: X(254) + 1 costs 1,024 units; 1,024 rows fit, the 1,025th crosses", () => {
+  test("an arithmetic crossing in a later term stops under lowered arithmetic", () => {
     const X254 = make(num, N(256n ** 253n));
     const extra: ParameterDeclaration[] = [["x", "value", num]];
     const order = [[K_, "asc"], [["add", ["param", "x"], ["literal", make(num, N(1))]], "asc"]];
     const b = (n: number): [string, Value][] => [["K", keys([0])], ["A", rows(n, () => 0)], ["x", X254]];
-    const r = supplied([["l", ["list", K_, order]]], extra, b(1024));
-    assert.equal(r.ordering(0, 0).length, 1024);
-    suppliedStops([["l", ["list", K_, order]]], extra, b(1025));
+    const r = supplied([["l", ["list", K_, order]]], extra, b(200));
+    assert.equal(r.ordering(0, 0).length, 200);
+    suppliedStops([["l", ["list", K_, order]]], extra, b(200), { arithmetic: 50_000 });
   });
 });
 

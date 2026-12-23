@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { decodeBasis, type BasisItem } from "../src/basis.ts";
 import { checkBasisInputs, type CheckInputs } from "../src/inputs.ts";
-import { checkInputsWith, loweredInputs } from "../src/internal/inputs.ts";
 import type { ProgramGraph, Restriction } from "../src/program.ts";
 import { basisHex, type BasisSpec, pair } from "./basis-fixture.ts";
 import { ar, hex, sha, tx, unhex } from "./hand.ts";
@@ -25,9 +24,9 @@ export function verdict(item: string | BasisItem, graph: ProgramGraph): "pass" |
   const r = checkBasisInputs(typeof item === "string" ? fresh(item) : item, graph);
   return r.ok ? "pass" : "fail";
 }
-/** The same check under a private lower instance ceiling. */
-export function checkLowered(item: BasisItem, graph: ProgramGraph, instances: number): CheckInputs {
-  return checkInputsWith(item, graph, loweredInputs({ instances }));
+/** The same check under a lower call-instance ceiling. */
+export function checkLowered(item: BasisItem, graph: ProgramGraph, callInstances: number): CheckInputs {
+  return checkBasisInputs(item, graph, { callInstances });
 }
 /** A successful description, asserted. */
 export function described(item: string | BasisItem, graph: ProgramGraph) {

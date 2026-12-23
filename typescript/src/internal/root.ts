@@ -2,54 +2,15 @@
 
 import { sha256 } from "../assertion.ts";
 import { prefixItems } from "../request.ts";
-import { ExecutionLimit } from "../restricted.ts";
-import { MAX_NODES, MAX_TYPE_LEVELS } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { sizeArgumentPairs, type SizedArguments } from "./value/bytes.ts";
-import { INVOCATION_LIMITS, compareRootBytes } from "./invocation.ts";
+import { compareRootBytes } from "./invocation.ts";
 import {
-  bindRootWith, lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramGraph, type ProgramLimits, type RootHook, type RootLevel, type Site,
+  bindRootIn as bindProgramRoot, type BoundRoot, type ProgramGraph, type RootHook, type RootLevel, type Site,
 } from "./program.ts";
 import { selectionChoices, type Selection } from "./publication.ts";
 import { envelope, headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
 import { hexOf } from "./octets.ts";
-import { lowerLimits } from "./host.ts";
-
-export interface RootLimits {
-  readonly octets: number;
-  readonly arguments: number;
-  readonly pairLevels: number;
-  readonly pairNodes: number;
-  readonly argumentNodes: number;
-  readonly selections: number;
-  readonly publications: number;
-  readonly slots: number;
-  readonly components: number;
-  readonly restrictions: number;
-  readonly pathOrdinals: number;
-  readonly retained: number;
-  readonly cutoffs: number;
-}
-
-export const ROOT_LIMITS: RootLimits = Object.freeze({
-  octets: INVOCATION_LIMITS.octets,
-  arguments: INVOCATION_LIMITS.arguments,
-  pairLevels: MAX_TYPE_LEVELS,
-  pairNodes: MAX_NODES,
-  argumentNodes: INVOCATION_LIMITS.argumentNodes,
-  selections: INVOCATION_LIMITS.selections,
-  publications: INVOCATION_LIMITS.publications,
-  slots: INVOCATION_LIMITS.slots,
-  components: INVOCATION_LIMITS.components,
-  restrictions: INVOCATION_LIMITS.restrictions,
-  pathOrdinals: INVOCATION_LIMITS.pathOrdinals,
-  retained: INVOCATION_LIMITS.retained,
-  cutoffs: INVOCATION_LIMITS.cutoffs,
-});
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredRoot(limits: unknown): RootLimits {
-  return lowerLimits(ROOT_LIMITS, limits);
-}
 
 interface BindingState {
   readonly selection: Selection;
@@ -98,14 +59,13 @@ export type BindRootResult =
   | { readonly ok: true; readonly binding: RootBinding }
   | { readonly ok: false; readonly reason: "invalid-binding"; readonly site: Site };
 
-export function bindRootFor(
+export function bindRootIn(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown,
-  requested: RootLimits, programLimits: ProgramLimits = PROGRAM_LIMITS,
+  budget: Budget = new Budget(),
 ): BindRootResult {
-  const begun = beginRoot(selection, batch, requested);
-  const r = bindRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, begun.hook,
-    programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits));
+  const begun = beginRoot(selection, batch, budget);
+  const r = bindProgramRoot(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, begun.hook, budget);
   if (!r.ok) return r;
   return Object.freeze({ ok: true, binding: r.bound as RootBinding });
 }
@@ -119,8 +79,7 @@ export interface BegunRoot {
   readonly binding: () => RootBinding | null;
 }
 
-export function beginRoot(selection: unknown, batch: unknown, requested: RootLimits): BegunRoot {
-  const limits = loweredRoot(requested);
+export function beginRoot(selection: unknown, batch: unknown, budget: Budget): BegunRoot {
   const chosen = selectionChoices(selection);
   if (typeof batch !== "boolean") throw new TypeError("the batch permission is a Boolean");
   const links = chosen.links;
@@ -130,7 +89,7 @@ export function beginRoot(selection: unknown, batch: unknown, requested: RootLim
     batch, publications,
     emit: (bound: BoundRoot) => {
       if (emitted !== null) throw new Error("a binding emits one root");
-      emitted = emit(bound, selection as Selection, links, batch, limits);
+      emitted = emit(bound, selection as Selection, links, batch, budget);
       return emitted;
     },
   });
@@ -155,15 +114,13 @@ interface Measured {
 
 function emit(
   bound: BoundRoot, selection: Selection, links: readonly { readonly path: readonly bigint[]; readonly ref: Uint8Array }[], batch: boolean,
-  limits: RootLimits,
+  budget: Budget,
 ): RootBinding {
   let total = 0;
   const add = (n: number): void => {
     total += n;
-    if (total > limits.octets) throw new ExecutionLimit(`an authorized root exceeds ${limits.octets} octets`);
+    budget.checkItemOctets(total, "authorized root");
   };
-  let paths = limits.pathOrdinals;
-  let cutoffs = limits.cutoffs;
   const columns = bound.columns;
   const measured = new Map<number, Measured>();
   /** One column measured once: its name bounded by its UTF-16 length before its UTF-8 is measured. */
@@ -172,75 +129,57 @@ function emit(
     if (known !== undefined) return known;
     const col = columns[j]!;
     // UTF-8 never takes fewer octets than UTF-16 code units.
-    if (col.name.length > limits.octets - total) throw new ExecutionLimit(`an authorized root exceeds ${limits.octets} octets`);
+    budget.checkItemOctets(total + col.name.length, "authorized root");
     const items = prefixItems(col.prefix);
     const m: Measured = { name: Buffer.byteLength(col.name, "utf8"), source: items.source, scope: items.scope, cutoffs: items.cutoffs };
     measured.set(j, m);
     return m;
   };
-  const takeCutoffs = (n: number): void => {
-    if (n > cutoffs) throw new ExecutionLimit(`an authorized root exceeds ${limits.cutoffs} cutoffs`);
-    cutoffs -= n;
-  };
-  const takePath = (n: number): void => {
-    if (n > paths) throw new ExecutionLimit(`an authorized root exceeds ${limits.pathOrdinals} path ordinals`);
-    paths -= n;
-  };
   add(ENVELOPE.length + 34);
   // Publications: [path, Ref] in path order.
-  if (links.length > limits.publications) throw new ExecutionLimit(`an authorized root exceeds ${limits.publications} publications`);
+  budget.step(links.length);
   add(headSize(links.length));
   for (const l of links) {
-    takePath(l.path.length);
+    budget.step(l.path.length);
     add(1 + headSize(l.path.length));
     for (const o of l.path) add(integerSize(o));
     add(34);
   }
   // Arguments: one embedded pair per parameter.
-  if (bound.args.length > limits.arguments) throw new ExecutionLimit(`an authorized root exceeds ${limits.arguments} arguments`);
+  budget.step(bound.args.length);
   add(headSize(bound.args.length));
-  const sized: SizedArguments = sizeArgumentPairs(bound.args, total, {
-    levels: limits.pairLevels, pairNodes: limits.pairNodes, nodes: limits.argumentNodes, octets: limits.octets,
-  });
+  const sized: SizedArguments = sizeArgumentPairs(bound.args, total, budget);
   total = sized.total;
-  // Outputs, then candidates, one allowance for both.
-  if (bound.outputs.length > limits.selections) throw new ExecutionLimit(`an authorized root exceeds ${limits.selections} selections`);
+  // Outputs, then candidates.
+  budget.step(bound.outputs.length + bound.candidates.length);
   add(headSize(bound.outputs.length));
   for (const o of bound.outputs) add(headSize(o));
-  if (bound.candidates.length > limits.selections - bound.outputs.length) {
-    throw new ExecutionLimit(`an authorized root exceeds ${limits.selections} selections`);
-  }
   add(headSize(bound.candidates.length));
   for (const o of bound.candidates) add(headSize(o));
   // Level, time and batch.
   add(1 + bound.level.length + (bound.at === null ? 1 : integerSize(bound.at)) + 1);
   // Root slots in declaration order, components in flattened order.
-  if (bound.slots.length > limits.slots) throw new ExecutionLimit(`an authorized root exceeds ${limits.slots} slots`);
+  budget.step(bound.slots.length);
   add(headSize(bound.slots.length));
-  let components = limits.components;
   for (const slot of bound.slots) {
-    if (slot.length > components) throw new ExecutionLimit(`an authorized root exceeds ${limits.components} component appearances`);
-    components -= slot.length;
+    budget.step(slot.length);
     add(headSize(slot.length));
     for (const j of slot) {
       const m = measure(j);
-      takeCutoffs(m.cutoffs);
+      budget.step(m.cutoffs);
       const t = columns[j]!.trust;
       add(1 + stringSize(m.name) + m.source.length + m.scope.length +
         1 + stringSize(t.authority.length) + stringSize(t.choice.length));
     }
   }
   // Changed bindings in call path order, then child slot order.
-  if (bound.changed.length > limits.restrictions) throw new ExecutionLimit(`an authorized root exceeds ${limits.restrictions} restrictions`);
+  budget.step(bound.changed.length);
   add(headSize(bound.changed.length));
-  let retained = limits.retained;
   for (const r of bound.changed) {
-    takePath(r.path.length);
+    budget.step(r.path.length + r.retained.length);
     add(1 + headSize(r.path.length));
     for (const k of r.path) add(headSize(k));
     add(headSize(r.slot));
-    if (r.retained.length > retained) throw new ExecutionLimit(`an authorized root exceeds ${limits.retained} retained entries`);
-    retained -= r.retained.length;
     add(headSize(r.retained.length));
     for (const [i, j, narrowed] of r.retained) {
       if (!narrowed) {
@@ -248,7 +187,7 @@ function emit(
         continue;
       }
       const m = measure(j);
-      takeCutoffs(m.cutoffs);
+      budget.step(m.cutoffs);
       add(1 + headSize(i) + stringSize(m.name) + m.scope.length);
     }
   }
@@ -314,7 +253,7 @@ function emit(
   return constructBinding(Object.freeze({ selection, bytes: out.bytes, digest }));
 }
 
-export function compareRootWith(binding: unknown, identity: unknown): boolean {
+export function compareRootIn(binding: unknown, identity: unknown): boolean {
   const mine = bindingOf(binding).bytes;
   return compareRootBytes(identity, mine);
 }

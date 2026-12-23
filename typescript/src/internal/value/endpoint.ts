@@ -1,8 +1,6 @@
 // Endpoint fields of correction rules from strict reads: spec/alg2/08-discovery.md §4.
 
-import { LIMITS as DEMAND_LIMITS } from "../totals.ts";
-import { ExecutionLimit } from "../../restricted.ts";
-import { MAX_NODES } from "../limits.ts";
+import { Budget } from "../budget.ts";
 import {
   construct, NONE, open, type P, payloadNodes, SCALARS, SET, type Ty, typeNodes, type Value,
 } from "./rep.ts";
@@ -36,7 +34,7 @@ export interface EndpointProjection {
 
 /** One-pass projection of a body or proof union using bounds[i..i+1]. In preview.1 verified proof rows sort by
  * opaque Bytes whose fixed header precedes the 32-octet signer, so signers are consecutive and ascending; a decrease throws TypeError. */
-export function projectEndpoints(index: unknown, union: Value, bounds: readonly number[]): EndpointProjection {
+export function projectEndpoints(index: unknown, union: Value, bounds: readonly number[], budget: Budget = new Budget()): EndpointProjection {
   if (index !== "body" && index !== "proof") throw new TypeError("only a body or proof read supplies endpoint fields");
   const u = open(union);
   if (!typeEqual(index === "body" ? BODY_RESPONSE_TY : PROOF_RESPONSE_TY, u.type)) {
@@ -49,8 +47,7 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
     throw new TypeError("the bounds need at least one entry");
   }
   const k = count - 1;
-  // Even a one-component strict read needs one demand per key. Bound direct calls too.
-  if (k > DEMAND_LIMITS.demands) throw new ExecutionLimit("too many endpoint keys for a strict read");
+  budget.checkKeyColumns(k);
   if (bounds[0] !== 0) throw new TypeError("the bounds must begin at zero");
   let end = 0;
   const values: Value[] = new Array(k);
@@ -140,6 +137,7 @@ export function endpointPair(
   narrow: Value,
   header: EndpointInputs | null,
   signers: EndpointInputs | null,
+  budget: Budget = new Budget(),
 ): { readonly pair: Value; readonly keys: readonly number[] } {
   const shape = openRule(plan).shape;
   const n = open(narrow);
@@ -184,6 +182,6 @@ export function endpointPair(
   }
   Object.freeze(payload);
   const nodes = typeNodes(shape.ty) + payloadNodes(shape.ty, payload);
-  if (nodes > MAX_NODES) throw new ExecutionLimit(`a resolved pair exceeds ${MAX_NODES} expanded nodes`);
+  budget.checkValueNodes(nodes, "resolved pair");
   return { pair: construct(shape.ty, payload), keys: Object.freeze(keys) };
 }

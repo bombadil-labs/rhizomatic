@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { loweredRetain } from "../src/internal/retain.ts";
-import { REPLAY_LIMITS } from "../src/internal/replay.ts";
-import { ROOT_LIMITS } from "../src/internal/root.ts";
 import { decodeReplayItem, replayItemBytes } from "../src/replay.ts";
 import { runBasis } from "../src/produce.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -23,62 +20,41 @@ import { Q_ARG } from "./basis-fixture.ts";
 import { R_PROGRAM, site } from "./produce-fixture.ts";
 import { evaluationHex, TWO_EVALUATION_PUBLISHED, TWO_SPEC, X } from "./replay-fixture.ts";
 import { checkRecord, emptyContext, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
-import { drive, four, lowered, nineSpec, numInputs, numberRecord, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
+import { drive, four, nineSpec, numInputs, numberRecord, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
 
-describe("ceilings of the two new items, fitted and crossed by one", () => {
-  test("evaluation octets: §2's 577 fit, 576 stop before any buffer", () => {
-    const fit = drive(two(), lowered({ octets: 577 }));
+describe("ceilings of the two new items", () => {
+  test("evaluation itemOctets: §2's 577 fit, 576 stop before any buffer", () => {
+    const fit = drive(two(), { itemOctets: 577 });
     assert.ok(fit.r.outcome.ok);
-    assert.throws(() => drive(two(), lowered({ octets: 576 })), { name: ExecutionLimit.name, message: /evaluation exceeds 576 octets/ });
-    checkRecord({ ...drive(two(), REPLAY_LIMITS), seen: [] } as never, { evaluation: TWO_EVALUATION_PUBLISHED });
+    assert.throws(() => drive(two(), { itemOctets: 576 }), ExecutionLimit);
+    checkRecord({ ...drive(two()), seen: [] } as never, { evaluation: TWO_EVALUATION_PUBLISHED });
   });
 
-  test("Replay octets: §1 at 98 fits both items; at 97 stops", () => {
-    assert.ok(drive(p1(), lowered({ octets: 98 })).r.outcome.ok);
-    assert.throws(() => drive(p1(), lowered({ octets: 97 })), ExecutionLimit);
+  test("Replay itemOctets: §1 passes by default and stops at 97", () => {
+    assert.ok(drive(p1()).r.outcome.ok);
+    assert.throws(() => drive(p1(), { itemOctets: 97 }), ExecutionLimit);
   });
 
-  test("revisions: §9's two names fit at 2 and stop at 1", () => {
-    assert.ok(drive(four(), lowered({ revisions: 2 })).r.outcome.ok);
-    assert.throws(() => drive(four(), lowered({ revisions: 1 })), /revisions/);
-  });
-
-  test("requests: two fit, one stops", () => {
-    assert.ok(drive(four(), lowered({ requests: 2 })).r.outcome.ok);
-    assert.throws(() => drive(four(), lowered({ requests: 1 })), /requests/);
-  });
-
-  test("authorities: two per request fit, one stops; four in total fit, three stop", () => {
-    assert.ok(drive(four(), lowered({ authorities: 2 })).r.outcome.ok);
-    assert.throws(() => drive(four(), lowered({ authorities: 1 })), /authorities/);
-    assert.ok(drive(four(), lowered({ authorityAppearances: 4 })).r.outcome.ok);
-    assert.throws(() => drive(four(), lowered({ authorityAppearances: 3 })), /authority appearances/);
-  });
-
-  test("authentications: six appearances fit at four distinct proofs; three stop", () => {
-    assert.ok(drive(four(), lowered({ authentications: 4 })).r.outcome.ok);
-    assert.throws(() => drive(four(), lowered({ authentications: 3 })), /authentications/);
-  });
-
-  test("key nodes across keys: §9's two keys fit at 8, stop at 7", () => {
+  test("lowered steps and runNodes stop four()", () => {
     assert.ok(decodeReplayItem("evaluation", unhex(evaluationHex(nineSpec("z,aa", true, [X], [X2])))).ok);
-    assert.ok(drive(four(), lowered({ keyNodes: 8 })).r.outcome.ok);
-    assert.throws(() => drive(four(), lowered({ keyNodes: 7 })), { name: ExecutionLimit.name, message: /evaluation key aggregate exceeds 7/ });
+    assert.ok(drive(four()).r.outcome.ok);
+    assert.throws(() => drive(four(), { steps: 3 }), ExecutionLimit);
+    assert.throws(() => drive(four(), { runNodes: 5 }), ExecutionLimit);
   });
 });
 
-describe("one fresh fraction budget for the context and every key", () => {
-  test("by hand: Number 2 in the key costs 1 × 1; 2^8176 / (2^8192 + 1) costs 1,023 × 1,025: exactly 1,048,576 together", () => {
+describe("one arithmetic budget for the context and every key", () => {
+  test("by hand: Number 2 in the key costs 1 × 1; 2^8176 / (2^8192 + 1) costs 1,023 × 1,025: 1,048,576 together", () => {
     assert.equal(1 + 1023 * 1025, 1_048_576);
     const exact = numberRecord(1n << 8176n, (1n << 8192n) + 1n);
     const p = retain(numInputs(() => exact));
     assert.ok(p.r.outcome.ok, site(p.r.outcome as never));
     assert.ok(decodeReplayItem("evaluation", replayItemBytes(replayRecordEvaluation(p.r.record!))).ok);
   });
-  test("one unit more: 1,024 × 1,024 in the context with the key's 1 stops; alone in p1 it fits", () => {
+  test("lowered arithmetic stops over-budget context + key; alone in p1 it fits", () => {
     const over = numberRecord(1n << 8184n, (1n << 8184n) + 1n);
-    assert.throws(() => retain(numInputs(() => over)), /fraction/);
-    const alone = retain({ ...p1(), context: () => over });
+    assert.throws(() => drive(numInputs(() => over), { arithmetic: 1_048_576 }), ExecutionLimit);
+    const alone = drive({ ...p1(), context: () => over }, { arithmetic: 1_048_576 });
     assert.ok(alone.r.outcome.ok);
   });
 });
@@ -156,7 +132,7 @@ describe("host boundaries", () => {
     assert.equal(p.r.record, null);
   });
 
-  test("a root crossing stops before any route is read; a route exception propagates by identity; a refusal beats zero allowances", () => {
+  test("a root crossing stops before any route is read; a route exception propagates by identity", () => {
     const armed: string[] = [];
     const quietTable = (log: unknown[]) => rColumn("L")(log).map((c) => new Proxy(c, {
       get(t, k) {
@@ -164,14 +140,11 @@ describe("host boundaries", () => {
         return Reflect.get(t, k);
       },
     }));
-    assert.throws(() => drive({ ...two(), table: quietTable }, REPLAY_LIMITS, { ...ROOT_LIMITS, octets: 100 }), ExecutionLimit);
+    assert.throws(() => drive({ ...two(), table: quietTable }, { itemOctets: 100 }), ExecutionLimit);
     assert.deepEqual(armed, []);
     const boom = new Error("boom");
     const throwing = (log: unknown[]) => rColumn("L")(log).map((c) => ({ ...c, pins: () => { throw boom; } }));
     assert.throws(() => retain({ ...two(), table: throwing }), (e) => e === boom);
-    const zero = lowered({ octets: 0, revisions: 0, requests: 0, authorities: 0, authorityAppearances: 0, authentications: 0, keyNodes: 0 });
-    const refused = drive(rInputs(rColumn("L", { cProofs: [] })), zero);
-    assert.equal(site(refused.r.outcome as never), `incomplete [["instructions",0]]`);
   });
 
   test("changing inputs: the arguments, labels and column bytes the caller changes during the run never reach the items", () => {
@@ -218,13 +191,11 @@ describe("host boundaries", () => {
     assert.equal(replayRecordEntry(rec, 0).demand.coverage, replayRecordEntry(rec, 0).demand.coverage, "sealed handles are shared");
   });
 
-  test("no caller constructs a record or raises a ceiling", () => {
+  test("no caller constructs a record or passes invalid limits", () => {
     assert.throws(() => new (ReplayRecord as unknown as new (t: symbol, s: unknown) => unknown)(Symbol("replay record"), {}), TypeError);
-    assert.throws(() => loweredRetain({ ...REPLAY_LIMITS, octets: REPLAY_LIMITS.octets + 1 }), TypeError);
-    assert.throws(() => drive(two(), { ...REPLAY_LIMITS, requests: 2048 }), TypeError);
-    // A raised ceiling is refused before any callback.
+    assert.throws(() => drive(two(), { itemOctets: -1 }), TypeError);
     let asked = 0;
-    assert.throws(() => drive({ ...two(), decide: () => (asked++, true) }, { ...REPLAY_LIMITS, requests: 2048 }), TypeError);
+    assert.throws(() => drive({ ...two(), decide: () => (asked++, true) }, { steps: -1 }), TypeError);
     assert.equal(asked, 0);
   });
 

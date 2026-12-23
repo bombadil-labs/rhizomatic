@@ -1,13 +1,12 @@
 // Provenance links from correction rule checks to items: spec/alg2/08-discovery.md §§3–4.
 
-import { RULE_LIMITS } from "../limits.ts";
+import { Budget, freshBudget, type Limits, type ResolvedLimits } from "../budget.ts";
 import { open, type P } from "./rep.ts";
-import { MAX_CONVERSION_OCTETS, type RunBudget } from "./budget.ts";
 import { isPosition } from "./inspect.ts";
 import { EXISTS_SITE, MATCHING_SITE, type Node, POINTER_SITE, SITE_KINDS } from "./plan.ts";
 import { evaluate, type Traced } from "./evaluate.ts";
 import { inspectionOf, type ItemInspection } from "./item.ts";
-import { ruleBudget, type RuleLimits, type RulePlan } from "./rule.ts";
+import type { RulePlan } from "./rule.ts";
 import { openSource } from "./source.ts";
 import {
   type CorrelateFound, type ExistsFound, type Judged, openJudgment, type RuleJudgment,
@@ -33,25 +32,15 @@ export interface RuleView {
   readonly instruction: number | null;
 }
 
-export function ruleInspectionBudget(limits: unknown): RunBudget {
-  return ruleBudget(limits);
-}
-
-/** A fresh copy of a checked allowance for one preparation, with fresh conversion octets. */
-const freshRuleBudget = (b: RunBudget): RunBudget => ({
-  steps: b.steps, components: b.components, units: b.units, ceiling: b.ceiling, octets: MAX_CONVERSION_OCTETS,
-  comparisonOctets: b.comparisonOctets,
-});
-
-export function ruleTestRoot(v: RuleView, test: unknown, limits: RunBudget): ItemInspection<"rule"> {
+export function ruleTestRoot(v: RuleView, test: unknown, limits: ResolvedLimits): ItemInspection<"rule"> {
   const plan = v.plan;
   if (!isPosition(test) || test >= plan.roots.length) throw new RangeError("no test at that position");
   const matches: boolean[] = [];
   for (let k = plan.base[test]!; k < plan.base[test + 1]!; k += 1) matches.push(v.hits[k]!.length > 0);
   const root = plan.roots[test]!;
-  const budget = freshRuleBudget(limits);
+  const budget = new Budget(limits);
   const trace = new Map<Node, Traced>();
-  evaluate({ row: v.pair, params: v.params, locals: [], budget, arithmetic: budget, matches, trace }, root);
+  evaluate({ row: v.pair, params: v.params, locals: [], budget, matches, trace }, root);
   return inspectionOf("rule", "test", test, null, null, placeOf(v), root, trace, Object.freeze({
     test, site: null, form: null, coordinates: Object.freeze([]), correction: v.correction, pair: v.pairPosition,
   }));
@@ -67,7 +56,7 @@ const RULE_ARITY: Readonly<Record<RuleRoot, readonly number[]>> = Object.freeze(
 });
 
 export function ruleSiteRoot(
-  v: RuleView, test: unknown, site: unknown, root: unknown, coordinates: unknown, limits: RunBudget,
+  v: RuleView, test: unknown, site: unknown, root: unknown, coordinates: unknown, limits: ResolvedLimits,
 ): ItemInspection<"rule"> | null {
   const plan = v.plan;
   if (!isPosition(test) || test >= plan.roots.length) throw new RangeError("no test at that position");
@@ -139,9 +128,9 @@ export function ruleSiteRoot(
     row = Object.freeze<P[]>([found!.index.rows[j]!, v.sources![i]!, v.pair]);
     node = x.predicate;
   }
-  const budget = freshRuleBudget(limits);
+  const budget = new Budget(limits);
   const trace = new Map<Node, Traced>();
-  evaluate({ row, params: v.params, locals: [], budget, arithmetic: budget, trace }, node);
+  evaluate({ row, params: v.params, locals: [], budget, trace }, node);
   return inspectionOf("rule", root, test, null, null, placeOf(v), node, trace, Object.freeze({
     test, site, form: SITE_KINDS[x.kind]!, coordinates: Object.freeze(coords), correction: v.correction, pair: v.pairPosition,
   }));
@@ -158,16 +147,16 @@ function judgmentView(j: Judged): RuleView {
 }
 
 export function judgmentTestItems(
-  judgment: RuleJudgment, test: number, limits: RuleLimits = RULE_LIMITS,
+  judgment: RuleJudgment, test: number, limits?: Limits,
 ): ItemInspection<"rule"> {
   const j = openJudgment(judgment);
-  return ruleTestRoot(judgmentView(j), test, ruleInspectionBudget(limits));
+  return ruleTestRoot(judgmentView(j), test, freshBudget(limits).limits);
 }
 
 export function judgmentSiteItems(
   judgment: RuleJudgment, test: number, site: number, root: RuleRoot, coordinates: readonly number[],
-  limits: RuleLimits = RULE_LIMITS,
+  limits?: Limits,
 ): ItemInspection<"rule"> | null {
   const j = openJudgment(judgment);
-  return ruleSiteRoot(judgmentView(j), test, site, root, coordinates, ruleInspectionBudget(limits));
+  return ruleSiteRoot(judgmentView(j), test, site, root, coordinates, freshBudget(limits).limits);
 }

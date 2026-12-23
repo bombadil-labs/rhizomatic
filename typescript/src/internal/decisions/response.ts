@@ -2,7 +2,7 @@
 
 import { isRequest, type Request } from "../../request.ts";
 import type { Value } from "../../value.ts";
-import { freshFractionBudget, type FractionBudget } from "../fractions.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { type Answer, implied } from "../implied.ts";
 import {
   check, decodeCandidates, type Outcome as ResponseOutcome, snapshotResponse,
@@ -78,8 +78,9 @@ export function checkResponse(
   coverage: Coverage,
   response: Uint8Array | null,
   candidates: readonly Uint8Array[],
+  limits?: Limits,
 ): ResponseResult {
-  const outcome = runResponse(request, coverage, response, candidates, null, freshFractionBudget());
+  const outcome = runResponse(request, coverage, response, candidates, null, freshBudget(limits));
   if (outcome.kind !== "checked") return { ok: false, reason: outcome.kind };
   return { ok: true, response: constructResponse(outcome.state) };
 }
@@ -133,14 +134,13 @@ export function runResponse(
   response: Uint8Array | null,
   candidates: readonly Uint8Array[],
   label: ((ref: Uint8Array) => Uint8Array) | null,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): ResponseOutcome {
-  // Handles first: the private brands, before any caller field is read.
   if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
   if (!isCoverage(coverage)) throw new TypeError("the coverage must be a Coverage from decideCoverage");
-  const { input, copies } = snapshotResponse(response, () => candidates, null);
-  const accepted = decodeCandidates(copies, fractions);
-  return check(request, coverage, inspectCoverage(coverage), input, accepted, label, fractions);
+  const { input, copies } = snapshotResponse(response, () => candidates, budget);
+  const accepted = decodeCandidates(copies, budget);
+  return check(request, coverage, inspectCoverage(coverage), input, accepted, label, budget);
 }
 
 /** The row count of a checked strict Position's response. */

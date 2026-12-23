@@ -1,31 +1,21 @@
 // Checking whether the recipient authorized the same question as a prior report: spec/alg2/15-replay.md §4 steps 1–2.
 
 import { basisDigest, isBasis, type BasisItem } from "./basis.ts";
+import { Budget } from "./budget.ts";
 import { identityDigest, identityKind, isInvocationIdentity, type InvocationIdentity } from "./invocation.ts";
 import {
   evaluationContext, evaluationInvocation, evaluationQuestion, evaluationRequests, evaluationRevision, evaluationRevisions, isReplayItem, replayBasis,
   replayEvaluation, replayItemDigest, replayItemKind, type ReplayItem,
 } from "./replay.ts";
 import { boundColumns, orderNames } from "./retain.ts";
-import { compareRootWith, loweredRoot, type RootBinding, type RootLimits } from "./root.ts";
-import { lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramLimits } from "./program.ts";
-import { prefixRevision, sizeKeyQuestion, type Request } from "../request.ts";
-import { ExecutionLimit } from "../restricted.ts";
+import { compareRootIn, type RootBinding } from "./root.ts";
+import type { BoundRoot } from "./program.ts";
+import { prefixRevision, type Request } from "../request.ts";
+import { sizeKeyQuestion } from "./request.ts";
 import { isRecordValue, isValue, type Value } from "../value.ts";
 import { sameCanonical } from "./value/row-match.ts";
 import { compareOctets, sameOctets, suppliedView } from "./octets.ts";
-import { lowerLimits, position } from "./host.ts";
-
-export interface QuestionLimits {
-  readonly questions: number;
-}
-
-export const QUESTION_LIMITS: QuestionLimits = Object.freeze({ questions: 16_777_216 });
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredQuestion(limits: unknown): QuestionLimits {
-  return lowerLimits(QUESTION_LIMITS, limits);
-}
+import { position } from "./host.ts";
 
 interface DescriptionState {
   readonly replay: ReplayItem;
@@ -96,9 +86,7 @@ export const NEGATIVE: MatchQuestionResult = Object.freeze({ ok: false });
 
 /** What the checks before binding established, for the driver alone. */
 export interface Begun {
-  readonly limits: QuestionLimits;
-  readonly rootLimits: RootLimits;
-  readonly programLimits: ProgramLimits;
+  readonly budget: Budget;
   readonly replay: ReplayItem;
   readonly evaluation: ReplayItem;
   readonly basis: BasisItem;
@@ -106,12 +94,9 @@ export interface Begun {
 }
 
 export function beginQuestion(
-  requested: unknown, rootLimits: unknown, programLimits: unknown,
+  budget: Budget,
   expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown, context: unknown,
 ): Begun | null {
-  const limits = loweredQuestion(requested);
-  const rl = loweredRoot(rootLimits);
-  const pl = programLimits === PROGRAM_LIMITS ? PROGRAM_LIMITS : lowered(programLimits);
   const want = suppliedView(expected, "an expected Replay digest");
   if (want.length !== 32) throw new TypeError("an expected Replay digest has exactly 32 octets");
   const digest = new Uint8Array(want);
@@ -127,14 +112,14 @@ export function beginQuestion(
   // Step 3: the received context, already bounded, against the recipient's, type then payload.
   if (!sameCanonical(evaluationContext(evaluation), context as Value)) return null;
   return Object.freeze({
-    limits, rootLimits: rl, programLimits: pl,
+    budget,
     replay, evaluation, basis, invocation,
   });
 }
 
 export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBinding): MatchQuestionResult {
   // Step 4: the genuine root against the received one, even when the digests agree.
-  if (!compareRootWith(binding, begun.invocation)) return NEGATIVE;
+  if (!compareRootIn(binding, begun.invocation)) return NEGATIVE;
 
   const ev = begun.evaluation;
   const used = boundColumns(bound.columns.length, bound.slots, bound.changed);
@@ -156,14 +141,13 @@ export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBind
   const requestRevisions = new Int32Array(m);
   const requestColumns = new Int32Array(m);
   const questions: Request[] = [];
-  let room = begun.limits.questions;
   for (let p = 0; p < m; p += 1) {
     const e = evaluationQuestion(ev, p);
     const j = columns[e.revision]!;
-    const sized = sizeKeyQuestion(bound.columns[j]!.prefix, e.index, e.key);
+    const sized = sizeKeyQuestion(bound.columns[j]!.prefix, e.index, e.key, begun.budget);
     if (sized === null) throw new Error("a recorded key has none of its index's schemas");
-    if (sized.octets > room) throw new ExecutionLimit(`the recorded questions exceed ${begun.limits.questions} octets`);
-    room -= sized.octets;
+    begun.budget.checkItemOctets(sized.octets, "recorded question");
+    begun.budget.spendOutputOctets(sized.octets, "recorded questions");
     questions.push(sized.build());
     requestRevisions[p] = e.revision;
     requestColumns[p] = j;

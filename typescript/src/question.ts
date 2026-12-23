@@ -1,6 +1,7 @@
 // Checking whether the recipient authorized the same question as a prior report: spec/alg2/15-replay.md §4 steps 1–2.
 
-import { matchQuestionFor } from "./internal/calls.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
+import { matchQuestionIn } from "./internal/calls.ts";
 import type { MatchQuestionResult } from "./internal/question.ts";
 import type { BasisItem } from "./basis.ts";
 import type { InvocationIdentity } from "./invocation.ts";
@@ -11,8 +12,8 @@ import type { RootColumn } from "./root.ts";
 import type { Value } from "./value.ts";
 
 export {
-  isReplayQuestion, QUESTION_LIMITS, questionBasis, questionEvaluation, questionInvocation, questionReplay, questionRequest, questionRequests,
-  questionRevisionColumn, questionRevisions, questionRoot, ReplayQuestion, type MatchQuestionResult, type QuestionLimits,
+  isReplayQuestion, questionBasis, questionEvaluation, questionInvocation, questionReplay, questionRequest, questionRequests,
+  questionRevisionColumn, questionRevisions, questionRoot, ReplayQuestion, type MatchQuestionResult,
 } from "./internal/question.ts";
 
 export function matchReplayQuestion(
@@ -33,7 +34,8 @@ export function matchReplayQuestion(
   restrictions: readonly Restriction[],
   decide: (decision: Decision) => boolean | undefined,
   context: Value,
+  limits?: Limits,
 ): MatchQuestionResult {
-  return matchQuestionFor(expected, replay, evaluation, basis, invocation, selection, args, answers, candidates, level, batch, clock, table,
-    assignments, restrictions, decide, context);
+  return matchQuestionIn(expected, replay, evaluation, basis, invocation, selection, args, answers, candidates, level, batch, clock, table,
+    assignments, restrictions, decide, context, freshBudget(limits));
 }

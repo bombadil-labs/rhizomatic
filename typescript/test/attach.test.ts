@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedOperation, checkExpression, checkOperation, compareValues, encodeValue, inspectValue, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, OperationRun, operationType, runExpression, runOperation, type Binding, type ParameterDeclaration,
+  CheckedOperation, checkExpression, checkOperation, compareValues, encodeValue, inspectValue, OperationRun, operationType, runExpression, runOperation, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex } from "./hand.ts";
 import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
@@ -537,19 +537,19 @@ describe("evaluation order and shared allowances", () => {
   });
 
   test("every left key runs before any right key; a bad binding wins with zero executions", () => {
-    // y/1 against 1/y for y = 2^8192: the comparison exceeds the Number guard.
+    // y/1 against 1/y for y = 2^8192: the comparison exceeds the lowered arithmetic limit.
     const y = 1n << 8192n;
     const E2 = bin("eq", lit(make(num, N(y))), lit(make(num, N(1n, y))));
     const op = checkedOp(attachOf("A", "B", E2, ["not", E2]), II);
-    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)]], { arithmetic: 1_048_576 }), ExecutionLimit);
     // eq and two literals.
-    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(1)]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(1)]], { arithmetic: 1_048_576 }), ExecutionLimit);
     // not, eq and two literals.
     invalidOperationBinding(op, [["A", ids(1)]], "missing right");
     invalidOperationBinding(op, [["A", ids(1)], ["B", make(set(record(["id", num])), [])]], "wrong right");
   });
 
-  test("512 rows per side spend exactly the executed allowance; one more row stops", () => {
+  test("512 rows per side fit; one more row stops under lowered steps", () => {
     // Tuple + row + two full trees of 511 occurrences = 1,024 per key.
     const tree = doubled(lit(TRUE), 8);
     const k = ["tuple", [row, tree, tree]];
@@ -558,7 +558,7 @@ describe("evaluation order and shared allowances", () => {
     const r = opRan(op, args);
     assert.equal(r.resultSize, 512);
     for (const [left, right] of [[512, 513], [513, 512]] as const) {
-      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]]), ExecutionLimit);
+      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]], { steps: 1_048_576 }), ExecutionLimit);
     }
     assert.equal(opRan(op, args).resultSize, 512);
   });
@@ -570,7 +570,7 @@ describe("evaluation order and shared allowances", () => {
     ambiguous(checkedOp(attachOf("A", "B", param("k"), param("k")), decls), args, undefined);
     // Sort one comparison, group one, one lookup: three comparisons of 1 + 1,023 components.
     report(t, "first lookup ambiguous");
-    assert.throws(() => runOperation(checkedOp(joinOf("A", "B", param("k"), param("k")), decls), args), ExecutionLimit);
+    assert.throws(() => runOperation(checkedOp(joinOf("A", "B", param("k"), param("k")), decls), args, { steps: 1_048_576 }), ExecutionLimit);
   });
 
   test("grouping can stop before any lookup, even when no left row requests a key", () => {
@@ -578,8 +578,7 @@ describe("evaluation order and shared allowances", () => {
     const op = checkedOp(attachOf("A", "B", param("k"), param("k")), decls);
     const k = make(list(bool), flagList(32_767));
     // Sorting 16 equal keys costs 8 comparisons per level for four levels.
-    // At 32,768 components each, comparison 33 stops as grouping begins.
-    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(16)], ["k", k]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(16)], ["k", k]], { steps: 1_048_576 }), ExecutionLimit);
   });
 
   test("a limit reached during the lookup that would be ambiguous still stops", (t) => {
@@ -588,7 +587,7 @@ describe("evaluation order and shared allowances", () => {
     const op = checkedOp(attachOf("A", "B", ["if", burn, param("k"), param("k")], param("k")), decls);
     const args = (right: number): Binding[] => [["A", ids(1)], ["B", ids(right)], ["k", make(list(bool), flagList(32_767))],
       ["p", make(list(bool), flagList(1919))], ["q", make(list(bool), flagList(1919))]];
-    assert.throws(() => runOperation(op, args(2)), ExecutionLimit);
+    assert.throws(() => runOperation(op, args(2), { steps: 1_048_576 }), ExecutionLimit);
     // 512 equalities in the left key, then sort, group and the lookup.
     report(t, "stopped in the ambiguous lookup");
     // One right row needs no sort or group comparison, so its lookup fits.
@@ -597,37 +596,35 @@ describe("evaluation order and shared allowances", () => {
 });
 
 describe("the size bound", () => {
-  // Constant keys. Result type with {id Time} on the left and {flags List(Bool)} on the right:
-  // Set, record, 2, Option, 3 = 8. Nine nodes precede the rows. A flags row with f flags has
-  // f + 2 payload nodes; an id row has 2.
   const IF: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(flagRow)]];
   const FI: ParameterDeclaration[] = [["A", "relation", set(flagRow)], ["B", "relation", set(idRow)]];
   const idsLeft = checkedOp(attachOf("A", "B", lit(TRUE), lit(TRUE)), IF);
   const flagsLeft = checkedOp(attachOf("A", "B", lit(TRUE), lit(TRUE)), FI);
+  const NODE_CAP = { valueNodes: 65_536 };
 
-  test("one id and one flags row: 65,521 flags fit exactly; one more stops with none formed", (t) => {
+  test("one id and one flags row: 65,521 flags fit; one more stops under lowered valueNodes", (t) => {
     assert.equal(typeNodeCount(operationType(idsLeft)), 8);
     // 9 + (2 + 2 + (f + 2)) = f + 15.
     const r = opRan(idsLeft, [["A", ids(1)], ["B", flagRows(65_521)]]);
     assert.equal(r.resultNodes, 65_536);
     report(t, "65,521 flags", r);
-    assert.throws(() => runOperation(idsLeft, [["A", ids(1)], ["B", flagRows(65_522)]]), ExecutionLimit);
+    assert.throws(() => runOperation(idsLeft, [["A", ids(1)], ["B", flagRows(65_522)]], NODE_CAP), ExecutionLimit);
   });
 
-  test("two ids sharing one flags row: 32,757 fit; 32,758 stop", () => {
+  test("two ids sharing one flags row: 32,757 fit; 32,758 stop under lowered valueNodes", () => {
     // 9 + 2 × (6 + f) = 2f + 21.
     const r = opRan(idsLeft, [["A", ids(2)], ["B", flagRows(32_757)]]);
     assert.equal(r.resultNodes, 65_535);
     assert.deepEqual(rights(r), [0, 0]);
-    assert.throws(() => runOperation(idsLeft, [["A", ids(2)], ["B", flagRows(32_758)]]), ExecutionLimit);
+    assert.throws(() => runOperation(idsLeft, [["A", ids(2)], ["B", flagRows(32_758)]], NODE_CAP), ExecutionLimit);
   });
 
-  test("swapped, with no id rows: a missed flags row fits at 65,523 flags and stops at 65,524", () => {
+  test("swapped, with no id rows: a missed flags row fits at 65,523 flags and stops at 65,524 under lowered valueNodes", () => {
     // Set, record, 3, Option, 2 = 8 type nodes, one Set node, and the miss 2 + (f + 2).
     const r = opRan(flagsLeft, [["A", flagRows(65_523)], ["B", ids(0)]]);
     assert.equal(r.resultNodes, 65_536);
     assert.deepEqual(rights(r), [null]);
-    assert.throws(() => runOperation(flagsLeft, [["A", flagRows(65_524)], ["B", ids(0)]]), ExecutionLimit);
+    assert.throws(() => runOperation(flagsLeft, [["A", flagRows(65_524)], ["B", ids(0)]], NODE_CAP), ExecutionLimit);
   });
 
   test("reuse keeps the sizes of the result, its rows and Option values", () => {
@@ -641,9 +638,9 @@ describe("the size bound", () => {
     assert.ok(wrap.ok);
     assert.ok(runExpression(wrap.expression, undefined, [["s", r.result]]).ok);
     assert.ok(runExpression(wrap.expression, undefined, [["s", rebuilt]]).ok);
-    // The exact fit cannot be wrapped.
+    // The exact fit cannot be wrapped under the lowered limit.
     const full = opRan(idsLeft, [["A", ids(1)], ["B", flagRows(65_521)]]);
-    assert.throws(() => runExpression(wrap.expression, undefined, [["s", full.result]]), ExecutionLimit);
+    assert.throws(() => runExpression(wrap.expression, undefined, [["s", full.result]], NODE_CAP), ExecutionLimit);
     // The Option value alone, through a projection: Set, record, Option, 3 type nodes = 6, and
     // 1 + (1 + 1 + 65,521) payload nodes = 65,530 nodes.
     const right = opRan(checkedOp(project("J", rec(["right", field(row, "right")])), [["J", "relation", resultTy]]), [["J", full.result]]);
@@ -657,7 +654,6 @@ describe("the size bound", () => {
     const rebuiltRow = make(missRow, [["left", [["flags", flagList(65_515)]]], ["right", none]]);
     assert.ok(runExpression(wrapRow.expression, undefined, [["x", miss.resultRow(0)]]).ok);
     assert.ok(runExpression(wrapRow.expression, undefined, [["x", rebuiltRow]]).ok);
-    // Type: Option, record, 3, Option, 2 = 8. Payload: Some, record, 65,517, None = 65,520.
   });
 
   test("a large singleton requested twice, then an ambiguous key: ambiguous with none formed", () => {
@@ -673,8 +669,8 @@ describe("the size bound", () => {
       [["flags", flagList(1)], ["k", B(true)]],
     ]);
     ambiguous(op, [["A", lefts(3)], ["B", flagged]], "the last request is ambiguous");
-    // The first two attachments alone exceed the bound: 11 + 2 × (2 + 3 + 33,003) = 66,027.
-    assert.throws(() => runOperation(op, [["A", lefts(2)], ["B", flagged]]), ExecutionLimit);
+    // The first two attachments alone exceed the lowered bound.
+    assert.throws(() => runOperation(op, [["A", lefts(2)], ["B", flagged]], NODE_CAP), ExecutionLimit);
   });
 });
 
@@ -682,6 +678,7 @@ describe("result types at their limits", () => {
   const nested = (d: number): Ty => (d === 2 ? record(["v", bool]) : record(["v", nested(d - 1)]));
   const AB = (l: number, r: number): ParameterDeclaration[] => [["A", "relation", set(nested(l))], ["B", "relation", set(nested(r))]];
   const constant = attachOf("A", "B", lit(TRUE), lit(TRUE));
+  const NODE_CAP = { valueNodes: 65_536 };
 
   test("empty inputs with row depths 126 and 125 fit; one more level on either side stops at check", () => {
     const op = checkedOp(constant, AB(126, 125));
@@ -696,27 +693,24 @@ describe("result types at their limits", () => {
   const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));
   const boolRow = (n: number) => Array.from({ length: n }, () => B(true));
 
-  test("a self attachment of tuples of 32,765 Bools: type and Set node reach 65,536; one more Bool stops", () => {
+  test("a self attachment of tuples of 32,765 Bools: type and Set node reach 65,536; one more Bool stops under lowered valueNodes", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(bools(32_765))]];
     const op = checkedOp(attachOf("A", "A", lit(TRUE), lit(TRUE)), decls);
-    // One declaration: Set, tuple and 32,765 Bools.
-    // Set, record, tuple 32,766, Option, tuple 32,766.
     assert.equal(typeNodeCount(operationType(op)), 65_535);
     const r = opRan(op, [["A", make(set(bools(32_765)), [])]]);
     assert.equal(r.resultNodes, 65_536);
-    assert.throws(() => checkOperation(attachOf("A", "A", lit(TRUE), lit(TRUE)), [["A", "relation", set(bools(32_766))]]),
+    assert.throws(() => checkOperation(attachOf("A", "A", lit(TRUE), lit(TRUE)), [["A", "relation", set(bools(32_766))]], NODE_CAP),
       ExecutionLimit);
   });
 
-  test("widths 32,765 and 32,766: the type alone fits; the run stops before any key", () => {
+  test("widths 32,765 and 32,766: the type alone fits; the run stops before any key under lowered valueNodes", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(bools(32_765))], ["B", "relation", set(bools(32_766))]];
     const op = checkedOp(constant, decls);
     assert.equal(typeNodeCount(operationType(op)), 65_536);
     invalidOperationBinding(op, [["A", make(set(bools(32_765)), [])]], "omitted B");
-    // The singleton inputs: 32,767 + 32,767 = 65,534 and 32,768 + 32,768 = 65,536 nodes.
     const a = make(set(bools(32_765)), [boolRow(32_765)]);
     const b = make(set(bools(32_766)), [boolRow(32_766)]);
-    assert.throws(() => runOperation(op, [["A", a], ["B", b]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", a], ["B", b]], NODE_CAP), ExecutionLimit);
   });
 });
 

@@ -1,6 +1,7 @@
 // Portable comparisons of declared support: spec/alg2/10-observations.md §4 and 12-result-bytes.md §§3–4.
 
-import { compareSupportWith, decodeSupportWith, SUPPORT_LIMITS, type DecodeSupport, type SupportReport, type SupportSideInput } from "./internal/support.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
+import { compareSupportIn, decodeSupportIn, type DecodeSupport, type SupportReport, type SupportSideInput } from "./internal/support.ts";
 
 export {
   isSupportReport, SUPPORT_CHANGES, supportBytes, supportChange, supportDigest, supportLength, supportOutcome, SupportReport, supportSide, supportTypes,
@@ -8,10 +9,10 @@ export {
   type SupportSideInput,
 } from "./internal/support.ts";
 
-export function compareSupport(before: SupportSideInput, after: SupportSideInput): SupportReport {
-  return compareSupportWith(before, after, SUPPORT_LIMITS);
+export function compareSupport(before: SupportSideInput, after: SupportSideInput, limits?: Limits): SupportReport {
+  return compareSupportIn(before, after, freshBudget(limits));
 }
 
-export function decodeSupport(bytes: Uint8Array, expected?: Uint8Array): DecodeSupport {
-  return decodeSupportWith(bytes, expected, SUPPORT_LIMITS);
+export function decodeSupport(bytes: Uint8Array, expected?: Uint8Array, limits?: Limits): DecodeSupport {
+  return decodeSupportIn(bytes, expected, freshBudget(limits));
 }

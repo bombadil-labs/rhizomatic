@@ -4,8 +4,10 @@ import { decodeInvocation } from "../src/invocation.ts";
 import { observationForm } from "../src/observation.ts";
 import { runDecision, runObserved, type Decision } from "../src/program.ts";
 import { rootBindingBytes } from "../src/root.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import { compareCall, traceBytes, traceEntries, traceRoot, type RunCallsResult } from "../src/calls.ts";
-import { runCallsFor } from "../src/internal/calls.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runCallsIn } from "../src/internal/calls.ts";
 import {
   arm, catalogStore, clean, ctxColumn, decider, derive, directSelection, ECHO16, hex, KEYS, PAIR, PAIR_EMPTY, PAIR_X, runPairCase, SCAN, sha, unhex,
   type Logged, type State,
@@ -37,7 +39,7 @@ describe("probes: binding and the execution decision", () => {
     assert.equal(denied.r.diagnostic, null);
   });
   test("probe inspection keeps publications, batch and recordCalls", () => {
-    const r = runCallsFor(selectionOf(hex(H), [hex(P)], [choiceOf([0n], BODY.KP, PIN.P)]), [["r", pairValue(R_ARG)]], ["keep"], [], "replay", true, null,
+    const r = runCallsIn(selectionOf(hex(H), [hex(P)], [choiceOf([0n], BODY.KP, PIN.P)]), [["r", pairValue(R_ARG)]], ["keep"], [], "replay", true, null,
       [], [], [], () => true);
     assert.ok(r.outcome.ok);
     const d = runDecision(r.outcome.run, 0);
@@ -54,7 +56,7 @@ describe("probes: binding and the execution decision", () => {
     assert.deepEqual(r.log, []);
   });
   test("probe restriction order: Window's root is the same for restrictions given and reversed", () => {
-    const run = (rs: typeof RESTRICT) => runCallsFor(selectionOf(WINDOW, [PARENT, COMPARE]), ARGS(), ["original", "limited"], [], "replay", false, null,
+    const run = (rs: typeof RESTRICT) => runCallsIn(selectionOf(WINDOW, [PARENT, COMPARE]), ARGS(), ["original", "limited"], [], "replay", false, null,
       fiveTable(five(), []), WINDOW_BIND, rs, () => true);
     const a = run(RESTRICT);
     const b = run(RESTRICT.slice().reverse());
@@ -87,7 +89,7 @@ describe("probes: what is recorded", () => {
       instructions: [decl.ins("a", call("c", [arg("r", "relation", opd("r"))], [], ["o"])), decl.ins("b", call("c", [arg("r", "relation", opd("r"))], [], ["o"]))],
       outputs: [decl.out("x", T, opd("a", "o")), decl.out("y", T, opd("b", "o"))],
     }));
-    const r = runCallsFor(selectionOf(P2, [CHILD]), [["r", pairValue(R_ARG)]], ["x", "y"], [], "answer", false, null, [], [], [], () => true);
+    const r = runCallsIn(selectionOf(P2, [CHILD]), [["r", pairValue(R_ARG)]], ["x", "y"], [], "answer", false, null, [], [], [], () => true);
     const root = hex(rootBindingBytes(traceRoot(r.diagnostic!)));
     assert.deepEqual(items(r), [clean(callHex(sha(root), 0, [clean(R_ARG)])), clean(callHex(sha(root), 1, [clean(R_ARG)]))]);
   });
@@ -147,7 +149,7 @@ describe("probes: comparison, inspection and outcomes", () => {
     const run = (level: "answer" | "basis") => {
       const log: Logged[] = [];
       const a = arm();
-      return runCallsFor(directSelection(SCAN, [ECHO16]), [["keys", KEYS()]], ["repeated"], ["original"], level, false, null,
+      return runCallsIn(directSelection(SCAN, [ECHO16]), [["keys", KEYS()]], ["repeated"], ["original"], level, false, null,
         [ctxColumn("C", 2, catalogStore("C", 2), log, a)], [["catalog", [0]]], [], decider(a).decide);
     };
     const ans = run("answer");
@@ -170,24 +172,24 @@ describe("probes: comparison, inspection and outcomes", () => {
 });
 
 describe("probes: work", () => {
-  const limited = (total: number) => {
+  const limited = (outputOctets: number) => {
     const log: Logged[] = [];
     let thrown: unknown = null;
     try {
-      runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "answer", false, null,
-        [ctxColumn("C", 2, catalogStore("C", 2), log, arm()), ctxColumn("D", 2, catalogStore("D", 2), log, arm())], [["a", [0]], ["b", [1]]], [], () => true, { octets: 16_777_216, arguments: 64, pairLevels: 128, pairNodes: 65_536, argumentNodes: 262_144, total });
+      runCallsIn(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "answer", false, null,
+        [ctxColumn("C", 2, catalogStore("C", 2), log, arm()), ctxColumn("D", 2, catalogStore("D", 2), log, arm())], [["a", [0]], ["b", [1]]], [], () => true, freshBudget({ outputOctets }));
     } catch (e) {
       thrown = e;
     }
     return { log, thrown };
   };
-  test("probe aggregate: 543 stops at the last Echo, across both branches", () => {
-    const s = limited(543);
-    assert.ok(s.thrown !== null);
+  test("probe aggregate: lowered outputOctets stops across both branches", () => {
+    const s = limited(500);
+    assert.ok(s.thrown instanceof ExecutionLimit);
   });
   test("probe charge before entry: a first child that cannot fit is never run", () => {
-    const s = limited(111);
-    assert.ok(s.thrown !== null);
+    const s = limited(100);
+    assert.ok(s.thrown instanceof ExecutionLimit);
     assert.deepEqual(s.log, []);
   });
   test("probe shared argument: Echo(keys, keys) needs 12 nodes", () => {
@@ -198,8 +200,8 @@ describe("probes: work", () => {
       instructions: [decl.ins("e", call("echo", [arg("first", "relation", opd("keys")), arg("second", "relation", opd("keys"))], [], ["kept"]))],
       outputs: [decl.out("o", ar("0d", ar("0e", ar(ar(tx("ref"), "06")))), opd("e", "kept"))],
     }));
-    assert.throws(() => runCallsFor(selectionOf(TWICE, [ECHO16]), [["keys", KEYS()]], ["o"], [], "answer", false, null, [], [], [], () => true,
-      { octets: 16_777_216, arguments: 64, pairLevels: 128, pairNodes: 65_536, argumentNodes: 11, total: 16_777_216 }));
+    assert.throws(() => runCallsIn(selectionOf(TWICE, [ECHO16]), [["keys", KEYS()]], ["o"], [], "answer", false, null, [], [], [], () => true,
+      freshBudget({ runNodes: 11 })));
   });
   const NUM = "01";
   const HEAVY = ar(intHex(1n << 8176n), intHex((1n << 8184n) + 1n));
@@ -211,13 +213,14 @@ describe("probes: work", () => {
     instructions: pairs.map(([a, b], i) => decl.ins(`s${i}`, call("child", [arg("x", "value", a), arg("y", "value", b)], [], ["o"]))),
     outputs: pairs.map((_, i) => decl.out(`o${i}`, ar("0d", ar("0e", "80")), opd(`s${i}`, "o"))),
   }));
-  const fr = (pairs: readonly (readonly [string, string])[]) => runCallsFor(selectionOf(caller(pairs), [CHILD]), [["h", pairValue(pair(NUM, HEAVY))]],
-    pairs.map((_, i) => `o${i}`), [], "answer", false, null, [], [], [], () => true);
+  const fr = (pairs: readonly (readonly [string, string])[], budget = freshBudget({ arithmetic: 1_048_576 })) =>
+    runCallsIn(selectionOf(caller(pairs), [CHILD]), [["h", pairValue(pair(NUM, HEAVY))]],
+      pairs.map((_, i) => `o${i}`), [], "answer", false, null, [], [], [], () => true, budget);
   test("probe fractions per item: the heavy Number twice in one item crosses", () => {
-    assert.throws(() => fr([[X.param("h"), X.param("h")]]), /fraction/);
+    assert.throws(() => fr([[X.param("h"), X.param("h")]]), ExecutionLimit);
   });
   test("probe fractions fresh per sibling: the heavy Number in each of two items fits", () => {
-    const r = fr([[X.param("h"), X.literal(NUM, ar("01", "01"))], [X.param("h"), X.literal(NUM, ar("01", "01"))]]);
+    const r = fr([[X.param("h"), X.literal(NUM, ar("01", "01"))], [X.param("h"), X.literal(NUM, ar("01", "01"))]], freshBudget({ arithmetic: 1_500_000 }));
     assert.ok(r.outcome.ok);
   });
   test("probe Number guard: newly adjacent Numbers in a filtered argument stop the entry", () => {
@@ -235,7 +238,7 @@ describe("probes: work", () => {
       ar(ar("01", "01"), "f4"),
       ar(ar(intHex(1n << 8192n), "01"), "f5"),
     );
-    assert.throws(() => runCallsFor(selectionOf(P3, [C2]), [["r", pairValue(pair(ST, rows))]], ["o"], [], "answer", false, null, [], [], [], () => true), /Number comparison exceeds/);
+    assert.throws(() => runCallsIn(selectionOf(P3, [C2]), [["r", pairValue(pair(ST, rows))]], ["o"], [], "answer", false, null, [], [], [], () => true, freshBudget({ arithmetic: 1_048_576 })), ExecutionLimit);
   });
 });
 

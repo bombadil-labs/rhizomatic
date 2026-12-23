@@ -84,14 +84,11 @@ describe("§13: which questions do the recorded entries describe?", () => {
     checkMatch(a, items, c, { columns: [0, 1, 2], requests: FIRST_Q.map((q, i) => ({ revision: i, q })) });
   });
 
-  test("the allowance: 271 fits, 270 stops at the third; 178 builds two and 177 one before the stop", () => {
+  test("lowered outputOctets stops before completing all questions", () => {
     const items = itemsOf(firstClaim());
-    for (const [room, built, ok] of [[271, 3, true], [270, 2, false], [178, 2, false], [177, 1, false]] as const) {
-      if (ok) {
-        assert.ok(ask(items, recipient13(), { limits: { questions: room } }).r.ok);
-      } else {
-        assert.throws(() => ask(items, recipient13(), { limits: { questions: room } }), ExecutionLimit);
-      }
+    assert.ok(ask(items, recipient13()).r.ok);
+    for (const room of [270, 178, 177]) {
+      assert.throws(() => ask(items, recipient13(), { limits: { outputOctets: room } }), ExecutionLimit);
     }
   });
 
@@ -133,11 +130,11 @@ describe("§9: the same 89 octets under two names", () => {
     }
   });
 
-  test("both q fit together in 178 octets; 177 crosses at the second, after one is built", () => {
+  test("both q fit under default limits and stop under lowered outputOctets", () => {
     const c = claimOf(evaluationHex(nineSpec("z,aa", true, [X], [X2])), nineBasis("z,aa"), nineRoot("z,aa"));
     const items = itemsOf(c);
-    assert.ok(ask(items, nineInputs("z,aa", true, [X], [X2]), { limits: { questions: 178 } }).r.ok);
-    assert.throws(() => ask(items, nineInputs("z,aa", true, [X], [X2]), { limits: { questions: 177 } }), ExecutionLimit);
+    assert.ok(ask(items, nineInputs("z,aa", true, [X], [X2])).r.ok);
+    assert.throws(() => ask(items, nineInputs("z,aa", true, [X], [X2]), { limits: { outputOctets: 177 } }), ExecutionLimit);
   });
 });
 

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { encodeRequest, type Request } from "../src/request.ts";
 import { verifyReplay, type VerifyResult } from "../src/reproduce.ts";
-import { verifyReplayFor } from "../src/internal/calls.ts";
-import type { VerifyLimits } from "../src/internal/reproduce.ts";
+import type { Limits } from "../src/limits.ts";
 import type { RosterEntry } from "../src/coverage.ts";
 import type { Decision } from "../src/program.ts";
 import type { Value } from "../src/value.ts";
@@ -52,11 +51,11 @@ export interface Verify {
   readonly bodies: (ref: string) => readonly Uint8Array[] | null;
   /** What the caller holds at each evaluation position, or a function that throws. */
   readonly held: (position: number) => Held;
-  readonly limits?: Partial<VerifyLimits>;
+  readonly limits?: Limits;
   readonly context?: Value;
 }
 
-/** One verification. With private limits it goes through the driver; otherwise through the public entry. */
+/** One verification through the public entry. */
 export function verify(items: Items, o: Recipient, x: Verify): Verified {
   const log: Logged[] = [];
   const seen: Decision[] = [];
@@ -92,13 +91,9 @@ export function verify(items: Items, o: Recipient, x: Verify): Verified {
   const context = x.context ?? (o.context === undefined ? emptyContext() : o.context());
   const table = armed(o.table(closedLog()) as unknown[]);
   const level = o.level ?? "replay";
-  const r = x.limits !== undefined
-    ? verifyReplayFor(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args(), o.answers,
-      o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table, o.assignments ?? [], o.restrictions ?? [], decide, context,
-      roster, resolve, answer, x.limits)
-    : verifyReplay(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args() as never, o.answers,
-      o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table as never, (o.assignments ?? []) as never, (o.restrictions ?? []) as never,
-      decide, context, roster, resolve, answer as never);
+  const r = verifyReplay(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args() as never, o.answers,
+    o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table as never, (o.assignments ?? []) as never, (o.restrictions ?? []) as never,
+    decide, context, roster, resolve, answer as never, x.limits);
   assert.ok(Object.isFrozen(r), "the result is frozen");
   assert.deepEqual(Object.keys(r), ["ok"], "the result has ok alone");
   return { r, log, seen };

@@ -1,10 +1,9 @@
 // Pair judgment under a bound correction rule: spec/alg2/08-discovery.md §§3–4.
 
 import { isUint8Array } from "node:util/types";
-import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
-import { RULE_LIMITS } from "../limits.ts";
+import { Unimplemented } from "../../restricted.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { construct, NONE, type Num, open, type P, type Some, type Tgt, type Value } from "./rep.ts";
-import type { RunBudget } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { at } from "./inspect.ts";
 import { HEADER_REF, POINTER_TY, REF, REF_VARIANT } from "./types.ts";
@@ -13,8 +12,8 @@ import { ENDPOINTS } from "./expression.ts";
 import { type Env, evaluate } from "./evaluate.ts";
 import { findGroup, groupPositions } from "./group.ts";
 import {
-  type Bound, boundRelation, type BoundRule, MAX_GROUP_ENTRIES, MAX_GROUP_POSITION, openBound,
-  type PairShape, ruleBudget, type RuleDisposition, type RuleLimits, type RulePlan,
+  type Bound, boundRelation, type BoundRule, openBound,
+  type PairShape, type RuleDisposition, type RulePlan,
   siteKind, siteRelation,
 } from "./rule.ts";
 import {
@@ -117,11 +116,11 @@ export function judgeRule(
   rule: BoundRule,
   pair: Value,
   group: readonly Value[],
-  limits: RuleLimits = RULE_LIMITS,
+  limits?: Limits,
 ): RuleJudgment {
   const bound = openBound(rule);
   refusePointers(bound);
-  return judgeResolved(bound, rule, pair, group, ruleBudget(limits), null, newSession(bound.plan));
+  return judgeResolved(bound, rule, pair, group, freshBudget(limits), null, newSession(bound.plan));
 }
 
 /** Entries without a source input stop with Unimplemented if the rule requires one. */
@@ -136,15 +135,15 @@ export function judgeWithSource(
   pair: Value,
   group: readonly Value[],
   source: SourcePointers | null,
-  limits: RuleLimits = RULE_LIMITS,
+  limits?: Limits,
 ): RuleJudgment {
   const bound = openBound(rule);
-  return judgeResolved(bound, rule, pair, group, ruleBudget(limits), source, newSession(bound.plan));
+  return judgeResolved(bound, rule, pair, group, freshBudget(limits), source, newSession(bound.plan));
 }
 
 // Both supplied pairs and pairs built during traversal must pass the same header and group checks.
 export function judgeResolved(
-  bound: Bound, rule: BoundRule, pair: Value, group: readonly Value[], budget: RunBudget,
+  bound: Bound, rule: BoundRule, pair: Value, group: readonly Value[], budget: Budget,
   source: SourcePointers | null, session: RuleSession,
 ): RuleJudgment {
   if (bound.plan.pointers !== (source !== null)) {
@@ -171,10 +170,10 @@ export function judgeResolved(
 }
 
 export function judgeGroup(
-  bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, budget: RunBudget,
+  bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, budget: Budget,
   session: RuleSession, source: SourcePointers | null = null, s: SourceState | null = null,
 ): RuleJudgment {
-  const { pair, values, payloads } = readGroup(supplied, bound.plan.shape, group);
+  const { pair, values, payloads } = readGroup(supplied, bound.plan.shape, group, budget);
   const rows = s === null ? null : s.pointers;
   const { outcomes, winner, hits, exists } = judge(bound.plan, bound.params, open(pair).payload, payloads, rows, budget, session);
   return makeJudgment(Object.freeze({ bound, rule, pair, group: values, source, outcomes, winner, hits, exists }));
@@ -185,24 +184,23 @@ function readGroup(
   pair: Value | null,
   shape: PairShape,
   group: unknown,
+  budget: Budget,
 ): { pair: Value; values: readonly Value[]; payloads: readonly (readonly P[])[] } {
   if (!Array.isArray(group)) throw new TypeError("the group must be an array of Pointer Values");
   const count: unknown = group.length;
   if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) throw new TypeError("invalid array length");
-  if (count > MAX_GROUP_ENTRIES) throw new ExecutionLimit(`a group exceeds ${MAX_GROUP_ENTRIES} entries`);
+  budget.step(count);
   if (count === 0) throw new TypeError("a matching group has at least one entry");
-  // Source and target by their actual payload positions in the resolved pair.
   let endpoints: readonly P[] | null = null;
   if (pair !== null) {
     const fields = open(pair).payload as readonly P[];
     const target = fields[shape.target];
-    // A wrong offset could send an Option or a signer set to the octet comparator.
     if (!isUint8Array(target)) throw new Error("the resolved target position must hold a Ref");
     endpoints = Object.freeze([fields[0]!, target]);
   }
   const values: Value[] = [];
   const payloads: (readonly P[])[] = [];
-  let last = -1;
+  let last: bigint | null = null;
   for (let i = 0; i < count; i += 1) {
     if (!Object.hasOwn(group, i)) throw new TypeError("a group entry is missing");
     const entry: unknown = group[i];
@@ -212,7 +210,6 @@ function readGroup(
     const t = at as Tgt;
     if (endpoints === null) {
       if (t.v !== REF_VARIANT) throw new TypeError("a correction must target a Ref");
-      // Only an endpoint-free rule reaches here: startRule refuses any other.
       endpoints = Object.freeze([ref!, t.p]);
       pair = construct(shape.ty, endpoints);
     }
@@ -223,12 +220,11 @@ function readGroup(
     if (role === "") throw new TypeError("a group entry has an empty role");
     if (context !== NONE && (context as Some).some === "") throw new TypeError("a group entry has Some empty context");
     const n = position as Num;
-    if (n.d !== 1n || n.n < 0n || n.n > BigInt(MAX_GROUP_POSITION)) {
-      throw new TypeError(`a group position is not an integer from 0 to ${MAX_GROUP_POSITION}`);
+    if (n.d !== 1n || n.n < 0n) {
+      throw new TypeError("a group position is not a nonnegative integer");
     }
-    const z = Number(n.n);
-    if (z <= last) throw new TypeError("group positions must strictly increase");
-    last = z;
+    if (last !== null && n.n <= last) throw new TypeError("group positions must strictly increase");
+    last = n.n;
     values.push(entry as Value);
     payloads.push(e.payload as readonly P[]);
   }
@@ -241,7 +237,7 @@ export function judge(
   pair: P,
   entries: readonly (readonly P[])[],
   sources: readonly (readonly P[])[] | null,
-  budget: RunBudget,
+  budget: Budget,
   session: RuleSession,
 ): {
   outcomes: readonly boolean[]; winner: number; hits: readonly (readonly number[])[];
@@ -278,7 +274,7 @@ export function judge(
       const domain = pointer ? rows! : envs;
       const found: number[] = [];
       for (let i = 0; i < domain.length; i += 1) {
-        const env: Env = { row: domain[i], params, locals: [], budget, arithmetic: budget };
+        const env: Env = { row: domain[i], params, locals: [], budget };
         if (evaluate(env, site.predicate) === true) {
           found.push(i);
         }
@@ -287,7 +283,7 @@ export function judge(
       exists.push(null);
       matches.push(found.length > 0);
     }
-    const env: Env = { row: pair, params, locals: [], budget, arithmetic: budget, matches };
+    const env: Env = { row: pair, params, locals: [], budget, matches };
     const outcome = evaluate(env, plan.roots[t]!) === true;
     outcomes.push(outcome);
     if (outcome && winner < 0) winner = t;
@@ -296,17 +292,17 @@ export function judge(
 }
 
 function existsSite(
-  site: Site, k: number, params: readonly P[], pair: P, budget: RunBudget, session: RuleSession,
+  site: Site, k: number, params: readonly P[], pair: P, budget: Budget, session: RuleSession,
 ): { hits: readonly number[]; found: ExistsFound } {
   const keyTy = site.left!.ty;
-  const key = evaluate({ row: pair, params, locals: [], budget, arithmetic: budget }, site.left!);
+  const key = evaluate({ row: pair, params, locals: [], budget }, site.left!);
   const index = session.indexes[k] ?? buildIndex(site, k, params, budget, session);
   const group = findGroup(keyTy, index.groupKeys, key, budget);
   const hits: number[] = [];
   if (group >= 0) {
     for (let s = index.starts[group]!; s < index.starts[group + 1]!; s += 1) {
       const position = index.sorted[s]!;
-      const env: Env = { row: Object.freeze<P[]>([index.rows[position]!, pair]), params, locals: [], budget, arithmetic: budget };
+      const env: Env = { row: Object.freeze<P[]>([index.rows[position]!, pair]), params, locals: [], budget };
       if (evaluate(env, site.predicate) === true) {
         hits.push(position);
       }
@@ -315,11 +311,11 @@ function existsSite(
   return { hits: Object.freeze(hits), found: Object.freeze({ index, key, group }) };
 }
 
-function buildIndex(site: Site, k: number, params: readonly P[], budget: RunBudget, session: RuleSession): ExistsIndex {
+function buildIndex(site: Site, k: number, params: readonly P[], budget: Budget, session: RuleSession): ExistsIndex {
   const rows = params[site.relation] as readonly P[];
   const keys: P[] = [];
   for (let i = 0; i < rows.length; i += 1) {
-    keys.push(evaluate({ row: rows[i]!, params, locals: [], budget, arithmetic: budget }, site.right!));
+    keys.push(evaluate({ row: rows[i]!, params, locals: [], budget }, site.right!));
   }
   const groups = groupPositions(site.left!.ty, keys, budget);
   const groupOf = new Int32Array(rows.length);
@@ -332,7 +328,7 @@ function buildIndex(site: Site, k: number, params: readonly P[], budget: RunBudg
 }
 
 function correlateSite(
-  site: Site, k: number, params: readonly P[], pair: P, sources: readonly P[], budget: RunBudget,
+  site: Site, k: number, params: readonly P[], pair: P, sources: readonly P[], budget: Budget,
   session: RuleSession,
 ): { witnesses: readonly number[]; found: CorrelateFound } {
   const keyTy = site.left!.ty;
@@ -345,7 +341,7 @@ function correlateSite(
   const witnesses: number[] = [];
   for (let i = 0; i < q; i += 1) {
     const env = sources[i]! as readonly P[];
-    const key = evaluate({ row: env, params, locals: [], budget, arithmetic: budget }, site.left!);
+    const key = evaluate({ row: env, params, locals: [], budget }, site.left!);
     keys.push(key);
     if (index === undefined) index = buildIndex(site, k, params, budget, session);
     const group = findGroup(keyTy, index.groupKeys, key, budget);
@@ -355,7 +351,7 @@ function correlateSite(
       for (let s = index.starts[group]!; s < index.starts[group + 1]!; s += 1) {
         const position = index.sorted[s]!;
         const row: P = Object.freeze<P[]>([index.rows[position]!, env[0]!, pair]);
-        if (evaluate({ row, params, locals: [], budget, arithmetic: budget }, site.predicate) === true) {
+        if (evaluate({ row, params, locals: [], budget }, site.predicate) === true) {
           positions.push(position);
         }
       }
@@ -576,10 +572,6 @@ export interface CalculationPair {
 
 /** What a calculation visit asks of its caller while grouping and judging. */
 export interface CalculationVisitHooks {
-  /** The distinct members one group may hold, checked before each insertion. */
-  readonly members: number;
-  /** The expanded nodes one resolved pair may have, checked after assembly and before judgment. */
-  readonly pairNodes: number;
   /** Called before each new pair is inserted, in first source encounter order. */
   pair(): void;
   fields(index: number, source: Uint8Array): readonly (Value | null)[];

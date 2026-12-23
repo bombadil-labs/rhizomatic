@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { isReplayQuestion, type ReplayQuestion } from "../src/question.ts";
 import { encodeRequest, type Request } from "../src/request.ts";
-import { checkListedFor, LISTED_LIMITS, type ListedLimits, type ListedResult } from "../src/internal/listed.ts";
+import type { Limits } from "../src/limits.ts";
 import {
   authenticationBody, authenticationOccurrence, authenticationOccurrences, bodyAuthentication, bodyOccurrence, checkListedCoverage, listedAuthentications,
-  listedBodies, listedBody, listedEntries, listedEntry, listedIssuer, listedOccurrence, listedQuestion, type ListedCoverage,
+  listedBodies, listedBody, listedEntries, listedEntry, listedIssuer, listedOccurrence, listedQuestion, type ListedCoverage, type ListedResult,
 } from "../src/listed.ts";
 import { questionEvaluation } from "../src/question.ts";
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
@@ -183,7 +183,7 @@ export interface Checked {
  * is logged and checked to be a free call with exactly its arguments.
  */
 export function check(d: ReplayQuestion, rosters: (column: number, q: string) => readonly RosterEntry[] | null, held: Holdings, o: {
-  readonly limits?: Partial<ListedLimits>;
+  readonly limits?: Limits;
 } = {}): Checked {
   const log: Logged[] = [];
   const roster = function (this: unknown, ...args: unknown[]) {
@@ -203,12 +203,9 @@ export function check(d: ReplayQuestion, rosters: (column: number, q: string) =>
     log.push(["resolve", k]);
     return held.get(k);
   };
-  const r = o.limits === undefined
-    ? checkListedCoverage(d, roster, resolve)
-    : checkListedFor(d, roster, resolve, { ...LISTED_LIMITS, ...o.limits });
+  const r = checkListedCoverage(d, roster, resolve, o.limits);
   return { r, log };
 }
-export { LISTED_LIMITS };
 
 /** One issuer as the hand expects it: Keys, the pinned observation's Ref and its receipt's, or null for silence. */
 export interface IssuerExpectation {

@@ -1,6 +1,7 @@
 // Strict reads over compared demands: spec/alg2/04-coverage.md §4.
 
 import { checkImplied, type Demands } from "./demands.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { checkSlot } from "./internal/slot.ts";
 import type { IndexName } from "./request.ts";
@@ -102,15 +103,17 @@ export function assembleStrict(
   keys: Value,
   names: readonly string[],
   demands: Demands,
+  limits?: Limits,
 ): StrictResult {
+  const budget = freshBudget(limits);
   const { names: slot, keys: k, components: c, entries, responseType } =
-    checkSlot("strict", index, keys, names, demands);
+    checkSlot("strict", index, keys, names, demands, budget);
 
   // Must run implied-row consistency before union assembly; a Demands handle does not record whether it ran.
   if (!checkImplied(demands).ok) return INCOMPLETE;
 
   // The exact result type, even for empty K: the index's response schema for this key type.
-  const empty = makeValue(responseType, []);
+  const empty = makeValue(responseType, [], budget.limits);
   if (!empty.ok) throw new Error("the response schema of a checked key type is a legal type");
   const responses: Value[] = new Array(k * c);
   for (let d = 0; d < k * c; d += 1) {
@@ -118,7 +121,7 @@ export function assembleStrict(
     if (entry.mode !== "strict") throw new Error("checked strict positions");
     responses[d] = responseValue(entry.response).value;
   }
-  const built = buildUnion(keys, empty.value, responses, c);
+  const built = buildUnion(keys, empty.value, responses, c, budget);
 
   let missCount = 0;
   for (let d = 0; d < k * c; d += 1) if (built.sizes[d] === 0) missCount += 1;

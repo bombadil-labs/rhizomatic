@@ -1,18 +1,16 @@
 // Program checking, resolution and execution: spec/alg2/09-programs.md and 11-program-bytes.md.
 
 import { comparePrefixes, prefixOctets } from "../request.ts";
-import { compareBytes, ExecutionLimit, Unimplemented } from "../restricted.ts";
-import { MAX_SEQUENCE_COLUMNS } from "../sequence.ts";
+import { compareBytes, Unimplemented } from "../restricted.ts";
 import { assembleStrict, type StrictRead, strictValue } from "../strict.ts";
-import { isValue, RULE_LIMITS, setSize, type Value } from "../value.ts";
+import { isValue, setSize, type Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { programEvaluator } from "./value/evaluator.ts";
 import { bindProgramRule } from "./value/rule.ts";
 import { correctionStanding } from "../correct.ts";
 import { demandAt } from "../demands.ts";
 import { inspectStanding } from "../standing.ts";
 import type { Column } from "./acquire.ts";
-import { freshFractionBudget } from "./fractions.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
 import { beginProgramShared, sealSharedRun } from "./shared.ts";
 import { reportsValue } from "../probe.ts";
@@ -20,7 +18,6 @@ import { demandsPerRef } from "./discover.ts";
 import {
   checkedLevel, type Observation, type ObservationLevel, sealRefusal, sealSuccess,
 } from "./observation.ts";
-import { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./program/limits.ts";
 import {
   type Body, constructRun, type DeclaredState, type InstanceState, type InstructionRun, type Link,
   type ObservedState, openGraph, openPlan, openRun, type PlanState, type Prepared,
@@ -37,15 +34,14 @@ import {
   type BasisCapture, type BasisInputs, runBasisInputs, type VerifySupply,
 } from "./program/basis-inputs.ts";
 
-export { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./program/limits.ts";
 export {
   type Body as CheckedBody, boundByName, type CheckProgramResult, type DiscoverMode,
   type ExpressionSpan, type Link as CheckedLink, type OperandLink, type Operation, ProgramGraph,
   ProgramPlan, ProgramRun, type ResolveProgramResult, type RunProgramResult, type Section,
   type Site,
 } from "./program/state.ts";
-export { checkProgramWith } from "./program/check.ts";
-export { resolveProgramWith, resolveSymbolic } from "./program/resolve.ts";
+export { checkProgramBytes } from "./program/check.ts";
+export { resolveProgramGraph, resolveSymbolic } from "./program/resolve.ts";
 export type {
   Assignment, BoundRoot, CallHook, Clock, Decision, Restriction, Retained, RootHook, RootLevel,
   Union,
@@ -73,33 +69,29 @@ export {
   runRestrictions, runStepPosition,
 } from "./program/context-fields.ts";
 
-export function runProgramWith(
+export function runProgramIn(
   plan: unknown,
   args: unknown,
   selection: unknown,
   clock: unknown,
   columns: unknown,
-  limits: ProgramLimits,
-  sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
-  ruleLimits: unknown = RULE_LIMITS,
+  budget: Budget = new Budget(),
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, limits, sequenceLimits, null, ruleLimits);
+  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, budget, null);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
 }
 
-export function runSlotsWith(
+export function runSlotsIn(
   plan: unknown,
   args: unknown,
   selection: unknown,
   clock: unknown,
   table: unknown,
   assignments: unknown,
-  limits: ProgramLimits,
-  sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
-  ruleLimits: unknown = RULE_LIMITS,
+  budget: Budget = new Budget(),
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, limits, sequenceLimits, null, ruleLimits);
+  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, budget, null);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
 }
@@ -115,13 +107,14 @@ export function runSymbolic(
   clock: unknown,
   columns: unknown,
   label: (ref: Uint8Array) => Uint8Array,
+  budget: Budget = new Budget(),
 ): SymbolicResult {
   if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
-  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
+  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, budget, label);
   return r.ok ? { ok: true } : r;
 }
 
-export function runContextWith(
+export function runContextIn(
   plan: unknown,
   args: unknown,
   selection: unknown,
@@ -130,12 +123,9 @@ export function runContextWith(
   assignments: unknown,
   restrictions: unknown,
   decide: unknown,
-  limits: ProgramLimits,
-  sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
-  ruleLimits: unknown = RULE_LIMITS,
+  budget: Budget = new Budget(),
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null }, limits,
-    sequenceLimits, null, ruleLimits);
+  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null }, budget, null);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
 }
@@ -147,7 +137,7 @@ export type ObservedResult =
     readonly observation: Observation;
   };
 
-export function runObservedWith(
+export function runObservedIn(
   plan: unknown,
   args: unknown,
   selection: unknown,
@@ -158,12 +148,10 @@ export function runObservedWith(
   assignments: unknown,
   restrictions: unknown,
   decide: unknown,
-  limits: ProgramLimits,
-  sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
-  ruleLimits: unknown = RULE_LIMITS,
+  budget: Budget = new Budget(),
 ): ObservedResult {
   const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level } },
-    limits, sequenceLimits, null, ruleLimits);
+    budget, null);
   return observedOutcome(r);
 }
 
@@ -180,7 +168,7 @@ function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run
   return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(answer, designated) });
 }
 
-export function bindRootWith(
+export function bindRootIn(
   graph: ProgramGraph,
   args: unknown,
   selection: unknown,
@@ -192,11 +180,11 @@ export function bindRootWith(
   restrictions: unknown,
   decide: unknown,
   hook: RootHook,
-  limits: ProgramLimits,
+  budget: Budget = new Budget(),
 ): { readonly ok: true; readonly bound: unknown } | { readonly ok: false; readonly reason: "invalid-binding"; readonly site: Site } {
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    limits, DEFAULT_SEQUENCE_LIMITS, null);
+    budget, null);
   if (!r.ok) {
     if (r.reason !== "invalid-binding") throw new Error("a binding refuses only invalid-binding");
     return Object.freeze({ ok: false, reason: r.reason, site: r.site });
@@ -205,7 +193,7 @@ export function bindRootWith(
   return Object.freeze({ ok: true, bound: r.bound });
 }
 
-export function runRootWith(
+export function runRootIn(
   graph: ProgramGraph,
   args: unknown,
   selection: unknown,
@@ -217,15 +205,15 @@ export function runRootWith(
   restrictions: unknown,
   decide: unknown,
   hook: RootHook & { readonly calls: CallHook },
-  limits: ProgramLimits,
+  budget: Budget = new Budget(),
 ): ObservedResult {
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, hook.calls);
+    budget, null, hook.calls);
   return observedOutcome(r);
 }
 
-export function produceRootWith(
+export function produceRootIn(
   graph: ProgramGraph,
   args: unknown,
   selection: unknown,
@@ -237,16 +225,15 @@ export function produceRootWith(
   restrictions: unknown,
   decide: unknown,
   hook: RootHook,
-  limits: ProgramLimits,
+  budget: Budget = new Budget(),
   replay = false,
-  sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
   verify: VerifySupply | null = null,
 ): { outcome: ObservedResult; inputs: BasisInputs | null } {
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   if (verify !== null && replay === true) throw new Error("a verification keeps the original level");
   const capture: BasisCapture = { relations: null, demands: [], replay: replay === true, verify };
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    limits, sequenceLimits, null, RULE_LIMITS, null, capture);
+    budget, null, null, capture);
   const outcome = observedOutcome(r);
   return { outcome, inputs: outcome.ok ? runBasisInputs(outcome.run, capture) : null };
 }
@@ -262,10 +249,11 @@ export function runSymbolicContext(
   restrictions: unknown,
   decide: unknown,
   label: (ref: Uint8Array) => Uint8Array,
+  budget: Budget = new Budget(),
 ): SymbolicResult {
   if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
   const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null },
-    PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
+    budget, label);
   return r.ok ? { ok: true } : r;
 }
 
@@ -278,9 +266,10 @@ export function runSymbolicSlots(
   table: unknown,
   assignments: unknown,
   label: (ref: Uint8Array) => Uint8Array,
+  budget: Budget = new Budget(),
 ): SymbolicResult {
   if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
-  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
+  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, budget, label);
   return r.ok ? { ok: true } : r;
 }
 
@@ -292,15 +281,12 @@ function execute(
   selection: unknown,
   clock: unknown,
   binding: Binding,
-  limits: ProgramLimits,
-  sequenceLimits: SequenceLimits,
+  budget: Budget,
   label: ((ref: Uint8Array) => Uint8Array) | null,
-  ruleLimits: unknown = RULE_LIMITS,
   // Never take a recorder from a caller-supplied binding hook.
   calls: CallHook | null = null,
   produce: BasisCapture | null = null,
 ): RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown } {
-  if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
   const graph = openGraph(plan);
   let bodies: readonly Body[];
   if (graph !== null) {
@@ -318,7 +304,7 @@ function execute(
   const at0: bigint | null = clock === "missing" ? null : (clock as bigint | null);
 
   const supplied: { readonly name: string; readonly value: Value }[] = [];
-  for (const entry of ownEntries(args, limits.arguments, "the arguments")) {
+  for (const entry of ownEntries(args, budget, "the arguments")) {
     if (!Array.isArray(entry) || arrayLength(entry) !== 2 || !Object.hasOwn(entry, 0)) {
       throw new TypeError("an argument is a [name, Value] pair");
     }
@@ -330,7 +316,7 @@ function execute(
     supplied.push({ name, value });
   }
   const labels: string[] = [];
-  for (const label of ownEntries(selection, limits.selection, "the selection")) {
+  for (const label of ownEntries(selection, budget, "the selection")) {
     if (typeof label !== "string") throw new TypeError("a selected label is Text");
     labels.push(label);
   }
@@ -340,7 +326,7 @@ function execute(
   const root = binding.kind === "context" && Object.hasOwn(binding, "root") ? binding.root ?? null : null;
   let level: RootLevel = "answer";
   if (observe !== null) {
-    for (const label of ownEntries(observe.candidates, limits.candidates, "the candidates")) {
+    for (const label of ownEntries(observe.candidates, budget, "the candidates")) {
       if (typeof label !== "string") throw new TypeError("a candidate label is Text");
       designations.push(label);
     }
@@ -351,18 +337,18 @@ function execute(
   const columns: unknown = binding.kind === "columns" ? binding.columns : binding.table;
   if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
   const width = arrayLength(columns);
-  if (width > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`the columns exceed ${MAX_SEQUENCE_COLUMNS} entries`);
-  const assigned = binding.kind !== "columns" ? snapshotAssignments(binding.assignments, width, limits) : null;
+  budget.checkKeyColumns(width);
+  const assigned = binding.kind !== "columns" ? snapshotAssignments(binding.assignments, width, budget) : null;
   // A context: the restrictions, the decision function, then each column's metadata once.
   let restricted: readonly Restricted[] = [];
   let decide: ((decision: Decision) => unknown) | null = null;
   let meta: readonly ContextColumn[] = [];
   let objects: readonly object[] = [];
   if (context !== null) {
-    restricted = snapshotRestrictions(context.restrictions, limits);
+    restricted = snapshotRestrictions(context.restrictions, budget);
     if (typeof context.decide !== "function") throw new TypeError("the decision lookup must be a function");
     decide = context.decide as (decision: Decision) => unknown;
-    ({ columns: meta, objects } = snapshotContextColumns(columns, width, at0, limits));
+    ({ columns: meta, objects } = snapshotContextColumns(columns, width, at0, budget));
   }
 
   const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle", site: Site): RunProgramResult =>
@@ -411,7 +397,7 @@ function execute(
     return null;
   };
   const rootArgs = bound as Value[];
-  const ceiling = limits.instances;
+  const ceiling = budget.limits.callInstances;
   const sizes = new Int32Array(bodies.length).fill(-1);
   const size = (b: number): number => {
     const known = sizes[b]!;
@@ -524,7 +510,7 @@ function execute(
 
   function bindContext(): Site | null {
     const declaredCount = size(0);
-    if (declaredCount > ceiling) throw new ExecutionLimit(`a run exceeds ${ceiling} call instances`);
+    budget.checkCallInstances(declaredCount);
     const build = (b: number, parent: number, call: number, path: readonly number[]): number => {
       const id = records.length;
       const st = bodies[b]!.state;
@@ -598,7 +584,6 @@ function execute(
     const pf = parameterFault();
     if (pf !== null) return pf;
 
-    let compared = 0;
     /** The result of one restriction over the immediate parent's list, or null for a structural fault. */
     const narrow = (parent: readonly number[], r: Restricted): { columns: readonly number[]; parents: readonly number[] } | null => {
       const ret = r.retained;
@@ -620,8 +605,7 @@ function execute(
           const q = meta[j]!;
           const charge = prefixOctets(p.prefix) + prefixOctets(q.prefix)
             + p.trust.authority.length + p.trust.choice.length + q.trust.authority.length + q.trust.choice.length;
-          if (charge > limits.comparisonOctets - compared) throw new ExecutionLimit(`a run exceeds ${limits.comparisonOctets} comparison octets`);
-          compared += charge;
+          budget.compareOctets(charge);
           if (j === from) return null;
           const f = comparePrefixes(p.prefix, q.prefix);
           if (!f.source || !f.revision || f.scope) return null;
@@ -724,8 +708,7 @@ function execute(
 
   // Bound expansion before allocating any instance: add child sizes per call, saturating.
   if (context === null) {
-    const declared = size(0);
-    if (declared > ceiling) throw new ExecutionLimit(`a run exceeds ${ceiling} call instances`);
+    budget.checkCallInstances(size(0));
   }
 
   // Demand per instance, back from selected outputs/ports; a demanded call demands every argument producer and all its selected ports.
@@ -844,21 +827,18 @@ function execute(
     } });
   }
   const checkedColumns = context === null ? null : { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects };
-  const fractions = freshFractionBudget();
-  let rows = 0;
-  const evaluator = programEvaluator(limits.occurrences, limits.resultNodes);
+  const evaluator = programEvaluator(budget);
   const ordinary = corrections === 0 && discoveries === 0 && probes === 0;
   const session = ordinary
-    ? beginSequence(at0, tableColumns, demandedReads, widths, answering, known, label, sequenceLimits, checkedColumns, fractions)
+    ? beginSequence(at0, tableColumns, demandedReads, widths, answering, known, label, budget, checkedColumns)
     : null;
   const mixed = ordinary
     ? null
-    : beginProgramShared(at0, tableColumns, demandedReads, widths, answering, known, label, sequenceLimits, checkedColumns,
-      evaluator.rules(ruleLimits), undefined, fractions);
+    : beginProgramShared(at0, tableColumns, demandedReads, widths, answering, known, label, budget, checkedColumns,
+      evaluator.rules());
   const names = session !== null ? session.names : mixed!.names;
   const chargeRows = (n: number) => {
-    if (n > limits.operandRows - rows) throw new ExecutionLimit(`a run exceeds ${limits.operandRows} operand rows`);
-    rows += n;
+    budget.step(n);
   };
   const instances: (InstanceState | null)[] = new Array(prepared.length).fill(null);
   const steps: (readonly [number, number])[] = [];
@@ -908,7 +888,7 @@ function execute(
             }
             entryUses[e]!.push(Object.freeze([t, d] as const));
           }
-          const assembled = assembleStrict(f.index, f.keys, f.names, f.demands);
+          const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, budget.limits);
           if (!assembled.ok) return { reason: "incomplete", site: at("instructions", k) };
           read = assembled.read;
         } else {

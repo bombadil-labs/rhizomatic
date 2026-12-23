@@ -1,7 +1,7 @@
 // Provenance links from collection results to contributing items: spec/alg2/07-relations.md §§2 and 4.
 
 import { construct, NONE, open, type P, RECORD, type Value } from "./rep.ts";
-import { freshArithmetic, freshBudget, MAX_COMPARISON_OCTETS, MAX_SET_COMPONENTS } from "./budget.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { at, isPosition, position } from "./inspect.ts";
 import {
   type CheckedExpression, type Node, openExpression, rootOf, type SiteKind, X_CASE, X_EXTRACT,
@@ -184,9 +184,9 @@ function prepareItems<K extends InspectedKind>(
 ): ItemInspection<K> {
   const params: P[] = new Array(values.length);
   for (let i = 0; i < params.length; i += 1) params[i] = Object.hasOwn(values, i) ? open(values[i]).payload : NONE;
-  const budget = freshBudget();
+  const budget = new Budget();
   const trace = new Map<Node, Traced>();
-  evaluate({ row, params, locals: [], budget, arithmetic: budget, trace }, root);
+  evaluate({ row, params, locals: [], budget, trace }, root);
   return inspectionOf(kind, rootKind, position, reducer, term, null, root, trace);
 }
 
@@ -213,6 +213,7 @@ export function inspectionOf<K extends InspectedKind>(
 export function prepareArgumentItems(
   expression: CheckedExpression, bound: (name: string) => Value | undefined,
   call: { readonly instance: number; readonly instruction: number; readonly argument: number; readonly name: string },
+  limits?: Limits,
 ): ItemInspection<"call"> {
   const { root, decls } = openExpression(expression);
   // The checked declarations are the caller's value parameters in name order.
@@ -222,11 +223,7 @@ export function prepareArgumentItems(
     params[i] = v === undefined ? NONE : open(v).payload;
   }
   const trace = new Map<Node, Traced>();
-  evaluate({
-    row: undefined, params, locals: [], budget: undefined, arithmetic: freshArithmetic(),
-    compare: { comparisonOctets: MAX_COMPARISON_OCTETS },
-    sets: { components: MAX_SET_COMPONENTS, comparisonOctets: MAX_COMPARISON_OCTETS, sets: true }, trace,
-  }, root);
+  evaluate({ row: undefined, params, locals: [], budget: freshBudget(limits), trace }, root);
   return inspectionOf("call", "argument", call.argument, null, null, call, root, trace);
 }
 

@@ -516,11 +516,11 @@ describe("evaluation order, stops and bounded work", () => {
   const decls: ParameterDeclaration[] = [["p", "value", bool]];
   const bound: Binding[] = [["p", TRUE]];
 
-  test("running E stops; a bad binding wins over that stop", () => {
+  test("running E stops under lowered arithmetic; a bad binding wins over that stop", () => {
     const e = checked(E, undefined, decls);
-    assert.throws(() => runExpression(e, undefined, bound), ExecutionLimit);
-    assert.deepEqual(runExpression(e, undefined, []), invalidBinding);
-    assert.deepEqual(runExpression(e, undefined, [["p", make(num, N(1))]]), invalidBinding);
+    assert.throws(() => runExpression(e, undefined, bound, { arithmetic: 1_048_576 }), ExecutionLimit);
+    assert.deepEqual(runExpression(e, undefined, [], { arithmetic: 1_048_576 }), invalidBinding);
+    assert.deepEqual(runExpression(e, undefined, [["p", make(num, N(1))]], { arithmetic: 1_048_576 }), invalidBinding);
   });
 
   test("only the chosen arm and the needed operand run", () => {
@@ -528,7 +528,7 @@ describe("evaluation order, stops and bounded work", () => {
     assert.deepEqual(value(iff(lit(TRUE), lit(FALSE), E)), B(false));
     assert.deepEqual(value(bin("and", lit(FALSE), E)), B(false));
     assert.deepEqual(value(bin("or", lit(TRUE), E)), B(true));
-    const stops = (syntax: unknown) => assert.throws(() => runExpression(checked(syntax, undefined, decls), undefined, bound), ExecutionLimit);
+    const stops = (syntax: unknown) => assert.throws(() => runExpression(checked(syntax, undefined, decls), undefined, bound, { arithmetic: 1_048_576 }), ExecutionLimit);
     stops(iff(lit(FALSE), lit(FALSE), E));
     stops(bin("and", lit(TRUE), E));
     stops(bin("or", lit(FALSE), E));
@@ -580,52 +580,57 @@ describe("local limits", () => {
     assert.deepEqual(shown(result), [[shown(keys)], [shown(keys)]]);
   });
 
-  test("and(E,E) fifteen times has 65,535 occurrences: one outer negation fits, two stop", (t) => {
+  test("and(E,E) fifteen times has 65,535 occurrences: one outer negation fits, two stop under lowered steps", () => {
     let e: unknown = lit(TRUE);
     for (let i = 0; i < 15; i += 1) e = bin("and", e, e);
-    const one = checked(not(e), undefined, []);
-    assert.deepEqual(shown(run(one, undefined, [])), B(false));
-    assert.throws(() => checkExpression(not(not(e)), undefined, []), ExecutionLimit);
+    const one = checkExpression(not(e), undefined, [], { steps: 65_536 });
+    assert.ok(one.ok);
+    assert.deepEqual(shown(run(one.expression, undefined, [])), B(false));
+    assert.throws(() => checkExpression(not(not(e)), undefined, [], { steps: 65_536 }), ExecutionLimit);
   });
 
-  test("(row,row) of List(Bool): 32,762 flags fit with 7 type and 65,529 payload nodes, one more stops", (t) => {
+  test("(row,row) of List(Bool): 32,762 flags fit with 7 type and 65,529 payload nodes, one more stops under lowered valueNodes", () => {
     const flagsRow = record(["flags", list(bool)]);
     const e = checked(tup(row, row), flagsRow, []);
     assert.deepEqual(expressionType(e), tuple(flagsRow, flagsRow));
     const flags = (n: number) => make(flagsRow, [["flags", Array.from({ length: n }, () => B(true))]]);
-    const out = run(e, flags(32_762), []);
-    const items = inspectValue(out).value as unknown[][];
+    const out = runExpression(e, flags(32_762), [], { valueNodes: 65_536 });
+    assert.ok(out.ok);
+    const items = inspectValue(out.value).value as unknown[][];
     assert.equal(items.length, 2);
-    assert.throws(() => runExpression(e, flags(32_763), []), ExecutionLimit);
+    assert.throws(() => runExpression(e, flags(32_763), [], { valueNodes: 65_536 }), ExecutionLimit);
   });
 
-  test("a tuple of 256 references to a 256-field row needs 65,793 type nodes and stops while checking", () => {
+  test("a tuple of 256 references to a 256-field row needs 65,793 type nodes and stops while checking under lowered valueNodes", () => {
     const fields: [string, Ty][] = Array.from({ length: 256 }, (_, i) => [`f${String(i).padStart(3, "0")}`, bool]);
     const wide = record(...fields);
-    assert.throws(() => checkExpression(tup(...Array.from({ length: 256 }, () => row)), wide, []), ExecutionLimit);
-    checked(tup(...Array.from({ length: 254 }, () => row)), wide, []);
+    assert.throws(() => checkExpression(tup(...Array.from({ length: 256 }, () => row)), wide, [], { valueNodes: 65_536 }), ExecutionLimit);
+    assert.ok(checkExpression(tup(...Array.from({ length: 254 }, () => row)), wide, [], { valueNodes: 65_536 }).ok);
   });
 
-  test("256 value parameters sharing a 255-field tuple type use exactly 65,536 declaration nodes", (t) => {
+  test("256 value parameters sharing a 255-field tuple type use exactly 65,536 declaration nodes under lowered limits", () => {
     const shared = tuple(...Array.from({ length: 255 }, () => bool));
     const decls: ParameterDeclaration[] = Array.from({ length: 256 }, (_, i) => [`p${String(i).padStart(3, "0")}`, "value", shared]);
-    const e = checked(lit(TRUE), undefined, decls);
-    assert.deepEqual(expressionType(e), bool);
-    assert.throws(() => checkExpression(lit(TRUE), undefined, [...decls, ["extra", "value", bool]]), ExecutionLimit);
-    assert.throws(() => checkExpression(lit(TRUE), record(), decls), ExecutionLimit);
+    const cap = { valueNodes: 65_536, runNodes: 65_536 };
+    const e = checkExpression(lit(TRUE), undefined, decls, cap);
+    assert.ok(e.ok);
+    assert.deepEqual(expressionType(e.expression), bool);
+    assert.throws(() => checkExpression(lit(TRUE), undefined, [...decls, ["extra", "value", bool]], cap), ExecutionLimit);
+    assert.throws(() => checkExpression(lit(TRUE), record(), decls, cap), ExecutionLimit);
   });
 
   test("a checked set counts its canonical contents in a new result", () => {
-    const s = make(set(bool), Array.from({ length: 65_533 }, () => B(true)));
-    assert.throws(() => makeValue(set(bool), Array.from({ length: 65_534 }, () => B(true))), ExecutionLimit);
+    const s = makeValue(set(bool), Array.from({ length: 65_533 }, () => B(true)), { valueNodes: 65_536 });
+    assert.ok(s.ok);
+    assert.throws(() => makeValue(set(bool), Array.from({ length: 65_534 }, () => B(true)), { valueNodes: 65_536 }), ExecutionLimit);
     const e = checked(tup(param("s")), undefined, [["s", "value", set(bool)]]);
-    const out = run(e, undefined, [["s", s]]);
+    const out = run(e, undefined, [["s", s.value]]);
     assert.deepEqual(shown(out), [[B(true)]]);
   });
 
   test("a stop leaves a supplied shared meter usable and reports no value", () => {
     const e = checked(tup(row, row), record(["flags", list(bool)]), []);
     const big = make(record(["flags", list(bool)]), [["flags", Array.from({ length: 32_763 }, () => B(true))]]);
-    assert.throws(() => runExpression(e, big, []), ExecutionLimit);
+    assert.throws(() => runExpression(e, big, [], { valueNodes: 65_536 }), ExecutionLimit);
   });
 });

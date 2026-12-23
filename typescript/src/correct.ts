@@ -5,6 +5,7 @@ import type { Contribution } from "./discover.ts";
 import type { Standing } from "./standing.ts";
 import type { BoundRule, RuleJudgment, SourcePointers, Value } from "./value.ts";
 import type { Column } from "./internal/acquire.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
 import { compareCorrection, compareEndpoints, compareFollow } from "./internal/comparison.ts";
 import {
   type Correction, type CorrectionResult, type Ends, finishCorrection, openCorrection, type Sources,
@@ -77,8 +78,10 @@ export function correct(
   fallback: Fallback,
   at: bigint | null,
   slot: readonly Column[],
+  limits?: Limits,
 ): CorrectionResult {
-  return finishCorrection(compareCorrection(candidates, roles, fallback, at, slot));
+  const budget = freshBudget(limits);
+  return finishCorrection(compareCorrection(candidates, roles, fallback, at, slot, budget), budget);
 }
 
 export function correctByRule(
@@ -87,8 +90,10 @@ export function correctByRule(
   rule: BoundRule,
   at: bigint | null,
   slot: readonly Column[],
+  limits?: Limits,
 ): CorrectionResult {
-  return finishCorrection(compareFollow(candidates, roles, rule, at, slot));
+  const budget = freshBudget(limits);
+  return finishCorrection(compareFollow(candidates, roles, rule, at, slot, budget), budget);
 }
 
 export function correctEndpoints(
@@ -100,8 +105,10 @@ export function correctEndpoints(
   S: readonly number[],
   H: readonly number[],
   P: readonly number[],
+  limits?: Limits,
 ): CorrectionResult {
-  return finishCorrection(compareEndpoints(candidates, roles, rule, at, columns, S, H, P));
+  const budget = freshBudget(limits);
+  return finishCorrection(compareEndpoints(candidates, roles, rule, at, columns, S, H, P, budget), budget);
 }
 
 /** Adding zero gives the position 0 for the integer -0. */

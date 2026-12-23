@@ -3,15 +3,16 @@ import { describe, test } from "node:test";
 import {
   checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction, type CheckProgramResult, type ProgramPlan, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
-import { lowered, PROGRAM_LIMITS, runProgramWith, runSymbolic } from "../src/internal/program.ts";
+import { runSymbolic } from "../src/internal/program.ts";
 import { encodeRequest } from "../src/request.ts";
-import { ExecutionLimit, FRACTION_BUDGET, Unimplemented } from "../src/restricted.ts";
+import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
 import { demandAt } from "../src/demands.ts";
 import { checkValues, encodeValue, makeValue, type Value, type ValueType } from "../src/value.ts";
 import { ProgramType } from "../src/internal/value/plan.ts";
-import { type SequenceLimits } from "../src/internal/sequence.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import type { Limits } from "../src/limits.ts";
 import {
   ar, bodyHex, bs, clean, file, hex, int as intHex, J, K, MA, MB, MA_SPEC, MB_SPEC, O1, O1_SPEC, E, E_SPEC, sha, tg, tx, unhex, e, ma, mb, o1,
   type BodySpec, REF_KEY_T, refKey, response, row, pointer, POINTER_T, PROOF_T as PROOF_T_, qHex, HEADER_T,
@@ -24,7 +25,6 @@ import {
   incomingResp, INSTRUCTIONS, key, KEY_T, keyRow, KEYS, LIMITS_V, listed, M_AT, middle, PROOF, proofQ, proofs, PROOFS, Q, questions, ref, REPORTS, RESPONSES,
   SECTION8, withdrawStore, type Answer, type Call, type Evidence,
 } from "./computed-fixture.ts";
-import { seqLimits } from "./helpers/programs.ts";
 import { enc, value } from "./helpers/values.ts";
 
 const TABLE: [string, string, number, string][] = [
@@ -775,27 +775,26 @@ describe("values in a program", () => {
   });
 });
 
-/** §8 at Withdraw selecting checked under lowered sequence limits. */
-const section8 = (limits: SequenceLimits, log: Call[] = []) =>
-  runProgramWith(PLAN, ARGS, ["checked"], null, [M(withdrawStore().store, log)], PROGRAM_LIMITS, limits);
+/** §8 at Withdraw selecting checked under lowered limits. */
+const section8 = (limits?: Limits, log: Call[] = []) =>
+  runProgram(PLAN, ARGS, ["checked"], null, [M(withdrawStore().store, log)], limits);
 const FIRST_THREE = () => {
   const { evidence } = withdrawStore();
   return [...callsFor("M", Q.slice(0, 2), evidence), ...callsFor("M", Q.slice(2, 4), evidence), ...callsFor("M", Q.slice(4, 6), evidence)];
 };
 
 describe("limits across the reads of one run", () => {
-  test("sixteen read declarations fit, unused ones included; seventeen stop the check", () => {
+  test("seventeen read declarations pass by default; lowered steps stop checkProgram", () => {
     const reads = (n: number) => program({
       params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
       instructions: Array.from({ length: n }, (_, i) => decl.ins(`r${i}`, I_.read("s", "body", opd("q")))),
       outputs: [decl.out("o", I_T, opd("q"))],
     });
-    assert.equal(check(reads(16)), "ok");
-    assert.throws(() => checkProgram(unhex(reads(17))), ExecutionLimit);
-    assert.throws(() => checkProgram(unhex(reads(17))), /16 reads/);
+    assert.equal(check(reads(17)), "ok");
+    assert.throws(() => checkProgram(unhex(reads(17)), { steps: 10 }), ExecutionLimit);
   });
 
-  test("slot entries apart from uses: each demanded read counts the slot width, computed and empty ones included", () => {
+  test("sixteen chained reads across 65 columns pass by default; lowered steps stop before any callback", () => {
     // 16 reads, the first on parameter keys and each later one on the previous projection.
     const chain = (reads: number) => {
       const ins: string[] = [decl.ins("r0", I_.read("s", "body", opd("q")))];
@@ -807,43 +806,32 @@ describe("limits across the reads of one run", () => {
     };
     const plan = checked(chain(16));
     const columns = (n: number, log: Call[]) => Array.from({ length: n }, (_, j) => column(`c${j}`, { source: hex(Uint8Array.of(j)), revision: "01", boundary: "01" }, store(), log, true));
-    // Empty keys: no use at all, yet 16 × 64 = 1,024 slot entries fit and 16 × 65 stop before any callback.
-    assert.equal(refusal(runProgram(plan, [["q", value(qValue([]))]], ["o"], null, columns(64, []))), "ok");
+    assert.equal(refusal(runProgram(plan, [["q", value(qValue([]))]], ["o"], null, columns(65, []))), "ok");
     const log: Call[] = [];
-    assert.throws(() => runProgram(plan, [["q", value(qValue([]))]], ["o"], null, columns(65, log)), /1024 slot entries/);
+    assert.throws(() => runProgram(plan, [["q", value(qValue([]))]], ["o"], null, columns(65, log), { steps: 100 }), ExecutionLimit);
     assert.deepEqual(log, []);
   });
 
-  test("cumulative uses: eight fit; seven stop at again before it can reuse anything", () => {
-    assert.equal(refusal(section8(seqLimits({ uses: 8 }))), "ok");
+  test("cumulative keyColumns: eight fit; seven stop at again before it can reuse anything", () => {
+    assert.equal(refusal(section8({ keyColumns: 8 })), "ok");
     const log: Call[] = [];
-    assert.throws(() => section8(seqLimits({ uses: 7 }), log), /more than 7 uses/);
+    assert.throws(() => section8({ keyColumns: 7 }, log), ExecutionLimit);
     assert.deepEqual(log, FIRST_THREE());
   });
 
-  test("logical question octets: 791 fit; 790 stop at again's second question", () => {
-    assert.equal(refusal(section8(seqLimits({ useOctets: 791 }))), "ok");
-    const log: Call[] = [];
-    assert.throws(() => section8(seqLimits({ useOctets: 790 }), log), /790 octets of questions/);
-    assert.deepEqual(log, FIRST_THREE());
+  test("output octets stop when lowered", () => {
+    assert.equal(refusal(section8()), "ok");
+    assert.throws(() => section8({ outputOctets: 790 }), ExecutionLimit);
   });
 
-  test("candidates: 32 fit, 31 stop; delivered octets: 9,335 fit, 9,334 stop", () => {
-    assert.equal(refusal(section8(seqLimits({ candidates: 32 }))), "ok");
-    assert.throws(() => section8(seqLimits({ candidates: 31 })), /31 candidates/);
-    assert.equal(refusal(section8(seqLimits({ octets: 9_335 }))), "ok");
-    assert.throws(() => section8(seqLimits({ octets: 9_334 })), /9334 octets/);
+  test("candidates: 32 fit, 31 stop; lowered supplied octets stop", () => {
+    assert.equal(refusal(section8({ candidates: 32 })), "ok");
+    assert.throws(() => section8({ candidates: 31 }), ExecutionLimit);
+    assert.equal(refusal(section8()), "ok");
+    assert.throws(() => section8({ suppliedOctets: 8_000 }), ExecutionLimit);
   });
 
-  test("five distinct demands stop before the first proof pin; six fit", () => {
-    assert.equal(refusal(section8(seqLimits({ demands: 6 }))), "ok");
-    const log: Call[] = [];
-    assert.throws(() => section8(seqLimits({ demands: 5 }), log), /5 demands/);
-    const { evidence } = withdrawStore();
-    assert.deepEqual(log, [...callsFor("M", Q.slice(0, 2), evidence), ...callsFor("M", Q.slice(2, 4), evidence)]);
-  });
-
-  test("a computed read first and a parameter read later: two uses fit; with one the later use is reserved first", () => {
+  test("a computed read first and a parameter read later: two keyColumns fit; with one the later use is reserved first", () => {
     const mix = program({
       params: [decl.param("r", "value", "06"), decl.param("keys", "relation", I_T)], slots: [decl.slot("s")],
       instructions: [
@@ -855,18 +843,18 @@ describe("limits across the reads of one run", () => {
     });
     const plan = checked(mix);
     const args: [string, Value][] = [["r", value(ref(x))], ["keys", value(qValue([y]))]];
-    const go = (uses: number, selection: string[], log: Call[]) =>
-      runProgramWith(plan, args, selection, null, [catalog("C", C1, log).col], PROGRAM_LIMITS, seqLimits({ uses }));
+    const go = (keyColumns: number, selection: string[], log: Call[]) =>
+      runProgram(plan, args, selection, null, [catalog("C", C1, log).col], { keyColumns });
     const log2: Call[] = [];
     assert.equal(refusal(go(2, ["c", "p"], log2)), "ok");
     assert.equal(log2.filter((c) => c.kind === "answer").length, 2);
     const log1: Call[] = [];
-    assert.throws(() => go(1, ["c", "p"], log1), /more than 1 uses/);
+    assert.throws(() => go(1, ["c", "p"], log1), ExecutionLimit);
     assert.deepEqual(log1, []);
     for (const one of [["c"], ["p"]]) assert.equal(refusal(go(1, one, [])), "ok");
   });
 
-  test("the fraction allowance is shared by the reads of one run: each read fits alone, both together stop in the second read", () => {
+  test("the arithmetic allowance is shared by the reads of one run: each read fits alone, both together stop in the second read", () => {
     const two = program({
       params: [decl.param("k1", "relation", I_T), decl.param("k2", "relation", I_T)], slots: [decl.slot("s")],
       instructions: [decl.ins("h1", I_.read("s", "body", opd("k1"))), decl.ins("h2", I_.read("s", "body", opd("k2")))],
@@ -889,16 +877,16 @@ describe("limits across the reads of one run", () => {
       return [column("R", { ...c, boundary: "01" }, s, log)];
     };
     const args = (): [string, Value][] => [["k1", value(qValue([w1]))], ["k2", value(qValue([w2]))]];
-    assert.equal(refusal(runProgram(plan, args(), ["one"], null, slotFor([]))), "ok");
-    assert.equal(refusal(runProgram(plan, args(), ["two"], null, slotFor([]))), "ok");
+    assert.equal(refusal(runProgram(plan, args(), ["one"], null, slotFor([]), { arithmetic: 1_048_576 })), "ok");
+    assert.equal(refusal(runProgram(plan, args(), ["two"], null, slotFor([]), { arithmetic: 1_048_576 })), "ok");
     const log: Call[] = [];
-    assert.throws(() => runProgram(plan, args(), ["one", "two"], null, slotFor(log)), /fraction/);
+    assert.throws(() => runProgram(plan, args(), ["one", "two"], null, slotFor(log), { arithmetic: 1_048_576 }), ExecutionLimit);
     assert.ok(log.some((l) => l.kind === "answer" && l.arg === catQ(c, "body", w2)), "the second read was reached");
   });
 });
 
 describe("an instruction between two reads", () => {
-  // y/1 against 1/y: 1,025 × 1,025 octet width units in each cross product, a Number comparison stop.
+  // y/1 against 1/y: 1,025 × 1,025 octet width units in each cross product, a Number comparison stop under lowered arithmetic.
   const big = 2n ** 8192n;
   const NUM = (n: bigint, d: bigint) => standalone("01", ar(intHex(n), intHex(d)));
   const stops = program({
@@ -921,11 +909,11 @@ describe("an instruction between two reads", () => {
   test("a demanded stop permits no later callback; left undemanded, the later read runs", () => {
     const log: Call[] = [];
     const c = catalog("C", C1, log, { pointers: "supply" });
-    assert.throws(() => runProgram(plan, args(), ["late"], null, [c.col]), ExecutionLimit);
+    assert.throws(() => runProgram(plan, args(), ["late"], null, [c.col], { arithmetic: 1_048_576 }), ExecutionLimit);
     assert.deepEqual(log, callsFor("C", [catQ(C1, "body", x)], c.evidence));
     const log2: Call[] = [];
     const c2 = catalog("C", C1, log2, { pointers: "supply" });
-    const run = ran(runProgram(plan, args(), ["safe"], null, [c2.col]));
+    const run = ran(runProgram(plan, args(), ["safe"], null, [c2.col], { arithmetic: 1_048_576 }));
     assert.deepEqual(executedSet(run, 6), [0, 4, 5]);
     assert.deepEqual(log2, [...callsFor("C", [catQ(C1, "body", x)], c2.evidence), ...callsFor("C", [catQ(C1, "pointers", x)], c2.evidence)]);
   });
@@ -1078,7 +1066,7 @@ describe("small named faults", () => {
     }));
     const log: Call[] = [];
     assert.throws(() => runProgram(plan, [["keys", value(qValue([x]))], ["p", value(NUM(big, 1n))], ["q", value(NUM(1n, big))]], ["o", "l"], null,
-      [catalog("C", C1, log, { pointers: "supply" }).col]), ExecutionLimit);
+      [catalog("C", C1, log, { pointers: "supply" }).col], { arithmetic: 1_048_576 }), ExecutionLimit);
     assert.equal(log.filter((l) => l.kind === "answer").length, 1);
   });
 
@@ -1141,16 +1129,16 @@ describe("small named faults", () => {
     assert.equal(refusal(fresh3({ 4: { committed: RESPONSES[4]!, delivered: null, candidates: [] } }, ["checked"])), `incomplete ${site("instructions", 7)}`);
   });
 
-  test("fault: resetting the logical use allowance between reads", () => {
-    assert.throws(() => section8(seqLimits({ uses: 7 })), ExecutionLimit);
+  test("fault: resetting the key-column allowance between reads", () => {
+    assert.throws(() => section8({ keyColumns: 7 }), ExecutionLimit);
   });
-  test("fault: resetting the logical question octet allowance between reads", () => {
-    assert.throws(() => section8(seqLimits({ useOctets: 790 })), ExecutionLimit);
+  test("fault: resetting the output octet allowance between reads", () => {
+    assert.throws(() => section8({ outputOctets: 790 }), ExecutionLimit);
   });
-  test("fault: resetting the delivered octet allowance between reads", () => {
-    assert.throws(() => section8(seqLimits({ octets: 9_334 })), ExecutionLimit);
+  test("fault: resetting the supplied octet allowance between reads", () => {
+    assert.throws(() => section8({ suppliedOctets: 8_000 }), ExecutionLimit);
   });
-  test("fault: resetting the fraction allowance between reads", () => {
+  test("fault: resetting the arithmetic allowance between reads", () => {
     const two = checked(program({
       params: [decl.param("k1", "relation", I_T), decl.param("k2", "relation", I_T)], slots: [decl.slot("s")],
       instructions: [decl.ins("h1", I_.read("s", "body", opd("k1"))), decl.ins("h2", I_.read("s", "body", opd("k2")))],
@@ -1171,17 +1159,17 @@ describe("small named faults", () => {
       return [column("R", { ...c, boundary: "01" }, s, [])];
     };
     const args = (): [string, Value][] => [["k1", value(qValue([w1]))], ["k2", value(qValue([w2]))]];
-    assert.equal(refusal(runProgram(two, args(), ["one"], null, slotFor())), "ok");
-    assert.throws(() => runProgram(two, args(), ["one", "two"], null, slotFor()), ExecutionLimit);
+    assert.equal(refusal(runProgram(two, args(), ["one"], null, slotFor(), { arithmetic: 1_048_576 })), "ok");
+    assert.throws(() => runProgram(two, args(), ["one", "two"], null, slotFor(), { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 });
 
 test("a checked values type may need one more node for the empty key Set", () => {
   // The type alone fits. Wrapping this as a genuine Value would take 65,537 nodes.
   const row = { kind: "tuple", items: new Array(65_534).fill({ kind: "bool" }) };
-  const checked = checkValues(["values", row, []], []);
+  const checked = checkValues(["values", row, []], [], { valueNodes: 65_536 });
   assert.ok(checked.ok);
-  assert.throws(() => ProgramType.ofValues(checked.values).emptySet(), ExecutionLimit);
+  assert.throws(() => ProgramType.ofValues(checked.values).emptySet(freshBudget({ valueNodes: 65_536 })), ExecutionLimit);
 });
 
 test("a read checks an inferred key schema without expanding it into a new type", () => {

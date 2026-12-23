@@ -5,7 +5,6 @@ import { BODY, choice, DEST_PIN, H, ORIGINAL, PATHS, PIN, REF, table, THREE, ZER
 import {
   admitPublication, isPublication, isSelection, Publication, publicationAuthor, publicationBytes, publicationContents, publicationPin, publicationPointer, publicationRef, Selection, selectionArrivals, selectionBody, selectionGraph, selectionLink, selectionLinks, selectionPath, selectionPublication, selectPublications, type SelectResult,
 } from "../src/publication.ts";
-import { loweredPublication, PUBLICATION_LIMITS, selectPublicationsWith } from "../src/internal/publication.ts";
 
 const u = unhex;
 const outcome = (r: SelectResult) => (r.ok ? "ok" : "site" in r ? `${r.reason} at ${JSON.stringify(r.site)}` : r.reason);
@@ -216,17 +215,17 @@ describe("the choice list", () => {
 });
 
 describe("meters and allowances", () => {
-  test("nested and successive calls on one meter accumulate counts and get fresh allowances", () => {
-    const lowered = loweredPublication({ ...PUBLICATION_LIMITS, octets: 392 });
+  test("nested and successive calls get fresh allowances", () => {
+    const limits = { suppliedOctets: 1_500 };
     let inner: SelectResult | null = null;
     const lookup = (pin: Uint8Array) => {
-      if (inner === null) inner = selectPublicationsWith(u(PIN.BR), table(THREE), [choice([], BODY.KB, PIN.BR)], lowered);
+      if (inner === null) inner = selectPublications(u(PIN.BR), table(THREE), [choice([], BODY.KB, PIN.BR)], limits);
       return table(THREE)(pin);
     };
-    const outer = selectPublicationsWith(u(PIN.BR), lookup, [choice([], BODY.KB, PIN.BR)], lowered);
+    const outer = selectPublications(u(PIN.BR), lookup, [choice([], BODY.KB, PIN.BR)], limits);
     assert.equal(outcome(outer), "ok");
     assert.equal(outcome(inner!), "ok");
-    const again = selectPublicationsWith(u(PIN.BR), table(THREE), [choice([], BODY.KB, PIN.BR)], lowered);
+    const again = selectPublications(u(PIN.BR), table(THREE), [choice([], BODY.KB, PIN.BR)], limits);
     assert.equal(outcome(again), "ok");
   });
 });

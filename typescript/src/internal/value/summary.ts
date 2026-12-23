@@ -1,17 +1,14 @@
 // Summaries over requested groups: spec/alg2/07-relations.md §§1, 4 and 6.
 
-import { width } from "../../assertion.ts";
+import { width } from "../assertion.ts";
 import { Unimplemented } from "../../restricted.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import {
   construct, LIST, NONE, type Num, type P, payloadNodes, RECORD, SET, sized, type Ty, typeLevels,
   typeNodes, type Value, type ValueType,
 } from "./rep.ts";
-import {
-  freshBudget, grow, nodeCeiling, type ProgramOccurrences, type RunBudget, sizeLimit, typeFits,
-  typeLevelsFit, typeNodesFit,
-} from "./budget.ts";
 import { compareText, element, typeEqual } from "./order.ts";
-import { Invalid } from "./construct.ts";
+import { Invalid, typeFits } from "./construct.ts";
 import { at, isPosition, showType } from "./inspect.ts";
 import { EMPTY_LIST, EMPTY_SET, NUMBER, optionOf } from "./types.ts";
 import {
@@ -74,21 +71,23 @@ export function summaryType(summary: CheckedSummary): ValueType {
 export function checkSummary(
   item: unknown,
   parameters: readonly ParameterDeclaration[],
+  limits?: Limits,
 ): CheckSummaryResult {
-  return checkSummaryIn(item, parameters, undefined);
+  return checkSummaryIn(item, parameters, undefined, freshBudget(limits));
 }
 
 export function checkProgramSummary(
   item: unknown,
   parameters: readonly ProgramDeclaration[],
   context: ProgramContext,
+  budget: Budget = new Budget(),
 ): CheckSummaryResult {
-  return checkSummaryIn(item, parameters, openContext(context));
+  return checkSummaryIn(item, parameters, openContext(context), budget);
 }
 
 /** A checked summary's result type as a shared program type: the result Set needs its payload node even when empty. */
-export function summaryProgramType(summary: CheckedSummary): ProgramType {
-  return ProgramType.ofSummary(summary);
+export function summaryProgramType(summary: CheckedSummary, budget: Budget = new Budget()): ProgramType {
+  return ProgramType.ofSummary(summary, budget);
 }
 
 /** The distinct value parameter names a checked summary reads, in Text order: E's, each term's and
@@ -110,6 +109,7 @@ function checkSummaryIn(
   syntax: unknown,
   parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
   context: ProgramState | undefined,
+  budget: Budget,
 ): CheckSummaryResult {
   return checkSyntax<CheckSummaryResult>((b) => {
     const decls = declared(b, parameters, context !== undefined);
@@ -132,7 +132,7 @@ function checkSummaryIn(
     const key = kr.types[0]!;
     const c = new Compile(b, (decls.types[inputAt] as { of: Ty }).of, decls, context);
     const root = compile(c, item[3], 1);
-    if (!typeEqual(root.ty, key, c.visits)) throw new Invalid();
+    if (!typeEqual(root.ty, key, c.b.budget)) throw new Invalid();
     const { names: reducers, tags, terms, orders, numeric, collects, ordinals, ordered, orderOrdinals } =
       reducerEntries(c, typeNodes(decls.types[domainAt]!), item[4]);
     const inputRow = (decls.types[inputAt] as { of: Ty }).of;
@@ -155,7 +155,7 @@ function checkSummaryIn(
       k: SET,
       of: Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) }),
     });
-    typeFits(result);
+    typeFits(result, b.budget);
     return {
       ok: true,
       summary: makeSummary(Object.freeze({
@@ -163,7 +163,7 @@ function checkSummaryIn(
         keyAt, result,
       })),
     };
-  });
+  }, budget);
 }
 
 /** The type of a sum or mean field. */
@@ -187,9 +187,8 @@ function reducerEntries(
   if (!Array.isArray(input)) throw new Invalid();
   const count: number = input.length;
   if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
-  // The result type is K's type with at least one node per reducer.
   let nodes = domainNodes + count;
-  typeNodesFit(nodes);
+  c.b.budget.checkValueNodes(nodes, "result type");
   const names: string[] = new Array(count);
   const tags: ReducerTag[] = new Array(count);
   const terms: (Node | undefined)[] = new Array(count);
@@ -211,34 +210,28 @@ function reducerEntries(
       terms[i] = undefined;
     } else if (tag === "collect") {
       if (length !== 2) throw new Invalid();
-      // The Set node is already reserved. Then the full type of V, per appearance.
       const term = compile(c, reducer[1], 1);
       nodes += typeNodes(term.ty);
-      typeNodesFit(nodes);
-      // The outer Set, the record and this field's Set above U.
-      typeLevelsFit(3 + typeLevels(term.ty));
+      c.b.budget.checkValueNodes(nodes, "result type");
+      c.b.budget.checkDepth(3 + typeLevels(term.ty), "result type");
       terms[i] = term;
       ordinals[i] = collects;
       collects += 1;
     } else if (tag === "sum" || tag === "mean") {
       if (length !== 2) throw new Invalid();
-      // The Option around the Number, before V is read.
       nodes += 1;
-      typeNodesFit(nodes);
+      c.b.budget.checkValueNodes(nodes, "result type");
       const term = compile(c, reducer[1], 1);
       if (term.ty.k !== NUMBER.k) throw new Invalid();
       terms[i] = term;
       numeric += 1;
     } else if (tag === "list" || tag === "first") {
       if (length !== (tag === "list" ? 3 : 2)) throw new Invalid();
-      // list: V first. The List or Option node is already reserved; then the full type of U or R,
-      // per appearance, and both limits before the order is read.
       const term = tag === "list" ? compile(c, reducer[1], 1) : undefined;
       const of = term === undefined ? c.row! : term.ty;
       nodes += typeNodes(of);
-      typeNodesFit(nodes);
-      // The outer Set, the record and this field's List or Option above U or R.
-      typeLevelsFit(3 + typeLevels(of));
+      c.b.budget.checkValueNodes(nodes, "result type");
+      c.b.budget.checkDepth(3 + typeLevels(of), "result type");
       orders[i] = orderTerms(c, reducer[tag === "list" ? 2 : 1]);
       terms[i] = term;
       orderOrdinals[i] = ordered;
@@ -523,14 +516,15 @@ function groupOf(r: SummRan, g: number): number[] {
 export function runSummary(
   summary: CheckedSummary,
   bindings: readonly Binding[],
+  limits?: Limits,
 ): RunSummaryResult {
-  return runProgramSummary(summary, bindings, undefined);
+  return runProgramSummary(summary, bindings, freshBudget(limits));
 }
 
 export function runProgramSummary(
   summary: CheckedSummary,
   bindings: readonly Binding[],
-  program: ProgramOccurrences | undefined,
+  budget: Budget,
   sparse = false,
 ): RunSummaryResult {
   const summ = openSummary(summary);
@@ -543,11 +537,8 @@ export function runProgramSummary(
   const r = summ.reducers.length;
   const q = summ.numeric;
   const m = domain.length;
-  // The full result type, K's stored payload and r payload nodes per row. Before E runs.
-  const ceiling = nodeCeiling(program);
   let total = typeNodes(summ.result) + payloadNodes(domainTy, domain) + m * r;
-  sizeLimit(total, ceiling, program);
-  const budget = freshBudget(program, ceiling);
+  budget.checkValueNodes(total, "result set");
   const keyTy = summ.key;
   const inputKeys = evaluateRows(summ.root, params, input, budget);
   const { sorted, starts, groupKeys } = groupPositions(keyTy, inputKeys, budget);
@@ -678,7 +669,7 @@ export function runProgramSummary(
     output[j] = rows[requests[j]!]!;
   }
   const { payload, result } = resultSet(summ.result, output, total);
-  if (program !== undefined) program.nodes -= total;
+  budget.spendRunNodes(total, "run");
   return {
     ok: true,
     run: makeSummaryRun(Object.freeze({
@@ -712,13 +703,19 @@ interface Group {
 }
 
 /** Orders a nonempty group for list/first; an empty written order skips sorting since ascending A position is already whole-row order. */
+function grow(total: number, nodes: number, budget: Budget): number {
+  const next = total + nodes;
+  budget.checkValueNodes(next, "result set");
+  return next;
+}
+
 function choose(
   input: readonly P[],
   rowTy: Ty,
   { size: g, position, env: envOf }: Group,
   value: Node | undefined,
   terms: readonly OrderTerm[],
-  budget: RunBudget,
+  budget: Budget,
   total: number,
   work: { rowVisits: number; comparisons: number },
 ): { payload: P; size: number; links: OrderLinks; total: number } {
@@ -769,7 +766,7 @@ function choose(
 function collect(
   { size: g, position, env }: Group,
   term: Node,
-  budget: RunBudget,
+  budget: Budget,
   total: number,
 ): { set: readonly P[]; size: number; links: ElementLinks; total: number } {
   const of = term.ty;

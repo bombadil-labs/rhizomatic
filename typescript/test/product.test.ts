@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  checkExpression, checkOperation, checkSummary, checkValues, compareValues, decodeValue, encodeValue, expressionType, makeValue, MAX_PRODUCT_UNITS, runExpression, runOperation, runSummary, runValues, Value, type Binding, type OperationRun, type ParameterDeclaration,
+  checkExpression, checkOperation, checkSummary, checkValues, compareValues, decodeValue, encodeValue, expressionType, makeValue, runExpression, runOperation, runSummary, runValues, Value, type Binding, type OperationRun, type ParameterDeclaration,
 } from "../src/value.ts";
+import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { bin, checkedExpression, field, lit, param, rec, run, someOf } from "./helpers/expressions.ts";
 import { checkedOp, opRan } from "./helpers/operations.ts";
 import {
@@ -477,15 +478,17 @@ const R_PRIME = Num(X(705), X(512) + 1n);
 const R_PRIME_INV = Num(X(512) + 1n, X(705));
 const OVERSIZED = mul(lit(R_PRIME), lit(R_PRIME_INV));
 
+const ARITH_CAP = { arithmetic: 1_048_576 };
+
 function stops(e: unknown, bindings: readonly Binding[] = [], params: readonly ParameterDeclaration[] = []) {
   const c = checkedExpression(e, undefined, params);
-  assert.throws(() => runExpression(c, undefined, bindings), ExecutionLimit);
+  assert.throws(() => runExpression(c, undefined, bindings, ARITH_CAP), ExecutionLimit);
 }
 
 describe("one product against the allowance", () => {
-  test("the allowance is 1,048,576 units", () => {
-    assert.equal(MAX_PRODUCT_UNITS, 1_048_576);
-    assert.equal(1024 * 32 * 32, MAX_PRODUCT_UNITS);
+  test("the default arithmetic allowance is 16,777,216 units", () => {
+    assert.equal(DEFAULT_LIMITS.arithmetic, 16_777_216);
+    assert.equal(1024 * 32 * 32, 1_048_576);
     assert.equal(2 * 705 * 512 + 1217 * 1217, 2_203_009);
   });
 
@@ -588,19 +591,18 @@ describe("many products: projection, match keys, values roots and summary keys",
     assert.ok(l.kind === "project");
     assert.deepEqual(l.contributors, [range(1024)]);
     report(t, "project 1024", ` ${ms.toFixed(1)} ms unmetered`);
-    assert.throws(() => runOperation(op, [["r", rowsOf(1025)]]), ExecutionLimit);
-    // Four occurrences per row, and the 1,025th row reaches its product.
+    assert.throws(() => runOperation(op, [["r", rowsOf(1025)]], ARITH_CAP), ExecutionLimit);
     report(t, "project 1025");
   });
 
-  test("match keys: 512 left and 512 right fit; one more right row stops with 1,048,576 spent", (t) => {
+  test("match keys: 512 left and 512 right fit; one more right row stops under lowered arithmetic", (t) => {
     const op = checkedOp(["match", ["a"], ["b"], SMALL, SMALL, "present"], [["a", "relation", I_ROWS], ["b", "relation", I_ROWS]]);
     const [r, ms] = timed(() => opRan(op, [["a", rowsOf(512)], ["b", rowsOf(512, 1000)]]));
     assert.equal(r.resultSize, 512);
     same(r.groupKey(0), SMALL_PRODUCT);
     assert.deepEqual(r.group(0), range(512));
     report(t, "match 512/512", ` ${ms.toFixed(1)} ms unmetered storage ${json(r.storage())}`);
-    assert.throws(() => runOperation(op, [["a", rowsOf(512)], ["b", rowsOf(513, 1000)]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["a", rowsOf(512)], ["b", rowsOf(513, 1000)]], ARITH_CAP), ExecutionLimit);
     report(t, "match 512/513");
   });
 
@@ -609,15 +611,14 @@ describe("many products: projection, match keys, values roots and summary keys",
     const i = field(row, "i");
     const op = checkedOp(["attach", ["a"], ["b"], mul(i, lit(Num(1, 2))), mul(i, lit(Num(1, 3)))], decls);
     const r = opRan(op, [["a", rowsOf(3)], ["b", rowsOf(4)]]);
-    // 0/2 = 0/3, no multiple of 1/3 equals 1/2, and 2/2 = 3/3.
     assert.deepEqual(range(3).map((j) => r.attachmentSources(j)), [[0, 0], [1, null], [2, 3]]);
 
     const full = mul(lit(L(32)), lit(R(32)));
     const both = checkedOp(["attach", ["a"], ["b"], full, SMALL], decls);
-    assert.throws(() => runOperation(both, [["a", rowsOf(1)], ["b", rowsOf(1)]]), ExecutionLimit);
+    assert.throws(() => runOperation(both, [["a", rowsOf(1)], ["b", rowsOf(1)]], ARITH_CAP), ExecutionLimit);
   });
 
-  test("values roots: 1,024 fit and coalesce; 1,025 stop with 1,048,576 spent", (t) => {
+  test("values roots: 1,024 fit and coalesce; 1,025 stop under lowered arithmetic", (t) => {
     const root = rec(["p", SMALL]);
     const fit = checkValues(["values", record(["p", num]), range(1024).map(() => root)], []);
     assert.ok(fit.ok);
@@ -628,10 +629,10 @@ describe("many products: projection, match keys, values roots and summary keys",
     report(t, "values 1024", ` ${ms.toFixed(1)} ms unmetered`);
     const over = checkValues(["values", record(["p", num]), range(1025).map(() => root)], []);
     assert.ok(over.ok);
-    assert.throws(() => runValues(over.values, []), ExecutionLimit);
+    assert.throws(() => runValues(over.values, [], ARITH_CAP), ExecutionLimit);
   });
 
-  test("summary grouping expression: 1,024 fit in one group; 1,025 stop with 1,048,576 spent", (t) => {
+  test("summary grouping expression: 1,024 fit in one group; 1,025 stop under lowered arithmetic", (t) => {
     const DOMAIN_ROW = record(["key", num]);
     const s = checkSummary(["summarize", ["k"], ["a"], SMALL, [["total", COUNT]]], [["a", "relation", I_ROWS], ["k", "relation", set(DOMAIN_ROW)]]);
     assert.ok(s.ok);
@@ -641,7 +642,7 @@ describe("many products: projection, match keys, values roots and summary keys",
     same(r.run.resultRow(0), make(record(["key", num], ["total", num]), [["key", N(X(8) * X(22), (X(8) + 1n) * (X(16) + 1n))], ["total", N(1024)]]));
     assert.deepEqual(r.run.group(0), range(1024));
     report(t, "summary 1024", ` ${ms.toFixed(1)} ms unmetered storage ${json(r.run.storage())}`);
-    assert.throws(() => runSummary(s.summary, [["k", k], ["a", rowsOf(1025)]]), ExecutionLimit);
+    assert.throws(() => runSummary(s.summary, [["k", k], ["a", rowsOf(1025)]], ARITH_CAP), ExecutionLimit);
   });
 
   test("separate operation calls on one meter each get a fresh allowance", () => {

@@ -1,13 +1,11 @@
 // Key sets, reached Refs and pointer unions for discovery: spec/alg2/08-discovery.md §2.
 
-import { width } from "../../assertion.ts";
-import { LIMITS as DEMAND_LIMITS } from "../totals.ts";
-import { ExecutionLimit } from "../../restricted.ts";
+import { width } from "../assertion.ts";
+import { Budget } from "../budget.ts";
 import {
   isChecked, type Num, type Occ, open, type P, payloadNodes, RECORD, SET, type Tgt, type Ty,
   typeNodes, type Value,
 } from "./rep.ts";
-import { resultLimit } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import {
   INCOMING_REF_KEY_TY, KEYS_TY, OCCURRENCE_VARIANT, POINTER_TY, REF, REF_VARIANT, ROLE_TY,
@@ -34,24 +32,22 @@ export function seedRefs(seeds: Value): Uint8Array[] {
 }
 
 /** Target is fixed, so role order is already key order; no sort needed. */
-export function incomingRefKeys(roles: Value, address: Uint8Array): Value {
-  return incomingTargetKeys(roles, address, null);
+export function incomingRefKeys(roles: Value, address: Uint8Array, budget: Budget = new Budget()): Value {
+  return incomingTargetKeys(roles, address, null, budget);
 }
 
 /** Target is fixed, so role order is already key order; no sort needed. */
-export function incomingTargetKeys(roles: Value, address: Uint8Array, position: number | bigint | null): Value {
+export function incomingTargetKeys(roles: Value, address: Uint8Array, position: number | bigint | null, budget: Budget = new Budget()): Value {
   const s = open(roles);
   if (!setOf(s, ROLE_TY)) throw new TypeError("the roles must be a Set({role Text})");
   requireAddress(address);
-  // A claimed calculation position can be any nonnegative bigint.
   if (typeof position === "bigint" ? position < 0n
     : position !== null && (typeof position !== "number" || !Number.isSafeInteger(position) || position < 0)) {
     throw new TypeError("a position is a nonnegative safe integer or bigint");
   }
   const input = s.payload as readonly (readonly P[])[];
-  // A direct call can exceed the Set limit even though discovery reserves at most 1,024 demands.
   const total = typeNodes(KEYS_TY) + 1 + 3 * input.length;
-  resultLimit(total);
+  budget.checkValueNodes(total, "result set");
   let target: Tgt;
   if (position === null) {
     target = Object.freeze({ v: REF_VARIANT, p: new Uint8Array(address) });
@@ -110,14 +106,14 @@ export function isIncomingResponse(ty: Ty): boolean {
 /** The expanded nodes of Set({ref Ref}) with n elements: three type nodes, the Set and two per element. */
 export const reachedNodes = (n: number): number => 4 + 2 * n;
 
-export function reachedRefs(seeds: Value, found: readonly Uint8Array[]): Value {
+export function reachedRefs(seeds: Value, found: readonly Uint8Array[], budget: Budget = new Budget()): Value {
   const s = open(seeds);
   if (!setOf(s, SEED_TY)) throw new TypeError("the seeds must be a Set({ref Ref})");
   if (!Array.isArray(found)) throw new TypeError("the further Refs must be an array");
   const n: unknown = found.length;
   if (typeof n !== "number" || !Number.isInteger(n) || n < 0) throw new TypeError("invalid array length");
   const old = s.payload as readonly (readonly P[])[];
-  resultLimit(reachedNodes(old.length + n));
+  budget.checkValueNodes(reachedNodes(old.length + n), "reached set");
   if (n === 0) return seeds;
   const refs: Uint8Array[] = [];
   for (let i = 0; i < n; i += 1) {
@@ -161,7 +157,7 @@ export interface BuiltPointers {
   readonly nodes: number;
 }
 
-export function buildPointerUnion(empty: Value, responses: readonly Value[]): BuiltPointers {
+export function buildPointerUnion(empty: Value, responses: readonly Value[], budget: Budget = new Budget()): BuiltPointers {
   const es = open(empty);
   if (es.type.k !== SET || (es.payload as readonly P[]).length !== 0) throw new TypeError("the result type must be an empty checked Set");
   const ty = es.type;
@@ -170,10 +166,9 @@ export function buildPointerUnion(empty: Value, responses: readonly Value[]): Bu
   if (!Array.isArray(responses)) throw new TypeError("the responses must be an array");
   const count: unknown = responses.length;
   if (typeof count !== "number" || !Number.isInteger(count) || count < 0) throw new TypeError("invalid array length");
-  if (count > DEMAND_LIMITS.demands) throw new ExecutionLimit(`a discovery has more than ${DEMAND_LIMITS.demands} demands`);
+  budget.checkKeyColumns(count);
   const sets: (readonly (readonly P[])[])[] = new Array(count);
   const sizes = new Uint32Array(count);
-  let s = 0;
   for (let d = 0; d < count; d += 1) {
     if (!Object.hasOwn(responses, d)) throw new TypeError("a response is missing");
     const x: unknown = responses[d];
@@ -183,25 +178,23 @@ export function buildPointerUnion(empty: Value, responses: readonly Value[]): Bu
     const keyTy = ((r.type as { of: Ty }).of as { types: readonly Ty[] }).types[0]!;
     const rows = r.payload as readonly (readonly P[])[];
     for (let t = 1; t < rows.length; t += 1) {
-      if (element(keyTy, rows[0]![0]!, rows[t]![0]!) !== 0) throw new TypeError("a response holds one key");
+      if (element(keyTy, rows[0]![0]!, rows[t]![0]!, budget) !== 0) throw new TypeError("a response holds one key");
     }
     sets[d] = rows;
     sizes[d] = rows.length;
-    s += rows.length;
-    // Each real response row contains at least its 34-octet Ref: bound the links before allocating them.
-    if (s * 34 > DEMAND_LIMITS.octets) throw new ExecutionLimit("too many received rows for a discovery");
+    budget.step(rows.length);
   }
 
-  const received = receivedRows(sizes, (d, r) => sets[d]![r]![1]!, (a, b) => element(ptr, a, b));
+  const received = receivedRows(sizes, (d, r) => sets[d]![r]![1]!, (a, b) => element(ptr, a, b, budget));
   const groups = received.merged(0, count);
 
   let total = typeNodes(ty) + 1;
-  resultLimit(total);
+  budget.checkValueNodes(total, "result set");
   const output: P[] = [];
   for (const g of groups) {
     const payload = received.at(g);
     total += payloadNodes(ptr, payload);
-    resultLimit(total);
+    budget.checkValueNodes(total, "result set");
     output.push(payload);
   }
   const links = received.links(groups);

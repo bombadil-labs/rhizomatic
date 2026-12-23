@@ -3,7 +3,7 @@ import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  CheckedOperation, checkExpression, checkOperation, compareValues, encodeValue, inspectValue, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, OperationRun, operationType, runExpression, runOperation, Value, type Binding, type ParameterDeclaration,
+  CheckedOperation, checkExpression, checkOperation, compareValues, encodeValue, inspectValue, OperationRun, operationType, runExpression, runOperation, Value, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex } from "./hand.ts";
 import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
@@ -547,7 +547,7 @@ describe("static refusals and bindings", () => {
     const op = checkedOp(matchOf("A", "B", bin("eq", field(row, "v"), lit(big)), lit(TRUE), "present"), decls);
     const A = make(set(numRow), [[["v", N(0)]], [["v", N(y)]]]);
     const empty = make(set(numRow), []);
-    assert.throws(() => runOperation(op, [["A", A], ["B", empty], ["unused", TRUE]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", A], ["B", empty], ["unused", TRUE]], { arithmetic: 1_048_576 }), ExecutionLimit);
     // eq, field, row and literal: 4 occurrences for each of the two left rows; the second stops.
     report(t, "a stopping left key");
     invalidBinding(op, [["A", A], ["B", empty], ["unused", make(text, T("x"))]], "a wrong unused binding wins");
@@ -709,76 +709,64 @@ describe("work and local limits", () => {
     report(t, "4,096 × constant key", r);
   });
 
-  test("512 rows per side spend exactly the executed allowance; one more row stops", (t) => {
-    // not(and(E,E) nine times from true): 1,024 occurrences per key.
+  const STEP_CAP = { steps: 1_048_576 };
+  const NODE_CAP = { valueNodes: 65_536 };
+
+  test("512 rows per side fit; one more row stops under lowered steps", (t) => {
     const k = ["not", doubled(lit(TRUE), 9)];
     const op = checkedOp(matchOf("A", "B", k, k, "present"), AB);
     const r = opRan(op, [["A", ids(512)], ["B", ids(512)]]);
-    // (512 + 512) × 1,024 = 1,048,576.
     assert.equal(r.resultSize, 512);
     assert.deepEqual(r.storage(), { requests: 512, references: 512, groups: 1, positions: 512 });
     report(t, "512 + 512 keys of 1,024 occurrences", r);
     for (const [left, right] of [[512, 513], [513, 512]] as const) {
-      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]]), ExecutionLimit);
+      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]], STEP_CAP), ExecutionLimit);
     }
     opRan(op, [["A", ids(512)], ["B", ids(512)]]);
     opRan(op, [["A", ids(512)], ["B", ids(512)]]);
-    assert.throws(() => runOperation(op, [["A", ids(512)], ["B", ids(513)]]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(512)], ["B", ids(513)]], STEP_CAP), ExecutionLimit);
   });
 
-  test("two keys of 512 list equalities spend every component visit; comparing the keys stops", (t) => {
+  test("two keys of 512 list equalities stop under lowered steps", (t) => {
     const decls: ParameterDeclaration[] = [...AB, ["p", "value", list(bool)], ["q", "value", list(bool)]];
-    // 2^9 = 512 equalities per key, each visiting a list and its 1,023 elements: 524,288 per key.
     const k = doubled(bin("eq", param("p"), param("q")), 9);
     const op = checkedOp(matchOf("A", "B", k, k, "present"), decls);
     const lists = (): Binding[] => [["p", flags(1023)], ["q", flags(1023)]];
-    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()]), ExecutionLimit);
-    // 1,024 equalities, then the lookup comparison counted and stopped at its first component.
-    // Per key: 512 × 3 + 511 conjunctions = 2,047.
+    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()], STEP_CAP), ExecutionLimit);
     report(t, "two keys, stopped at the lookup");
-    // With no right row there is nothing to compare, and the left key alone fits.
     const r = opRan(op, [["A", ids(1)], ["B", ids(0)], ...lists()]);
     assert.deepEqual(groupsOf(r), [[]]);
-    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()]), ExecutionLimit);
-    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()], STEP_CAP), ExecutionLimit);
   });
 
-  test("right sorting and grouping share the component allowance even with no left rows", () => {
+  test("right sorting and grouping share the step allowance even with no left rows", () => {
     const decls: ParameterDeclaration[] = [...AB, ["k", "value", list(bool)]];
     const op = checkedOp(matchOf("A", "B", param("k"), param("k"), "absent"), decls);
-    // Sixteen equal keys take eight comparisons per merge level over four levels.
-    // Each visits 1 + 32,767 components. Grouping needs one more comparison.
     const args: Binding[] = [["A", ids(0)], ["B", ids(16)], ["k", flags(32_767)]];
-    assert.throws(() => runOperation(op, args), ExecutionLimit);
+    assert.throws(() => runOperation(op, args, STEP_CAP), ExecutionLimit);
   });
 
-  test("both none types and the two relation declarations share one allowance", () => {
-    // Two Set({id Time}) declarations and two tuples of 32,764 Bools cost
-    // 2 × 3 + 2 × 32,765 nodes. The shared syntax is counted on each side.
+  test("both none types and the two relation declarations share one valueNodes allowance", () => {
     const k = noneOf(bools(32_764));
     const item = matchOf("A", "B", k, k, "present");
     checkedOp(item, AB);
-    assert.throws(() => checkOperation(item, [...AB, ["extra", "value", bool]]), ExecutionLimit);
+    assert.throws(() => checkOperation(item, [...AB, ["extra", "value", bool]], NODE_CAP), ExecutionLimit);
   });
 
-  test("the two key checks share 1,048,576 structural visits; the Bool key comparison stops", (t) => {
-    // Separately declared tuples of 1,023 Bools: each equality visits 1 + 1,023 type nodes.
+  test("the two key checks share lowered steps; the Bool key comparison stops", (t) => {
     const decls: ParameterDeclaration[] = [...AB, ["p", "value", bools(1023)], ["q", "value", bools(1023)]];
     const k = doubled(bin("eq", param("p"), param("q")), 9);
-    assert.throws(() => checkOperation(matchOf("A", "B", k, k, "present"), decls), ExecutionLimit);
-    // 512 equalities per side × 1,024 = 524,288; two sides use all 1,048,576.
+    assert.throws(() => checkOperation(matchOf("A", "B", k, k, "present"), decls, STEP_CAP), ExecutionLimit);
     report(t, "check stopped at the key type comparison");
-    // Each side alone, then the one-visit Bool comparison, fits.
     assert.ok(checkOperation(matchOf("A", "B", k, lit(TRUE), "present"), decls).ok);
     assert.ok(checkOperation(matchOf("A", "B", lit(TRUE), k, "absent"), decls).ok);
   });
 
-  test("the two key checks share 65,536 expression occurrences", () => {
-    // not(and(E,E) fourteen times from true): 2^15 = 32,768 occurrences.
+  test("the two key checks share lowered steps across expression occurrences", () => {
     const k = ["not", doubled(lit(TRUE), 14)];
     assert.ok(checkOperation(matchOf("A", "B", k, k, "present"), AB).ok);
-    assert.throws(() => checkOperation(matchOf("A", "B", k, ["not", k], "present"), AB), ExecutionLimit);
-    assert.throws(() => checkOperation(matchOf("A", "B", ["not", k], k, "present"), AB), ExecutionLimit);
+    assert.throws(() => checkOperation(matchOf("A", "B", k, ["not", k], "present"), AB, { steps: 65_536 }), ExecutionLimit);
+    assert.throws(() => checkOperation(matchOf("A", "B", ["not", k], k, "present"), AB, { steps: 65_536 }), ExecutionLimit);
   });
 
   test("a reused match result wrapped in some costs what an equal rebuilt set costs", () => {

@@ -1,6 +1,7 @@
 // Authorized root binding of a question: spec/alg2/13-invocations.md §§1–2, 4 and 09-programs.md §4.
 
-import { bindRootFor, compareRootWith, ROOT_LIMITS, type BindRootResult, type RootBinding } from "./internal/root.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
+import { bindRootIn, compareRootIn, type BindRootResult, type RootBinding } from "./internal/root.ts";
 import type { Assignment, Clock, Decision, Restriction } from "./internal/program.ts";
 import type { Cutoff } from "./request.ts";
 import type { Selection } from "./publication.ts";
@@ -8,8 +9,8 @@ import type { InvocationIdentity } from "./invocation.ts";
 import type { Value } from "./value.ts";
 
 export {
-  isRootBinding, RootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection, ROOT_LIMITS,
-  type BindRootResult, type RootLevel, type RootLimits,
+  isRootBinding, RootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection,
+  type BindRootResult, type RootLevel,
 } from "./internal/root.ts";
 
 export function bindRoot(
@@ -24,12 +25,13 @@ export function bindRoot(
   assignments: readonly Assignment[],
   restrictions: readonly Restriction[],
   decide: (decision: Decision) => boolean | undefined,
+  limits?: Limits,
 ): BindRootResult {
-  return bindRootFor(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, ROOT_LIMITS);
+  return bindRootIn(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, freshBudget(limits));
 }
 
 export function compareRoot(binding: RootBinding, identity: InvocationIdentity): boolean {
-  return compareRootWith(binding, identity);
+  return compareRootIn(binding, identity);
 }
 
 export interface RootColumn {
