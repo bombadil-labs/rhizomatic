@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationProbe, calculationProbeReport, calculationProbeUse } from "../src/replay.ts";
-import { inspectReports } from "../src/coverage.ts";
+import { inspectReports } from "../src/internal/probe.ts";
 import { checkProgram, type ProgramRun } from "../src/program.ts";
 import { runProbe, runProgramSlots, runShared, runStepColumn, runStepKind, runStepSlot, runDemandSlot } from "../src/internal/program.ts";
 import { sharedDemands, sharedEntry, sharedStep } from "../src/internal/shared-api.ts";

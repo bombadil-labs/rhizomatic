@@ -3,10 +3,8 @@
 import type { IndexName } from "../request.ts";
 import type { Sequence } from "../sequence-api.ts";
 import type { StrictRead } from "../strict.ts";
-import type {
-  CheckedExpression, CheckedOperation, CheckedRule, CheckedSummary, CheckedValues, MatchMode,
-  OperationRun, ParameterKind, SummaryRun, Value, ValuesRun, ValueType,
-} from "../../value.ts";
+import type { CheckedRule, MatchMode, OperationRun, ParameterKind, SummaryRun, Value, ValuesRun, ValueType } from "../../value.ts";
+import type { CheckedExpression, CheckedOperation, CheckedSummary, CheckedValues } from "../value/plan.ts";
 import type { Declarations, ProgramType } from "../value/plan.ts";
 import type { Correction } from "../correct-api.ts";
 import type { SharedRun } from "../shared-api.ts";

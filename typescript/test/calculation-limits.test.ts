@@ -4,7 +4,9 @@ import { BasisCalculation, calculateBasis, calculationArgument, calculationContr
 import { freshBudget } from "../src/internal/budget.ts";
 import { programEvaluator } from "../src/internal/value/evaluator.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { checkOperation, makeValue, runOperation } from "../src/value.ts";
+import { makeValue } from "../src/value.ts";
+import { checkOperation } from "../src/internal/value/operation.ts";
+import { runOperation } from "../src/internal/value/operation-run.ts";
 import { entry, inspectedSpec, pair, S_SPEC, withdrawalMember, type Component4, type Entry } from "./basis-fixture.ts";
 import { calculated, calculateLowered, fresh, inputsOf, stage } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";

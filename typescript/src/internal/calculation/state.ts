@@ -1,9 +1,7 @@
 // Sealed state of one Basis calculation: spec/alg2/14-basis.md §3.
 
 import type { partitionMisses, PartsState } from "../discover.ts";
-import type {
-  Binding, CheckedRule, OperationRun, SummaryRun, Value, ValuesRun,
-} from "../../value.ts";
+import type { CheckedRule, OperationRun, SummaryRun, Value, ValuesRun } from "../../value.ts";
 import type { CalculationProjection } from "../value/basis-rule.ts";
 import type { BuiltPointers } from "../value/discovery.ts";
 import type { CalculationPair } from "../value/judgment.ts";

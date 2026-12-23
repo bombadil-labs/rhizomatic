@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/coverage.ts";
+import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
-import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/coverage.ts";
+import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/internal/strict.ts";
 import type { Value } from "../src/value.ts";
-import type { Column } from "../src/coverage.ts";
+import type { Column } from "../src/internal/acquire.ts";
 import { checkProgram, graphProgram, programInstruction, programInterface, programCounts, resolveProgram, runResults, type Assignment, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { runCall, runColumns, runEntries, runEntry, runInstance, runInstanceInstruction, runInstanceOperand, runInstances, runProgram, runProgramSlots, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepSlot, type RunProgramResult } from "../src/internal/program.ts";
 import { runSymbolicSlots } from "../src/internal/program.ts";

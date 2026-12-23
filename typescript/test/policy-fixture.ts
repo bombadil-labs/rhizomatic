@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Column, StrictAnswer } from "../src/coverage.ts";
+import type { StrictAnswer } from "../src/coverage.ts";
+import type { Column } from "../src/internal/acquire.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
 import { encodeRequest, isRequest } from "../src/coverage.ts";
 import {

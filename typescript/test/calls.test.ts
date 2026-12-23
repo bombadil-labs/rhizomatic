@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/coverage.ts";
+import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
-import { contributorsAt, inspectStrict, strictMisses } from "../src/coverage.ts";
+import { contributorsAt, inspectStrict, strictMisses } from "../src/internal/strict.ts";
 import type { Value } from "../src/value.ts";
 import { checkProgram, graphImport, graphProgram, graphPrograms, programBytes, programImport, programImportCount, programInstruction, programPin, resolveProgram, runGraph, runPlan, runResults, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { runCall, runChild, runInstance, runInstanceAt, runInstanceInstruction, runInstanceOperand, runInstances, runInstruction, runProgram, runSequence, runStepInstance, runStepInstruction, type RunProgramResult } from "../src/internal/program.ts";

@@ -1,34 +1,22 @@
 // Shared byte-level checking and continuing comparison across operations.
 
-import { type Acquisition, askAnswer, askPins, prepare } from "./acquire.ts";
+import { askAnswer, askPins } from "./acquire.ts";
 import {
   buildQuestion, questionOctets, requestSuffix,
 } from "./request.ts";
 import { Budget } from "./budget.ts";
 import {
-  type CheckedColumns, type Plan, prepareCheckedStepwise, prepareSequence, prepareStepwise,
-  questionIndex, type SequenceColumns, type SequenceEntry, type SequenceRun, type Use,
+  type CheckedColumns, type Plan, prepareCheckedStepwise, prepareStepwise,
+  questionIndex, type SequenceColumns, type SequenceEntry, type Use,
 } from "./sequence.ts";
-import { startRule, startSourceRule } from "./value/rule-session.ts";
-import { prepareDiscovery, prepareEndpoints } from "./discover.ts";
 import type { State as CoverageState } from "./coverage.ts";
-import { type Demand, type Snap, snapshot } from "./demands.ts";
+import type { Snap } from "./demands.ts";
 import { openCoverage } from "./decisions/coverage.ts";
 import { type IndividualResponse, runImplied } from "./decisions/response.ts";
 import {
-  type Acquirer, type BatchPart, checkAt, Comparison, decideAt, type Failure, type Position,
+  type BatchPart, checkAt, Comparison, decideAt, type Failure, type Position,
   type Traverse, type UseKind,
 } from "./decisions/position.ts";
-import {
-  askBatch, closureRows, newBatch, walkWhole,
-} from "./decisions/discovery.ts";
-import {
-  type CorrectionPair, type CorrectionRun, type Fallback, FALLBACKS, followPairs, groupPairs,
-  type OpenPair, orderedPair, type Rules,
-} from "./decisions/correction.ts";
-import {
-  type EndpointRun, slotBatch, traverseEndpoints,
-} from "./decisions/endpoints.ts";
 
 export {
   type BodyEvidence, Coverage, coverageAuthorities, coverageBodies, type CoverageFields,
@@ -43,8 +31,7 @@ export {
 export {
   type Acquirer, type BatchPart, type Failure, type Position, responseRows, type UseKind,
 } from "./decisions/position.ts";
-export type { DiscoveryRun, DiscoveryVisit } from "./decisions/discovery.ts";
-export type { CorrectionPair, CorrectionRun, Fallback } from "./decisions/correction.ts";
+export type { CorrectionPair, CorrectionRun, DiscoveryVisit, Fallback } from "./decisions/correction.ts";
 export {
   type EndpointPlan, type EndpointRead, type EndpointRun, type SourceRead,
   type SourceRun, traverseEndpoints,
@@ -53,69 +40,29 @@ export {
   type DiscoveryPlan, type PartsVisitRun, traverseDiscovery, traverseDiscoveryParts,
 } from "./decisions/shared-discovery.ts";
 
-// The joint comparison over a fixed sequence of demands.
-export interface Joint {
-  readonly outcome: "passed" | Failure;
-  /** In real runs one entry per position in input order, kept on refusal as on success. */
-  readonly positions: readonly Position[];
-}
-
-interface Traversal {
-  readonly position: number;
-  readonly label: (ref: Uint8Array) => Uint8Array;
-}
-
-export function runJoint(
-  demands: readonly Demand[],
-  label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  budget: Budget = new Budget(),
-  traversal: Traversal | null = null,
-): Joint {
-  const snaps = snapshot(demands, budget);
-  return runSnaps(snaps, budget, label, traversal);
-}
-
-export function runAcquisition(input: Acquisition, budget: Budget = new Budget()) {
-  const { names, snaps } = prepare(input, budget);
-  return { names, joint: runSnaps(snaps, budget, null, null) };
-}
-
 export function runListedJoint(
   snaps: readonly Snap[],
   budget: Budget,
 ): { readonly outcome: "passed" | Failure; readonly states: readonly CoverageState[] } {
-  const joint = runSnaps(snaps, budget, null, null);
-  if (joint.outcome !== "passed") return { outcome: joint.outcome, states: [] };
-  return {
-    outcome: "passed",
-    states: joint.positions.map((p) => {
-      if (!p.coverage.ok || p.coverage.coverage === null) throw new Error("a passed comparison lacks a coverage");
-      return openCoverage(p.coverage.coverage);
-    }),
-  };
-}
-
-function runSnaps(
-  snaps: readonly Snap[],
-  budget: Budget,
-  label: ((ref: Uint8Array) => Uint8Array) | null,
-  traversal: Traversal | null,
-): Joint {
-  const comparison = new Comparison(label);
+  const comparison = new Comparison(null);
   const positions: Position[] = [];
-
-  snaps.forEach((snap, i) => {
-    const symbolic = traversal !== null && traversal.position === i ? traversal.label : null;
-    const decided = decideAt(snap.request, snap.entries, snap.lookup, symbolic, budget);
+  for (const snap of snaps) {
+    const decided = decideAt(snap.request, snap.entries, snap.lookup, null, budget);
     const strict = snap.mode === "strict" ? checkAt(snap.request, decided.coverage, snap.supplied!, budget) : null;
     comparison.encounter(decided.encountered);
     if (strict !== null) comparison.encounter(strict.accepted);
     comparison.inventory(snap.request, decided.coverage);
     positions.push(Object.freeze({ mode: snap.mode, request: snap.request, coverage: decided.coverage, response: strict?.response ?? null }));
-  });
-
+  }
   const outcome = comparison.outcome(positions);
-  return { outcome, positions: label === null && traversal === null ? positions : [] };
+  if (outcome !== "passed") return { outcome, states: [] };
+  return {
+    outcome: "passed",
+    states: positions.map((p) => {
+      if (!p.coverage.ok || p.coverage.coverage === null) throw new Error("a passed comparison lacks a coverage");
+      return openCoverage(p.coverage.coverage);
+    }),
+  };
 }
 
 /** The outcome of one step of a stepper. A passed step carries its uses in local demand order. */
@@ -450,139 +397,4 @@ export function startSequence(
     ? prepareStepwise(at, columns, count, widths, answering, reserved, budget)
     : prepareCheckedStepwise(checked, count, widths, answering, reserved, budget);
   return { names: prepared.names, stepper: Stepper.start(prepared, label, budget) };
-}
-
-export function runSequence(
-  at: unknown,
-  columns: unknown,
-  steps: unknown,
-  label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  budget: Budget = new Budget(),
-): SequenceRun | { readonly outcome: "passed" } {
-  const prepared = prepareSequence(at, columns, steps, budget);
-  const stepper = Stepper.start(prepared, label, budget);
-  const done: { readonly plan: Plan; readonly uses: readonly Use[] }[] = [];
-  for (let s = 0; s < prepared.plans.length; s += 1) {
-    const plan = prepared.plans[s]!;
-    const stepped = stepper.step(plan);
-    if (stepped.outcome !== "passed") return { outcome: stepped.outcome, step: s };
-    done.push({ plan, uses: stepped.uses });
-  }
-
-  if (label !== null) return { outcome: "passed" };
-  return {
-    outcome: "passed",
-    entries: stepper.entries,
-    steps: done.map(({ plan, uses }) => Object.freeze({
-      mode: plan.mode,
-      index: plan.index,
-      keys: plan.keys,
-      names: Object.freeze(plan.slot.map((column) => prepared.names[column]!)),
-      uses,
-    })),
-  };
-}
-
-function traverseOf(
-  plan: ReturnType<typeof prepareDiscovery>,
-  label: ((ref: Uint8Array) => Uint8Array) | null,
-): Traverse {
-  return {
-    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, budget: plan.budget,
-    comparison: new Comparison(label),
-  };
-}
-
-export function runCorrect(
-  seeds: unknown,
-  roles: unknown,
-  fallback: unknown,
-  at: unknown,
-  slot: unknown,
-  label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  budget: Budget = new Budget(),
-): CorrectionRun | { readonly outcome: "passed" } {
-  if (typeof fallback !== "string" || !FALLBACKS.includes(fallback)) {
-    throw new TypeError("the fallback is exactly the Text ignore, dispute or suppress");
-  }
-  const rule = fallback as Fallback;
-  const plan = prepareDiscovery(seeds, roles, at, slot, budget, "whole");
-  const pairs: OpenPair[] = [];
-  const x = traverseOf(plan, label);
-  const result = walkWhole(plan, x, (positions, frontier, visit) => {
-    groupPairs(visit, visit * plan.r * plan.c, positions, pairs, (source) => {
-      if (rule !== "ignore") frontier.encounter(source);
-    });
-  });
-  if (result.outcome !== "passed") return result;
-  if (label !== null) return { outcome: "passed" };
-
-  const done = pairs.map((p) => orderedPair(p));
-  return {
-    outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(done),
-    fallback: rule, rule: null, judgments: null, dispositions: null,
-  };
-}
-
-export function runFollow(
-  seeds: unknown,
-  roles: unknown,
-  rule: unknown,
-  at: unknown,
-  slot: unknown,
-  label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  budget: Budget = new Budget(),
-): CorrectionRun | { readonly outcome: "passed" } {
-  const session = startRule(rule, budget);
-  const plan = prepareDiscovery(seeds, roles, at, slot, budget, "whole");
-  const rules: Rules = { session, judgments: [], dispositions: [] };
-  const pairs: CorrectionPair[] = [];
-  const x = traverseOf(plan, label);
-  const result = walkWhole(plan, x, (positions, frontier, visit) => {
-    followPairs(rules, visit, visit * plan.r * plan.c, positions, frontier, pairs);
-  });
-  if (result.outcome !== "passed") return result;
-  if (label !== null) return { outcome: "passed" };
-  return {
-    outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(pairs),
-    fallback: session.fallback, rule: session.rule, judgments: Object.freeze(rules.judgments), dispositions: Object.freeze(rules.dispositions),
-  };
-}
-
-export function runEndpoints(
-  seeds: unknown,
-  roles: unknown,
-  rule: unknown,
-  at: unknown,
-  columns: unknown,
-  slotS: unknown,
-  slotH: unknown,
-  slotP: unknown,
-  label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  budget: Budget = new Budget(),
-): (CorrectionRun & { readonly endpoints?: EndpointRun }) | { readonly outcome: "passed" } {
-  const session = startSourceRule(rule, budget);
-  const plan = prepareEndpoints(seeds, roles, at, columns, slotS, slotH, slotP, budget);
-  const comparison = new Comparison(label);
-  const xs: Traverse = {
-    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, budget, comparison,
-  };
-  const acquirer: Acquirer = {
-    x: xs,
-    target(n) { budget.spendKeyColumns(n); },
-    read(width) { budget.spendKeyColumns(width); },
-    ask(parts) {
-      const batch = newBatch();
-      for (const part of parts) slotBatch(xs, part.binding, part.keys, part.slot, batch);
-      return askBatch(xs, batch);
-    },
-  };
-  const run = traverseEndpoints({ ...plan, names: plan.names }, session, acquirer);
-  if (run.outcome !== "passed") return run;
-
-  const e = run.endpoints;
-  const all = [...run.visits.flatMap((v) => v.positions), ...e.positions, ...e.sources.positions];
-  if (!closureRows(all)) return { outcome: "incomplete" };
-  if (label !== null) return { outcome: "passed" };
-  return run;
 }

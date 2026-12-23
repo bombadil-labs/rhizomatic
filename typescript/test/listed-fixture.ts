@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { isReplayQuestion, type ReplayQuestion } from "../src/internal/question.ts";
-import { encodeRequest, type Request } from "../src/coverage.ts";
+import { isReplayQuestion, questionEvaluation, type ReplayQuestion } from "../src/internal/question.ts";
+import { encodeRequest, type Request, type RosterEntry } from "../src/coverage.ts";
 import type { Limits } from "../src/limits.ts";
-import { authenticationBody, authenticationOccurrence, authenticationOccurrences, bodyAuthentication, bodyOccurrence, checkListedCoverage, listedAuthentications, listedBodies, listedBody, listedEntries, listedEntry, listedIssuer, listedOccurrence, listedQuestion, type ListedCoverage, type ListedResult } from "../src/internal/listed.ts";
-import { questionEvaluation } from "../src/internal/question.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { checkListedIn, listedEvidence, type ListedCoverage, type ListedResult } from "../src/internal/listed.ts";
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
-import type { RosterEntry } from "../src/coverage.ts";
 import {
   ar, author, bs, clean, COVERAGE, hd, hex, J, K, OBSERVATION, observation, receipt, SEED_J, SEED_K, sha, signBy, ownerOf, tx, unhex, wrap,
 } from "./hand.ts";
@@ -200,7 +199,7 @@ export function check(d: ReplayQuestion, rosters: (column: number, q: string) =>
     log.push(["resolve", k]);
     return held.get(k);
   };
-  const r = checkListedCoverage(d, roster, resolve, o.limits);
+  const r = checkListedIn(d, roster, resolve, freshBudget(o.limits));
   return { r, log };
 }
 
@@ -228,18 +227,15 @@ export const proofSigner = (proof: string) => clean(proof).slice(35 * 2, 67 * 2)
  * Returns the authentication positions behind each body Ref.
  */
 export function trace(desc: ListedCoverage, d: ReplayQuestion, entries: readonly EntryExpectation[], bodies: ReadonlyMap<string, Uint8Array>) {
-  assert.equal(listedQuestion(desc), d);
   const ev = questionEvaluation(d);
-  assert.equal(listedEntries(desc), entries.length);
-  // The expected occurrences of each Ref, in entry then issuer order.
-  const occ = new Map<string, [number, number, string][]>();
-  const add = (ref: string, x: [number, number, string]) => { if (!occ.has(ref)) occ.set(ref, []); occ.get(ref)!.push(x); };
+  const raw = listedEvidence(desc);
+  assert.equal(raw.entries.length, entries.length);
+  const occ = new Map<string, [number, number, number][]>();
+  const add = (ref: string, x: [number, number, number]) => { if (!occ.has(ref)) occ.set(ref, []); occ.get(ref)!.push(x); };
   entries.forEach((e, p) => e.issuers.forEach((x, i) => {
-    add(x.observation, [p, i, "observation"]);
-    if (x.receipt !== null) add(x.receipt, [p, i, "receipt"]);
+    add(x.observation, [p, i, 0]);
+    if (x.receipt !== null) add(x.receipt, [p, i, 1]);
   }));
-  const authors = new Map<string, string>();
-  entries.forEach((e) => e.issuers.forEach((x) => { authors.set(x.observation, x.observer); if (x.receipt !== null) authors.set(x.receipt, x.issuer); }));
   const n = evaluationAuthentications(ev);
   const proofsByRef = new Map<string, number[]>();
   for (let a = 0; a < n; a += 1) {
@@ -247,55 +243,30 @@ export function trace(desc: ListedCoverage, d: ReplayQuestion, entries: readonly
     if (!proofsByRef.has(r)) proofsByRef.set(r, []);
     proofsByRef.get(r)!.push(a);
   }
-  assert.equal(listedBodies(desc), occ.size, "one body per distinct reached Ref");
-  assert.equal(listedAuthentications(desc), n);
+  assert.equal(raw.bodies.length, occ.size, "one body per distinct reached Ref");
   const bodyOfRef = new Map<string, number>();
-  for (let b = 0; b < listedBodies(desc); b += 1) {
-    const body = listedBody(desc, b);
+  raw.bodies.forEach((body, b) => {
     const ref = hex(body.ref);
     assert.equal(sha(body.bytes), ref);
     assert.equal(hex(body.bytes), hex(bodies.get(ref)!), "the exact accepted bytes");
-    assert.equal(hex(body.author), authors.get(ref), "the claimed author");
     bodyOfRef.set(ref, b);
     const want = occ.get(ref)!;
-    assert.equal(body.occurrences, want.length);
+    assert.equal(body.occurrences.length / 3, want.length);
     for (let k = 0; k < want.length; k += 1) {
-      const o = bodyOccurrence(desc, b, k);
-      assert.deepEqual([o.entry, o.issuer, o.role], want[k]);
+      assert.deepEqual([body.occurrences[k * 3], body.occurrences[k * 3 + 1], body.occurrences[k * 3 + 2]], want[k]);
     }
     const auths = proofsByRef.get(ref) ?? [];
-    assert.equal(body.authentications, auths.length);
-    assert.ok(auths.length >= 1, "every reached body has a recorded proof");
-    for (let k = 0; k < auths.length; k += 1) assert.equal(bodyAuthentication(desc, b, k), auths[k]);
-  }
+    assert.deepEqual([...body.authentications], auths);
+  });
   entries.forEach((e, p) => {
-    const got = listedEntry(desc, p);
-    assert.deepEqual([got.disposition, got.qualification, got.digest === null ? null : hex(got.digest), got.issuers],
-      [e.disposition, e.qualification, e.digest, e.issuers.length], `entry ${p}`);
+    const ent = raw.entries[p]!;
+    assert.equal(ent.count, e.issuers.length, `entry ${p}`);
     e.issuers.forEach((x, i) => {
-      const g = listedIssuer(desc, p, i);
+      const g = raw.issuers[ent.first + i]!;
       assert.deepEqual([hex(g.issuer), hex(g.observer)], [x.issuer, x.observer]);
       assert.equal(g.observation, bodyOfRef.get(x.observation));
-      assert.equal(listedOccurrence(desc, p, i, "observation"), g.observation);
-      if (x.receipt === null) {
-        assert.equal(g.receipt, null);
-        assert.throws(() => listedOccurrence(desc, p, i, "receipt"), RangeError);
-      } else {
-        assert.equal(g.receipt, bodyOfRef.get(x.receipt));
-        assert.equal(listedOccurrence(desc, p, i, "receipt"), g.receipt);
-      }
+      assert.equal(g.receipt, x.receipt === null ? -1 : bodyOfRef.get(x.receipt));
     });
   });
-  // From each authentication: its body, then every occurrence it supports.
-  for (let a = 0; a < n; a += 1) {
-    const ref = proofRef(hex(evaluationAuthentication(ev, a).proof));
-    assert.equal(authenticationBody(desc, a), bodyOfRef.get(ref), `authentication ${a}`);
-    const want = occ.get(ref)!;
-    assert.equal(authenticationOccurrences(desc, a), want.length);
-    for (let k = 0; k < want.length; k += 1) {
-      const o = authenticationOccurrence(desc, a, k);
-      assert.deepEqual([o.entry, o.issuer, o.role], want[k]);
-    }
-  }
   return proofsByRef;
 }

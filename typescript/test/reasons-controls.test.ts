@@ -6,7 +6,12 @@ import { encodeObservation, projectResult, resultBytes } from "../src/result.ts"
 import { correctionJudgment } from "../src/internal/correct-api.ts";
 import { runCall, runCorrection } from "../src/internal/program.ts";
 import { runCandidate, runResults, type ProgramRun } from "../src/program.ts";
-import { bindRule, checkRule, encodeValue, inspectRule, judgeWithSource, judgmentSiteItems, judgmentTestItems, prepareSource, type BoundRule, type ParameterDeclaration, type RuleJudgment, type SourcePointers, type ValueType } from "../src/value.ts";
+import { encodeValue, inspectRule, type ValueType } from "../src/value.ts";
+import { bindRule, checkRule, type BoundRule } from "../src/internal/value/rule.ts";
+import { judgeWithSource, type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { judgmentSiteItems, judgmentTestItems } from "../src/internal/value/rule-item.ts";
+import { prepareSource, type SourcePointers } from "../src/internal/value/source.ts";
+import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, evaluationOf, expectedSpec, retain, textOf, valueOf } from "./retain-fixture.ts";

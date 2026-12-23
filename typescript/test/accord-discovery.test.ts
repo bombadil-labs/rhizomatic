@@ -3,7 +3,9 @@ import { describe, test } from "node:test";
 import { correctionJudgment, correctionSourceRead, correctionSources, inspectCorrection } from "../src/internal/correct-api.ts";
 import { checkProgram, runResults, type ProgramRun } from "../src/program.ts";
 import { runCorrection, runProgramSlots } from "../src/internal/program.ts";
-import { encodeValue, inspectValue, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentPair, sourcePointer, type CorrelateFields, type RuleJudgment, type Value, type ValueType } from "../src/value.ts";
+import { encodeValue, inspectValue, type Value, type ValueType } from "../src/value.ts";
+import { judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentPair, type CorrelateFields, type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { sourcePointer } from "../src/internal/value/source.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import {

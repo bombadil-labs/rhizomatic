@@ -1,39 +1,18 @@
 // Checked demand handles built from passed comparisons: spec/alg2/04-coverage.md §§3–5.
 
 import type { IndexName } from "./request.ts";
-import type { BoundRule, RuleJudgment, Value } from "../value.ts";
-import type { Acquisition } from "./acquire.ts";
-import { Budget } from "./budget.ts";
+import type { Value } from "../value.ts";
+import type { BoundRule } from "./value/rule.ts";
+import type { RuleJudgment } from "./value/judgment.ts";
 import {
-  constructDemands as construct, type DemandEntry, Demands, type DemandsResult, openDemands,
+  constructDemands as construct, type DemandEntry, Demands, openDemands,
 } from "./demands.ts";
-import {
-  runAcquisition, runCorrect, runEndpoints, runFollow, runSequence,
-  type CorrectionPair, type CorrectionRun, type EndpointRead, type EndpointRun, type Fallback, type Joint,
-  type Position, type SourceRead,
+import type {
+  CorrectionPair, CorrectionRun, EndpointRead, EndpointRun, Fallback, Position, SourceRead,
 } from "./decisions.ts";
 import type { StepRun } from "./sequence.ts";
 
-export { type DemandEntry, Demands, type DemandsResult, openDemands };
-
-/** The Demands of one joint step, or its refusal. */
-export function sealJoint(joint: Joint): DemandsResult {
-  if (joint.outcome !== "passed") return { ok: false, reason: joint.outcome };
-  const entries = joint.positions.map((p): DemandEntry => {
-    if (!p.coverage.ok || p.coverage.coverage === null) throw new Error("a passed comparison lacks a coverage");
-    if (p.mode === "probe") return Object.freeze({ mode: "probe", request: p.request, coverage: p.coverage.coverage });
-    if (p.response === null || !p.response.ok) throw new Error("a passed comparison lacks a response");
-    return Object.freeze({ mode: "strict", request: p.request, coverage: p.coverage.coverage, response: p.response.response });
-  });
-  return { ok: true, demands: construct(Object.freeze(entries)) };
-}
-
-/** Acquire and compare under one set of limits. Only a successful comparison keeps names. */
-export function compareAcquisition(input: Acquisition, budget: Budget = new Budget()) {
-  const { names, joint } = runAcquisition(input, budget);
-  const result = sealJoint(joint);
-  return result.ok ? { ...result, names } : result;
-}
+export { type DemandEntry, Demands, openDemands };
 
 /** One passed step of a sequence: its operation, slot names, Demands and the entry at each demand. */
 export interface SealedStep {
@@ -116,17 +95,6 @@ export function sharedSealer() {
   };
 }
 
-type SequenceComparison =
-  | { readonly ok: true; readonly entries: number; readonly steps: readonly SealedStep[] }
-  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
-
-export function compareSequence(at: bigint | null, columns: unknown, steps: unknown, budget: Budget = new Budget()): SequenceComparison {
-  const run = runSequence(at, columns, steps, null, budget);
-  if (run.outcome !== "passed") return { ok: false, reason: run.outcome, step: run.step };
-  if (!("steps" in run)) throw new Error("an unlabelled run returns its steps");
-  return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(stepSealer())) };
-}
-
 /** A passed correction traversal: its operands, names, visit order, decided pairs and Demands. */
 export interface SealedCorrection {
   readonly seeds: Value;
@@ -169,26 +137,6 @@ export interface SealedSources {
 export type CorrectionComparison =
   | { readonly ok: true; readonly correction: SealedCorrection }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
-
-export function compareCorrection(
-  seeds: unknown, roles: unknown, fallback: unknown, at: unknown, slot: unknown, budget: Budget = new Budget(),
-): CorrectionComparison {
-  return sealCorrection(runCorrect(seeds, roles, fallback, at, slot, null, budget));
-}
-
-export function compareFollow(
-  seeds: unknown, roles: unknown, rule: unknown, at: unknown, slot: unknown, budget: Budget = new Budget(),
-): CorrectionComparison {
-  const run = runFollow(seeds, roles, rule, at, slot, null, budget); // TypeError first for anything but a BoundRule
-  return sealCorrection(run);
-}
-
-export function compareEndpoints(
-  seeds: unknown, roles: unknown, rule: unknown, at: unknown, columns: unknown, S: unknown, H: unknown, P: unknown,
-  budget: Budget = new Budget(),
-): CorrectionComparison {
-  return sealCorrection(runEndpoints(seeds, roles, rule, at, columns, S, H, P, null, budget));
-}
 
 function sealCorrection(run: (CorrectionRun & { readonly endpoints?: EndpointRun }) | { readonly outcome: "passed" },
   entryOf: (p: Position) => DemandEntry = strictEntry): CorrectionComparison {

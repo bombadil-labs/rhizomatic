@@ -1,14 +1,8 @@
 // Identity and inventory comparisons across demanded requests: spec/alg2/04-coverage.md §4 and 06-receipts.md §4.
 
-import { type DemandEntry, type Demands, type DemandsResult, openDemands, sealJoint } from "./comparison.ts";
-import { freshBudget, type Limits } from "./budget.ts";
-import { runImplied, runJoint } from "./decisions.ts";
-import type { Demand } from "./demands.ts";
+import { type DemandEntry, type Demands, openDemands } from "./comparison.ts";
 
-export { type DemandEntry, Demands, type DemandsResult } from "./comparison.ts";
-export {
-  type Demand, type ProbeDemand, type StrictDemand,
-} from "./demands.ts";
+export { type DemandEntry, Demands } from "./comparison.ts";
 
 export function isDemands(x: unknown): x is Demands {
   try {
@@ -17,23 +11,6 @@ export function isDemands(x: unknown): x is Demands {
   } catch {
     return false;
   }
-}
-
-export function compareDemands(demands: readonly Demand[], limits?: Limits): DemandsResult {
-  return sealJoint(runJoint(demands, null, freshBudget(limits)));
-}
-
-/** Returns the same Demands handle unchanged; holding a Demands does not prove the implied-row check ran. */
-export type ImpliedResult =
-  | { readonly ok: true; readonly demands: Demands }
-  | { readonly ok: false; readonly reason: "incomplete" };
-
-const INCOMPLETE = Object.freeze({ ok: false, reason: "incomplete" } as const);
-
-export function checkImplied(demands: Demands): ImpliedResult {
-  const entries = openDemands(demands);
-  const positions = entries.map((e) => ({ request: e.request, response: e.mode === "strict" ? e.response : null }));
-  return runImplied(positions) ? { ok: true, demands } : INCOMPLETE;
 }
 
 /** The number of positions. */

@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
-import { CheckedExpression, checkExpression, expressionType, inspectValue, makeValue, runExpression, sameType, Value, type Binding, type ParameterDeclaration } from "../src/value.ts";
+import { inspectValue, makeValue, sameType, Value } from "../src/value.ts";
+import { CheckedExpression, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
+import { checkExpression, expressionType } from "../src/internal/value/expression.ts";
+import { runExpression } from "../src/internal/value/evaluate.ts";
 import {
   bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, not, param, PREFIX, rec, row, run, type X,
 } from "./helpers/expressions.ts";

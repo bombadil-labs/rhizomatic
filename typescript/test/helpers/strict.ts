@@ -1,16 +1,10 @@
 // Strict reads over keyed columns.
 
 import assert from "node:assert/strict";
-import type { Lookup } from "../../src/coverage.ts";
-import { compareDemands, type Demand } from "../../src/internal/demands-api.ts";
-import { Demands } from "../../src/coverage.ts";
-import { decodeRequest, type Request } from "../../src/coverage.ts";
-import { contributorsAt, inspectStrict, strictMisses, strictRange, StrictRead } from "../../src/coverage.ts";
-import { inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
-import { ar, author, hex, ma, mb, n, pointer, POINTER_T, response, row, sha, tg, tx, unhex } from "../hand.ts";
+import { makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
+import { ar, ma, mb, n, pointer, POINTER_T, response, row, tg, tx } from "../hand.ts";
 import { RT } from "./standing.ts";
 import { refT, T_SET } from "./types.ts";
-import { bytesOf } from "./values.ts";
 
 export const recT = (...fields: [string, ValueType][]): ValueType => ({ kind: "record", fields });
 export const TEXT: ValueType = { kind: "text" };
@@ -27,37 +21,6 @@ export const SCHEMA = {
   crt: recT(["context", OPT_TEXT], ["role", TEXT], ["target", TARGET]),
 };
 
-/** Everything a reader can see about a run, by direct access. */
-export function summary(run: StrictRead) {
-  const f = inspectStrict(run);
-  const k = inspectValue(f.keys).value as readonly unknown[];
-  return {
-    bytes: bytesOf(f.value),
-    ranges: k.map((_, i) => { const r = strictRange(run, i); return [r.start, r.end]; }),
-    groups: Array.from({ length: f.rows }, (_, r) => contributorsAt(run, r).map((x) => [x.demand, x.row])),
-    misses: strictMisses(run),
-  };
-}
-
-/** A recording lookup over a fixed snapshot. Armed, it throws on any call. */
-export function holdings(bodies: Uint8Array[], proofs: Uint8Array[] = bodies.map(author)) {
-  const held = new Map<string, { bodies: Uint8Array[]; proofs: Uint8Array[] }>();
-  const at = (r: string) => {
-    let h = held.get(r);
-    if (h === undefined) held.set(r, (h = { bodies: [], proofs: [] }));
-    return h;
-  };
-  for (const body of bodies) at(sha(body)).bodies.push(body);
-  for (const p of proofs) at(hex(p.subarray(69, 101))).proofs.push(p);
-  const state = { armed: false, calls: 0 };
-  const lookup: Lookup = (ref) => {
-    if (state.armed) throw new Error("a lookup after the comparison");
-    state.calls += 1;
-    const h = held.get(hex(ref));
-    return h === undefined ? null : { bodies: [...h.bodies], proofs: [...h.proofs] };
-  };
-  return { lookup, state };
-}
 export const SIX: Record<number, { readonly c: "M" | "A"; readonly t: string }> = {
   12: { c: "M", t: ma }, 13: { c: "M", t: mb }, 14: { c: "M", t: n },
   15: { c: "A", t: ma }, 16: { c: "A", t: mb }, 17: { c: "A", t: n },
@@ -69,21 +32,7 @@ export function keys(schema: ValueType, input: readonly ValueInput[]): Value {
   return r.value;
 }
 
-export function passed(demands: Demand[]): Demands {
-  const r = compareDemands(demands);
-  assert.ok(r.ok, `expected a passed comparison, got ${r.ok ? "" : r.reason}`);
-  return r.demands;
-}
 export const neg = (t: string) => ar(tx("negates"), tg.ref(t));
-export const request = (h: string): Request => {
-  const r = decodeRequest(unhex(h));
-  assert.ok(r.ok, "fixture request");
-  return r.request;
-};
-export const refused = (demands: Demand[]) => {
-  const r = compareDemands(demands);
-  return r.ok ? "passed" : r.reason;
-};
 /** N: the row at b from n's pointer 0. D: the row at n from m's pointer 0. */
 export const ROW_N = row(neg(mb), pointer(null, 0, n, "negates", tg.ref(mb)));
 export const ONLY_N = response(RT, POINTER_T, [ROW_N]);

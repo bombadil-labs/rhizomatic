@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { reportsValue } from "../src/coverage.ts";
+import { reportsValue } from "../src/internal/probe.ts";
 import { runProbe, runProgramContext } from "../src/internal/program.ts";
 import { runReplay } from "../src/replay.ts";
 import { ExecutionLimit } from "../src/limits.ts";

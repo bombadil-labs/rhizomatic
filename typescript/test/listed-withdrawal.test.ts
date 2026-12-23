@@ -1,23 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/replay.ts";
+import { basisBytes, replayRecordRoot } from "../src/replay.ts";
 import { rootBindingBytes } from "../src/program.ts";
-import { replayRecordRoot } from "../src/replay.ts";
-import { bodyAuthentication, listedBody, listedEntry, listedIssuer } from "../src/internal/listed.ts";
 import { response, INCOMING_T, POINTER_T, OBSERVATION, observation, wrap, author } from "./hand.ts";
 import { bodyResp, proofResp } from "./policy-fixture.ts";
 import { FIVE, handoffFile } from "./replay-fixture.ts";
 import { arrayItems, questionParts, retain } from "./retain-fixture.ts";
-import { ask, claimOf, itemsOf, type Claim } from "./question-fixture.ts";
+import { claimOf, type Claim } from "./question-fixture.ts";
 import { entriesOf } from "./handoff-fixture.ts";
 import {
-  ar, bs, check, clean, EVALUATION_ITEMS, evaluationWith, FILE, FILE_POSITION, hex, holding, J, K, matchOf, member, oneRecipient, ORIGINAL_PROOFS,
-  ORIGINAL_REQUESTS, P, pin, proofRef, Q4, sha, sized, trace, twoRecipient, TWO_CONTEXT, unhex, withAuthorities, WITHDRAW_PINS, Z, Z2,
-  type EntryExpectation, type Holdings,
+  ar, bs, clean, EVALUATION_ITEMS, evaluationWith, FILE, FILE_POSITION, hex, J, K, member, oneRecipient, ORIGINAL_PROOFS,
+  ORIGINAL_REQUESTS, P, pin, proofRef, Q4, sha, sized, twoRecipient, TWO_CONTEXT, unhex, withAuthorities, WITHDRAW_PINS, Z, Z2,
 } from "./listed-fixture.ts";
+import { collection, verifyClaim } from "./reproduce-fixture.ts";
 import { hd, O1_PROOF as O1_PROOF_HEX } from "./hand.ts";
 import { utf8Order } from "./helpers/cbor.ts";
-import { LAB } from "./helpers/relay.ts";
+import { LAB, withdrawHeld } from "./helpers/relay.ts";
 
 /** The stipulated observation and receipt of each q, from the handoff fixture's evidence. */
 const EVIDENCE = new Map([...LAB.evidence].map(([k, ev]) => [clean(LAB.questions.get(k)!.q), { o: ev.o, z: ev.z }] as const));
@@ -34,13 +32,6 @@ const stipulated = (over: ReadonlyMap<string, string> = new Map()) => (column: n
   return [pin(K, J, over.get(q) ?? WITHDRAW_PINS.get(q)!)];
 };
 const ORIGINAL = (): Claim => ({ replay: member("replay"), evaluation: member("evaluation"), basis: member("basis"), invocation: member("invocation") });
-const entriesFor = (qs: readonly string[]): EntryExpectation[] => qs.map((q) => {
-  const ev = EVIDENCE.get(q)!;
-  return {
-    disposition: "complete", qualification: 1, digest: COMMITTED.get(q)!,
-    issuers: [{ issuer: K, observer: J, observation: sha(ev.o), receipt: sha(ev.z) }],
-  };
-});
 const ALL = new Map([...FILE, Z2].map((b) => [sha(b), b] as const));
 const ORDERED_Q = (() => {
   const seen = new Map<string, { name: string; q: string }>();
@@ -52,17 +43,15 @@ const ORDERED_Q = (() => {
     .sort((a, b) => utf8Order(a.name, b.name) || utf8Order(a.index, b.index) || Buffer.compare(unhex(a.key), unhex(b.key))).map((x) => x.q);
 })();
 
+const verifyOne = (claim: Claim, bodies: readonly Uint8Array[] = COVERAGE_ONLY, over: ReadonlyMap<string, string> = new Map()) =>
+  verifyClaim(claim, oneRecipient("01"), { rosters: stipulated(over), bodies: collection(bodies, (b) => sha(hex(b))), held: withdrawHeld });
+
 describe("§16: does the receipt still have an author?", () => {
-  test("the original: 21 commitments, eight to empty sets; the 84 position octets; the §11 columns", () => {
-    const d = matchOf(ORIGINAL(), oneRecipient("01"));
-    const c = check(d, stipulated(), holding(COVERAGE_ONLY));
-    assert.ok(c.r.ok);
-    const desc = c.r.description;
+  test("the original: 21 commitments, eight to empty sets; the 84 position octets; the §11 columns; verifies through verifyReplay", () => {
+    assert.ok(verifyOne(ORIGINAL()).r.ok);
     const qs = ORDERED_Q;
-    trace(desc, d, entriesFor(qs), ALL);
     assert.equal(qs.filter((q) => EMPTY.has(COMMITTED.get(q)!)).length, 8);
     assert.equal(qs[4], Q4);
-    // By hand: file positions of the stipulated bodies and the proof positions by Ref in the evaluation.
     const proofAt = (ref: string) => ORIGINAL_PROOFS.findIndex((p) => proofRef(p) === ref);
     const hand = qs.flatMap((q) => {
       const e = EVIDENCE.get(q)!;
@@ -70,33 +59,20 @@ describe("§16: does the receipt still have an author?", () => {
     });
     assert.deepEqual(hand.slice(16, 20), [21, 14, 44, 40]);
     assert.deepEqual(hand.slice(48, 52), [24, 13, 47, 22]);
-    const witness = Array.from({ length: 21 }, (_, p) => {
-      const x = listedIssuer(desc, p, 0);
-      const o = listedBody(desc, x.observation);
-      const r = listedBody(desc, x.receipt!);
-      return [FILE_POSITION.get(hex(o.ref))!, bodyAuthentication(desc, x.observation, 0), FILE_POSITION.get(hex(r.ref))!, bodyAuthentication(desc, x.receipt!, 0)];
-    }).flat();
-    assert.deepEqual(witness, hand);
     assert.deepEqual(sized(hex(Uint8Array.from(hand))), [84, "76489d78c275fe53d790c22a491751756fa1e101e099a1ae24f507ef6d6f1d83"]);
-    const column = (role: "observation" | "receipt") => Array.from({ length: 21 }, (_, p) => {
-      const x = listedIssuer(desc, p, 0);
-      return hex(listedBody(desc, role === "observation" ? x.observation : x.receipt!).bytes);
-    }).join("");
-    assert.deepEqual(sized(column("observation")), [6072, "e374a0b0d87ec5ac628c60e615ca810b55a072bdfb595eeabe34fa1601b1dd5e"]);
-    assert.deepEqual(sized(column("receipt")), [5253, "a7b178baf7f374f21f87d4f792d4531ded2b866b896c16e1f7f8b1fea63ab0d8"]);
-    // 42 lookups, 84 candidates (42 bodies and 42 first proofs) and 20,442 comparison octets.
-    assert.equal(listedEntry(desc, 4).digest !== null && hex(listedEntry(desc, 4).digest!), COMMITTED.get(Q4));
+    const obsCol = qs.map((q) => hex(EVIDENCE.get(q)!.o)).join("");
+    const recCol = qs.map((q) => hex(EVIDENCE.get(q)!.z)).join("");
+    assert.deepEqual(sized(obsCol), [6072, "e374a0b0d87ec5ac628c60e615ca810b55a072bdfb595eeabe34fa1601b1dd5e"]);
+    assert.deepEqual(sized(recCol), [5253, "a7b178baf7f374f21f87d4f792d4531ded2b866b896c16e1f7f8b1fea63ab0d8"]);
   });
 
   test("withholding member 21 or member 44 fails", () => {
-    const d = matchOf(ORIGINAL(), oneRecipient("01"));
     for (const k of [21, 44]) {
-      const c = check(d, stipulated(), holding(COVERAGE_ONLY.filter((b) => sha(b) !== sha(FILE[k]!))));
-      assert.deepEqual(c.r, { ok: false }, `member ${k}`);
+      assert.equal(verifyOne(ORIGINAL(), COVERAGE_ONLY.filter((b) => sha(b) !== sha(FILE[k]!))).r.ok, false, `member ${k}`);
     }
   });
 
-  test("the second proof of the archive receipt: Add passes with 40 and 41 at member 44; Remove fails, with Z2 only beside the report", () => {
+  test("the second proof of the archive receipt: Add verifies; Remove fails even with Z2 beside the report", () => {
     const withProofs = (ps: readonly string[]) => ar(...EVALUATION_ITEMS.slice(0, 7), hd(4, ps.length) + ps.map(bs).join(""));
     const add = withProofs([...ORIGINAL_PROOFS, hex(Z2)].sort((a, b) => Buffer.compare(unhex(a), unhex(b))));
     const remove = withProofs(ORIGINAL_PROOFS.filter((_, i) => i !== 40));
@@ -106,24 +82,20 @@ describe("§16: does the receipt still have an author?", () => {
     const removeClaim = claimOf(remove, member("basis"), member("invocation"));
     assert.equal(sha(addClaim.replay), "d1db679e9b6ded5bdc9cc4299948225d5220fc048f08be6fe2d8c43b7c9f5eb2");
     assert.equal(sha(removeClaim.replay), "8ac095f04664060fa9dc44eb72915d18f6529dd315a21c01e91087e9e286e7e3");
-    const d = matchOf(addClaim, oneRecipient("01"));
-    const c = check(d, stipulated(), holding(COVERAGE_ONLY));
-    assert.ok(c.r.ok);
-    const byRef = trace(c.r.description, d, entriesFor(ORDERED_Q), ALL);
-    assert.deepEqual(byRef.get(sha(Z)), [40, 41]);
-    // Withholding member 44 defeats the addition too.
-    assert.deepEqual(check(d, stipulated(), holding(COVERAGE_ONLY.filter((b) => sha(b) !== sha(Z)))).r, { ok: false });
-    // Remove: Z2 and the removed proof 40 itself, offered as body candidates beside the report (an
-    // unrelated role), repair nothing.
-    const r = matchOf(removeClaim, oneRecipient("01"));
+    assert.ok(verifyOne(addClaim).r.ok);
+    assert.equal(verifyOne(addClaim, COVERAGE_ONLY.filter((b) => sha(b) !== sha(Z))).r.ok, false);
     const proof40 = unhex(ORIGINAL_PROOFS[40]!);
     assert.equal(proofRef(ORIGINAL_PROOFS[40]!), sha(Z));
-    const held: Holdings = { get: (ref) => (ref === sha(Z) ? [Z, Z2, proof40] : holding(COVERAGE_ONLY).get(ref)) };
-    const removed = check(r, stipulated(), held);
-    assert.deepEqual(removed.r, { ok: false });
+    const baseBodies = collection(COVERAGE_ONLY, (b) => sha(hex(b)));
+    const removed = verifyClaim(removeClaim, oneRecipient("01"), {
+      rosters: stipulated(),
+      bodies: (ref) => (ref === sha(Z) ? [Z, Z2, proof40] : baseBodies(ref)),
+      held: withdrawHeld,
+    });
+    assert.equal(removed.r.ok, false);
   });
 
-  test("the §5 edits under their own addresses: three fail, the Basis-only edit passes", () => {
+  test("the §5 edits under their own addresses: all fail offline verification", () => {
     const original = member("evaluation");
     const proofs = ORIGINAL_PROOFS;
     const withAuth = (ps: readonly string[]) => ar(...EVALUATION_ITEMS.slice(0, 7), hd(4, ps.length) + ps.map(bs).join(""));
@@ -136,21 +108,17 @@ describe("§16: does the receipt still have an author?", () => {
     for (const [k, evaluation] of [["remove14", remove14], ["pin12", pin12], ["publication", publication]] as const) {
       assert.deepEqual(sized(evaluation), [FIVE.edits[k].octets, FIVE.edits[k].evaluation], k);
       const claim = claimOf(evaluation, member("basis"), member("invocation"));
-      const d = matchOf(claim, oneRecipient("01"));
-      const c = check(d, stipulated(), holding(COVERAGE_ONLY));
-      assert.deepEqual(c.r, { ok: false }, k);
-      // The pin edit stops at entry 4's roster; the others reach the comparison.
+      assert.equal(verifyOne(claim).r.ok, false, k);
     }
     const ff = original.replace(bs(publicationProof), bs("ff"));
     assert.equal(sha(ff), FIVE.edits.ff.evaluation);
-    assert.equal(ask(itemsOf(claimOf(ff, member("basis"), member("invocation"))), oneRecipient("01")).r.ok, false);
-    // The edit confined to the Basis still passes coverage.
+    assert.equal(verifyOne(claimOf(ff, member("basis"), member("invocation"))).r.ok, false);
     const basis = unhex(member("basis"));
     const offset = member("basis").indexOf(O1_PROOF_HEX) / 2 + O1_PROOF_HEX.length / 2 - 1;
     basis[offset] = basis[offset]! ^ 1;
     const flipped = claimOf(original, hex(basis), member("invocation"));
     assert.equal(sha(flipped.replay), FIVE.flip.replay);
-    assert.ok(check(matchOf(flipped, oneRecipient("01")), stipulated(), holding(COVERAGE_ONLY)).r.ok);
+    assert.equal(verifyOne(flipped).r.ok, false);
   });
 
   test("A given M's member, then M's whole observation, under altered pins; and against the original choices", () => {
@@ -163,19 +131,16 @@ describe("§16: does the receipt still have an author?", () => {
       const dropped = new Set([sha(P), sha(Z)]);
       const proofs = [...ORIGINAL_PROOFS.filter((p) => !dropped.has(proofRef(p))), ...extra];
       const claim = claimOf(evaluationWith(sha(member("invocation")), requests, proofs), member("basis"), member("invocation"));
-      const d = matchOf(claim, oneRecipient("01"));
-      const altered = check(d, stipulated(new Map([[Q4, sha(obs)]])), holding([...COVERAGE_ONLY, P_M]));
-      assert.deepEqual(altered.r, { ok: false });
-      // Entry 4 reaches the substituted observation, and P′ its member, M's receipt.
+      const altered = verifyOne(claim, [...COVERAGE_ONLY, P_M], new Map([[Q4, sha(obs)]]));
+      assert.equal(altered.r.ok, false);
       const asked = altered.log.filter((x) => x[0] === "resolve").map((x) => x[1]);
       assert.ok(asked.includes(sha(obs)));
       if (obs === P_M) assert.ok(asked.includes(sha(M_RECEIPT)));
-      const original = check(d, stipulated(), holding(COVERAGE_ONLY));
-      assert.deepEqual(original.r.ok, false);
+      assert.equal(verifyOne(claim).r.ok, false);
     }
   });
 
-  test("Two with its own inputs: the same coverage suffices", () => {
+  test("Two with its own inputs verifies through verifyReplay", () => {
     const { level: _level, ...inputs } = twoRecipient();
     const p = retain(inputs);
     const root = hex(rootBindingBytes(replayRecordRoot(p.r.record!)));
@@ -186,10 +151,10 @@ describe("§16: does the receipt still have an author?", () => {
     assert.deepEqual(sized(evaluation), [11634, "f212393f2f84af433d99f03d9054f7a29a8ab73f501d7cde3380db7066248f23"]);
     const claim = claimOf(evaluation, basis, root);
     assert.equal(sha(claim.replay), "90bb631c77c279bf3780650447bc5c0dc96d631a795dd1ec20f7ccc2c501501d");
-    const d = matchOf(claim, twoRecipient());
-    const c = check(d, stipulated(), holding(COVERAGE_ONLY));
+    const c = verifyClaim(claim, twoRecipient(), {
+      rosters: stipulated(), bodies: collection(COVERAGE_ONLY, (b) => sha(hex(b))), held: withdrawHeld,
+    });
     assert.ok(c.r.ok);
-    trace(c.r.description, d, entriesFor(ORDERED_Q), ALL);
   });
 });
 

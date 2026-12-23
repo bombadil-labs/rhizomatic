@@ -3,17 +3,14 @@
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, type ReplayItem } from "./replay.ts";
 import { isReplayQuestion, questionEvaluation, questionRequest, type ReplayQuestion } from "./question.ts";
 import { snapshotRoster, type Candidates, type Disposition, type Entry, type Kept, type Lookup, type RosterEntry } from "./coverage.ts";
-import { Budget, freshBudget, type Limits } from "./budget.ts";
+import { Budget } from "./budget.ts";
 import { runListedJoint } from "./decisions.ts";
 import type { Snap } from "./demands.ts";
 import type { Qualification } from "./evidence.ts";
 import { checkProof } from "./proof.ts";
 import { requestOctets, type Request } from "./request.ts";
 import { equal } from "./restricted.ts";
-import { copy, latin1, sameOctets } from "./octets.ts";
-import { position } from "./host.ts";
-
-type Role = "observation" | "receipt";
+import { latin1, sameOctets } from "./octets.ts";
 
 interface EntryState {
   readonly disposition: Disposition;
@@ -80,99 +77,6 @@ interface ListedEvidence {
 export function listedEvidence(x: unknown): ListedEvidence {
   return descriptionOf(x);
 }
-const ROLES: readonly Role[] = Object.freeze(["observation", "receipt"]);
-
-export function isListedCoverage(x: unknown): x is ListedCoverage { return openDescription(x) !== null; }
-export function listedQuestion(x: ListedCoverage): ReplayQuestion { return descriptionOf(x).question; }
-/** Counts: entries (the evaluation's requests), distinct reached bodies and authentications (the evaluation's). */
-export function listedEntries(x: ListedCoverage): number { return descriptionOf(x).entries.length; }
-export function listedBodies(x: ListedCoverage): number { return descriptionOf(x).bodies.length; }
-export function listedAuthentications(x: ListedCoverage): number { return descriptionOf(x).authentications.length; }
-
-/** Entry p: its disposition, qualification, a fresh copy of its digest or null, and its issuer count. */
-export function listedEntry(x: ListedCoverage, p: number): {
-  readonly disposition: Disposition; readonly qualification: Qualification; readonly digest: Uint8Array | null; readonly issuers: number;
-} {
-  const s = descriptionOf(x);
-  const e = s.entries[position(p, s.entries.length, "description")]!;
-  return { disposition: e.disposition, qualification: e.qualification, digest: e.digest === null ? null : copy(e.digest), issuers: e.count };
-}
-
-function issuerAt(s: DescriptionState, p: unknown, i: unknown): IssuerState {
-  const e = s.entries[position(p, s.entries.length, "description")]!;
-  return s.issuers[e.first + position(i, e.count, "description")]!;
-}
-
-export function listedIssuer(x: ListedCoverage, p: number, i: number): {
-  readonly issuer: Uint8Array; readonly observer: Uint8Array; readonly observation: number; readonly receipt: number | null;
-} {
-  const r = issuerAt(descriptionOf(x), p, i);
-  return { issuer: copy(r.issuer), observer: copy(r.observer), observation: r.observation, receipt: r.receipt < 0 ? null : r.receipt };
-}
-
-/** The body position behind issuer i of entry p in one role. A receipt on silence throws RangeError. */
-export function listedOccurrence(x: ListedCoverage, p: number, i: number, role: Role): number {
-  const s = descriptionOf(x);
-  if (role !== "observation" && role !== "receipt") throw new TypeError("a role is observation or receipt");
-  const r = issuerAt(s, p, i);
-  const b = role === "observation" ? r.observation : r.receipt;
-  if (b < 0) throw new RangeError("a silent issuer has no receipt");
-  return b;
-}
-
-/** Body b: fresh copies of its Ref, its exact bytes and its claimed author, and the counts of its two lists. */
-export function listedBody(x: ListedCoverage, b: number): {
-  readonly ref: Uint8Array; readonly bytes: Uint8Array; readonly author: Uint8Array; readonly authentications: number; readonly occurrences: number;
-} {
-  const s = descriptionOf(x);
-  const body = s.bodies[position(b, s.bodies.length, "description")]!;
-  return {
-    ref: copy(body.ref), bytes: copy(body.bytes), author: copy(body.author),
-    authentications: body.authentications.length, occurrences: body.occurrences.length / 3,
-  };
-}
-
-/** The k-th authentication position of body b, in wire order. */
-export function bodyAuthentication(x: ListedCoverage, b: number, k: number): number {
-  const s = descriptionOf(x);
-  const list = s.bodies[position(b, s.bodies.length, "description")]!.authentications;
-  return list[position(k, list.length, "description")]!;
-}
-
-function occurrenceOf(list: Int32Array, k: unknown): { readonly entry: number; readonly issuer: number; readonly role: Role } {
-  const j = position(k, list.length / 3, "description") * 3;
-  return { entry: list[j]!, issuer: list[j + 1]!, role: ROLES[list[j + 2]!]! };
-}
-
-/** The k-th occurrence of body b: its (entry, issuer, role), entry then issuer order. */
-export function bodyOccurrence(x: ListedCoverage, b: number, k: number): {
-  readonly entry: number; readonly issuer: number; readonly role: Role;
-} {
-  const s = descriptionOf(x);
-  return occurrenceOf(s.bodies[position(b, s.bodies.length, "description")]!.occurrences, k);
-}
-
-/** The body position behind authentication a. The proof itself stays in the evaluation. */
-export function authenticationBody(x: ListedCoverage, a: number): number {
-  const s = descriptionOf(x);
-  return s.authentications[position(a, s.authentications.length, "description")]!;
-}
-
-/** The number of occurrences authentication a supports: those of its body. */
-export function authenticationOccurrences(x: ListedCoverage, a: number): number {
-  const s = descriptionOf(x);
-  const b = s.authentications[position(a, s.authentications.length, "description")]!;
-  return s.bodies[b]!.occurrences.length / 3;
-}
-
-/** The k-th (entry, issuer, role) that authentication a supports, through its body's shared list. */
-export function authenticationOccurrence(x: ListedCoverage, a: number, k: number): {
-  readonly entry: number; readonly issuer: number; readonly role: Role;
-} {
-  const s = descriptionOf(x);
-  const b = s.authentications[position(a, s.authentications.length, "description")]!;
-  return occurrenceOf(s.bodies[b]!.occurrences, k);
-}
 
 export type ListedResult =
   | { readonly ok: true; readonly description: ListedCoverage }
@@ -197,7 +101,7 @@ export function checkListedIn(
   budget: Budget = new Budget(),
 ): ListedResult {
   // Step 1: preflight.
-  if (!isReplayQuestion(description)) throw new TypeError("expected a ReplayQuestion from matchReplayQuestion");
+  if (!isReplayQuestion(description)) throw new TypeError("expected a ReplayQuestion");
   if (typeof roster !== "function") throw new TypeError("the roster must be a function");
   if (typeof resolve !== "function") throw new TypeError("the resolver must be a function");
   const rosterOf = roster as Roster;
@@ -337,8 +241,4 @@ function slot(proof: Uint8Array, at: number, expected: Uint8Array): boolean {
   if (proof.length !== 167) return false;
   for (let i = 0; i < 32; i += 1) if (proof[at + i] !== expected[i]) return false;
   return true;
-}
-
-export function checkListedCoverage(description: ReplayQuestion, roster: Roster, resolve: Resolve, limits?: Limits): ListedResult {
-  return checkListedIn(description, roster, resolve, freshBudget(limits));
 }

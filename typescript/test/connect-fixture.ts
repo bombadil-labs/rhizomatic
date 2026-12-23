@@ -9,7 +9,7 @@ import { column, pinOf, standalone, store, type Call, type Coords, type Store } 
 import { declared, guarded } from "./threshold-fixture.ts";
 import { readFileSync } from "node:fs";
 import type { ContextColumn } from "../src/program.ts";
-import type { Column } from "../src/coverage.ts";
+import type { Column } from "../src/internal/acquire.ts";
 
 export { hex, sha, unhex, ar, tx, bs, clean, J, K, type Call, type Evidence };
 

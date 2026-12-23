@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { compareSupport, supportBytes, type SupportReport } from "../src/result.ts";
-import { resolveSymbolically } from "../src/internal/verify.ts";
 import {
   CH3, expectation, hex, ITEM, JK, JK_ROWS, K, K_ROWS, outcome, P1, received, report, REPORT3, reportOf, SETS3, sha, side3, SITE2,
   sixSets, success, table, unhex, V3, verify, type Intent, type IntentObservation,
@@ -122,39 +121,6 @@ describe("result bytes §13: checking a digest", () => {
       assert.equal(verify(report(reportAt(bytes)), JK, at(bytes), table([ITEM.JK])), "unverified", `${what} omitted`);
       assert.equal(verify(report(reportAt(bytes)), JK, at(bytes), table([bytes])), "unverified", `${what} without JK`);
     }
-  });
-});
-
-describe("the identity conflict, symbolically, through the same resolution", () => {
-  const BOUND = new Map([[ITEM.JK, "JK"], [ITEM.V, "JK"], [ITEM.JK.slice(0, -2), "JK"], [ITEM.K, "K"]]);
-  const go = (replies: Record<string, string[]>) => {
-    const asked: string[] = [];
-    const d = resolveSymbolically(["JK", "K"], BOUND, (l) => { asked.push(l); return (replies[l] ?? []).map(unhex); });
-    return [d, asked] as const;
-  };
-  test("V and JK, then JK and its truncation, in either order, with or without K: identity-conflict", () => {
-    for (const pair of [[ITEM.V, ITEM.JK], [ITEM.JK, ITEM.V], [ITEM.JK, ITEM.JK.slice(0, -2)], [ITEM.JK.slice(0, -2), ITEM.JK]]) {
-      assert.deepEqual(go({ JK: pair, K: [ITEM.K] }), ["identity-conflict", ["JK", "K"]]);
-      assert.deepEqual(go({ JK: pair }), ["identity-conflict", ["JK", "K"]], "a conflict, then a miss");
-      assert.deepEqual(go({ K: pair }), ["identity-conflict", ["JK", "K"]], "a miss, then a conflict delivered in K's reply");
-      assert.deepEqual(go({ JK: [pair[0]!], K: [pair[1]!] }), ["identity-conflict", ["JK", "K"]], "one copy in each reply");
-    }
-  });
-  test("equal lengths with a different final octet still conflict before a missing item", () => {
-    // Replace K with L in the last witness. Both items are 137 octets.
-    const jl = ITEM.JK.slice(0, -2) + "4c";
-    const bound = new Map(BOUND).set(jl, "JK");
-    for (const [first, last] of [[ITEM.JK, jl], [jl, ITEM.JK]] as const) {
-      const decision = resolveSymbolically(["JK", "K"], bound, (label) => [unhex(label === "JK" ? first : last)]);
-      assert.equal(decision, "identity-conflict");
-    }
-  });
-  test("equal copies never conflict; unrelated items are ignored; a conflict needs a second unequal match", () => {
-    assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK], K: [ITEM.K, ITEM.zero] }), ["decode", ["JK", "K"]]);
-    assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK] }), ["unverified", ["JK", "K"]]);
-    assert.deepEqual(go({ JK: [ITEM.zero, ITEM.V], K: [ITEM.K] }), ["decode", ["JK", "K"]]);
-    // Three matches: the representative, an equal copy and an unequal one.
-    assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK, ITEM.V], K: [ITEM.K] }), ["identity-conflict", ["JK", "K"]]);
   });
 });
 

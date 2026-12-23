@@ -3,7 +3,14 @@ import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/limits.ts";
-import { CheckedSummary, checkExpression, checkOperation, checkSummary, checkValues, compareValues, encodeValue, inspectValue, runExpression, runOperation, runSummary, runValues, SummaryRun, summaryType, Value, type Binding, type OperationRun, type ParameterDeclaration } from "../src/value.ts";
+import { compareValues, encodeValue, inspectValue, SummaryRun, Value, type OperationRun } from "../src/value.ts";
+import { CheckedSummary, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
+import { checkExpression } from "../src/internal/value/expression.ts";
+import { checkOperation } from "../src/internal/value/operation.ts";
+import { checkSummary, runSummary, summaryType } from "../src/internal/value/summary.ts";
+import { checkValues, runValues } from "../src/internal/value/relation.ts";
+import { runExpression } from "../src/internal/value/evaluate.ts";
+import { runOperation } from "../src/internal/value/operation-run.ts";
 import { bin, doubled, field, lit, not, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import { checkedSummary, invalidSummary, invalidSummaryBinding, summaryRan } from "./helpers/operations.ts";
 import {

@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Column, StrictAnswer } from "../src/coverage.ts";
+import type { StrictAnswer } from "../src/coverage.ts";
+import type { Column } from "../src/internal/acquire.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
 import { checkProgram, type ProgramRun } from "../src/program.ts";
 import { runProgram, runShared, type RunProgramResult } from "../src/internal/program.ts";

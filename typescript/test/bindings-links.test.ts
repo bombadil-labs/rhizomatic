@@ -7,7 +7,7 @@ import { invocationPublication, invocationRestriction, invocationRestrictions } 
 import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
 import { graphProgram, programPin, runCandidate, runResults, type ProgramRun } from "../src/program.ts";
 import { runBinding, runCall, runComponent, runDeclared, runDeclaredAt, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runInstances, runRestriction, runRestrictions } from "../src/internal/program.ts";
-import { contributorsAt } from "../src/coverage.ts";
+import { contributorsAt } from "../src/internal/strict.ts";
 import type { OperationRun, Value } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { rootItem } from "./question-fixture.ts";

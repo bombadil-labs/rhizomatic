@@ -20,7 +20,7 @@ import { resultBytes } from "../src/result.ts";
 import { type ReplayRecord, replayRecordBasis, replayRecordEntry, replayRecordEvaluation } from "../src/replay.ts";
 import { sharedEntry, sharedEntryFields } from "../src/internal/shared-api.ts";
 import { inspectStanding } from "../src/internal/standing-handle.ts";
-import { contributorsAt } from "../src/coverage.ts";
+import { contributorsAt } from "../src/internal/strict.ts";
 import { encodeValue, encodeValuePair, inspectValue, type OperationRun, type SummaryRun, type Value, type ValueInput } from "../src/value.ts";
 import { Lookups, rowRefs } from "../trials/handoff/check.ts";
 import { bindOf, CASE, CONNECT, F, labOf, type Use } from "./connect-fixture.ts";

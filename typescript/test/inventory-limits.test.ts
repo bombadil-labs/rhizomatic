@@ -1,17 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { freshBudget } from "../src/internal/budget.ts";
-import { runSequence } from "../src/internal/decisions.ts";
-import type { SequenceStep } from "../src/internal/sequence.ts";
 import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { allBodies, allResp, askHex, censusInputs, censusRun, evaluationOf, basisOf, invocationHex, sha, storesAt, unavailableAt, unhex } from "./census-fixture.ts";
-import { changed, COST, HOLD, newCensus, NEW_ALL, offline, OLD_ALL, PROBE_COST, Q_ALL, type Call } from "./inventory-fixture.ts";
+import { allBodies, allResp, censusInputs, censusRun, evaluationOf, basisOf, invocationHex, sha, unhex } from "./census-fixture.ts";
+import { changed, COST, HOLD, newCensus, NEW_ALL, offline, OLD_ALL, PROBE_COST, Q_ALL } from "./inventory-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
 import { answersOf } from "./reproduce-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
-import { valueOf } from "./retain-fixture.ts";
-import { column, stipulated, type Store } from "./rows-fixture.ts";
+import { stipulated, type Store } from "./rows-fixture.ts";
 
 const COMPS = ["L", "R"] as const;
 const vary = changed("all");
@@ -42,47 +38,11 @@ describe("§58: the costs on paper", () => {
   });
 });
 
-/** The program's probe then strict steps on the sequence runner, with fresh stores and limits. */
-function sequence(steps: readonly ("probe" | "strict")[], limits?: Limits) {
-  const reads: Reads = [];
-  const log: Call[] = [];
-  const stores = storesAt("04", unavailableAt("04"), (s) => (vary(s), guardAnswers(s, reads)));
-  const columns = COMPS.map((c) => column(c, HOLD[c], stores[c], log, { on: false }));
-  const keys = valueOf(askHex(true));
-  const plan: SequenceStep[] = steps.map((mode) => ({ mode, access: "batch", index: "all", keys, slot: [0, 1] }));
-  let stopped = false;
-  let outcome: string | null = null;
-  try {
-    outcome = runSequence(null, columns, plan, null, freshBudget(limits)).outcome as string;
-  } catch (error) {
-    assert.ok(error instanceof ExecutionLimit, String(error));
-    stopped = true;
-  }
-  return { reads, log, stopped, outcome };
-}
 const PINS_AND_LOOKUPS = [
   ...COMPS.map((c) => ({ route: c, kind: "pins", arg: Q_ALL[c] })),
   ...COMPS.flatMap((c) => (c === "R" ? [NEW_ALL.o, NEW_ALL.z] : lookupsAtL()).map((b) => ({ route: c, kind: "lookup", arg: sha(b) }))),
 ];
 const ANSWERS = COMPS.map((c) => ({ route: c, kind: "answer", arg: Q_ALL[c] }));
-
-describe("§58: Census's two steps on the sequence runner", () => {
-  test("probe alone passes defaults and stops under lowered candidates or suppliedOctets", () => {
-    const p = sequence(["probe"]);
-    assert.deepEqual([p.stopped, p.outcome], [false, "passed"]);
-    assert.deepEqual([p.log, p.reads], [PINS_AND_LOOKUPS, []]);
-    for (const lower of [{ suppliedOctets: 1_000 }, { candidates: 7 }] as Limits[]) {
-      assert.equal(sequence(["probe"], lower).stopped, true, JSON.stringify(lower));
-    }
-  });
-  test("both steps pass defaults and stop under lowered candidates or suppliedOctets", () => {
-    const p = sequence(["probe", "strict"]);
-    assert.deepEqual([p.stopped, p.outcome], [false, "passed"]);
-    assert.deepEqual([p.log, p.reads], [[...PINS_AND_LOOKUPS, ...ANSWERS], ALL_READS]);
-    assert.equal(sequence(["probe", "strict"], { candidates: 12 }).stopped, true);
-    assert.equal(sequence(["probe", "strict"], { suppliedOctets: 2_000 }).stopped, true);
-  });
-});
 function lookupsAtL() {
   const ev = stipulated(Q_ALL.L, allResp(HOLD.L));
   return [ev.o, ev.z];

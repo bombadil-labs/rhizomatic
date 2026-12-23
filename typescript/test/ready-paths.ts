@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { demandAt } from "../src/coverage.ts";
-import { inspectReports, reportAt } from "../src/coverage.ts";
+import { demandAt } from "../src/internal/demands-api.ts";
+import { inspectReports, reportAt } from "../src/internal/probe.ts";
 import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
 import { runProbe, runShared, runStepKind, runInstanceInstruction } from "../src/internal/program.ts";
 import { type ProgramRun } from "../src/program.ts";
 import { sharedDemands, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
-import { contributorsAt, inspectStrict, strictDemand, type StrictRead } from "../src/coverage.ts";
+import { contributorsAt, inspectStrict, strictDemand, type StrictRead } from "../src/internal/strict.ts";
 import { calculationContributors, calculationEntryUses, calculationProbe, calculationProbeReport, calculationProbeUse, calculationProbes, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, type BasisCalculation } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 

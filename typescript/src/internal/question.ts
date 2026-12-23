@@ -55,20 +55,7 @@ function descriptionOf(x: unknown): DescriptionState {
 }
 
 export function isReplayQuestion(x: unknown): x is ReplayQuestion { return openDescription(x) !== null; }
-export function questionReplay(x: ReplayQuestion): ReplayItem { return descriptionOf(x).replay; }
 export function questionEvaluation(x: ReplayQuestion): ReplayItem { return descriptionOf(x).evaluation; }
-export function questionBasis(x: ReplayQuestion): BasisItem { return descriptionOf(x).basis; }
-export function questionInvocation(x: ReplayQuestion): InvocationIdentity { return descriptionOf(x).invocation; }
-export function questionRoot(x: ReplayQuestion): RootBinding { return descriptionOf(x).root; }
-/** The number of revisions and of requests, equal to the evaluation's. */
-export function questionRevisions(x: ReplayQuestion): number { return descriptionOf(x).columns.length; }
-export function questionRequests(x: ReplayQuestion): number { return descriptionOf(x).questions.length; }
-
-/** The recipient's original table position behind revision position i. */
-export function questionRevisionColumn(x: ReplayQuestion, i: number): number {
-  const s = descriptionOf(x);
-  return s.columns[position(i, s.columns.length, "description")]!;
-}
 
 export function questionRequest(x: ReplayQuestion, p: number): {
   readonly revision: number; readonly column: number; readonly question: Request;

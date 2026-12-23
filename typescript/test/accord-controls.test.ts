@@ -4,7 +4,8 @@ import { calculationCorrection, calculationCorrections, calculationCorrelate, ca
 import { correctionJudgment, inspectCorrection } from "../src/internal/correct-api.ts";
 import { checkProgram, programInstruction, runResults, type ProgramGraph, type ProgramRun, type Restriction } from "../src/program.ts";
 import { runCall, runCorrection, runCorrelateOperand, runExistsOperand, runInstance, runInstruction, runProgramContext, runSlot, type RunProgramResult } from "../src/internal/program.ts";
-import { judgmentCorrelate, judgmentExists, judgmentSite, judgmentSiteKind, ruleCorrelateOperand, ruleOperand } from "../src/value.ts";
+import { ruleCorrelateOperand, ruleOperand } from "../src/value.ts";
+import { judgmentCorrelate, judgmentExists, judgmentSite, judgmentSiteKind } from "../src/internal/value/judgment.ts";
 import { basisBytes } from "../src/replay.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";

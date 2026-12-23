@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
-import { checkExpression, checkSummary, inspectValue, runExpression, runSummary, SummaryRun, summaryType, Value, type ParameterDeclaration } from "../src/value.ts";
+import { inspectValue, SummaryRun, Value } from "../src/value.ts";
+import { checkExpression } from "../src/internal/value/expression.ts";
+import { checkSummary, runSummary, summaryType } from "../src/internal/value/summary.ts";
+import { runExpression } from "../src/internal/value/evaluate.ts";
+import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { bin, caseOf, field, lit, local, rec, someOf } from "./helpers/expressions.ts";
 import {
   checkedOp, checkedSummary, fieldOf, invalidSummary, invalidSummaryBinding, opRan, summaryRan,

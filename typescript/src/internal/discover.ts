@@ -1,13 +1,9 @@
 // Preflight and queue for whole and whole-and-parts discovery: spec/alg2/08-discovery.md §2.
-import type { ColumnPrefix } from "./request.ts";
-import { hasType, isValue, setSize, type Value, type ValueType } from "../value.ts";
+import type { ValueType } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { reachedNodes } from "./value/discovery.ts";
-import { distinctNames, readColumn, type Route } from "./acquire.ts";
 import { latin1 } from "./octets.ts";
 
-export const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
-export const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
 export const POINTER_SET: ValueType = {
   kind: "set",
   of: {
@@ -24,35 +20,6 @@ type DiscoveryMode = "whole" | "whole-and-parts";
 
 export const demandsPerRef = (mode: DiscoveryMode, r: number, c: number): number =>
   mode === "whole" ? r * c : r === 0 ? 0 : c * (1 + r);
-
-export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, budget: Budget,
-  mode: DiscoveryMode = "whole") {
-  if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
-  if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
-  if (!hasType(seeds, SEEDS_T)) throw new TypeError("the seeds must be a Set({ref Ref})");
-  if (!hasType(roles, ROLES_T)) throw new TypeError("the roles must be a Set({role Text})");
-  if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
-
-  if (!Array.isArray(slot)) throw new TypeError("the slot must be an array of columns");
-  const c = slot.length;
-  const s = setSize(seeds);
-  const r = setSize(roles);
-  const seedProduct = s * demandsPerRef(mode, r, c);
-  budget.spendKeyColumns(Math.max(c, seedProduct));
-  if (c === 0) throw new TypeError("a slot names at least one column");
-
-  const names: string[] = [];
-  const prefixes: ColumnPrefix[] = [];
-  const routes: Route[] = [];
-  for (let j = 0; j < c; j += 1) {
-    const read = readColumn(slot, j, at as bigint | null, budget, true);
-    names.push(read.name);
-    prefixes.push(read.prefix);
-    routes.push(read.route);
-  }
-  distinctNames(names);
-  return { seeds: seeds as Value, roles: roles as Value, r, c, names: Object.freeze(names), prefixes, routes, budget };
-}
 
 export function sortPositions(positions: readonly number[]): number[] {
   const items = positions.slice();
@@ -114,59 +81,6 @@ export class Frontier {
   next(): Uint8Array | null {
     return this.#next < this.#queue.length ? this.#queue[this.#next++]! : null;
   }
-}
-
-function readSlot(slot: unknown, columns: number, what: string, budget: Budget): readonly number[] {
-  if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
-  const w = slot.length;
-  budget.checkKeyColumns(w);
-  if (w === 0) throw new TypeError(`${what} names at least one column`);
-  const out: number[] = [];
-  const seen = new Set<number>();
-  for (let x = 0; x < w; x += 1) {
-    const v: unknown = slot[x];
-    if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v >= columns) {
-      throw new TypeError(`an entry of ${what} must be a position in the column array`);
-    }
-    if (seen.has(v)) throw new TypeError(`${what} names each column once`);
-    seen.add(v);
-    out.push(v === 0 ? 0 : v);
-  }
-  return Object.freeze(out);
-}
-
-export function prepareEndpoints(seeds: unknown, roles: unknown, at: unknown, columns: unknown, slotS: unknown, slotH: unknown, slotP: unknown,
-  budget: Budget) {
-  if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
-  if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
-  if (!hasType(seeds, SEEDS_T)) throw new TypeError("the seeds must be a Set({ref Ref})");
-  if (!hasType(roles, ROLES_T)) throw new TypeError("the roles must be a Set({role Text})");
-  if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
-
-  if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
-  const c = columns.length;
-  budget.checkKeyColumns(c);
-  const S = readSlot(slotS, c, "the slot S", budget);
-  const H = readSlot(slotH, c, "the slot H", budget);
-  const P = readSlot(slotP, c, "the slot P", budget);
-
-  const s = setSize(seeds);
-  const r = setSize(roles);
-  const seedProduct = s * r * S.length;
-  budget.spendKeyColumns(Math.max(S.length, seedProduct));
-
-  const referenced = new Set<number>([...S, ...H, ...P]);
-  const names: string[] = [];
-  const prefixes: ColumnPrefix[] = [];
-  const routes: Route[] = [];
-  for (let j = 0; j < c; j += 1) {
-    const read = readColumn(columns, j, at as bigint | null, budget, referenced.has(j));
-    names.push(read.name);
-    prefixes.push(read.prefix);
-    routes.push(read.route);
-  }
-  distinctNames(names);
-  return { seeds: seeds as Value, roles: roles as Value, r, c, S, H, P, names: Object.freeze(names), prefixes, routes, budget };
 }
 
 /** Packed ranges for whole-and-parts discovery: visitStarts gives pointers then incoming demands;

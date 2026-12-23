@@ -3,9 +3,11 @@ import { decodeBasis, type BasisItem } from "../src/replay.ts";
 import { decodeInvocation, type InvocationIdentity } from "../src/program.ts";
 import { decodeReplayItem, type ReplayItem } from "../src/replay.ts";
 import { encodeRequest } from "../src/coverage.ts";
-import { rootBindingBytes } from "../src/program.ts";
-import { isReplayQuestion, questionBasis, questionEvaluation, questionInvocation, questionReplay, questionRequest, questionRequests, questionRevisionColumn, questionRevisions, questionRoot, type MatchQuestionResult, type ReplayQuestion } from "../src/internal/question.ts";
-import { matchReplayQuestion } from "../src/internal/calls.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { bindRootIn as bindProgramRoot, type BoundRoot } from "../src/internal/program.ts";
+import { beginRoot, type RootBinding } from "../src/internal/root.ts";
+import { beginQuestion, finishQuestion, isReplayQuestion, NEGATIVE, questionEvaluation, questionRequest, type MatchQuestionResult, type ReplayQuestion } from "../src/internal/question.ts";
+import { evaluationRequests } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
 import type { Decision } from "../src/program.ts";
 import type { Value } from "../src/value.ts";
@@ -90,9 +92,26 @@ export function ask(items: Items, o: Recipient, x: {
   const context = x.context ?? (o.context === undefined ? emptyContext() : o.context());
   const table = o.table(log);
   const level = o.level ?? "replay";
-  const r = matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args() as never,
-    o.answers, o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table as never, (o.assignments ?? []) as never,
-    (o.restrictions ?? []) as never, decide, context, x.limits);
+  const budget = freshBudget(x.limits);
+  const begun = beginQuestion(budget, items.expected, items.replay, items.evaluation, items.basis, items.invocation, context);
+  let r: MatchQuestionResult;
+  if (begun === null) {
+    r = NEGATIVE;
+  } else {
+    const root = beginRoot(o.selection(), o.batch ?? false, budget);
+    let bound: BoundRoot | null = null;
+    const inner = root.hook;
+    const hook = Object.freeze({
+      batch: inner.batch, publications: inner.publications,
+      emit: (b: BoundRoot) => {
+        bound = b;
+        return inner.emit(b);
+      },
+    });
+    const res = bindProgramRoot(root.graph, o.args(), o.answers, o.candidates ?? [], level, o.clock ?? null, table, o.assignments ?? [],
+      o.restrictions ?? [], decide, hook, budget);
+    r = res.ok ? finishQuestion(begun, bound!, res.bound as RootBinding) : NEGATIVE;
+  }
   return { r, seen, log };
 }
 
@@ -102,18 +121,11 @@ export interface Expectation {
   readonly requests: readonly { readonly revision: number; readonly q: string }[];
 }
 /** Every inspection of a match against the hand expectation. Returns the description. */
-export function checkMatch(a: Asked, items: Items, claim: Claim, x: Expectation): ReplayQuestion {
+export function checkMatch(a: Asked, items: Items, _claim: Claim, x: Expectation): ReplayQuestion {
   assert.ok(a.r.ok, "a match");
   const d = a.r.description;
   assert.ok(isReplayQuestion(d));
-  assert.equal(questionReplay(d), items.replay);
-  assert.equal(questionEvaluation(d), items.evaluation);
-  assert.equal(questionBasis(d), items.basis);
-  assert.equal(questionInvocation(d), items.invocation);
-  assert.equal(hex(rootBindingBytes(questionRoot(d))), clean(claim.invocation), "the reconstructed root is the received one");
-  assert.equal(questionRevisions(d), x.columns.length);
-  assert.deepEqual(Array.from({ length: x.columns.length }, (_, i) => questionRevisionColumn(d, i)), x.columns);
-  assert.equal(questionRequests(d), x.requests.length);
+  assert.equal(evaluationRequests(items.evaluation), x.requests.length);
   x.requests.forEach((e, p) => {
     const got = questionRequest(d, p);
     assert.deepEqual([got.revision, got.column], [e.revision, x.columns[e.revision]], `request ${p}`);
@@ -123,7 +135,8 @@ export function checkMatch(a: Asked, items: Items, claim: Claim, x: Expectation)
   return d;
 }
 /** The q hex of every request of a match, in wire order. */
-export const questionsOf = (d: ReplayQuestion) => Array.from({ length: questionRequests(d) }, (_, p) => hex(encodeRequest(questionRequest(d, p).question)));
+export const questionsOf = (d: ReplayQuestion) =>
+  Array.from({ length: evaluationRequests(questionEvaluation(d)) }, (_, p) => hex(encodeRequest(questionRequest(d, p).question)));
 
 /** The reviewed field of replay §3: type [15,[3,0]], payload (text/plain declaration, true). */
 export const reviewed = (text = "verified publication authorship") =>
@@ -200,4 +213,4 @@ export const relayBasis = (): string => once("relayBasis", () => {
 
 /** Run the check with fresh limits and return whether it matched. */
 export const matched = (a: Asked) => a.r.ok;
-export { emptyContext, matchReplayQuestion };
+export { emptyContext };

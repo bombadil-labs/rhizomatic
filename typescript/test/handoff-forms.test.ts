@@ -4,7 +4,8 @@ import { correctionJudgment, correctionOccurrences, correctionRow, correctionSou
 import { encodeRequest } from "../src/coverage.ts";
 import { Unimplemented } from "../src/limits.ts";
 import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
-import { judgmentSite, rulePair, type Value } from "../src/value.ts";
+import { rulePair, type Value } from "../src/value.ts";
+import { judgmentSite } from "../src/internal/value/judgment.ts";
 import { checkProgram, programInstruction, runResults, type Decision, type ProgramRun } from "../src/program.ts";
 import { runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runShared, runStepSlots } from "../src/internal/program.ts";
 import { D_PARAM, decl, I_, I_T, opd, program, qValue, standalone } from "./policy-fixture.ts";

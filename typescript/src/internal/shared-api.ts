@@ -2,9 +2,7 @@
 
 import type { Correction } from "./correct-api.ts";
 import type { DemandEntry, Demands } from "./demands.ts";
-import type { Column } from "./acquire.ts";
-import { freshBudget, type Limits } from "./budget.ts";
-import { KINDS, openSharedRun, runShared, sealSharedRun, type SharedRun, type SharedStep } from "./shared.ts";
+import { KINDS, openSharedRun, type SharedRun } from "./shared.ts";
 import type { IndexName, Request } from "./request.ts";
 import type { StrictRead } from "./strict.ts";
 import type { ProbeReports } from "./probe.ts";
@@ -12,11 +10,7 @@ import type { Value } from "../value.ts";
 import { namedPosition } from "./host.ts";
 import { type Contribution, contributionsOf } from "./links.ts";
 
-export { type SharedCorrection, type SharedRead, SharedRun, type SharedStep } from "./shared.ts";
-
-export type SharedResult =
-  | { readonly ok: true; readonly run: SharedRun }
-  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" | "cycle"; readonly step: number };
+export { SharedRun } from "./shared.ts";
 
 export type SharedKind = "read" | "incoming" | "endpoint" | "source" | "discovery" | "probe";
 
@@ -85,27 +79,6 @@ export interface SharedUse {
   readonly demand: number;
 }
 
-export function isSharedRun(x: unknown): x is SharedRun {
-  try {
-    openSharedRun(x);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function acquireShared(
-  at: bigint | null,
-  columns: readonly Column[],
-  steps: readonly SharedStep[],
-  limits?: Limits,
-): SharedResult {
-  const r = runShared(at, columns, steps, null, freshBudget(limits));
-  if (!r.ok) return { ok: false, reason: r.reason, step: r.step };
-  if (r.state === null) throw new Error("a run without a label returns its state");
-  return { ok: true, run: sealSharedRun(r.state) };
-}
-
 /** Adding zero gives the position 0 for the integer -0. */
 const position = (x: unknown, length: number, what: string): number => namedPosition(x, length, what) + 0;
 
@@ -122,11 +95,6 @@ export function sharedEntries(run: SharedRun): number {
 /** The number of logical uses. */
 export function sharedUseCount(run: SharedRun): number {
   return openSharedRun(run).useEntry.length;
-}
-
-/** Every column name in table order. */
-export function sharedNames(run: SharedRun): string[] {
-  return openSharedRun(run).names.slice();
 }
 
 /** One step by direct access. A bad step throws RangeError. */

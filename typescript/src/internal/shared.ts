@@ -1,45 +1,25 @@
 // Shared comparison across supplied reads, discoveries, probes and corrections.
-import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "./request.ts";
+import { bindKeys, type IndexName, type KeyBinding } from "./request.ts";
 import { type StrictRead } from "./strict.ts";
 import { type ProbeReports } from "./probe.ts";
-import { hasType, isValue, setSize, type BoundRule, type Value } from "../value.ts";
+import { setSize, type Value } from "../value.ts";
+import { type BoundRule } from "./value/rule.ts";
 import { assembleStrictIn } from "./strict.ts";
 import { assembleReportsIn } from "./probe.ts";
 import { makeValueIn } from "./value/construct.ts";
 import { Budget } from "./budget.ts";
 import { buildPointerUnion, reachedRefs } from "./value/discovery.ts";
-import { requireBoundRule, startSharedRules, startSourceRule } from "./value/rule-session.ts";
+import { type startSourceRule } from "./value/rule-session.ts";
 import { type Correction, finishCorrection } from "./correct.ts";
 import { type DemandEntry, type Demands, sharedSealer } from "./comparison.ts";
 import type { Position } from "./decisions.ts";
 import {
   responseValue, startSharedStepper, traverseDiscovery, traverseDiscoveryParts, traverseEndpoints, responseRows, type Acquirer, type PartsVisitRun, type Failure, type SharedStepper, type UseKind,
 } from "./decisions.ts";
-import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type PartsState, SEEDS_T, ROLES_T, POINTER_SET } from "./discover.ts";
+import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type PartsState, POINTER_SET } from "./discover.ts";
 import {
-  prepareCheckedStepwise, prepareStepwise, readColumns, type CheckedColumns,
+  prepareCheckedStepwise, prepareStepwise, type CheckedColumns,
 } from "./sequence.ts";
-
-/** An indexed strict read: its index, checked key Set and slot of distinct table positions. */
-export interface SharedRead {
-  readonly kind: "read";
-  readonly index: IndexName;
-  readonly keys: Value;
-  readonly slot: readonly number[];
-}
-
-/** A correction: checked D and roles, a bound rule and the slots S, H and P of table positions. */
-export interface SharedCorrection {
-  readonly kind: "correct";
-  readonly candidates: Value;
-  readonly roles: Value;
-  readonly rule: BoundRule;
-  readonly S: readonly number[];
-  readonly H: readonly number[];
-  readonly P: readonly number[];
-}
-
-export type SharedStep = SharedRead | SharedCorrection;
 
 type ReadPlan = {
   readonly kind: "read";
@@ -60,74 +40,6 @@ type CorrectionPlan = {
   readonly H: readonly number[];
   readonly P: readonly number[];
 };
-
-function readSlot(slot: unknown, c: number, what: string, budget: Budget, uses: (w: number) => number): readonly number[] {
-  if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
-  const w = slot.length;
-  budget.step(w);
-  budget.spendKeyColumns(uses(w));
-  if (w === 0) throw new TypeError(`${what} names at least one column`);
-  const out: number[] = [];
-  const seen = new Set<number>();
-  for (let x = 0; x < w; x += 1) {
-    const v: unknown = slot[x];
-    if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v >= c) throw new TypeError(`an entry of ${what} must be a position in the column array`);
-    if (seen.has(v)) throw new TypeError(`${what} names each column once`);
-    seen.add(v);
-    out.push(v === 0 ? 0 : v);
-  }
-  return Object.freeze(out);
-}
-
-function prepare(at: unknown, columns: unknown, steps: unknown, budget: Budget) {
-  if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
-  if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
-  const c = columns.length;
-  budget.checkKeyColumns(c);
-  if (!Array.isArray(steps)) throw new TypeError("the steps must be an array");
-  const n = steps.length;
-  budget.step(n);
-
-  const plans: (ReadPlan | CorrectionPlan)[] = [];
-  const answering = new Set<number>();
-  for (let s = 0; s < n; s += 1) {
-    const raw: unknown = steps[s];
-    if (typeof raw !== "object" || raw === null) throw new TypeError("each step must be an object");
-    const step = raw as Record<string, unknown>;
-    const kind: unknown = step.kind;
-    if (kind === "read") {
-      const index: unknown = step.index;
-      if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
-      const keys: unknown = step.keys;
-      const binding = bindKeys(index, keys as Value);
-      if (binding === null) throw new TypeError("the keys must be a Set of an exact key schema of the index");
-      if (index === "all") throw new TypeError("an indexed read cannot use the all index");
-      const k = setSize(keys as Value);
-      const slot = readSlot(step.slot, c, "a read slot", budget, (w) => k * w);
-      for (const j of slot) answering.add(j);
-      plans.push(Object.freeze({ kind, index, keys: keys as Value, binding, k, slot }));
-    } else if (kind === "correct") {
-      const rule: unknown = step.rule;
-      requireBoundRule(rule);
-      const seeds: unknown = step.candidates;
-      const roles: unknown = step.roles;
-      if (!isValue(seeds)) throw new TypeError("the candidates must be a checked Value");
-      if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
-      if (!hasType(seeds, SEEDS_T)) throw new TypeError("the candidates must be a Set({ref Ref})");
-      if (!hasType(roles, ROLES_T)) throw new TypeError("the roles must be a Set({role Text})");
-      const sz = setSize(seeds);
-      const r = setSize(roles);
-      const S = readSlot(step.S, c, "the slot S", budget, (w) => sz * r * w);
-      const H = readSlot(step.H, c, "the slot H", budget, () => 0);
-      const P = readSlot(step.P, c, "the slot P", budget, () => 0);
-      for (const j of [...S, ...H, ...P]) answering.add(j);
-      plans.push(Object.freeze({ kind, seeds, roles, rule: rule as BoundRule, s: sz, r, S, H, P }));
-    } else {
-      throw new TypeError("a step is a read or a correction");
-    }
-  }
-  return { plans, ...readColumns(at as bigint | null, columns, c, answering, budget) };
-}
 
 /** One passed read: its operation, slot names and positions, local Demands and strict result. */
 interface ReadState {
@@ -241,31 +153,6 @@ export class SharedRun {
 }
 
 export const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"]);
-
-type SharedOutcome =
-  | { readonly ok: true; readonly state: SharedState | null }
-  | { readonly ok: false; readonly reason: Failure | "cycle"; readonly step: number };
-
-export function runShared(
-  at: unknown,
-  columns: unknown,
-  steps: unknown,
-  label: ((ref: Uint8Array) => Uint8Array) | null = null,
-  budget: Budget = new Budget(),
-): SharedOutcome {
-  const startRule = startSharedRules(budget);
-  const prepared = prepare(at, columns, steps, budget);
-  const stepper = startSharedStepper(prepared, label, budget);
-  const execute = stepExecutor(stepper, prepared, startRule, budget, label === null);
-  for (let step = 0; step < prepared.plans.length; step += 1) {
-    const plan = prepared.plans[step]!;
-    const result = plan.kind === "read" ? execute.read(plan) : execute.correct(plan);
-    if (!result.ok) return { ok: false, reason: result.reason, step };
-  }
-
-  if (label !== null) return { ok: true, state: null };
-  return { ok: true, state: execute.seal(prepared.plans.length) };
-}
 
 function stepExecutor(
   stepper: SharedStepper, prepared: { readonly names: readonly string[] },

@@ -1,16 +1,11 @@
 // Reuse and consistency across fixed operations: spec/alg2/04-coverage.md §§3–5 and 06-receipts.md §3.
 
 import type { Demands } from "./demands.ts";
-import type { Column } from "./acquire.ts";
-import { freshBudget, type Limits } from "./budget.ts";
-import { compareSequence } from "./comparison.ts";
-import {
-  openSequence, sealSequence, type Sequence, type SequenceState, type SequenceStep,
-} from "./sequence.ts";
+import { openSequence, type Sequence, type SequenceState } from "./sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { Value } from "../value.ts";
 
-export { Sequence, type SequenceStep } from "./sequence.ts";
+export { Sequence } from "./sequence.ts";
 
 /** One step of a passed sequence. Handles are immutable; names is a fresh copy. */
 export interface StepFields {
@@ -21,30 +16,6 @@ export interface StepFields {
   readonly names: string[];
   /** The step's demands in local order: position i × c + j for key i and slot column j. */
   readonly demands: Demands;
-}
-
-export type SequenceResult =
-  | { readonly ok: true; readonly sequence: Sequence }
-  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
-
-export function isSequence(x: unknown): x is Sequence {
-  try {
-    openSequence(x);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function acquireSequence(
-  at: bigint | null,
-  columns: readonly Column[],
-  steps: readonly SequenceStep[],
-  limits?: Limits,
-): SequenceResult {
-  const run = compareSequence(at, columns, steps, freshBudget(limits));
-  if (!run.ok) return run;
-  return { ok: true, sequence: sealSequence(Object.freeze({ entries: run.entries, steps: run.steps })) };
 }
 
 /** The number of steps, empty steps included. */

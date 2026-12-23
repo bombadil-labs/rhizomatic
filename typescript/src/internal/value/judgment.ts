@@ -123,7 +123,7 @@ export function judgeRule(
 }
 
 /** Entries without a source input stop with Unimplemented if the rule requires one. */
-export function refusePointers(bound: Bound): void {
+function refusePointers(bound: Bound): void {
   if (bound.plan.pointers) {
     throw new Unimplemented("a rule with a pointer or correlate form needs a prepared source input: use judgeWithSource");
   }

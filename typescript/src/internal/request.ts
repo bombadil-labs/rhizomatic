@@ -232,11 +232,6 @@ export function sameScope(a: Request, b: Request): boolean {
     && compareBytes(x.bytes.subarray(0, x.scope), y.bytes.subarray(0, y.scope)) === 0;
 }
 
-/** Checks whether keys is Set(R) for an exact index key schema R (e.g. a Set of bare Refs is not a body-key Set). */
-export function hasKeySetType(index: unknown, keys: Value): boolean {
-  return keySetResponseType(index, keys) !== null;
-}
-
 export function keySetResponseType(index: unknown, keys: Value): ValueType | null {
   if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   const { keys: schemas, row } = INDEXES.get(index)!;
@@ -589,10 +584,6 @@ export function inspectPrefix(prefix: ColumnPrefix): {
     boundary: p.bytes.slice(p.boundary.start, p.boundary.end),
     cutoffs: p.cutoffs.map((c) => [c.op, c.time, c.untimed] as const),
   };
-}
-
-export function makePrefix(column: Record<string, unknown>, at: bigint | null, limits?: Limits): ColumnPrefix {
-  return makePrefixIn(column, at, freshBudget(limits));
 }
 
 export function makePrefixIn(column: Record<string, unknown>, at: bigint | null, budget: Budget): ColumnPrefix {

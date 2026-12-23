@@ -66,6 +66,8 @@ export {
 } from "./internal/retain.ts";
 
 export type { Resolve, Roster } from "./internal/listed.ts";
+export type { RestrictionCopy, ScopeCopy } from "./internal/invocation.ts";
+export type { CheckedLink as Link } from "./internal/program.ts";
 
 export function decodeBasis(bytes: Uint8Array, expected?: Uint8Array, limits?: Limits): DecodeBasis {
   return decodeBasisIn(bytes, expected, freshBudget(limits));

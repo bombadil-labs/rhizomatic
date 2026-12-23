@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/coverage.ts";
+import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { sequenceStep } from "../src/internal/sequence-api.ts";
-import { contributorsAt } from "../src/coverage.ts";
+import { contributorsAt } from "../src/internal/strict.ts";
 import { setSize } from "../src/value.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { freshBudget } from "../src/internal/budget.ts";

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { freshBudget } from "../src/internal/budget.ts";
 import { bindRootIn, graphProgram, programPin } from "../src/internal/program.ts";
 import { selectionChoices } from "../src/internal/publication.ts";
-import { makePrefix, prefixItems } from "../src/internal/request.ts";
+import { makePrefixIn, prefixItems } from "../src/internal/request.ts";
 import { sizeArgumentPairs } from "../src/internal/value/bytes.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import { choiceOf, col, FILTER, FILTER_PIN, hex, K_FILTER, K_FILTER_REF, pairValue, selectionOf } from "./root-fixture.ts";
@@ -26,8 +26,8 @@ test("the snapshot passed to the root writer cannot rewrite the program pin", ()
 });
 
 test("the source and scope items cannot rewrite the prefix or expose its revision", () => {
-  const p = makePrefix({ source: Uint8Array.of(83), revision: Uint8Array.of(17), boundary: Uint8Array.of(1), cutoffs: [] },
-    null);
+  const p = makePrefixIn({ source: Uint8Array.of(83), revision: Uint8Array.of(17), boundary: Uint8Array.of(1), cutoffs: [] },
+    null, freshBudget());
   const { source, scope } = prefixItems(p);
   source.fill(0);
   scope.fill(0);

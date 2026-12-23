@@ -2,11 +2,20 @@
 
 import { bindKeys } from "../request.ts";
 import { type Value } from "../../value.ts";
-import { incomingRefKeys, incomingTargetKeys, pointersKeys, seedRefs } from "../value/discovery.ts";
+import { citingRefs, incomingRefKeys, incomingTargetKeys, pointersKeys, seedRefs } from "../value/discovery.ts";
 import { demandsPerRef, Frontier, sortPositions } from "../discover.ts";
 import { openResponse } from "./response.ts";
 import { type Acquirer, type BatchPart, failedAt, type Failure, type Position } from "./position.ts";
-import { type DiscoveryVisit, explore } from "./discovery.ts";
+import type { DiscoveryVisit } from "./correction.ts";
+
+/** Feed the citing Ref of each row of each individually valid incoming response, in order. */
+function explore(positions: readonly Position[], frontier: Frontier): void {
+  for (const p of positions) {
+    if (p.response === null || !p.response.ok) continue;
+    const refs = citingRefs(openResponse(p.response.response).value);
+    for (const ref of refs) frontier.encounter(ref);
+  }
+}
 
 export interface DiscoveryPlan {
   readonly seeds: Value;

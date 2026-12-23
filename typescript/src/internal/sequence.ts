@@ -1,27 +1,14 @@
 // Preflight and question lookup for a fixed sequence of operations.
-import {
-  bindKeys, isIndexName,
-  type ColumnPrefix, type IndexName, type KeyBinding, type Request,
-} from "./request.ts";
-import { setSize, type Value } from "../value.ts";
-import { distinctNames, readColumn, readRoutes, type Access, type Route } from "./acquire.ts";
+import type { ColumnPrefix, IndexName, KeyBinding, Request } from "./request.ts";
+import type { Value } from "../value.ts";
+import { distinctNames, readColumn, readRoutes, type Route } from "./acquire.ts";
 import { Budget } from "./budget.ts";
 import type { Entry as RosterEntry } from "./coverage.ts";
 import type { Demands } from "./demands.ts";
 import type { Coverage } from "./decisions/coverage.ts";
-import type { Failure, Position } from "./decisions/position.ts";
+import type { Position } from "./decisions/position.ts";
 import type { IndividualResponse } from "./decisions/response.ts";
 import type { Supplied } from "./response.ts";
-
-/** One operation of the sequence: its mode, access, index, checked key Set and slot of column positions. */
-export interface SequenceStep {
-  readonly mode: "probe" | "strict";
-  readonly access: Access;
-  readonly index: IndexName;
-  readonly keys: Value;
-  /** Distinct zero-based positions in the column array, in declared order. */
-  readonly slot: readonly number[];
-}
 
 export interface Plan {
   readonly mode: "probe" | "strict";
@@ -30,55 +17,6 @@ export interface Plan {
   readonly binding: KeyBinding;
   readonly k: number;
   readonly slot: readonly number[];
-}
-
-export function prepareSequence(at: unknown, columns: unknown, steps: unknown, budget: Budget) {
-  if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
-  if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
-  const c = columns.length;
-  budget.checkKeyColumns(c);
-  if (!Array.isArray(steps)) throw new TypeError("the steps must be an array");
-  const n = steps.length;
-  budget.step(n);
-
-  const plans: Plan[] = [];
-  const answering = new Set<number>();
-  for (let s = 0; s < n; s += 1) {
-    const raw: unknown = steps[s];
-    if (typeof raw !== "object" || raw === null) throw new TypeError("each step must be an object");
-    const step = raw as Record<string, unknown>;
-    const mode: unknown = step.mode;
-    if (mode !== "probe" && mode !== "strict") throw new TypeError("the mode is probe or strict");
-    const access: unknown = step.access;
-    if (access !== "indexed" && access !== "batch") throw new TypeError("the access is indexed or batch");
-    const index: unknown = step.index;
-    if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
-    const keys: unknown = step.keys;
-    const binding = bindKeys(index, keys as Value);
-    if (binding === null) throw new TypeError("the keys must be a Set of an exact key schema of the index");
-    if (index === "all" && access !== "batch") throw new TypeError("the all index needs batch access");
-    const slot: unknown = step.slot;
-    if (!Array.isArray(slot)) throw new TypeError("a slot must be an array of column positions");
-    const w = slot.length;
-    const k = setSize(keys as Value);
-    budget.spendKeyColumns(Math.max(w, k * w));
-    if (w === 0) throw new TypeError("a slot names at least one column");
-    const positions: number[] = [];
-    const seen = new Set<number>();
-    for (let x = 0; x < w; x += 1) {
-      const v: unknown = slot[x];
-      if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v >= c) {
-        throw new TypeError("a slot entry must be a position in the column array");
-      }
-      if (seen.has(v)) throw new TypeError("a slot names each column once");
-      seen.add(v);
-      positions.push(v);
-      if (mode === "strict") answering.add(v);
-    }
-    plans.push(Object.freeze({ mode, index, keys: keys as Value, binding, k, slot: Object.freeze(positions) }));
-  }
-
-  return { plans, ...readColumns(at as bigint | null, columns, c, answering, budget) };
 }
 
 export function prepareStepwise(at: unknown, columns: unknown, steps: number, widths: number, answering: ReadonlySet<number>,
@@ -200,10 +138,6 @@ export interface StepRun {
   readonly names: readonly string[];
   readonly uses: readonly Use[];
 }
-
-export type SequenceRun =
-  | { readonly outcome: "passed"; readonly entries: number; readonly steps: readonly StepRun[] }
-  | { readonly outcome: Failure; readonly step: number };
 
 /** What a passed sequence holds. */
 export interface SequenceState {

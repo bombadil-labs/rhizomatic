@@ -3,7 +3,10 @@
 import { demandAt, demandCount } from "./demands-api.ts";
 import { type DecidedPair, inspectStanding, type Standing, standingDecision } from "./standing-handle.ts";
 import { standingIn } from "./standing-handle.ts";
-import { type BoundRule, type RuleJudgment, setSize, type SourcePointers, type Value } from "../value.ts";
+import { setSize, type Value } from "../value.ts";
+import { type BoundRule } from "./value/rule.ts";
+import { type RuleJudgment } from "./value/judgment.ts";
+import { type SourcePointers } from "./value/source.ts";
 import { Budget } from "./budget.ts";
 import type {
   CorrectionComparison, Demands, SealedCorrection, SealedEndpoints, SealedSources,

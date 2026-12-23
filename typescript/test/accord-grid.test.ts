@@ -6,7 +6,8 @@ import { calculationCorrelate, calculationCorrection, calculationPair, calculati
 import { correctionJudgment } from "../src/internal/correct-api.ts";
 import { runCandidate, runResults } from "../src/program.ts";
 import { runCorrection } from "../src/internal/program.ts";
-import { encodeValue, judgmentCorrelate } from "../src/value.ts";
+import { encodeValue } from "../src/value.ts";
+import { judgmentCorrelate } from "../src/internal/value/judgment.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";

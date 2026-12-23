@@ -3,7 +3,7 @@
 import type { Demands } from "./demands.ts";
 import type { IndexName } from "./request.ts";
 import type { Value } from "../value.ts";
-import { Budget, freshBudget, type Limits } from "./budget.ts";
+import { Budget } from "./budget.ts";
 import { coverageReport } from "./decisions.ts";
 import { checkSlot } from "./slot.ts";
 import { buildReports, textNames, type TextNames } from "./value/probe-report.ts";
@@ -63,15 +63,6 @@ export class ProbeReports {
   }
 }
 
-export function isProbeReports(x: unknown): x is ProbeReports {
-  try {
-    open(x);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const CODES = { complete: 0, unavailable: 4 } as const;
 
 export function assembleReportsIn(
@@ -120,14 +111,4 @@ export function reportAt(reports: ProbeReports, position: number): ReportLinks {
   }
   const demand = s.links[position]!;
   return Object.freeze({ key: Math.floor(demand / s.components), component: demand % s.components, demand });
-}
-
-export function assembleReports(
-  index: IndexName,
-  keys: Value,
-  names: readonly string[],
-  demands: Demands,
-  limits?: Limits,
-): ProbeReports {
-  return assembleReportsIn(index, keys, names, demands, freshBudget(limits));
 }

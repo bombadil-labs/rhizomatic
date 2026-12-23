@@ -3,11 +3,11 @@ import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
-import { correctByRule } from "../src/internal/correct-api.ts";
-import { runFollow } from "../src/internal/decisions.ts";
-import { Unimplemented } from "../src/limits.ts";
-import { bindRule, checkExpression, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, rulePair, Value, type ParameterDeclaration, type RuleDisposition } from "../src/value.ts";
-import { startRule } from "../src/internal/value/rule-session.ts";
+import { CheckedRule, encodeValue, inspectRule, rulePair, Value, type RuleDisposition } from "../src/value.ts";
+import { bindRule, checkRule } from "../src/internal/value/rule.ts";
+import { checkExpression } from "../src/internal/value/expression.ts";
+import { inspectJudgment, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite } from "../src/internal/value/judgment.ts";
+import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { ar, bodyHex, bs, HEADER_T, int, J, K, opt, POINTER_T, rec, tg, tx } from "./hand.ts";
 import { caseOf, lit, local, not, param, someOf } from "./helpers/expressions.ts";
 import { bindTo, invalidRule, rulePlan, SH, SS, TH, TS } from "./helpers/rules.ts";
@@ -507,7 +507,7 @@ describe("discovery §14: direct selections and aliases", () => {
   });
 });
 
-describe("handles and the 3.31 route", () => {
+describe("handles", () => {
   test("forged plans and pairs are TypeErrors; inspection copies are fresh", () => {
     isType(() => rulePair({} as CheckedRule));
     isType(() => rulePair(Object.create(CheckedRule.prototype) as CheckedRule));
@@ -523,30 +523,6 @@ describe("handles and the 3.31 route", () => {
     const loop: S = ["field", null, SS];
     loop[1] = loop;
     invalidRule(one(eq(loop, loop)));
-  });
-
-  const SEEDS_T = set(record(["ref", ref]));
-  const ROLES_T = set(record(["role", text]));
-  const boom = new Error("slot read");
-  const armed = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
-  test("an endpoint rule stops with Unimplemented before 3.31 reads the slot, even on empty operands; direct calls too", () => {
-    const empty = [make(SEEDS_T, []), make(ROLES_T, [])] as const;
-    const full = [make(SEEDS_T, [[["ref", RefT(F)]]]), make(ROLES_T, [[["role", T("uses")]]])] as const;
-    for (let mask = 1; mask < 16; mask += 1) {
-      const r = bindTo(rulePlan([namesOf(mask).map((name) => [self(sel(name)), "ignore"]), "dispute"]));
-      for (const [d, roles] of [empty, full]) {
-        assert.throws(() => correctByRule(d, roles, r, null, armed() as never), Unimplemented, String(mask));
-        assert.throws(() => runFollow(d, roles, r, null, armed()), Unimplemented);
-      }
-      assert.throws(() => startRule(r), Unimplemented);
-      assert.throws(() => startRule(r, armed() as never), Unimplemented, "before the budget is read");
-    }
-    // An endpoint selection only inside matching is still an endpoint rule.
-    assert.throws(() => startRule(bindTo(rulePlan(one(M(self(pairSel(SS))))))), Unimplemented);
-    // Endpoint-free rules keep the group-only route.
-    const free = startRule(bindTo(rulePlan(one(M(Q)))));
-    assert.equal(inspectJudgment(free.judge(GROUP_A)).disposition, "ignore");
-    assert.equal(startRule(bindTo(rulePlan([[], "suppress"]))).fallback, "suppress");
   });
 });
 
@@ -655,9 +631,6 @@ describe("faults", () => {
     const pair = pairOf(A, F, { ts: [J] });
     judgeRule(r, pair, GROUP_A);
     assert.throws(() => judgeRule(r, pair, GROUP_A, { steps: 20 }), ExecutionLimit);
-  });
-  test("fault: let a rule needing endpoints enter 3.31", () => {
-    assert.throws(() => startRule(bindTo(rulePlan(one(self(sel(SS)))))), Unimplemented);
   });
   test("fault: postpone a deferred correction form until ordinary typing", () => {
     // The predicate in each complete 11 §4 form selects sourceSigners. Without that
