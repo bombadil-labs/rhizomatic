@@ -151,6 +151,7 @@ export function responseRows(p: Position): number {
 
 export function runImplied(
   positions: readonly { readonly request: Request; readonly response: IndividualResponse | null }[],
+  budget?: Budget,
 ): boolean {
   // Keep opened states in our own array. An input array can override map or choose
   // its result constructor and thereby retain the callback results.
@@ -161,5 +162,5 @@ export function runImplied(
     if (state !== null && state.request !== request) throw new TypeError("a response belongs to another request");
     answers.push({ request, state });
   }
-  return implied(answers);
+  return implied(answers, budget);
 }

@@ -6,10 +6,11 @@ import {
   type Byt, construct, type Int, NONE, type Num, type Occ, open, type P, payloadNodes, sized,
   type Some, type Tgt, type Ty, type Value,
 } from "./rep.ts";
-import { element, findName, hasPrefix, typeEqual } from "./order.ts";
+import { compareText, element, findName, hasPrefix, typeEqual } from "./order.ts";
 import { contains } from "./inspect.ts";
 import {
-  type Binding, type CheckedExpression, type Declarations, type Node, openExpression, X_ADD,
+  type Binding, type CheckedExpression, type Declarations, type Node, openExpression,
+  type SharedBindings, X_ADD,
   X_ADDRESS, X_AND, X_CASE, X_COMPARE, X_DIV, X_ELAPSED, X_EXTRACT, X_FIELD, X_IF, X_INJECT, X_IS,
   X_LIST, X_LITERAL, X_LOCAL, X_MEDIA, X_MEMBER, X_MUL, X_NONE, X_NOT, X_OCCURRENCE, X_OCTETS, X_OR,
   X_PARAM, X_PREFIX, X_RECORD, X_ROW, X_RULE_SITE, X_SET, X_SOME, X_SUB,
@@ -28,21 +29,122 @@ export function runExpression(
 export function runProgramExpression(
   expression: CheckedExpression,
   row: Value | undefined,
-  bindings: readonly Binding[],
+  bindings: readonly Binding[] | SharedBindings,
   budget: Budget,
   sparse = false,
 ): RunExpressionResult {
   const { root, row: rowTy, decls } = openExpression(expression);
   const current = row === undefined ? undefined : open(row);
   const refused = { ok: false, reason: "invalid-binding" } as const;
-  const supplied = readBindings(bindings, decls);
-  if (supplied === undefined) return refused;
   if ((rowTy === undefined) !== (current === undefined)) return refused;
   if (rowTy !== undefined && !typeEqual(rowTy, current!.type, budget)) return refused;
-  const params = placeBindings(decls, supplied, undefined, sparse ? [root] : undefined);
-  if (params === undefined) return refused;
+  let params: readonly P[] | undefined;
+  if (isSharedBindings(bindings)) {
+    const bound = bindSharedValues(bindings, decls, sparse ? [root] : undefined);
+    if (bound === undefined) return refused;
+    params = bound.params;
+  } else {
+    const supplied = readBindings(bindings, decls);
+    if (supplied === undefined) return refused;
+    params = placeBindings(decls, supplied, undefined, sparse ? [root] : undefined);
+    if (params === undefined) return refused;
+  }
   const env: Env = { row: current?.payload, params, locals: [], budget };
   return { ok: true, value: construct(root.ty, evaluate(env, root)) };
+}
+
+export function isSharedBindings(x: unknown): x is SharedBindings {
+  return typeof x === "object" && x !== null && !Array.isArray(x);
+}
+
+/** Builds one shared binding table per call instance, leaving omitted sparse parameters as holes. */
+export function buildSharedBindings(
+  decls: Declarations,
+  order: readonly number[],
+  values: readonly (Value | undefined)[],
+  sparse = false,
+): SharedBindings {
+  const count = order.length;
+  const params: P[] = new Array(count);
+  const bound: Value[] = new Array(count);
+  for (let i = 0; i < count; i += 1) {
+    const v = values[order[i]!];
+    if (v === undefined) continue;
+    params[i] = open(v).payload;
+    bound[i] = v;
+  }
+  return Object.freeze({ decls, params: Object.freeze(params), values: Object.freeze(bound), sparse });
+}
+
+/** Checks that a shared binding covers every value parameter read by `reads` in O(|reads|). */
+export function bindSharedValues(
+  shared: SharedBindings,
+  decls: Declarations,
+  reads?: readonly Node[],
+): { readonly params: readonly P[]; readonly values: readonly Value[] } | undefined {
+  if (shared.decls.names !== decls.names) return undefined;
+  if (shared.sparse && reads !== undefined) {
+    const stack: Node[] = [...reads];
+    while (stack.length > 0) {
+      const n = stack.pop()!;
+      if (n.op === X_PARAM && !Object.hasOwn(shared.values, n.at)) return undefined;
+      for (const k of n.kids) stack.push(k);
+    }
+  }
+  return { params: shared.params, values: shared.values };
+}
+
+/** Binds 1–2 local relation operands beside shared value bindings in O(1), without copying values. */
+export function bindSharedRelations(
+  shared: SharedBindings,
+  relations: readonly Binding[],
+  decls: Declarations,
+  reads?: readonly Node[],
+): {
+  readonly params: readonly P[];
+  readonly values: readonly Value[];
+  readonly relPayloads: readonly P[];
+  readonly relValues: readonly Value[];
+} | undefined {
+  const base = bindSharedValues(shared, decls, reads);
+  if (base === undefined) return undefined;
+  const rel = decls.relations;
+  if (rel === undefined) {
+    if (relations.length !== 0) return undefined;
+    return { ...base, relPayloads: EMPTY_REL, relValues: EMPTY_REL_V };
+  }
+  const n = rel.names.length;
+  if (relations.length !== n) return undefined;
+  const relPayloads: P[] = new Array(n);
+  const relValues: Value[] = new Array(n);
+  const placed = new Uint8Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const [name, value] = relations[i]!;
+    const at = findName(rel.names, name);
+    if (at < 0 || placed[at] === 1) return undefined;
+    const opened = open(value);
+    if (!typeEqual(rel.types[at]!, opened.type)) return undefined;
+    relPayloads[at] = opened.payload;
+    relValues[at] = value;
+    placed[at] = 1;
+  }
+  return {
+    ...base,
+    relPayloads: Object.freeze(relPayloads),
+    relValues: Object.freeze(relValues),
+  };
+}
+const EMPTY_REL: readonly P[] = Object.freeze([]);
+const EMPTY_REL_V: readonly Value[] = Object.freeze([]);
+
+export function paramPayloadAt(decls: Declarations, params: readonly P[], relPayloads: readonly P[] | undefined, at: number): P {
+  const n = decls.names.length;
+  return at < n ? params[at]! : relPayloads![at - n]!;
+}
+
+export function paramValueAt(decls: Declarations, values: readonly Value[], relValues: readonly Value[] | undefined, at: number): Value {
+  const n = decls.names.length;
+  return at < n ? values[at]! : relValues![at - n]!;
 }
 
 /** One supplied binding, opened: its name, the caller's immutable Value, its type and payload. */
@@ -109,10 +211,35 @@ export function bindParameters(
   return params === undefined ? undefined : { params, values: Object.freeze(values) };
 }
 
-/** The bound entries of a run in name order, skipping a declaration a sparse binding left unbound. */
-export function presentBindings(names: readonly string[], values: readonly Value[]): [string, Value][] {
+/** The bound entries of a run in ascending UTF-8 name order, skipping a declaration a sparse binding left unbound. */
+export function presentBindings(
+  names: readonly string[],
+  values: readonly Value[],
+  relNames?: readonly string[],
+  relValues?: readonly Value[],
+): [string, Value][] {
   const out: [string, Value][] = [];
-  for (let i = 0; i < names.length; i += 1) if (Object.hasOwn(values, i)) out.push([names[i]!, values[i]!]);
+  if (relNames === undefined || relNames.length === 0) {
+    for (let i = 0; i < names.length; i += 1) if (Object.hasOwn(values, i)) out.push([names[i]!, values[i]!]);
+    return out;
+  }
+  let i = 0;
+  let j = 0;
+  while (i < names.length && j < relNames.length) {
+    if (!Object.hasOwn(values, i)) {
+      i += 1;
+      continue;
+    }
+    if (compareText(names[i]!, relNames[j]!) < 0) {
+      out.push([names[i]!, values[i]!]);
+      i += 1;
+    } else {
+      out.push([relNames[j]!, relValues![j]!]);
+      j += 1;
+    }
+  }
+  for (; i < names.length; i += 1) if (Object.hasOwn(values, i)) out.push([names[i]!, values[i]!]);
+  for (; j < relNames.length; j += 1) out.push([relNames[j]!, relValues![j]!]);
   return out;
 }
 

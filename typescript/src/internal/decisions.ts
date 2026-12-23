@@ -301,7 +301,7 @@ class Stepper {
         if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
         return { request: e.request, response: e.response.response };
       });
-      if (!runImplied(answers)) return { outcome: "incomplete" };
+      if (!runImplied(answers, budget)) return { outcome: "incomplete" };
     }
     this.#open = true;
     return {
@@ -413,7 +413,7 @@ class Stepper {
       if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
       return { request: e.request, response: e.response.response };
     });
-    return runImplied(answers);
+    return runImplied(answers, this.#budget);
   }
 
   /** A semantic refusal of the current correction. The stepper stays closed. */

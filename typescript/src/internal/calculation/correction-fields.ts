@@ -89,7 +89,7 @@ export function calculationCorrection(x: BasisCalculation, c: number): Calculati
   return {
     instance: k.instance, instruction: k.instruction, operands: k.operands.slice(), slots: { S: k.S, H: k.H, P: k.P },
     components: { S: k.components[0]!.slice(), H: k.components[1]!.slice(), P: k.components[2]!.slice() },
-    seeds: k.seeds, roles: k.roles, rule: k.rule, parameters: k.parameters.map(([n, v]) => [n, v] as const),
+    seeds: k.seeds, roles: k.roles, rule: k.rule, parameters: k.parameters(),
     mask: k.mask, endpointReads: k.endpointReads.length, pointers: k.pointers, sourceReads: k.sourceReads.length, reached: k.reached.length, seedCount: k.seedCount, visits: k.visits, pairs: k.pairs.length, first: k.first, uses: k.sizes.length,
     ports: k.ports.slice(),
   };

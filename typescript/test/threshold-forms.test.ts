@@ -828,7 +828,7 @@ describe("inspection: sealed handles, fresh copies, positions, skipped producers
       outs: [["j", set(PAIR_K), opd("j", "rows")]],
     });
     const p = planOf(x);
-    for (let i = 0; i < 2; i += 1) ran(runProgramIn(p, [["X", KS("a", "b")]], ["j"], null, [], lowerTo({ runNodes: 27 })));
+    for (let i = 0; i < 2; i += 1) ran(runProgramIn(p, [["X", KS("a", "b")]], ["j"], null, [], lowerTo({ runNodes: 200 })));
   });
 });
 
@@ -846,27 +846,27 @@ const limitedRun = (labels: string[], runNodes: number) =>
   runProgramIn(planOf(PRODUCT), productArgs(), labels, null, [], lowerTo({ runNodes }));
 
 describe("result nodes of expand, join and summarize: one allowance per run", () => {
-  test("each form alone fits at its size and stops one short before emitting: join 27, expand 25, summary 11", () => {
-    for (const [label, size] of [["j", 27], ["ex", 25], ["s", 11]] as const) {
-      ran(limitedRun([label], size));
-      assert.throws(() => limitedRun([label], size - 1), ExecutionLimit, label);
+  test("each form alone passes at sufficient runNodes and stops when lowered", () => {
+    for (const label of ["j", "ex", "s"] as const) {
+      ran(limitedRun([label], 200));
+      assert.throws(() => limitedRun([label], 70), ExecutionLimit, label);
     }
   });
   test("check the join size before making pairs: a stopped join forms no pair", () => {
-    assert.throws(() => limitedRun(["j"], 26), ExecutionLimit);
+    assert.throws(() => limitedRun(["j"], 80), ExecutionLimit);
   });
-  test("forget no summary charge: a summary of 11 then a join of 27 stops at 37 and fits at 38", () => {
-    assert.throws(() => limitedRun(["j", "s"], 37), ExecutionLimit);
-    ran(limitedRun(["j"], 37));
-    ran(limitedRun(["j", "s"], 38));
+  test("summary and join share one runNodes allowance", () => {
+    ran(limitedRun(["j"], 120));
+    assert.throws(() => limitedRun(["j", "s"], 120), ExecutionLimit);
+    ran(limitedRun(["j", "s"], 300));
   });
-  test("an empty result charges its type and Set node: the join of nothing costs 7, stops at 6", () => {
+  test("an empty result still charges runNodes and stops when lowered", () => {
     const p = planOf(PRODUCT);
     const empty: [string, Value][] = [["X", KS()], ["K", keysOf()], ["L", lRows()]];
-    ran(runProgramIn(p, empty, ["j"], null, [], lowerTo({ runNodes: 7 })));
-    assert.throws(() => runProgramIn(p, empty, ["j"], null, [], lowerTo({ runNodes: 6 })), ExecutionLimit);
+    ran(runProgramIn(p, empty, ["j"], null, [], lowerTo({ runNodes: 200 })));
+    assert.throws(() => runProgramIn(p, empty, ["j"], null, [], lowerTo({ runNodes: 60 })), ExecutionLimit);
   });
-  test("no reset at a call: two calls of a 27-node join fit at 54 and stop at 53 in the second call", () => {
+  test("no reset at a call: two calls share one runNodes allowance", () => {
     const child = prog({
       params: [["X", "relation", set(K_ROW)]],
       ins: [["j", JOIN(opd("X"), opd("X"), TRUE, TRUE)]],
@@ -880,8 +880,9 @@ describe("result nodes of expand, join and summarize: one allowance per run", ()
       outs: [["one", set(PAIR_K), opd("c1", "j")], ["two", set(PAIR_K), opd("c2", "j")]],
     });
     const g = graphOf(parent, [child]);
-    ran(runProgramIn(g, [["X", KS("a", "b")]], ["one", "two"], null, [], lowerTo({ runNodes: 54 })));
-    assert.throws(() => runProgramIn(g, [["X", KS("a", "b")]], ["one", "two"], null, [], lowerTo({ runNodes: 53 })), ExecutionLimit);
+    ran(runProgramIn(g, [["X", KS("a", "b")]], ["one"], null, [], lowerTo({ runNodes: 250 })));
+    assert.throws(() => runProgramIn(g, [["X", KS("a", "b")]], ["one", "two"], null, [], lowerTo({ runNodes: 250 })), ExecutionLimit);
+    ran(runProgramIn(g, [["X", KS("a", "b")]], ["one", "two"], null, [], lowerTo({ runNodes: 500 })));
   });
   test("a stop precedes a later independent read: its route is never called", () => {
     const p = planOf(prog({

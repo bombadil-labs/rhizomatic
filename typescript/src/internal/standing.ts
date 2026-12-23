@@ -1,6 +1,7 @@
 // Standing traversal and judgment over decided pairs: spec/alg2/08-discovery.md §§3, 5 and 6.
 import { isUint8Array } from "node:util/types";
-import { inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../value.ts";
+import { inspectValue, type Value, type ValueInput, type ValueType } from "../value.ts";
+import { makeValueIn } from "./value/construct.ts";
 import { Budget } from "./budget.ts";
 import { seedRefs } from "./value/discovery.ts";
 import { realLength, realView } from "./octets.ts";
@@ -231,7 +232,7 @@ const REF_SET = { kind: "set", of: REF } as const;
 const ref = (address: Uint8Array) => ({ kind: "ref", address } as const);
 
 function relation(fields: [string, ValueType][], rows: ValueInput[], budget: Budget): Value {
-  const result = makeValue({ kind: "set", of: { kind: "record", fields } }, rows, budget.limits);
+  const result = makeValueIn({ kind: "set", of: { kind: "record", fields } }, rows, budget);
   if (!result.ok) throw new Error("invalid standing relation");
   return result.value;
 }

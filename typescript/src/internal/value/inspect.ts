@@ -43,7 +43,10 @@ export function hasType(value: Value, type: ValueType, limits?: Limits): boolean
 
 /** One element comparison at a shared type. Different types are ill-typed. */
 export function compareValues(a: Value, b: Value, limits?: Limits): CompareResult {
-  const budget = freshBudget(limits);
+  return compareValuesIn(a, b, freshBudget(limits));
+}
+
+export function compareValuesIn(a: Value, b: Value, budget: Budget): CompareResult {
   const x = open(a);
   const y = open(b);
   if (!typeEqual(x.type, y.type, budget)) return { ok: false, reason: "ill-typed" };

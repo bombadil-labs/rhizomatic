@@ -7,9 +7,11 @@ import {
 import { element, typeEqual } from "./order.ts";
 import { at } from "./inspect.ts";
 import { D_REF, POINTER_TY } from "./types.ts";
-import { type Binding, CORRELATE_SITE, EXISTS_SITE, type Node } from "./plan.ts";
+import { type Binding, CORRELATE_SITE, EXISTS_SITE, type Node, type SharedBindings } from "./plan.ts";
 import { ENDPOINTS } from "./expression.ts";
-import { placeBindings, presentBindings, readBindings } from "./evaluate.ts";
+import {
+  bindSharedValues, isSharedBindings, placeBindings, presentBindings, readBindings,
+} from "./evaluate.ts";
 import { mergeSort } from "./group.ts";
 import type { ItemInspection } from "./item.ts";
 import { buildUnion, type BuiltUnion } from "./strict-union.ts";
@@ -175,11 +177,8 @@ const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byt
 
 export function calculationRules(budget: Budget) {
   return Object.freeze({
-    bind(plan: CheckedRule, bindings: readonly Binding[], sparse: boolean, relations: readonly Value[] = []) {
+    bind(plan: CheckedRule, bindings: readonly Binding[] | SharedBindings, sparse: boolean, relations: readonly Value[] = []) {
       const p = openRule(plan);
-      const supplied = readBindings(bindings, p.decls);
-      if (supplied === undefined) return null;
-      const values: Value[] = new Array(p.decls.names.length);
       let reads: Node[] | undefined;
       if (sparse) {
         // Every reference: each test, each site's predicate and keys, reachable or not.
@@ -192,17 +191,30 @@ export function calculationRules(budget: Budget) {
           }
         }
       }
-      const placed = placeBindings(p.decls, supplied, values, reads);
-      if (placed === undefined) return null;
+      let params: readonly P[];
+      let values: readonly Value[];
+      if (isSharedBindings(bindings)) {
+        const bound = bindSharedValues(bindings, p.decls, reads);
+        if (bound === undefined) return null;
+        ({ params, values } = bound);
+      } else {
+        const supplied = readBindings(bindings, p.decls);
+        if (supplied === undefined) return null;
+        const vals: Value[] = new Array(p.decls.names.length);
+        const placed = placeBindings(p.decls, supplied, vals, reads);
+        if (placed === undefined) return null;
+        params = placed;
+        values = vals;
+      }
       const own = relationPayloads(p, relations);
       if (own === undefined) return null;
-      const params: readonly P[] = own.payloads.length === 0 ? placed : Object.freeze([...placed, ...own.payloads]);
+      const relPayloads = own.payloads;
       // One fresh session per bound correction instance: each site's relation index is built on the site's
       // first visit and shared by every later pair of this correction alone.
       const session = newSession(p);
       return Object.freeze({
-        /** The bound parameters in name order, absent ones left out. */
-        parameters: Object.freeze(presentBindings(p.decls.names, values).map((b) => Object.freeze(b) as Binding)),
+        /** Materializes bound parameters in name order on inspection without copying per correction during run. */
+        parameters: () => presentBindings(p.decls.names, values),
         /** The first flat site of each test, then the total. */
         base: p.base,
         visit(target: Uint8Array, responses: readonly Value[], hooks: CalculationVisitHooks): CalculationVisit {
@@ -293,7 +305,7 @@ export function calculationRules(budget: Budget) {
               rows = sourcePayloads.get(hooks.source(g, sources[g]!)) ?? null;
               if (rows === null) throw new Error("a pointer site has its calculation source");
             }
-            const judged = judge(p, params, payload, group.payloads.map((x) => x as readonly P[]), rows, budget, session);
+            const judged = judge(p, params, relPayloads, payload, group.payloads.map((x) => x as readonly P[]), rows, budget, session);
             const pair: CalculationPair = Object.freeze({
               source: sources[g]!, pair: construct(shape.ty, payload), members: Object.freeze(group.members),
               starts: group.starts, responses: group.responses, rows: group.rows,

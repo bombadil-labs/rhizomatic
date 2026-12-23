@@ -4,6 +4,9 @@ import { DEFAULT_LIMITS, ExecutionLimit, type Limits, type ResolvedLimits } from
 
 export { DEFAULT_LIMITS, ExecutionLimit, type Limits, type ResolvedLimits };
 
+/** Fixed run-node charge per executed program instruction for its retained run state. */
+export const INSTRUCTION_RUN_NODES = 64;
+
 const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as (keyof ResolvedLimits)[];
 
 /** Validates consumer-supplied limits once at a public boundary. Omitted or undefined fields take DEFAULT_LIMITS. */

@@ -7,7 +7,7 @@ import type {
   CheckedExpression, CheckedOperation, CheckedRule, CheckedSummary, CheckedValues, MatchMode,
   OperationRun, ParameterKind, SummaryRun, Value, ValuesRun, ValueType,
 } from "../../value.ts";
-import type { ProgramType } from "../value/plan.ts";
+import type { Declarations, ProgramType } from "../value/plan.ts";
 import type { Correction } from "../../correct.ts";
 import type { SharedRun } from "../../shared.ts";
 import type { DiscoveryState, ProbeState } from "../shared.ts";
@@ -173,6 +173,8 @@ export interface PlanState {
   readonly slotIndex: ReadonlyMap<string, number>;
   readonly outputIndex: ReadonlyMap<string, number>;
   readonly valueParameters: readonly number[];
+  readonly valueDecls: Declarations;
+  readonly valueOrder: readonly number[];
 }
 
 const sealedPlan = Symbol("checked program");

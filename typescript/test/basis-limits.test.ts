@@ -196,6 +196,7 @@ describe("Basis decode hazards stop when lowered and pass by default", () => {
     assert.equal(run(h, { arithmetic: 10_000 }), "limit");
     const b = item(h);
     assert.ok(decodeResult(resultBytes(projectBasis(b, "answer"))).ok);
+    assert.throws(() => projectBasis(b, "answer", { steps: 0 }), ExecutionLimit);
   });
 });
 

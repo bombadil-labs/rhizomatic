@@ -175,7 +175,7 @@ export function judgeGroup(
 ): RuleJudgment {
   const { pair, values, payloads } = readGroup(supplied, bound.plan.shape, group, budget);
   const rows = s === null ? null : s.pointers;
-  const { outcomes, winner, hits, exists } = judge(bound.plan, bound.params, open(pair).payload, payloads, rows, budget, session);
+  const { outcomes, winner, hits, exists } = judge(bound.plan, bound.params, bound.relationPayloads, open(pair).payload, payloads, rows, budget, session);
   return makeJudgment(Object.freeze({ bound, rule, pair, group: values, source, outcomes, winner, hits, exists }));
 }
 
@@ -234,6 +234,7 @@ function readGroup(
 export function judge(
   plan: RulePlan,
   params: readonly P[],
+  relationPayloads: readonly P[],
   pair: P,
   entries: readonly (readonly P[])[],
   sources: readonly (readonly P[])[] | null,
@@ -255,7 +256,7 @@ export function judge(
     for (const site of plan.sites[t]!) {
       const k = flat++;
       if (site.kind === EXISTS_SITE) {
-        const found = existsSite(site, k, params, pair, budget, session);
+        const found = existsSite(plan, site, k, params, relationPayloads, pair, budget, session);
         hits.push(found.hits);
         exists.push(found.found);
         matches.push(found.hits.length > 0);
@@ -263,7 +264,7 @@ export function judge(
       }
       if (site.kind === CORRELATE_SITE) {
         if (rows === null) throw new Error("a correlate site runs only with a checked source input");
-        const found = correlateSite(site, k, params, pair, rows, budget, session);
+        const found = correlateSite(plan, site, k, params, relationPayloads, pair, rows, budget, session);
         hits.push(found.witnesses);
         exists.push(found.found);
         matches.push(found.witnesses.length > 0);
@@ -292,11 +293,11 @@ export function judge(
 }
 
 function existsSite(
-  site: Site, k: number, params: readonly P[], pair: P, budget: Budget, session: RuleSession,
+  plan: RulePlan, site: Site, k: number, params: readonly P[], relationPayloads: readonly P[], pair: P, budget: Budget, session: RuleSession,
 ): { hits: readonly number[]; found: ExistsFound } {
   const keyTy = site.left!.ty;
   const key = evaluate({ row: pair, params, locals: [], budget }, site.left!);
-  const index = session.indexes[k] ?? buildIndex(site, k, params, budget, session);
+  const index = session.indexes[k] ?? buildIndex(plan, site, k, params, relationPayloads, budget, session);
   const group = findGroup(keyTy, index.groupKeys, key, budget);
   const hits: number[] = [];
   if (group >= 0) {
@@ -311,8 +312,11 @@ function existsSite(
   return { hits: Object.freeze(hits), found: Object.freeze({ index, key, group }) };
 }
 
-function buildIndex(site: Site, k: number, params: readonly P[], budget: Budget, session: RuleSession): ExistsIndex {
-  const rows = params[site.relation] as readonly P[];
+function buildIndex(
+  plan: RulePlan, site: Site, k: number, params: readonly P[], relationPayloads: readonly P[], budget: Budget, session: RuleSession,
+): ExistsIndex {
+  const n = plan.decls.names.length;
+  const rows = (site.relation < n ? params[site.relation] : relationPayloads[site.relation - n]) as readonly P[];
   const keys: P[] = [];
   for (let i = 0; i < rows.length; i += 1) {
     keys.push(evaluate({ row: rows[i]!, params, locals: [], budget }, site.right!));
@@ -328,7 +332,7 @@ function buildIndex(site: Site, k: number, params: readonly P[], budget: Budget,
 }
 
 function correlateSite(
-  site: Site, k: number, params: readonly P[], pair: P, sources: readonly P[], budget: Budget,
+  plan: RulePlan, site: Site, k: number, params: readonly P[], relationPayloads: readonly P[], pair: P, sources: readonly P[], budget: Budget,
   session: RuleSession,
 ): { witnesses: readonly number[]; found: CorrelateFound } {
   const keyTy = site.left!.ty;
@@ -343,7 +347,7 @@ function correlateSite(
     const env = sources[i]! as readonly P[];
     const key = evaluate({ row: env, params, locals: [], budget }, site.left!);
     keys.push(key);
-    if (index === undefined) index = buildIndex(site, k, params, budget, session);
+    if (index === undefined) index = buildIndex(plan, site, k, params, relationPayloads, budget, session);
     const group = findGroup(keyTy, index.groupKeys, key, budget);
     groups[i] = group;
     const before = positions.length;
@@ -359,7 +363,7 @@ function correlateSite(
     starts[i + 1] = positions.length;
     if (positions.length > before) witnesses.push(i);
   }
-  if (index === undefined) index = buildIndex(site, k, params, budget, session);
+  if (index === undefined) index = buildIndex(plan, site, k, params, relationPayloads, budget, session);
   return {
     witnesses: Object.freeze(witnesses),
     found: Object.freeze({ index, keys: Object.freeze(keys), groups, starts, positions: Int32Array.from(positions) }),

@@ -10,14 +10,14 @@ import { BOOL, HEADER_TY, optionOf, PAIR_TY, POINTER_TY, recordTy, REF } from ".
 import {
   type Binding, CORRELATE_SITE, type Declarations, EXISTS_SITE, MATCHING_SITE, type Node,
   openContext, openProgramType, type ParameterDeclaration, POINTER_SITE, type ProgramContext,
-  type ProgramDeclaration, type ProgramState, type ProgramType, type Site, SITE_KINDS,
-  type SiteKind,
+  type ProgramDeclaration, type ProgramState, type ProgramType, type SharedBindings, type Site,
+  SITE_KINDS, type SiteKind,
 } from "./plan.ts";
 import {
   CheckedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, isRowType,
   operandPair, parametersRead, relationName, type Snap, SyntaxReader,
 } from "./expression.ts";
-import { bindParameters } from "./evaluate.ts";
+import { bindParameters, bindSharedValues, isSharedBindings } from "./evaluate.ts";
 
 /** The three dispositions of a correction rule (08 §3). */
 export type RuleDisposition = "ignore" | "dispute" | "suppress";
@@ -153,7 +153,7 @@ export function checkRule(
 
 export function checkProgramRule(
   rule: unknown,
-  parameters: readonly ProgramDeclaration[],
+  parameters: readonly ProgramDeclaration[] | Declarations,
   context: ProgramContext,
   operand?: (A: unknown) => ProgramType | null,
   budget: Budget = new Budget(),
@@ -503,12 +503,14 @@ export function ruleTest(plan: CheckedRule, test: number): { readonly dispositio
 export interface Bound {
   readonly plan: RulePlan;
   readonly handle: CheckedRule;
-  /** The declarations' payloads in name order, then the payloads of the program's relation operands. */
+  /** The declarations' payloads in name order. */
   readonly params: readonly P[];
   /** The caller's immutable Values in declaration (name) order. */
   readonly values: readonly Value[];
   /** A program rule's relation operands in appearance order, borrowed; empty otherwise. */
   readonly relations: readonly Value[];
+  /** A program rule's relation operand payloads in appearance order; empty otherwise. */
+  readonly relationPayloads: readonly P[];
 }
 
 const boundRule = Symbol("bound rule");
@@ -544,22 +546,29 @@ export function bindRule(plan: CheckedRule, bindings: readonly Binding[]): BindR
 }
 
 export function bindProgramRule(
-  plan: CheckedRule, bindings: readonly Binding[], relations: readonly Value[],
+  plan: CheckedRule, bindings: readonly Binding[] | SharedBindings, relations: readonly Value[],
 ): BindRuleResult {
   const p = openRule(plan);
   if (!Array.isArray(relations)) throw new TypeError("the relations must be an array of Values");
   return bindRuleTo(p, plan, bindings, relations);
 }
 
-/** The value parameters first, then the relations. */
+/** Keeps value parameter payloads shared without copying when program relations are bound. */
 function bindRuleTo(
-  p: RulePlan, plan: CheckedRule, bindings: readonly Binding[], relations: readonly Value[],
+  p: RulePlan, plan: CheckedRule, bindings: readonly Binding[] | SharedBindings, relations: readonly Value[],
 ): BindRuleResult {
-  const own = bindParameters(bindings, p.decls);
+  const own = isSharedBindings(bindings)
+    ? bindSharedValues(bindings, p.decls)
+    : bindParameters(bindings, p.decls);
   const operands = own && relationPayloads(p, relations);
   if (own === undefined || operands === undefined) return { ok: false, reason: "invalid-binding" };
-  const params = Object.freeze([...own.params, ...operands.payloads]);
-  return { ok: true, rule: makeBound(Object.freeze({ plan: p, handle: plan, params, values: own.values, relations: operands.values })) };
+  return {
+    ok: true,
+    rule: makeBound(Object.freeze({
+      plan: p, handle: plan, params: own.params, values: own.values,
+      relations: operands.values, relationPayloads: operands.payloads,
+    })),
+  };
 }
 
 /** Each supplied relation operand of a program rule, read once and checked against its Set type. */

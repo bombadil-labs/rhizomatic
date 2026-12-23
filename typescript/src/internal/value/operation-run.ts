@@ -11,8 +11,12 @@ import { at } from "./inspect.ts";
 import {
   type Binding, type CheckedOperation, type ExpansionKind, type MatchMode, type Node, type Op,
   openOperation, opens, type OperationKind, operationNodes, type Right, rootOf,
+  type SharedBindings,
 } from "./plan.ts";
-import { bindParameters, evaluate, presentBindings, rowEnv } from "./evaluate.ts";
+import {
+  bindParameters, bindSharedRelations, evaluate, isSharedBindings, paramPayloadAt, paramValueAt,
+  presentBindings, rowEnv,
+} from "./evaluate.ts";
 import { findGroup, groupPositions, type KeyGroups, mergeSort, resultSet } from "./group.ts";
 
 export type UnionSource = [role: "left" | "right", position: number];
@@ -77,6 +81,7 @@ interface Ran {
   readonly operation: CheckedOperation;
   /** The caller's immutable Values in name order. */
   readonly values: readonly Value[];
+  readonly relValues: readonly Value[] | undefined;
   readonly input: readonly P[];
   readonly result: Value;
   readonly output: readonly P[];
@@ -156,11 +161,11 @@ export class OperationRun {
   /** The checked result Set, usable unchanged as a relation argument of another run. */
   get result(): Value { return this.#ran.result; }
   /** The bound relation operand: the left operand of a match, join, attach or union. */
-  get input(): Value { return this.#ran.values[this.#ran.op.at]!; }
+  get input(): Value { return paramValueAt(this.#ran.op.decls, this.#ran.values, this.#ran.relValues, this.#ran.op.at); }
   /** The bound right operand of a match, join, attach or union. On a self operation it is the left operand. */
   get rightInput(): Value | undefined {
     const right = this.#ran.op.right ?? this.#ran.op.second;
-    return right === undefined ? undefined : this.#ran.values[right.at]!;
+    return right === undefined ? undefined : paramValueAt(this.#ran.op.decls, this.#ran.values, this.#ran.relValues, right.at);
   }
   get inputSize(): number { return this.#ran.input.length; }
   /** Rows of the right operand of a match, join, attach or union, and zero otherwise. */
@@ -170,8 +175,8 @@ export class OperationRun {
   get resultNodes(): number { return this.#ran.resultNodes; }
   /** Every bound argument in name order, in a fresh array. */
   bindings(): [string, Value][] {
-    const { op, values } = this.#ran;
-    return presentBindings(op.decls.names, values);
+    const { op, values, relValues } = this.#ran;
+    return presentBindings(op.decls.names, values, op.decls.relations?.names, relValues);
   }
   /** The input row at a zero-based position of the bound (left) operand. */
   inputRow(position: number): Value {
@@ -369,24 +374,35 @@ export function runOperation(
 
 export function runProgramOperation(
   operation: CheckedOperation,
-  bindings: readonly Binding[],
+  bindings: readonly Binding[] | SharedBindings,
   budget: Budget,
   sparse = false,
+  relations?: readonly Binding[],
 ): RunOperationResult {
   const op = openOperation(operation);
-  const bound = bindParameters(bindings, op.decls, sparse ? operationNodes(op) : undefined);
-  if (bound === undefined) return { ok: false, reason: "invalid-binding" };
-  const { params, values } = bound;
-  const input = params[op.at] as readonly P[];
+  let params: readonly P[];
+  let values: readonly Value[];
+  let relPayloads: readonly P[] | undefined;
+  let relValues: readonly Value[] | undefined;
+  if (isSharedBindings(bindings)) {
+    const bound = bindSharedRelations(bindings, relations ?? [], op.decls, sparse ? operationNodes(op) : undefined);
+    if (bound === undefined) return { ok: false, reason: "invalid-binding" };
+    ({ params, values, relPayloads, relValues } = bound);
+  } else {
+    const bound = bindParameters(bindings, op.decls, sparse ? operationNodes(op) : undefined);
+    if (bound === undefined) return { ok: false, reason: "invalid-binding" };
+    ({ params, values } = bound);
+  }
+  const input = paramPayloadAt(op.decls, params, relPayloads, op.at) as readonly P[];
   budget.checkValueNodes(typeNodes(op.result) + 1, "result set");
   let ran: Produced;
   if (op.kind === "walk") {
-    ran = walk(op, input, params[op.second!.at] as readonly P[], budget);
+    ran = walk(op, input, paramPayloadAt(op.decls, params, relPayloads, op.second!.at) as readonly P[], budget);
   } else if (op.second !== undefined) {
-    ran = union(op, input, params[op.second.at] as readonly P[], budget);
+    ran = union(op, input, paramPayloadAt(op.decls, params, relPayloads, op.second.at) as readonly P[], budget);
   } else if (op.right !== undefined) {
     const execute = op.kind === "join" ? join : op.kind === "attach" ? attach : match;
-    const right = params[op.right.at] as readonly P[];
+    const right = paramPayloadAt(op.decls, params, relPayloads, op.right.at) as readonly P[];
     const result = execute(op, keyed(op, op.right, params, input, right, budget), budget);
     if (result === AMBIGUOUS) return { ok: false, reason: "ambiguous" };
     ran = result;
@@ -397,7 +413,7 @@ export function runProgramOperation(
   budget.spendRunNodes(ran.resultNodes, "run");
   return {
     ok: true,
-    run: makeRun(Object.freeze({ ...ran, op, operation, values, input })),
+    run: makeRun(Object.freeze({ ...ran, op, operation, values, relValues, input })),
   };
 }
 
@@ -407,7 +423,7 @@ function grow(total: number, nodes: number, budget: Budget): number {
   return next;
 }
 
-type Produced = Omit<Ran, "op" | "operation" | "values" | "input">;
+type Produced = Omit<Ran, "op" | "operation" | "values" | "relValues" | "input">;
 type Links = Omit<Produced, "result" | "output" | "resultNodes">;
 /** The link fields of a run that keeps none. Each kind replaces the ones it keeps. */
 const NONE_KEPT: readonly never[] = Object.freeze([]);

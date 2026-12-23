@@ -3,7 +3,8 @@
 import type { DemandEntry } from "../demands.ts";
 import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
 import { equal, Writer } from "../restricted.ts";
-import { encodeValuePair, type Value } from "../value.ts";
+import { type Value } from "../value.ts";
+import { encodeValuePairIn } from "./value/bytes.ts";
 import { Budget } from "./budget.ts";
 import { labelOrder, sizeSegments, type RecordField, type Segment } from "./value/bytes.ts";
 import { basisRequest, decodeBasisIn, type BasisItem } from "./basis.ts";
@@ -151,7 +152,7 @@ export function assembleBasis(parts: BasisParts, budget: Budget): {
     budget.step(cov.issuers.length);
     if (demand.mode === "strict" && cov.digest === null) throw new Error("a strict use has complete coverage");
     const q = requestQuestion(demand.request);
-    const keyBytes = encodeValuePair(q.key, budget.limits).bytes;
+    const keyBytes = encodeValuePairIn(q.key, budget).bytes;
     let name = names.get(column);
     if (name === undefined) {
       name = utf8.encode(parts.columns[column]!.name);

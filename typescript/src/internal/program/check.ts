@@ -4,14 +4,17 @@ import { isUint8Array } from "node:util/types";
 import { sha256 } from "../../assertion.ts";
 import { isIndexName, keySetResponseType } from "../../request.ts";
 import { Unimplemented } from "../../restricted.ts";
-import { makeValue, type MatchMode, type Value, type ValueType } from "../../value.ts";
+import { type MatchMode, type Value, type ValueType } from "../../value.ts";
 import { Budget } from "../budget.ts";
 import { decodeValuePairIn, readTypeItem } from "../value/bytes.ts";
+import { makeValueIn } from "../value/construct.ts";
 import {
   checkProgramExpression, expressionHasType, expressionParameters,
 } from "../value/expression.ts";
 import { checkProgramOperation, operationParameters } from "../value/operation.ts";
-import { makeProgramContext, type ProgramDeclaration, ProgramType } from "../value/plan.ts";
+import {
+  type Declarations, makeProgramContext, makeValueDeclarations, ProgramType, withRelations,
+} from "../value/plan.ts";
 import { checkProgramValues, valuesParameters } from "../value/relation.ts";
 import { checkProgramRule, ruleParameters } from "../value/rule.ts";
 import { checkProgramSummary, summaryParameters, summaryProgramType } from "../value/summary.ts";
@@ -205,7 +208,7 @@ export function checkTree(
     return decoded.ok ? decoded.value : null;
   };
   const emptyOf = (type: ValueType): Value => {
-    const made = makeValue(type, [], budget.limits);
+    const made = makeValueIn(type, [], budget);
     if (!made.ok) throw new Error("a checked Set type has an empty value");
     return made.value;
   };
@@ -224,7 +227,7 @@ export function checkTree(
       if (!isRelation(type)) return null;
       empty = emptyOf(type);
     }
-    const checkedType = empty === null ? ProgramType.fromType(type) : ProgramType.ofValue(empty);
+    const checkedType = empty === null ? ProgramType.fromType(type, budget) : ProgramType.ofValue(empty);
     return Object.freeze({ name, kind, type, empty, checked: checkedType });
   };
 
@@ -344,8 +347,9 @@ export function checkTree(
     if (Array.isArray(e) && e.length === 2 && isName(e[0])) namespace.push(e[0]);
   }
   const context = makeProgramContext(namespace, literalOf, typeOf);
-  const valueDecls = (): ProgramDeclaration[] =>
-    valueParameters.map((i) => [parameters[i]!.name, "value", parameters[i]!.checked] as const);
+  const { decls: valueDecls, order: valueOrder } = makeValueDeclarations(
+    valueParameters.map((i) => [parameters[i]!.name, parameters[i]!.checked, i] as const),
+  );
 
   const checked: Instruction[] = [];
   const earlier = new Map<string, number>();
@@ -468,7 +472,7 @@ export function checkTree(
       links.push(link);
       return linkType(link);
     };
-    const result = checkProgramRule(op[6], valueDecls(), context, resolveA, budget);
+    const result = checkProgramRule(op[6], valueDecls, context, resolveA, budget);
     if (!result.ok) throw new Fault(site);
     const used = ruleParameters(result.plan);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
@@ -505,7 +509,7 @@ export function checkTree(
 
   function checkValuesItem(op: unknown[], name: string, site: Site): Instruction {
     // Only the value parameters are declared: no relation operand supplies a row.
-    const result = checkProgramValues(op, valueDecls(), context, budget);
+    const result = checkProgramValues(op, valueDecls, context, budget);
     if (!result.ok) throw new Fault(site);
     const used = valuesParameters(result.values);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
@@ -554,15 +558,15 @@ export function checkTree(
     }) satisfies Instruction;
   }
 
-  /** Assigns operands private local names disjoint from value parameters so two ports of one call stay distinct. */
-  function privateDeclarations(links: readonly Link[], name: string): { decls: ProgramDeclaration[]; names: string[] } {
-    const decls = valueDecls();
+  /** Assigns operands private local names disjoint from value parameters without copying value declarations. */
+  function privateDeclarations(links: readonly Link[], name: string): { decls: Declarations; names: string[] } {
     const self = links.length === 2 && sameLink(links[0]!, links[1]!);
     const names = links.map(linkName);
     if (links.length === 2 && !self && names[0] === names[1]) names[1] = name;
     const distinct = self ? 1 : links.length;
-    for (let j = 0; j < distinct; j += 1) decls.push([names[j]!, "relation", linkType(links[j]!)]);
-    return { decls, names };
+    const rels: [string, ProgramType][] = [];
+    for (let j = 0; j < distinct; j += 1) rels.push([names[j]!, linkType(links[j]!)]);
+    return { decls: withRelations(valueDecls, rels), names };
   }
 
   function checkSummaryItem(op: unknown[], name: string, site: Site): Instruction {
@@ -630,7 +634,7 @@ export function checkTree(
         continue;
       }
       // A value argument: an expression with no current row in the caller, under its own allowances.
-      const result = checkProgramExpression(x, valueDecls(), context, budget);
+      const result = checkProgramExpression(x, valueDecls, context, budget);
       if (!result.ok || !expressionHasType(result.expression, formal.checked)) throw new Fault(site);
       const names = expressionParameters(result.expression);
       const positions = names.map((p) => parameterIndex.get(p)!).sort((a, b) => a - b);
@@ -720,6 +724,8 @@ export function checkTree(
       slotIndex,
       outputIndex,
       valueParameters: Object.freeze(valueParameters),
+      valueDecls,
+      valueOrder,
     }),
     targets,
   };

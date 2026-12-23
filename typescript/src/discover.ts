@@ -5,7 +5,8 @@ import { compareDiscovery, compareDiscoveryParts } from "./internal/comparison.t
 import type { Column } from "./internal/acquire.ts";
 import { freshBudget, type Limits } from "./internal/budget.ts";
 import { responseValue } from "./internal/decisions.ts";
-import { makeValue, setSize, type Value } from "./value.ts";
+import { setSize, type Value } from "./value.ts";
+import { makeValueIn } from "./internal/value/construct.ts";
 import { buildPointerUnion, reachedRefs } from "./internal/value/discovery.ts";
 import { namedPosition } from "./internal/host.ts";
 import { type Contribution, contributionsOf } from "./internal/links.ts";
@@ -107,7 +108,7 @@ export function discover(
   const d = compared.discovery;
 
   // The union of every valid response's value fields, sized before each row is admitted.
-  const empty = makeValue(POINTER_SET, [], budget.limits);
+  const empty = makeValueIn(POINTER_SET, [], budget);
   if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
   const count = demandCount(d.demands);
   const responses: Value[] = new Array(count);
@@ -336,7 +337,7 @@ export function discoverParts(
   }
   targetStarts[x] = w;
 
-  const empty = makeValue(POINTER_SET, [], budget.limits);
+  const empty = makeValueIn(POINTER_SET, [], budget);
   if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
   const built = buildPointerUnion(empty.value, incoming, budget);
   const pairDemands = built.demands;

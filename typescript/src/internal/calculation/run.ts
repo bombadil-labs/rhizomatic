@@ -1,15 +1,17 @@
 // Basis calculation driver: spec/alg2/14-basis.md §3 steps 2–4.
 
-import { Budget } from "../budget.ts";
+import { Budget, INSTRUCTION_RUN_NODES } from "../budget.ts";
 import { demandsPerRef, indexParts, partitionMisses, type PartsRanges } from "../discover.ts";
 import {
-  type Binding, encodeValuePair, makeValue, type RuleDisposition, setElement, setSize, type Value,
-  type ValueType,
+  type RuleDisposition, setElement, setSize, type Value, type ValueType,
 } from "../../value.ts";
 import {
   projectCalculationRead, projectCalculationSource, sourceUnion,
 } from "../value/basis-rule.ts";
-import { pairOctets } from "../value/bytes.ts";
+import { encodeValuePairIn, pairOctets } from "../value/bytes.ts";
+import { makeValueIn } from "../value/construct.ts";
+import { buildSharedBindings } from "../value/evaluate.ts";
+import type { SharedBindings } from "../value/plan.ts";
 import {
   buildPointerUnion, citingRefs, incomingRefKeys, incomingTargetKeys, pointerPositions,
   pointersKeys, reachedNodes, reachedRefs, seedRefs,
@@ -136,7 +138,7 @@ function calculate(
       entryForm[e] = q.response.form === "commitment" ? 1 : 2;
       entryRows[e] = null;
     }
-    const bytes = encodeValuePair(q.key, budget.limits).bytes;
+    const bytes = encodeValuePairIn(q.key, budget).bytes;
     entryKeys[e] = bytes;
     const g = state.entries[e]! * 8 + INDEX_CODES[q.index];
     if (g === current) {
@@ -192,7 +194,7 @@ function calculate(
   for (let k = 0; k < state.args.length; k += 1) rootValues[state.args[k]!] = basisArgument(basis, k).value;
 
   const correct = (
-    x: number, k: number, correction: number, D: Value, roles: Value, relations: readonly Value[], bindings: readonly Binding[],
+    x: number, k: number, correction: number, D: Value, roles: Value, relations: readonly Value[], bindings: SharedBindings,
     sparse: boolean,
   ): readonly Value[] => {
     const inst = state.instances[x]!;
@@ -243,7 +245,7 @@ function calculate(
       const responses: Value[] = new Array(w);
       for (let j = 0; j < w; j += 1) {
         budget.spendOutputOctets(size, "key octets");
-        if (bytes === null) bytes = encodeValuePair(keyValue, budget.limits).bytes;
+        if (bytes === null) bytes = encodeValuePairIn(keyValue, budget).bytes;
         const e = lookup(components[j]!, index, bytes);
         if (e < 0) no();
         entryCount[e] = entryCount[e]! + 1;
@@ -287,7 +289,7 @@ function calculate(
       const responses: Value[] = new Array(width);
       for (let j = 0; j < width; j += 1) {
         budget.spendOutputOctets(size, "key octets");
-        if (bytes === null) bytes = encodeValuePair(keyValue, budget.limits).bytes;
+        if (bytes === null) bytes = encodeValuePairIn(keyValue, budget).bytes;
         const e = lookup(S[j]!, "pointers", bytes);
         if (e < 0) no();
         entryCount[e] = entryCount[e]! + 1;
@@ -342,7 +344,7 @@ function calculate(
         let bytes: Uint8Array | null = null;
         for (let j = 0; j < width; j += 1) {
           budget.spendOutputOctets(size, "key octets");
-          if (bytes === null) bytes = encodeValuePair(key, budget.limits).bytes;
+          if (bytes === null) bytes = encodeValuePairIn(key, budget).bytes;
           const e = lookup(S[j]!, "incoming", bytes);
           if (e < 0) no();
           entryCount[e] = entryCount[e]! + 1;
@@ -506,7 +508,7 @@ function calculate(
       const out: number[] = [];
       for (let j = 0; j < width; j += 1) {
         budget.spendOutputOctets(size, "key octets");
-        if (bytes === null) bytes = encodeValuePair(key, budget.limits).bytes;
+        if (bytes === null) bytes = encodeValuePairIn(key, budget).bytes;
         const e = lookup(S[j]!, index, bytes);
         if (e < 0) no();
         entryCount[e] = entryCount[e]! + 1;
@@ -622,7 +624,7 @@ function calculate(
         exposeStarts: Uint32Array.from(exposeStarts), exposeDemands: Uint32Array.from(exposeDemands), exposeRows: Uint32Array.from(exposeRows),
       };
     }
-    const empty = makeValue(DISCOVERY_T, [], budget.limits);
+    const empty = makeValueIn(DISCOVERY_T, [], budget);
     if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
     const union = buildPointerUnion(empty.value, incoming, budget);
     const reached = reachedRefs(K, order.slice(s), budget);
@@ -655,17 +657,12 @@ function calculate(
       if (r === null || r === undefined) throw new Error("a demanded operand ran first");
       return r.kind === "call" || r.kind === "correct" ? r.ports[link.port]! : r.value;
     };
-    // Only bound value parameters: no placeholder, no invented argument.
-    const valueBindings = (): (readonly [string, Value])[] => {
-      const out: (readonly [string, Value])[] = [];
-      for (const i of st.valueParameters) {
-        const v = values[i];
-        if (v !== undefined) out.push([st.parameters[i]!.name, v] as const);
-      }
-      return out;
-    };
+    budget.step(st.parameters.length);
+    budget.spendRunNodes(st.parameters.length, "run");
+    const sharedValues = buildSharedBindings(st.valueDecls, st.valueOrder, values, sparse);
     for (let k = 0; k < st.instructions.length; k += 1) {
       if (inst.marked[k] !== 1) continue;
+      budget.spendRunNodes(INSTRUCTION_RUN_NODES, "executed instruction");
       const ins = st.instructions[k]!;
       switch (ins.operation) {
         case "read": {
@@ -680,7 +677,7 @@ function calculate(
           const index = ins.index!;
           const type: ValueType | null = keySetResponseType(index, keys);
           if (type === null) throw new Error("a checked read has a key schema of its index");
-          const empty = makeValue(type, [], budget.limits);
+          const empty = makeValueIn(type, [], budget);
           if (!empty.ok) throw new Error("a response schema is a legal type");
           const first = useRead.length;
           const r = readRuns.length;
@@ -691,7 +688,7 @@ function calculate(
             let bytes: Uint8Array | null = null;
             for (let j = 0; j < w; j += 1) {
               budget.spendOutputOctets(size, "key octets");
-              if (bytes === null) bytes = encodeValuePair(key, budget.limits).bytes;
+              if (bytes === null) bytes = encodeValuePairIn(key, budget).bytes;
               const e = lookup(members[j]!, index, bytes);
               if (e < 0) no();
               entryCount[e] = entryCount[e]! + 1;
@@ -729,7 +726,7 @@ function calculate(
             let bytes: Uint8Array | null = null;
             for (let j = 0; j < w; j += 1) {
               budget.spendOutputOctets(size, "key octets");
-              if (bytes === null) bytes = encodeValuePair(key, budget.limits).bytes;
+              if (bytes === null) bytes = encodeValuePairIn(key, budget).bytes;
               const e = lookup(members[j]!, index, bytes);
               if (e < 0) no();
               entryCount[e] = entryCount[e]! + 1;
@@ -765,7 +762,7 @@ function calculate(
               bound.push(valueOf(a.link));
               continue;
             }
-            const r = evaluator.argument(a.expression!, valueBindings(), sparse);
+            const r = evaluator.argument(a.expression!, sharedValues, sparse);
             if (!r.ok) throw new Error("a checked argument refused its checked bindings");
             bound.push(r.value);
           }
@@ -776,7 +773,7 @@ function calculate(
           break;
         }
         case "values": {
-          const r = evaluator.values(ins.checkedValues!, valueBindings(), sparse);
+          const r = evaluator.values(ins.checkedValues!, sharedValues, sparse);
           if (!r.ok) throw new Error("a checked values item refused its checked bindings");
           ran[k] = Object.freeze({ kind: "values", value: r.run.result, run: r.run });
           break;
@@ -791,7 +788,7 @@ function calculate(
           const correction = correctionRuns.length;
           const relations: Value[] = [];
           for (let j = 2; j < ins.operands.length; j += 1) relations.push(valueOf(ins.operands[j]!));
-          const ports = correct(x, k, correction, valueOf(ins.operands[0]!), valueOf(ins.operands[1]!), relations, valueBindings(), sparse);
+          const ports = correct(x, k, correction, valueOf(ins.operands[0]!), valueOf(ins.operands[1]!), relations, sharedValues, sparse);
           ran[k] = Object.freeze({ kind: "correct", correction, ports });
           break;
         }
@@ -800,17 +797,17 @@ function calculate(
           let operandRows = 0;
           for (const link of ins.operands) operandRows += setSize(valueOf(link));
           chargeRows(operandRows);
-          const bindings = valueBindings();
+          const relBindings: (readonly [string, Value])[] = [];
           const self = ins.operands.length === 2 && ins.bindingNames[0] === ins.bindingNames[1];
           const count = self ? 1 : ins.operands.length;
-          for (let j = 0; j < count; j += 1) bindings.push([ins.bindingNames[j]!, valueOf(ins.operands[j]!)]);
+          for (let j = 0; j < count; j += 1) relBindings.push([ins.bindingNames[j]!, valueOf(ins.operands[j]!)]);
           if (ins.checkedSummary !== null) {
-            const r = evaluator.summary(ins.checkedSummary, bindings, sparse);
+            const r = evaluator.summary(ins.checkedSummary, sharedValues, sparse, relBindings);
             if (!r.ok) throw new Error("a checked summary refused its checked bindings");
             ran[k] = Object.freeze({ kind: "summarize", value: r.run.result, run: r.run });
             break;
           }
-          const r = evaluator.operation(ins.checkedOperation!, bindings, sparse);
+          const r = evaluator.operation(ins.checkedOperation!, sharedValues, sparse, relBindings);
           // A requested key meeting two distinct right rows defeats the calculation (no result, no links).
           if (!r.ok && r.reason === "ambiguous") no();
           if (!r.ok) throw new Error("a checked operation refused its checked bindings");

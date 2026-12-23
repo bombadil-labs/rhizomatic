@@ -178,13 +178,7 @@ export function projectBasisIn(b: unknown, level: unknown, budget: Budget = new 
   const assembled = new Uint8Array(CANDIDATES_HEAD.length + pairs.length);
   assembled.set(CANDIDATES_HEAD, 0);
   assembled.set(pairs, CANDIDATES_HEAD.length);
-  let decoded;
-  try {
-    decoded = decodeResultIn(assembled, undefined, budget);
-  } catch (error) {
-    if (error instanceof ExecutionLimit) throw new Error("a checked Basis exceeded the result reader's limits");
-    throw error;
-  }
+  const decoded = decodeResultIn(assembled, undefined, budget);
   if (!decoded.ok) throw new Error(`a checked Basis gave a ${decoded.reason} Candidates result`);
   return level === "candidates" ? decoded.result : projectResultIn(decoded.result);
 }

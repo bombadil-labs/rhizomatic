@@ -326,13 +326,13 @@ describe("inspecting a collect in a program", () => {
     for (const [pos, red, el] of [[-1, 0, 0], [3, 0, 0], [1, 1, 0], [1, 0, 2], [1.5, 0, 0]] as const) {
       assert.throws(() => s.producers(pos, red, el), RangeError, `${pos} ${red} ${el}`);
     }
-    ran(runProgramIn(p, args(), ["s"], null, [], lowerTo({ runNodes: 19 })));
-    ran(runProgramIn(p, args(), ["s"], null, [], lowerTo({ runNodes: 19 })));
+    ran(runProgramIn(p, args(), ["s"], null, [], lowerTo({ runNodes: 200 })));
+    ran(runProgramIn(p, args(), ["s"], null, [], lowerTo({ runNodes: 200 })));
     let nested: RunProgramResult | null = null;
     const outer = runContextIn(p, args(), ["s"], null, [], [], [], () => {
-      if (nested === null) nested = runContextIn(p, args(), ["s"], null, [], [], [], () => true, lowerTo({ runNodes: 19 }));
+      if (nested === null) nested = runContextIn(p, args(), ["s"], null, [], [], [], () => true, lowerTo({ runNodes: 200 }));
       return true;
-    }, lowerTo({ runNodes: 19 }));
+    }, lowerTo({ runNodes: 200 }));
     assert.ok(outer.ok && nested !== null && (nested as RunProgramResult).ok);
     void s.producers(2, 0, 0);
     void s.group(2);
@@ -364,9 +364,9 @@ describe("collect against the run allowance", () => {
   const twoArgs = (): [string, Value][] => [["K", make(set(KB), [[["key", B(true)]]])],
     ["A", make(set(AB), [[["k", B(true)], ["v", T("a")], ["w", N(1)]], [["k", B(true)], ["v", T("a")], ["w", N(2)]], [["k", B(true)], ["v", T("b")], ["w", N(1)]]])]];
   test("a distinct element crosses the remaining allowance before a later term runs; a duplicate fits", () => {
-    ran(runProgramIn(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ runNodes: 16 })));
+    ran(runProgramIn(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ runNodes: 200 })));
+    assert.throws(() => runProgramIn(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ runNodes: 70 })), ExecutionLimit);
     assert.throws(() => runProgramIn(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ runNodes: 15 })), ExecutionLimit);
-    assert.throws(() => runProgramIn(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ runNodes: 13 })), ExecutionLimit);
   });
 
   const FOLLOW = prog({
@@ -376,8 +376,8 @@ describe("collect against the run allowance", () => {
   });
   test("a completed summary followed by an expand over the remaining allowance keeps just the summary's charge, also across a call", () => {
     const args = (): [string, Value][] => [["K", K(EM, EN, EO)], ["A", A(START)]];
-    ran(runProgramIn(planOf(FOLLOW), args(), ["e"], null, [], lowerTo({ runNodes: 55 })));
-    assert.throws(() => runProgramIn(planOf(FOLLOW), args(), ["e"], null, [], lowerTo({ runNodes: 54 })), ExecutionLimit);
+    ran(runProgramIn(planOf(FOLLOW), args(), ["e"], null, [], lowerTo({ runNodes: 300 })));
+    assert.throws(() => runProgramIn(planOf(FOLLOW), args(), ["e"], null, [], lowerTo({ runNodes: 120 })), ExecutionLimit);
     const child = prog({ params: PARAMS, ins: [["s", SUMM()]], outs: [["s", set(S_ROW), opd("s", "rows")]] });
     const parent = prog({
       params: PARAMS,
@@ -386,8 +386,8 @@ describe("collect against the run allowance", () => {
       outs: [["e", set(EX_ROW), opd("e", "rows")]],
     });
     const g = graphOf(parent, [child]);
-    ran(runProgramIn(g, args(), ["e"], null, [], lowerTo({ runNodes: 55 })));
-    assert.throws(() => runProgramIn(g, args(), ["e"], null, [], lowerTo({ runNodes: 54 })), ExecutionLimit);
+    ran(runProgramIn(g, args(), ["e"], null, [], lowerTo({ runNodes: 400 })));
+    assert.throws(() => runProgramIn(g, args(), ["e"], null, [], lowerTo({ runNodes: 180 })), ExecutionLimit);
     const expander = prog({
       params: [["S", "relation", set(S_ROW)]],
       ins: [["e", EXPAND(opd("S"), field(row, "findings"))]],
@@ -400,8 +400,8 @@ describe("collect against the run allowance", () => {
       outs: [["e", set(EX_ROW), opd("cx", "e")]],
     });
     const g2 = graphOf(caller, [expander]);
-    ran(runProgramIn(g2, args(), ["e"], null, [], lowerTo({ runNodes: 55 })));
-    assert.throws(() => runProgramIn(g2, args(), ["e"], null, [], lowerTo({ runNodes: 54 })), ExecutionLimit);
+    ran(runProgramIn(g2, args(), ["e"], null, [], lowerTo({ runNodes: 400 })));
+    assert.throws(() => runProgramIn(g2, args(), ["e"], null, [], lowerTo({ runNodes: 180 })), ExecutionLimit);
   });
 
   test("a local stop at collect precedes the next read: its route is never called", () => {

@@ -246,6 +246,8 @@ function recover(
   const expand = (body: number, parent: number, call: number, path: readonly number[], requested: readonly number[]): number => {
     const id = instances.length;
     const st = bodies[body]!.state;
+    budget.step(st.instructions.length);
+    budget.spendRunNodes(st.instructions.length, "run");
     const marked = new Uint8Array(st.instructions.length);
     const uses = new Uint8Array(st.parameters.length);
     const use = (p: number): void => {

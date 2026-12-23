@@ -3,9 +3,9 @@
 import { compareAcquisition } from "./internal/comparison.ts";
 import type { Access, Column } from "./internal/acquire.ts";
 import { freshBudget, type Limits } from "./internal/budget.ts";
-import { assembleReports, type ProbeReports } from "./probe.ts";
+import { assembleReportsIn, type ProbeReports } from "./internal/probe.ts";
 import type { IndexName } from "./request.ts";
-import { assembleStrict, type StrictRead } from "./strict.ts";
+import { assembleStrictIn, type StrictRead } from "./internal/strict.ts";
 import type { Value } from "./value.ts";
 
 export { type Access, type Column, type StrictAnswer } from "./internal/acquire.ts";
@@ -39,6 +39,6 @@ export function acquire(
   const budget = freshBudget(limits);
   const compared = compareAcquisition({ mode, index, keys, access, at, slot }, budget);
   if (!compared.ok) return compared;
-  if (mode === "probe") return { ok: true, reports: assembleReports(index, keys, compared.names, compared.demands, budget.limits) };
-  return assembleStrict(index, keys, compared.names, compared.demands, budget.limits);
+  if (mode === "probe") return { ok: true, reports: assembleReportsIn(index, keys, compared.names, compared.demands, budget) };
+  return assembleStrictIn(index, keys, compared.names, compared.demands, budget);
 }

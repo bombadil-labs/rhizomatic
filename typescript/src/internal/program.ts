@@ -2,9 +2,11 @@
 
 import { comparePrefixes, prefixOctets } from "../request.ts";
 import { compareBytes, Unimplemented } from "../restricted.ts";
-import { assembleStrict, type StrictRead, strictValue } from "../strict.ts";
+import { type StrictRead, strictValue } from "../strict.ts";
 import { isValue, setSize, type Value } from "../value.ts";
-import { Budget } from "./budget.ts";
+import { Budget, INSTRUCTION_RUN_NODES } from "./budget.ts";
+import { assembleStrictIn } from "./strict.ts";
+import { buildSharedBindings } from "./value/evaluate.ts";
 import { programEvaluator } from "./value/evaluator.ts";
 import { bindProgramRule } from "./value/rule.ts";
 import { correctionStanding } from "../correct.ts";
@@ -514,6 +516,8 @@ function execute(
     const build = (b: number, parent: number, call: number, path: readonly number[]): number => {
       const id = records.length;
       const st = bodies[b]!.state;
+      budget.step(st.instructions.length);
+      budget.spendRunNodes(st.instructions.length, "run");
       const children = new Int32Array(st.instructions.length).fill(-1);
       records.push({ body: b, parent, call, path, children, bySlot: null, missing: false, slots: new Array(st.slots.length), executed: -1 });
       for (let k = 0; k < st.instructions.length; k += 1) {
@@ -720,6 +724,10 @@ function execute(
     const id = prepared.length;
     const st = bodies[b]!.state;
     const n = st.instructions.length;
+    if (declared < 0) {
+      budget.step(n);
+      budget.spendRunNodes(n, "run");
+    }
     // An observed root reuses its one walk: no second mark or edge.
     const marked = premarked ?? markDemand(st, requested);
     const children: number[] = new Array(n).fill(-1);
@@ -860,10 +868,13 @@ function execute(
       const r = runs[link.instruction]!;
       return r.ports === null ? r.value! : r.ports[link.port]!;
     };
-    const valueBindings = (): (readonly [string, Value])[] => st.valueParameters.map((i) => [st.parameters[i]!.name, values[i]!] as const);
+    budget.step(st.parameters.length);
+    budget.spendRunNodes(st.parameters.length, "run");
+    const sharedValues = buildSharedBindings(st.valueDecls, st.valueOrder, values);
     for (let k = 0; k < n; k += 1) {
       const ins = st.instructions[k]!;
       if (p.marked[k] !== 1) continue;
+      budget.spendRunNodes(INSTRUCTION_RUN_NODES, "executed instruction");
       if (ins.operation === "read") {
         const link = ins.operands[0]!;
         const keys = valueOf(link);
@@ -888,7 +899,7 @@ function execute(
             }
             entryUses[e]!.push(Object.freeze([t, d] as const));
           }
-          const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, budget.limits);
+          const assembled = assembleStrictIn(f.index, f.keys, f.names, f.demands, budget);
           if (!assembled.ok) return { reason: "incomplete", site: at("instructions", k) };
           read = assembled.read;
         } else {
@@ -951,7 +962,7 @@ function execute(
           operandRows += setSize(g);
         }
         chargeRows(operandRows);
-        const bound = bindProgramRule(c.rule, valueBindings(), relations);
+        const bound = bindProgramRule(c.rule, sharedValues, relations);
         if (!bound.ok) throw new Error("a checked rule refused its checked bindings");
         const known = originOf(p, ins.operands[0]!) >= 0 && originOf(p, ins.operands[1]!) >= 0;
         const stepped = mixed!.correct({
@@ -981,7 +992,7 @@ function execute(
             bound.push(valueOf(a.link));
             continue;
           }
-          const r = evaluator.argument(a.expression!, valueBindings());
+          const r = evaluator.argument(a.expression!, sharedValues);
           if (!r.ok) throw new Error("a checked argument refused its checked bindings");
           bound.push(r.value);
         }
@@ -997,7 +1008,7 @@ function execute(
         continue;
       }
       if (ins.operation === "values") {
-        const ran = evaluator.values(ins.checkedValues!, valueBindings());
+        const ran = evaluator.values(ins.checkedValues!, sharedValues);
         if (!ran.ok) throw new Error("a checked values item refused its checked bindings");
         runs[k] = Object.freeze({
           value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: null, values: ran.run, summary: null, child: -1, arguments: null, ports: null,
@@ -1008,19 +1019,19 @@ function execute(
       let operandRows = 0;
       for (const link of ins.operands) operandRows += setSize(valueOf(link));
       chargeRows(operandRows);
-      const bindings = valueBindings();
+      const relBindings: (readonly [string, Value])[] = [];
       const self = ins.operands.length === 2 && ins.bindingNames[0] === ins.bindingNames[1];
       const count = self ? 1 : ins.operands.length;
-      for (let j = 0; j < count; j += 1) bindings.push([ins.bindingNames[j]!, valueOf(ins.operands[j]!)]);
+      for (let j = 0; j < count; j += 1) relBindings.push([ins.bindingNames[j]!, valueOf(ins.operands[j]!)]);
       if (ins.checkedSummary !== null) {
-        const ran = evaluator.summary(ins.checkedSummary, bindings);
+        const ran = evaluator.summary(ins.checkedSummary, sharedValues, relBindings);
         if (!ran.ok) throw new Error("a checked summary refused its checked bindings");
         runs[k] = Object.freeze({
           value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: null, values: null, summary: ran.run, child: -1, arguments: null, ports: null,
         });
         continue;
       }
-      const ran = evaluator.operation(ins.checkedOperation!, bindings);
+      const ran = evaluator.operation(ins.checkedOperation!, sharedValues, relBindings);
       if (!ran.ok && ran.reason === "ambiguous") return { reason: "ambiguous", site: at("instructions", k) };
       if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
       runs[k] = Object.freeze({

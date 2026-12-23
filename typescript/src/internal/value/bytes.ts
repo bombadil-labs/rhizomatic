@@ -57,7 +57,10 @@ export function encodeValue(value: Value, limits?: Limits): EncodedValue {
 
 /** The embedded [type, payload] pair of 05 §1, under the preview.1 binding the caller assumes. */
 export function encodeValuePair(value: Value, limits?: Limits): EncodedPair {
-  const budget = freshBudget(limits);
+  return encodeValuePairIn(value, freshBudget(limits));
+}
+
+export function encodeValuePairIn(value: Value, budget: Budget): EncodedPair {
   const { type, payload } = open(value);
   return { bytes: emit(Uint8Array.of(PAIR_HEAD), type, payload, budget.limits.itemOctets) };
 }

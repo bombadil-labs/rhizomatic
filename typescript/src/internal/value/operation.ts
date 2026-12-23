@@ -8,7 +8,7 @@ import { Build, Invalid, typeFits } from "./construct.ts";
 import { showType } from "./inspect.ts";
 import { BOOL, NUMBER, optionOf } from "./types.ts";
 import {
-  type CheckedOperation, type Declarations, makeOperation, type MatchMode, openContext,
+  type CheckedOperation, type Declarations, declType, makeOperation, type MatchMode, openContext,
   openOperation, operationNodes, type ParameterDeclaration, type ProgramContext,
   type ProgramDeclaration, type ProgramState, type Right,
 } from "./plan.ts";
@@ -51,7 +51,7 @@ export function checkOperation(
 
 export function checkProgramOperation(
   item: unknown,
-  parameters: readonly ProgramDeclaration[],
+  parameters: readonly ProgramDeclaration[] | Declarations,
   context: ProgramContext,
   budget: Budget = new Budget(),
 ): CheckOperationResult {
@@ -66,7 +66,7 @@ export function operationParameters(operation: CheckedOperation): string[] {
 
 function checkOperationIn(
   syntax: unknown,
-  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
+  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[] | Declarations,
   context: ProgramState | undefined,
   budget: Budget,
 ): CheckOperationResult {
@@ -99,14 +99,14 @@ function checkOperationIn(
     }
     const at = relationOperand(b, decls, item[1]);
     const rightAt = paired ? relationOperand(b, decls, item[2]) : -1;
-    const input = decls.types[at]!;
+    const input = declType(decls, at);
     const c = new Compile(b, (input as { of: Ty }).of, decls, context);
     const root = compile(c, item[paired ? 3 : 2], 1);
     let result: Ty;
     let right: Right | undefined;
     if (paired) {
       // The right key sees only its own row and the value parameters, under the same allowances.
-      const rightInput = decls.types[rightAt]!;
+      const rightInput = declType(decls, rightAt);
       c.row = (rightInput as { of: Ty }).of;
       const rightRoot = compile(c, item[4], 1);
       if (!typeEqual(root.ty, rightRoot.ty, c.b.budget)) throw new Invalid();
@@ -139,8 +139,8 @@ function checkOperationIn(
 function checkUnion(b: Build, decls: Declarations, item: readonly unknown[]): CheckedOperation {
   const at = relationOperand(b, decls, item[1]);
   const secondAt = relationOperand(b, decls, item[2]);
-  const input = decls.types[at]!;
-  const other = decls.types[secondAt]!;
+  const input = declType(decls, at);
+  const other = declType(decls, secondAt);
   if (!typeEqual((input as { of: Ty }).of, (other as { of: Ty }).of, b.budget, true)) throw new Invalid();
   return makeOperation(Object.freeze({
     kind: "union", at, input, root: null, decls, result: input, right: undefined,
@@ -151,8 +151,8 @@ function checkUnion(b: Build, decls: Declarations, item: readonly unknown[]): Ch
 function checkWalk(b: Build, decls: Declarations, item: readonly unknown[]): CheckedOperation {
   const at = relationOperand(b, decls, item[1]);
   const edgesAt = relationOperand(b, decls, item[2]);
-  const input = decls.types[at]!;
-  const edges = decls.types[edgesAt]!;
+  const input = declType(decls, at);
+  const edges = declType(decls, edgesAt);
   const seedRow = (input as { of: Ty }).of;
   const edgeRow = (edges as { of: Ty }).of;
   const named = (row: Ty, names: readonly string[]): readonly Ty[] => {

@@ -1,8 +1,11 @@
 // Shared comparison across supplied reads, discoveries, probes and corrections.
 import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../request.ts";
-import { assembleStrict, type StrictRead } from "../strict.ts";
-import { assembleReports, type ProbeReports } from "../probe.ts";
-import { hasType, isValue, makeValue, setSize, type BoundRule, type Value } from "../value.ts";
+import { type StrictRead } from "../strict.ts";
+import { type ProbeReports } from "../probe.ts";
+import { hasType, isValue, setSize, type BoundRule, type Value } from "../value.ts";
+import { assembleStrictIn } from "./strict.ts";
+import { assembleReportsIn } from "./probe.ts";
+import { makeValueIn } from "./value/construct.ts";
 import { Budget } from "./budget.ts";
 import { buildPointerUnion, reachedRefs } from "./value/discovery.ts";
 import { requireBoundRule, startSharedRules, startSourceRule } from "./value/rule-session.ts";
@@ -280,7 +283,7 @@ function stepExecutor(
       if (!materialize) return { ok: true, value: null };
       const names = Object.freeze(slot.map((j) => prepared.names[j]!));
       const sealed = sealer.step({ mode: "strict", index, keys, names, uses: stepped.uses });
-      const assembled = assembleStrict(index, keys, names, sealed.demands, budget.limits);
+      const assembled = assembleStrictIn(index, keys, names, sealed.demands, budget);
       if (!assembled.ok) return { ok: false, reason: assembled.reason, assembled: true };
       const state: ReadState = Object.freeze({
         kind: "read", index, keys, slot, names, demands: sealed.demands, read: assembled.read, entries: Uint32Array.from(sealed.entries),
@@ -293,7 +296,7 @@ function stepExecutor(
       if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
       const names = Object.freeze(slot.map((j) => prepared.names[j]!));
       const sealed = sealer.step({ mode: "probe", index, keys, names, uses: stepped.uses });
-      const reports = assembleReports(index, keys, names, sealed.demands, budget.limits);
+      const reports = assembleReportsIn(index, keys, names, sealed.demands, budget);
       const state: ProbeState = Object.freeze({
         kind: "probe", index, keys, slot, names, demands: sealed.demands, reports, entries: Uint32Array.from(sealed.entries),
       });
@@ -423,7 +426,7 @@ function stepExecutor(
         if (p.response === null || !p.response.ok) throw new Error("a passed discovery holds checked responses");
         return responseValue(p.response.response).value;
       });
-      const empty = makeValue(POINTER_SET, []);
+      const empty = makeValueIn(POINTER_SET, [], budget);
       if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
       const built = buildPointerUnion(empty.value, responses, budget);
       const reached = reachedRefs(plan.seeds, run.found, budget);

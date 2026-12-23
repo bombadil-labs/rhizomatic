@@ -84,11 +84,78 @@ const checkedExpression = Symbol("checked expression");
 export let makeExpression: (root: Node, row: Ty | undefined, decls: Declarations) => CheckedExpression;
 export let openExpression: (value: unknown) => { root: Node; row: Ty | undefined; decls: Declarations };
 
-/** Parameter declarations in ascending unsigned UTF-8 name order. */
+/** Parameter declarations in ascending unsigned UTF-8 name order. A program instruction may
+ * share the program's value declarations and attach its 1–2 local relation operands in `relations`. */
 export interface Declarations {
   readonly names: readonly string[];
   readonly kinds: readonly ParameterKind[];
   readonly types: readonly Ty[];
+  /** Pre-summed expanded type nodes of `types` for shared program declarations. */
+  readonly valueTypeNodes?: number;
+  readonly relations?: {
+    readonly names: readonly string[];
+    readonly types: readonly Ty[];
+  };
+}
+
+/** Pre-checked value bindings built once per call instance, shared across instructions. */
+export interface SharedBindings {
+  readonly decls: Declarations;
+  readonly params: readonly P[];
+  readonly values: readonly Value[];
+  readonly sparse: boolean;
+}
+
+export function declName(decls: Declarations, at: number): string {
+  const n = decls.names.length;
+  return at < n ? decls.names[at]! : decls.relations!.names[at - n]!;
+}
+
+export function declType(decls: Declarations, at: number): Ty {
+  const n = decls.names.length;
+  return at < n ? decls.types[at]! : decls.relations!.types[at - n]!;
+}
+
+/** Builds one sorted value-parameter table and the index order mapping each slot to its source position. */
+export function makeValueDeclarations(
+  entries: readonly (readonly [name: string, type: ProgramType, index: number])[],
+): { readonly decls: Declarations; readonly order: readonly number[] } {
+  const sorted = entries.slice().sort((x, y) => compareText(x[0], y[0]));
+  const names = Object.freeze(sorted.map((e) => e[0]));
+  const kinds = Object.freeze(sorted.map((): ParameterKind => "value"));
+  const types = Object.freeze(sorted.map((e) => openProgramType(e[1])));
+  let valueTypeNodes = 0;
+  for (const ty of types) valueTypeNodes += typeNodes(ty);
+  const order = Object.freeze(sorted.map((e) => e[2]));
+  return { decls: Object.freeze({ names, kinds, types, valueTypeNodes }), order };
+}
+
+/** Shares a program's value declarations with 1–2 local relation operands without copying value entries. */
+export function withRelations(
+  base: Declarations,
+  relations: readonly (readonly [name: string, type: ProgramType])[],
+): Declarations {
+  const count = relations.length;
+  const names: string[] = new Array(count);
+  const types: Ty[] = new Array(count);
+  if (count === 2 && compareText(relations[0]![0], relations[1]![0]) > 0) {
+    names[0] = relations[1]![0];
+    types[0] = openProgramType(relations[1]![1]);
+    names[1] = relations[0]![0];
+    types[1] = openProgramType(relations[0]![1]);
+  } else {
+    for (let i = 0; i < count; i += 1) {
+      names[i] = relations[i]![0];
+      types[i] = openProgramType(relations[i]![1]);
+    }
+  }
+  return Object.freeze({
+    names: base.names,
+    kinds: base.kinds,
+    types: base.types,
+    ...(base.valueTypeNodes === undefined ? {} : { valueTypeNodes: base.valueTypeNodes }),
+    relations: Object.freeze({ names: Object.freeze(names), types: Object.freeze(types) }),
+  });
 }
 
 /** One checked expression with its current record type and declarations. Immutable. */
@@ -178,12 +245,12 @@ export class CheckedOperation {
   }
   get kind(): OperationKind { return this.#op.kind; }
   /** The relation parameter the operation reads: the left operand of a match, join or attach. */
-  get operand(): string { return this.#op.decls.names[this.#op.at]!; }
+  get operand(): string { return declName(this.#op.decls, this.#op.at); }
   /** The right relation parameter of a match, join, attach or union, or a walk's edges. It can be
    * the left one. */
   get rightOperand(): string | undefined {
     const right = this.#op.right ?? this.#op.second;
-    return right === undefined ? undefined : this.#op.decls.names[right.at]!;
+    return right === undefined ? undefined : declName(this.#op.decls, right.at);
   }
   get mode(): MatchMode | undefined { return this.#op.right?.mode; }
   /** What an expand opens: an Option, a Set or a List. */
@@ -258,8 +325,8 @@ export class ProgramType {
     };
   }
 
-  static fromType(type: ValueType): ProgramType {
-    const checked = expectedType(type);
+  static fromType(type: ValueType, budget?: Budget): ProgramType {
+    const checked = expectedType(type, budget);
     if (checked === undefined) throw new TypeError("expected a ValueType");
     return new ProgramType(programTypeToken, checked);
   }
@@ -410,9 +477,9 @@ export class CheckedSummary {
   }
   get kind(): "summarize" { return "summarize"; }
   /** The relation parameter that supplies the requested keys. */
-  get domain(): string { return this.#summ.decls.names[this.#summ.domainAt]!; }
+  get domain(): string { return declName(this.#summ.decls, this.#summ.domainAt); }
   /** The relation parameter whose rows are grouped. It can be the domain. */
-  get operand(): string { return this.#summ.decls.names[this.#summ.inputAt]!; }
+  get operand(): string { return declName(this.#summ.decls, this.#summ.inputAt); }
   /** The reducer names in declaration order, in a fresh array. Field order is in summaryType. */
   reducers(): string[] { return [...this.#summ.reducers]; }
   /** The reducer tags in declaration order, in a fresh array: one per name of reducers(). */

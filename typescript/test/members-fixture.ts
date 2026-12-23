@@ -254,8 +254,12 @@ export const DEEP_VALUE = h(`85 70 7268697a6f6d617469632e76616c7565 02 ${PROFILE
 export const ONE_UNIT_BODY = once(A, "82 00 f5", "83 01 01 01");
 
 export const BATCH_PROGRAM = once(PROGRAM, "8182626f6b00 80 80 81", "8182626f6b00 81826173656261746368 80 81");
-/** A program whose parameter type has 129 levels (Set(Record{ok: Option^126(Bool)})), exceeding default depth 128. */
-export const LIMIT_PROGRAM = once(PROGRAM, "8182626f6b00 80 80 81", `8182626f6b ${"820b".repeat(126)} 00 80 80 81`);
+/** A valid program whose unused value parameter has 129 type levels (Option^128(Bool)), exceeding default depth 128. */
+export const LIMIT_PROGRAM = once(
+  PROGRAM,
+  "81 8361726872656c6174696f6e820d820e8182626f6b00",
+  `82 8361726872656c6174696f6e820d820e8182626f6b00 8361706576616c7565 ${"820b".repeat(128)} 00`,
+);
 
 /** One restricted array of hex items. */
 const ar = (...items: string[]): string => head(4, items.length) + items.map((i) => i.replace(/\s+/g, "")).join("");

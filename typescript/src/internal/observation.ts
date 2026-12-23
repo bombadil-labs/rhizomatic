@@ -1,7 +1,8 @@
 // Sealed observations at Answer and Candidates levels: spec/alg2/10-observations.md §1 and 12-result-bytes.md §§1–2.
 
 import { Unimplemented } from "../restricted.ts";
-import { compareValues, type Value } from "../value.ts";
+import { type Value } from "../value.ts";
+import { compareValuesIn } from "./value/inspect.ts";
 import { freshBudget, type Limits } from "./budget.ts";
 import type { Site } from "./program.ts";
 
@@ -183,8 +184,8 @@ export function compareObservations(
   for (const [l, r] of records) {
     for (const f of l.fields) {
       const g = r.fields[r.index.get(f.label)!]!;
-      // compareValues checks the exact type before any element.
-      const c = compareValues(f.value, g.value, budget.limits);
+      // compareValuesIn checks the exact type before any element.
+      const c = compareValuesIn(f.value, g.value, budget);
       if (!c.ok || c.order !== "equal") return "different";
     }
   }

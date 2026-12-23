@@ -77,6 +77,14 @@ export function checkSyntax<T>(check: (b: Build) => T, budget: Budget = new Budg
 }
 
 export function declared(b: Build, parameters: unknown, program: boolean): Declarations {
+  if (program && typeof parameters === "object" && parameters !== null && !Array.isArray(parameters)) {
+    const decls = parameters as Declarations;
+    if (decls.valueTypeNodes !== undefined) b.consumeNodes(decls.valueTypeNodes);
+    if (decls.relations !== undefined) {
+      for (const ty of decls.relations.types) b.consumeNodes(typeNodes(ty));
+    }
+    return decls;
+  }
   return declarations(b, parameters, program);
 }
 
@@ -467,7 +475,12 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       const name = localName(c, form[3]);
       // A binder never shadows a parameter, used or not and of either kind, an active binder or,
       // inside a rule predicate, a binder outside it.
-      if (findName(c.decls.names, name) >= 0 || findBinder(c, name) >= 0 || isReserved(c, name)) {
+      if (
+        findName(c.decls.names, name) >= 0 ||
+        (c.decls.relations !== undefined && findName(c.decls.relations.names, name) >= 0) ||
+        findBinder(c, name) >= 0 ||
+        isReserved(c, name)
+      ) {
         throw new Invalid();
       }
       // In a program a binder also avoids every parameter, slot, import and instruction name,
@@ -602,7 +615,7 @@ function suppliedType(c: Compile, supplied: unknown): Ty {
 
 export function checkProgramExpression(
   syntax: unknown,
-  parameters: readonly ProgramDeclaration[],
+  parameters: readonly ProgramDeclaration[] | Declarations,
   context: ProgramContext,
   budget: Budget = new Budget(),
 ): CheckExpressionResult {
@@ -627,14 +640,16 @@ export function expressionParameters(expression: CheckedExpression): string[] {
 
 /** The distinct value parameter names the given trees read, in Text order. */
 export function parametersRead(decls: Declarations, roots: readonly Node[]): string[] {
-  const seen = new Uint8Array(decls.names.length);
+  const seen = new Set<number>();
   const stack: Node[] = [...roots];
   while (stack.length > 0) {
     const n = stack.pop()!;
-    if (n.op === X_PARAM) seen[n.at] = 1;
+    if (n.op === X_PARAM) seen.add(n.at);
     for (const k of n.kids) stack.push(k);
   }
-  return decls.names.filter((_, i) => seen[i] === 1);
+  if (seen.size === 0) return [];
+  const positions = [...seen].sort((a, b) => a - b);
+  return positions.map((i) => decls.names[i]!);
 }
 
 /** The unread name of `[parameterName]`. `[instructionName, resultLabel]` is deferred. */
@@ -653,6 +668,11 @@ export function relationName(b: Build, operand: unknown): unknown {
 export function relationOperand(b: Build, decls: Declarations, operand: unknown): number {
   const name = b.text(relationName(b, operand));
   if (name === "") throw new Invalid();
+  if (decls.relations !== undefined) {
+    const rel = findName(decls.relations.names, name);
+    if (rel >= 0) return decls.names.length + rel;
+    throw new Invalid();
+  }
   const at = findName(decls.names, name);
   // A value parameter never supplies a relation operand, even when its type is Set(R).
   if (at < 0 || decls.kinds[at] !== "relation") throw new Invalid();

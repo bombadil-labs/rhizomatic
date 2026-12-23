@@ -7,13 +7,16 @@ import { typeEqual } from "./order.ts";
 import { checkType, Invalid, typeFits } from "./construct.ts";
 import { at, showType } from "./inspect.ts";
 import {
-  type Binding, type CheckedValues, makeValues, openContext, openValues, type ParameterDeclaration,
-  type ProgramContext, type ProgramDeclaration, type ProgramState, type Vals,
+  type Binding, type CheckedValues, type Declarations, makeValues, openContext, openValues,
+  type ParameterDeclaration, type ProgramContext, type ProgramDeclaration, type ProgramState,
+  type SharedBindings, type Vals,
 } from "./plan.ts";
 import {
-  checkSyntax, Compile, compile, declarations, instruction, isRowType, parametersRead,
+  checkSyntax, Compile, compile, declared, instruction, isRowType, parametersRead,
 } from "./expression.ts";
-import { bindParameters, type Env, evaluate, presentBindings } from "./evaluate.ts";
+import {
+  bindParameters, bindSharedValues, type Env, evaluate, isSharedBindings, presentBindings,
+} from "./evaluate.ts";
 import { resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
 import { coalesce } from "./operation-run.ts";
@@ -52,7 +55,7 @@ export function checkValues(
 
 export function checkProgramValues(
   item: unknown,
-  parameters: readonly ProgramDeclaration[],
+  parameters: readonly ProgramDeclaration[] | Declarations,
   context: ProgramContext,
   budget: Budget = new Budget(),
 ): CheckValuesResult {
@@ -61,12 +64,12 @@ export function checkProgramValues(
 
 function checkValuesIn(
   syntax: unknown,
-  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
+  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[] | Declarations,
   context: ProgramState | undefined,
   budget: Budget,
 ): CheckValuesResult {
   return checkSyntax<CheckValuesResult>((b) => {
-    const decls = declarations(b, parameters, context !== undefined);
+    const decls = declared(b, parameters, context !== undefined);
     const { item, tag, length } = instruction(syntax);
     if (tag !== "values") {
       if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
@@ -167,12 +170,14 @@ export function runValues(
 
 export function runProgramValues(
   values: CheckedValues,
-  bindings: readonly Binding[],
+  bindings: readonly Binding[] | SharedBindings,
   budget: Budget,
   sparse = false,
 ): RunValuesResult {
   const vals = openValues(values);
-  const bound = bindParameters(bindings, vals.decls, sparse ? vals.roots : undefined);
+  const bound = isSharedBindings(bindings)
+    ? bindSharedValues(bindings, vals.decls, sparse ? vals.roots : undefined)
+    : bindParameters(bindings, vals.decls, sparse ? vals.roots : undefined);
   if (bound === undefined) return { ok: false, reason: "invalid-binding" };
   const { params } = bound;
   budget.checkValueNodes(typeNodes(vals.result) + 1, "result set");

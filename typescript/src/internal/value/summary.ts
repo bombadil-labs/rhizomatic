@@ -12,16 +12,18 @@ import { Invalid, typeFits } from "./construct.ts";
 import { at, isPosition, showType } from "./inspect.ts";
 import { EMPTY_LIST, EMPTY_SET, NUMBER, optionOf } from "./types.ts";
 import {
-  type Binding, type CheckedSummary, makeSummary, type Node, openContext, openSummary,
-  type OrderTerm, type ParameterDeclaration, type ProgramContext, type ProgramDeclaration,
-  type ProgramState, ProgramType, type ReducerTag, type Summ,
+  type Binding, type CheckedSummary, type Declarations, declType, makeSummary, type Node,
+  openContext, openSummary, type OrderTerm, type ParameterDeclaration, type ProgramContext,
+  type ProgramDeclaration, type ProgramState, ProgramType, type ReducerTag, type SharedBindings,
+  type Summ,
 } from "./plan.ts";
 import {
   checkSyntax, Compile, compile, declared, instruction, operandPair, parametersRead,
   relationOperand,
 } from "./expression.ts";
 import {
-  bindParameters, type Env, evaluate, presentBindings, quotient, rowEnv, sum,
+  bindParameters, bindSharedRelations, type Env, evaluate, isSharedBindings, paramPayloadAt,
+  paramValueAt, presentBindings, quotient, rowEnv, sum,
 } from "./evaluate.ts";
 import { groupPositions, mergeSort, resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
@@ -78,7 +80,7 @@ export function checkSummary(
 
 export function checkProgramSummary(
   item: unknown,
-  parameters: readonly ProgramDeclaration[],
+  parameters: readonly ProgramDeclaration[] | Declarations,
   context: ProgramContext,
   budget: Budget = new Budget(),
 ): CheckSummaryResult {
@@ -107,7 +109,7 @@ function summaryNodes(summ: Summ): Node[] {
 
 function checkSummaryIn(
   syntax: unknown,
-  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
+  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[] | Declarations,
   context: ProgramState | undefined,
   budget: Budget,
 ): CheckSummaryResult {
@@ -124,18 +126,20 @@ function checkSummaryIn(
     const domainAt = relationOperand(b, decls, item[1]);
     const inputAt = relationOperand(b, decls, item[2]);
     // K: named records with exactly the field key. A tuple, a missing or an extra field is invalid.
-    const domainRow = (decls.types[domainAt] as { of: Ty }).of;
+    const domainTy = declType(decls, domainAt);
+    const inputTy = declType(decls, inputAt);
+    const domainRow = (domainTy as { of: Ty }).of;
     if (domainRow.k !== RECORD) throw new Invalid();
     const kr = domainRow as Extract<Ty, { k: typeof RECORD }>;
     if (kr.names.length !== 1) throw new Invalid();
     if (compareText(kr.names[0]!, "key") !== 0) throw new Invalid();
     const key = kr.types[0]!;
-    const c = new Compile(b, (decls.types[inputAt] as { of: Ty }).of, decls, context);
+    const c = new Compile(b, (inputTy as { of: Ty }).of, decls, context);
     const root = compile(c, item[3], 1);
     if (!typeEqual(root.ty, key, c.b.budget)) throw new Invalid();
     const { names: reducers, tags, terms, orders, numeric, collects, ordinals, ordered, orderOrdinals } =
-      reducerEntries(c, typeNodes(decls.types[domainAt]!), item[4]);
-    const inputRow = (decls.types[inputAt] as { of: Ty }).of;
+      reducerEntries(c, typeNodes(domainTy), item[4]);
+    const inputRow = (inputTy as { of: Ty }).of;
     const { names, keyAt, slots } = resultNames(reducers);
     const types: Ty[] = new Array(names.length);
     types[keyAt] = key;
@@ -301,6 +305,7 @@ interface SummRan {
   readonly summary: CheckedSummary;
   /** The caller's immutable Values in name order. */
   readonly bound: readonly Value[];
+  readonly relValues: readonly Value[] | undefined;
   /** The rows of K and of A, in their own order. */
   readonly domain: readonly P[];
   readonly input: readonly P[];
@@ -369,9 +374,9 @@ export class SummaryRun {
   /** The checked result Set, usable unchanged as a relation argument of another run. */
   get result(): Value { return this.#ran.result; }
   /** The bound domain K. */
-  get domain(): Value { return this.#ran.bound[this.#ran.summ.domainAt]!; }
+  get domain(): Value { return paramValueAt(this.#ran.summ.decls, this.#ran.bound, this.#ran.relValues, this.#ran.summ.domainAt); }
   /** The bound grouped relation A. On a self summary it is K. */
-  get input(): Value { return this.#ran.bound[this.#ran.summ.inputAt]!; }
+  get input(): Value { return paramValueAt(this.#ran.summ.decls, this.#ran.bound, this.#ran.relValues, this.#ran.summ.inputAt); }
   get domainSize(): number { return this.#ran.domain.length; }
   get inputSize(): number { return this.#ran.input.length; }
   get resultSize(): number { return this.#ran.output.length; }
@@ -380,8 +385,8 @@ export class SummaryRun {
   get resultNodes(): number { return this.#ran.resultNodes; }
   /** Every bound argument in name order, in a fresh array. */
   bindings(): [string, Value][] {
-    const { summ, bound } = this.#ran;
-    return presentBindings(summ.decls.names, bound);
+    const { summ, bound, relValues } = this.#ran;
+    return presentBindings(summ.decls.names, bound, summ.decls.relations?.names, relValues);
   }
   /** The reducer names in declaration order, in a fresh array. */
   reducers(): string[] { return [...this.#ran.summ.reducers]; }
@@ -395,12 +400,12 @@ export class SummaryRun {
   /** The row of K at a zero-based position of K. */
   domainRow(position: number): Value {
     const { summ, domain } = this.#ran;
-    return construct((summ.decls.types[summ.domainAt] as { of: Ty }).of, at(domain, position));
+    return construct((declType(summ.decls, summ.domainAt) as { of: Ty }).of, at(domain, position));
   }
   /** The row of A at a zero-based position of A. */
   inputRow(position: number): Value {
     const { summ, input } = this.#ran;
-    return construct((summ.decls.types[summ.inputAt] as { of: Ty }).of, at(input, position));
+    return construct((declType(summ.decls, summ.inputAt) as { of: Ty }).of, at(input, position));
   }
   /** The typed key of one result row: its request, the key field of K. */
   key(position: number): Value {
@@ -523,17 +528,28 @@ export function runSummary(
 
 export function runProgramSummary(
   summary: CheckedSummary,
-  bindings: readonly Binding[],
+  bindings: readonly Binding[] | SharedBindings,
   budget: Budget,
   sparse = false,
+  relations?: readonly Binding[],
 ): RunSummaryResult {
   const summ = openSummary(summary);
-  const bound = bindParameters(bindings, summ.decls, sparse ? summaryNodes(summ) : undefined);
-  if (bound === undefined) return { ok: false, reason: "invalid-binding" };
-  const { params } = bound;
-  const domainTy = summ.decls.types[summ.domainAt]!;
-  const domain = params[summ.domainAt] as readonly P[];
-  const input = params[summ.inputAt] as readonly P[];
+  let params: readonly P[];
+  let values: readonly Value[];
+  let relPayloads: readonly P[] | undefined;
+  let relValues: readonly Value[] | undefined;
+  if (isSharedBindings(bindings)) {
+    const bound = bindSharedRelations(bindings, relations ?? [], summ.decls, sparse ? summaryNodes(summ) : undefined);
+    if (bound === undefined) return { ok: false, reason: "invalid-binding" };
+    ({ params, values, relPayloads, relValues } = bound);
+  } else {
+    const bound = bindParameters(bindings, summ.decls, sparse ? summaryNodes(summ) : undefined);
+    if (bound === undefined) return { ok: false, reason: "invalid-binding" };
+    ({ params, values } = bound);
+  }
+  const domainTy = declType(summ.decls, summ.domainAt);
+  const domain = paramPayloadAt(summ.decls, params, relPayloads, summ.domainAt) as readonly P[];
+  const input = paramPayloadAt(summ.decls, params, relPayloads, summ.inputAt) as readonly P[];
   const r = summ.reducers.length;
   const q = summ.numeric;
   const m = domain.length;
@@ -569,7 +585,7 @@ export function runProgramSummary(
   // One order descriptor per request per list or first field, also bounded by m × r.
   const o = summ.ordered;
   const orderings: (OrderLinks | undefined)[] = new Array(m * o).fill(undefined);
-  const inputRow = (summ.decls.types[summ.inputAt] as { of: Ty }).of;
+  const inputRow = (declType(summ.decls, summ.inputAt) as { of: Ty }).of;
   const work = { rowVisits: 0, comparisons: 0, numericVisits: 0 };
   // A count has no expression to inspect. Other reducers share one index across all fields.
   const membership = new Uint8Array(c + o + q === 0 ? 0 : input.length);
@@ -675,7 +691,8 @@ export function runProgramSummary(
     run: makeSummaryRun(Object.freeze({
       summ,
       summary,
-      bound: bound.values,
+      bound: values,
+      relValues,
       domain,
       input,
       result,

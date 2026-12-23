@@ -2,9 +2,9 @@
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { compareBytes, framed, Reader } from "../restricted.ts";
-import { encodeValuePair, hasType, isValue, setElement, type Value, type ValueType } from "../value.ts";
+import { hasType, isValue, setElement, type Value, type ValueType } from "../value.ts";
 import { Budget, freshBudget, type Limits } from "./budget.ts";
-import { decodeValuePairIn } from "./value/bytes.ts";
+import { decodeValuePairIn, encodeValuePairIn } from "./value/bytes.ts";
 import { envelope, headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
 import { extent, owned, realLength, realView } from "./octets.ts";
 
@@ -408,7 +408,7 @@ export function makeRequest(input: RequestInput, limits?: Limits): MakeRequestRe
 
   const schema = keySchema(index, key);
   if (schema === null) return INVALID;
-  const pair = encodeValuePair(key, budget.limits).bytes;
+  const pair = encodeValuePairIn(key, budget).bytes;
   size.add(pair.length);
 
   const out = new ItemWriter(new Uint8Array(size.total));
@@ -672,7 +672,7 @@ export function bindKeys(index: unknown, keys: Value): KeyBinding | null {
 function keyAt(s: BindingState, i: number, budget?: Budget) {
   if (s.current?.position === i) return s.current;
   const key = setElement(s.keys, i);
-  const pair = encodeValuePair(key, budget?.limits).bytes;
+  const pair = encodeValuePairIn(key, budget ?? new Budget()).bytes;
   return s.current = { position: i, key, pair };
 }
 
@@ -729,7 +729,7 @@ export function sizeKeyQuestion(prefix: ColumnPrefix, index: unknown, key: Value
   if (!isValue(key)) throw new TypeError("the key must be a checked Value");
   const schema = keySchema(index, key);
   if (schema === null) return null;
-  const pair = encodeValuePair(key, budget.limits).bytes;
+  const pair = encodeValuePairIn(key, budget).bytes;
   const octets = p.bytes.length + 1 + index.length + pair.length;
   let built = false;
   return Object.freeze({

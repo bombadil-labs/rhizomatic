@@ -1,11 +1,31 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { DEFAULT_LIMITS, ExecutionLimit, type Limits } from "../src/limits.ts";
-import { checkProgram, runProgramContext } from "../src/program.ts";
+import { checkProgram, resolveProgram, runProgramContext } from "../src/program.ts";
+import { Writer } from "../src/restricted.ts";
 import { checkOperation, decodeValue, encodeValue, makeValue, runOperation } from "../src/value.ts";
 import { ar, clean, tx, unhex } from "./hand.ts";
+import { LIMIT_PROGRAM } from "./members-fixture.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
+
+function encodeCbor(x: unknown): Uint8Array {
+  const w = new Writer();
+  const write = (v: unknown): void => {
+    if (typeof v === "number") w.head(0, v);
+    else if (typeof v === "string") w.text(v);
+    else if (v instanceof Uint8Array) w.bstr(v);
+    else if (Array.isArray(v)) {
+      w.head(4, v.length);
+      for (const e of v) write(e);
+    } else {
+      throw new Error("unexpected test CBOR item");
+    }
+  };
+  write(x);
+  return w.finish();
+}
 
 describe("DEFAULT_LIMITS and public boundary validation", () => {
   test("DEFAULT_LIMITS exposes every approved hazard with frozen defaults", () => {
@@ -98,5 +118,82 @@ describe("ordinary lab-sized runs pass with default limits", () => {
     const run = runProgramContext(graph, [["r", input.value]], ["out"], null, [], [], [], () => true);
     assert.ok(run.ok);
     assert.throws(() => checkProgram(unhex(P), { steps: 50 }), ExecutionLimit);
+  });
+});
+
+describe("default-limit scaling and stops on wide parameters and deep call chains", () => {
+  const SET_OK_T = [13, [14, [["ok", 0]]]];
+  const SET_OK = { kind: "set", of: { kind: "record", fields: [["ok", { kind: "bool" }]] } } as const;
+
+  test("wide value parameters × instructions stays linear at defaults and stops at default valueNodes", () => {
+    const build = (P: number, I: number): Uint8Array => {
+      const params: unknown[] = [["r", "relation", SET_OK_T]];
+      for (let p = 0; p < P; p += 1) params.push([`p${p}`, "value", 0]);
+      const ins: unknown[] = [];
+      for (let i = 0; i < I; i += 1) {
+        const src = i === 0 ? ["r"] : [`i${i - 1}`, "rows"];
+        ins.push([`i${i}`, ["where", src, ["field", ["row"], "ok"]]]);
+      }
+      return encodeCbor(["rhizomatic.program", 2, "preview.1", params, [], [], ins, [["out", SET_OK_T, [`i${I - 1}`, "rows"]]]]);
+    };
+
+    // 4,000 value parameters × 4,000 chained where completes linearly without OOM.
+    const wide = build(4_000, 4_000);
+    const checked = checkProgram(wide);
+    assert.ok(checked.ok);
+    const emptyR = makeValue(SET_OK, []);
+    const boolF = makeValue({ kind: "bool" }, { kind: "bool", value: false });
+    assert.ok(emptyR.ok && boolF.ok);
+    const args: [string, typeof emptyR.value][] = [["r", emptyR.value]];
+    for (let p = 0; p < 4_000; p += 1) args.push([`p${p}`, boolF.value]);
+    const ran = runProgramContext(checked.plan, args, ["out"], null, [], [], [], () => true);
+    assert.ok(ran.ok);
+
+    // Wide parameters × large instruction count stops cleanly at default valueNodes with ExecutionLimit.
+    const huge = build(2_000, 90_000);
+    assert.throws(() => checkProgram(huge), ExecutionLimit);
+  });
+
+  test("many chained calls to a 1,000-instruction child stop at default runNodes with ExecutionLimit", () => {
+    const childIns: unknown[] = [];
+    for (let i = 0; i < 1_000; i += 1) {
+      const src = i === 0 ? ["r"] : [`w${i - 1}`, "rows"];
+      childIns.push([`w${i}`, ["where", src, ["field", ["row"], "ok"]]]);
+    }
+    const childBytes = encodeCbor([
+      "rhizomatic.program", 2, "preview.1", [["r", "relation", SET_OK_T]], [], [], childIns,
+      [["out", SET_OK_T, ["w999", "rows"]]],
+    ]);
+    const childPin = new Uint8Array(createHash("sha256").update(childBytes).digest());
+
+    const rootIns: unknown[] = [];
+    for (let k = 0; k < 400; k += 1) {
+      const src = k === 0 ? ["r"] : [`c${k - 1}`, "out"];
+      rootIns.push([`c${k}`, ["call", "c", [["r", "relation", src]], [], ["out"]]]);
+    }
+    const iface = [[["r", "relation", SET_OK_T]], [], [["out", SET_OK_T]]];
+    const rootBytes = encodeCbor([
+      "rhizomatic.program", 2, "preview.1", [["r", "relation", SET_OK_T]], [], [["c", childPin, iface]], rootIns,
+      [["out", SET_OK_T, ["c399", "out"]]],
+    ]);
+    const rootPin = new Uint8Array(createHash("sha256").update(rootBytes).digest());
+
+    const resolved = resolveProgram(rootPin, (pin) => {
+      if (Buffer.compare(pin, rootPin) === 0) return [rootBytes];
+      if (Buffer.compare(pin, childPin) === 0) return [childBytes];
+      return [];
+    });
+    assert.ok(resolved.ok);
+    const emptyR = makeValue(SET_OK, []);
+    assert.ok(emptyR.ok);
+    assert.throws(
+      () => runProgramContext(resolved.graph, [["r", emptyR.value]], ["out"], null, [], [], [], () => true),
+      ExecutionLimit,
+    );
+  });
+
+  test("LIMIT_PROGRAM is valid once depth is raised to 129 and stops at default depth 128", () => {
+    assert.throws(() => checkProgram(LIMIT_PROGRAM), ExecutionLimit);
+    assert.equal(checkProgram(LIMIT_PROGRAM, { depth: 129 }).ok, true);
   });
 });

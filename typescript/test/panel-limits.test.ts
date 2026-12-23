@@ -148,7 +148,7 @@ describe("summary membership during construction and inspection", () => {
     const c = checkSummary(["summarize", ["K"], ["A"], I, reducers], decls);
     assert.ok(c.ok);
     const program = panel({ variant: 2 }); // Like the supplied case, only 0 and 2 belong.
-    const allowed = new Set(["summ", "bound", "input", "membership"]);
+    const allowed = new Set(["summ", "bound", "relValues", "input", "membership"]);
     let selected: number | undefined;
     // Install the row guard before the checked Value takes its payload. A and K are also
     // reachable through the bound Values. Name only the tables that the summary actually uses.
