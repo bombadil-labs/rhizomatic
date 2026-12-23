@@ -1,48 +1,20 @@
 // Checked demand handles built from passed comparisons: spec/alg2/04-coverage.md §§3–5.
 
-import type { Coverage } from "./decisions.ts";
 import type { IndexName, Request } from "../request.ts";
 import type { BoundRule, RuleJudgment, Value } from "../value.ts";
 import type { Acquisition } from "./acquire.ts";
 import { Budget } from "./budget.ts";
 import {
+  constructDemands as construct, type DemandEntry, Demands, type DemandsResult, openDemands,
+} from "./demands.ts";
+import {
   runAcquisition, runCorrect, runDiscover, runDiscoverParts, runEndpoints, runFollow, runSequence,
-  type CorrectionPair, type CorrectionRun, type EndpointRead, type EndpointRun, type Fallback, type IndividualResponse, type Joint,
+  type CorrectionPair, type CorrectionRun, type EndpointRead, type EndpointRun, type Fallback, type Joint,
   type Position, type SourceRead,
 } from "./decisions.ts";
 import type { StepRun } from "./sequence.ts";
 
-/** The individual results at one position. Handles are immutable and need no recheck. */
-export type DemandEntry =
-  | { readonly mode: "probe"; readonly request: Request; readonly coverage: Coverage }
-  | { readonly mode: "strict"; readonly request: Request; readonly coverage: Coverage; readonly response: IndividualResponse };
-
-export type DemandsResult =
-  | { readonly ok: true; readonly demands: Demands }
-  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
-
-const sealed = Symbol("compared demands");
-let construct: (entries: readonly DemandEntry[]) => Demands;
-export let openDemands: (demands: unknown) => readonly DemandEntry[];
-
-/** The individual results of a passed comparison, by position. */
-export class Demands {
-  readonly #entries: readonly DemandEntry[];
-  private constructor(token: typeof sealed, entries: readonly DemandEntry[]) {
-    if (token !== sealed) throw new TypeError("only compareDemands produces Demands");
-    this.#entries = entries;
-    Object.freeze(this);
-  }
-  static {
-    construct = (entries) => new Demands(sealed, entries);
-    openDemands = (demands) => {
-      if (typeof demands !== "object" || demands === null || !(#entries in demands)) {
-        throw new TypeError("expected Demands from compareDemands");
-      }
-      return (demands as Demands).#entries;
-    };
-  }
-}
+export { type DemandEntry, Demands, type DemandsResult, openDemands };
 
 /** The Demands of one joint step, or its refusal. */
 export function sealJoint(joint: Joint): DemandsResult {
@@ -144,7 +116,7 @@ export function sharedSealer() {
   };
 }
 
-export type SequenceComparison =
+type SequenceComparison =
   | { readonly ok: true; readonly entries: number; readonly steps: readonly SealedStep[] }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
 

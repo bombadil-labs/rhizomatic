@@ -7,8 +7,10 @@ import { setSize, type Value } from "../value.ts";
 import { distinctNames, readColumn, readRoutes, type Access, type Route } from "./acquire.ts";
 import { Budget } from "./budget.ts";
 import type { Entry as RosterEntry } from "./coverage.ts";
-import type { Demands } from "./comparison.ts";
-import type { Coverage, Failure, IndividualResponse, Position } from "./decisions.ts";
+import type { Demands } from "./demands.ts";
+import type { Coverage } from "./decisions/coverage.ts";
+import type { Failure, Position } from "./decisions/position.ts";
+import type { IndividualResponse } from "./decisions/response.ts";
 import type { Supplied } from "./response.ts";
 
 /** One operation of the sequence: its mode, access, index, checked key Set and slot of column positions. */

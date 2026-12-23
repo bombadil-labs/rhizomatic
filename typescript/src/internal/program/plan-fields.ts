@@ -7,8 +7,6 @@ import {
   openPlan, type OperandLink, type Operation, type ProgramGraph, type ProgramPlan, type ProgramRun,
 } from "./state.ts";
 
-export type Plan = ProgramPlan;
-export type Run = ProgramRun;
 
 export function position(x: unknown, length: number, what: string): number {
   if (typeof x !== "number" || !Number.isInteger(x) || x < 0 || x >= length) throw new RangeError(`${what} must be an integer within the program`);
@@ -35,12 +33,12 @@ export const copyLink = (l: Link): OperandLink =>
   l.kind === "parameter" ? { kind: "parameter", parameter: l.parameter } : { kind: "instruction", instruction: l.instruction, label: l.label };
 
 /** A fresh copy of the exact accepted octets. */
-export function programBytes(plan: Plan): Uint8Array {
+export function programBytes(plan: ProgramPlan): Uint8Array {
   return openPlan(plan).bytes.slice();
 }
 
 /** A fresh copy of the 32-octet program pin. */
-export function programPin(plan: Plan): Uint8Array {
+export function programPin(plan: ProgramPlan): Uint8Array {
   return openPlan(plan).pin.slice();
 }
 
@@ -51,7 +49,7 @@ export interface ProgramInterface {
 }
 
 /** The ordered interface: parameters, slots and output labels with their types. Fresh copies. */
-export function programInterface(plan: Plan): ProgramInterface {
+export function programInterface(plan: ProgramPlan): ProgramInterface {
   const s = openPlan(plan);
   return {
     parameters: s.parameters.map((p) => ({ name: p.name, kind: p.kind, type: copyType(p.type) })),
@@ -61,12 +59,12 @@ export function programInterface(plan: Plan): ProgramInterface {
 }
 
 /** Number of imports, separate to preserve the original programCounts result. */
-export function programImportCount(plan: Plan): number {
+export function programImportCount(plan: ProgramPlan): number {
   return openPlan(plan).imports.length;
 }
 
 /** Counts for parameters, slots, instructions and outputs. */
-export function programCounts(plan: Plan): { parameters: number; slots: number; instructions: number; outputs: number } {
+export function programCounts(plan: ProgramPlan): { parameters: number; slots: number; instructions: number; outputs: number } {
   const s = openPlan(plan);
   return {
     parameters: s.parameters.length, slots: s.slots.length,
@@ -85,7 +83,7 @@ export interface ImportFields {
 }
 
 /** One import by declaration position, with its expected interface. Fresh copies. */
-export function programImport(plan: Plan, k: number): ImportFields {
+export function programImport(plan: ProgramPlan, k: number): ImportFields {
   const s = openPlan(plan);
   const d = s.imports[position(k, s.imports.length, "an import")]!;
   return {
@@ -150,7 +148,7 @@ export interface CorrectFieldsView {
 }
 
 /** One instruction by declaration position. */
-export function programInstruction(plan: Plan, instruction: number): InstructionFields {
+export function programInstruction(plan: ProgramPlan, instruction: number): InstructionFields {
   const s = openPlan(plan);
   const ins = s.instructions[position(instruction, s.instructions.length, "an instruction")]!;
   const c = ins.call;
@@ -190,7 +188,7 @@ export function programInstruction(plan: Plan, instruction: number): Instruction
 }
 
 /** One output by declaration position: its label, type and operand. */
-export function programOutput(plan: Plan, output: number): { readonly name: string; readonly type: ValueType; readonly operand: OperandLink } {
+export function programOutput(plan: ProgramPlan, output: number): { readonly name: string; readonly type: ValueType; readonly operand: OperandLink } {
   const s = openPlan(plan);
   const o = s.outputs[position(output, s.outputs.length, "an output")]!;
   return { name: o.name, type: copyType(o.type), operand: copyLink(o.operand) };

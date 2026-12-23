@@ -12,15 +12,12 @@ import { endpointUnion, incomingPointer, type startSourceRule } from "../value/r
 import type { BuiltUnion } from "../value/strict-union.ts";
 import { Frontier } from "../discover.ts";
 import { openResponse } from "./response.ts";
-import { failedAt, type Failure, type Position } from "./position.ts";
+import { type Acquirer, type BatchPart, failedAt, type Failure, type Position, type Traverse } from "./position.ts";
 import type { Batch, DiscoveryVisit } from "./discovery.ts";
 import {
   type CorrectionPair, type CorrectionRun, type Fallback, groupPairs, latin1, type OpenPair,
   orderedPair,
 } from "./correction.ts";
-import type { Acquirer, BatchPart } from "../decisions.ts";
-
-type Traverse = Acquirer["x"];
 
 /** The endpoint fields in name order: 0 sourceHeader, 1 sourceSigners, 2 targetHeader, 3 targetSigners. */
 const FIELD_INDEX: readonly ("body" | "proof")[] = Object.freeze(["body", "proof", "body", "proof"]);

@@ -71,7 +71,7 @@ function descriptionOf(x: unknown): DescriptionState {
   return s;
 }
 
-export interface ListedEvidence {
+interface ListedEvidence {
   readonly entries: readonly { readonly first: number; readonly count: number }[];
   readonly issuers: readonly { readonly issuer: Uint8Array; readonly observer: Uint8Array; readonly observation: number; readonly receipt: number }[];
   readonly bodies: readonly { readonly ref: Uint8Array; readonly bytes: Uint8Array; readonly authentications: Int32Array; readonly occurrences: Int32Array }[];

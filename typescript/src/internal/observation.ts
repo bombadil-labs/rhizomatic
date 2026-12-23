@@ -4,7 +4,10 @@ import { Unimplemented } from "../restricted.ts";
 import { type Value } from "../value.ts";
 import { compareValuesIn } from "./value/inspect.ts";
 import { freshBudget, type Limits } from "./budget.ts";
-import type { Site } from "./program.ts";
+
+export type Section = "parameters" | "slots" | "imports" | "instructions" | "outputs";
+/** Section and zero-based ordinal pairs. The program root is the empty path. */
+export type Site = readonly (readonly [section: Section, ordinal: number])[];
 
 /** One exposed field: an exact root output label and its full checked value, type included. Borrowed, never copied. */
 interface ObservedField {

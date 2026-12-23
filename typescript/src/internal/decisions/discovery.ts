@@ -10,10 +10,7 @@ import { Frontier, type prepareDiscovery, sortPositions } from "../discover.ts";
 import type { Entry } from "../coverage.ts";
 import type { Supplied } from "../response.ts";
 import { type IndividualResponse, openResponse, runImplied } from "./response.ts";
-import { checkAt, decideAt, type Failure, type Position } from "./position.ts";
-import type { Acquirer } from "../decisions.ts";
-
-type Traverse = Acquirer["x"];
+import { checkAt, decideAt, type Failure, type Position, type Traverse } from "./position.ts";
 
 /** One visit: the reached Ref and its r × c checked positions in (role, component) order. */
 export interface DiscoveryVisit {

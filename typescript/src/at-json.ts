@@ -28,9 +28,6 @@ const MAX_BASE64 = 43_692;
 /** Preparation in both representations. A refusal is the same as prepareRecord's. */
 export type JsonPrepareResult = (Prepared & { readonly json: Uint8Array }) | Extract<PrepareResult, { ok: false }>;
 
-/** A delivery whose record is the raw UTF-8 bytes of one AT JSON record value. */
-export type JsonDelivery = Delivery;
-
 const utf8 = new TextEncoder();
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -61,7 +58,7 @@ export function prepareJsonRecord(member: Uint8Array, limits?: Limits): JsonPrep
   return { ...result, json };
 }
 
-export function checkJsonCarrier(delivery: JsonDelivery, limits?: Limits): CarrierResult {
+export function checkJsonCarrier(delivery: Delivery, limits?: Limits): CarrierResult {
   const resolved = resolveLimits(limits);
   const input = takeDelivery(delivery);
   if (!validLocation(input)) return { ok: false, reason: "invalid-location" };
@@ -75,7 +72,7 @@ export function checkJsonCarrier(delivery: JsonDelivery, limits?: Limits): Carri
 }
 
 /** checkJsonCarrier once, then 16 §2 inspection, exactly as inspectDelivery. */
-export function inspectJsonDelivery(delivery: JsonDelivery, limits?: Limits): DeliveryResult {
+export function inspectJsonDelivery(delivery: Delivery, limits?: Limits): DeliveryResult {
   const resolved = resolveLimits(limits);
   return inspectCarried(checkJsonCarrier(delivery, resolved), resolved);
 }

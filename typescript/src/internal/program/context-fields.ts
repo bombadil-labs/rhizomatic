@@ -4,13 +4,13 @@ import { type Cutoff, inspectPrefix } from "../../request.ts";
 import type { Value } from "../../value.ts";
 import {
   type ContextState, type DeclaredState, type ObservedState, openRun, type OperandLink,
-  type ProgramPlan, type RunState, type SlotBinding,
+  type ProgramPlan, type ProgramRun, type RunState, type SlotBinding,
 } from "./state.ts";
 import type { Decision } from "./binding.ts";
-import { copyLink, position, type Run } from "./plan-fields.ts";
+import { copyLink, position } from "./plan-fields.ts";
 import { readStep } from "./run-fields.ts";
 
-function contextOf(run: Run): ContextState {
+function contextOf(run: ProgramRun): ContextState {
   const c = openRun(run).context;
   if (c === null) throw new TypeError("only a run with a supplied context has declared instances and decisions");
   return c;
@@ -36,18 +36,18 @@ function copyDecision(d: Decision): Decision {
 }
 
 /** The number of decisions the run checked, every declared site included. */
-export function runDecisions(run: Run): number {
+export function runDecisions(run: ProgramRun): number {
   return contextOf(run).decisions.length;
 }
 
 /** One checked decision by its zero-based position in the order asked. A fresh copy. */
-export function runDecision(run: Run, decision: number): Decision {
+export function runDecision(run: ProgramRun, decision: number): Decision {
   const c = contextOf(run);
   return copyDecision(c.decisions[position(decision, c.decisions.length, "a decision")]!);
 }
 
 /** The number of declared instances, the root and skipped calls included, numbered in preorder. */
-export function runDeclaredInstances(run: Run): number {
+export function runDeclaredInstances(run: ProgramRun): number {
   return contextOf(run).declared.length;
 }
 
@@ -66,7 +66,7 @@ function declaredOf(c: ContextState, d: unknown): DeclaredState {
 }
 
 /** One declared instance by number. */
-export function runDeclared(run: Run, declared: number): DeclaredFields {
+export function runDeclared(run: ProgramRun, declared: number): DeclaredFields {
   const x = declaredOf(contextOf(run), declared);
   return {
     plan: x.plan,
@@ -78,7 +78,7 @@ export function runDeclared(run: Run, declared: number): DeclaredFields {
 }
 
 /** The declared instance of a call instruction of a declared instance, whether or not it ran. */
-export function runDeclaredChild(run: Run, declared: number, instruction: number): number {
+export function runDeclaredChild(run: ProgramRun, declared: number, instruction: number): number {
   const x = declaredOf(contextOf(run), declared);
   const child = x.children[position(instruction, x.children.length, "an instruction")]!;
   if (child < 0) throw new RangeError("the instruction is not a call");
@@ -86,7 +86,7 @@ export function runDeclaredChild(run: Run, declared: number, instruction: number
 }
 
 /** The declared instance at a path of call instruction ordinals from the root, one call at a time. */
-export function runDeclaredAt(run: Run, path: readonly number[]): number {
+export function runDeclaredAt(run: ProgramRun, path: readonly number[]): number {
   const c = contextOf(run);
   if (!Array.isArray(path)) throw new TypeError("a path is an array of instruction positions");
   let d = 0;
@@ -100,7 +100,7 @@ export function runDeclaredAt(run: Run, path: readonly number[]): number {
 }
 
 /** The declared instance behind an executed instance. */
-export function runInstanceDeclared(run: Run, instance: number): number {
+export function runInstanceDeclared(run: ProgramRun, instance: number): number {
   const c = contextOf(run);
   return c.records[position(instance, c.records.length, "an instance")]!;
 }
@@ -129,7 +129,7 @@ function bindingOf(c: ContextState, declared: unknown, slot: unknown): { x: Decl
 }
 
 /** One local slot of a declared instance: its mapping, restriction, root and components with their parents. Fresh copies. */
-export function runBinding(run: Run, declared: number, slot: number): BindingFields {
+export function runBinding(run: ProgramRun, declared: number, slot: number): BindingFields {
   const c = contextOf(run);
   const { x, j, b } = bindingOf(c, declared, slot);
   const up = x.parent < 0 ? null : c.declared[x.parent]!;
@@ -163,7 +163,7 @@ export interface ComponentFields {
 }
 
 /** One component of a slot of a declared instance, with fresh copies of its coordinates and trust. */
-export function runComponent(run: Run, declared: number, slot: number, component: number): ComponentFields {
+export function runComponent(run: ProgramRun, declared: number, slot: number, component: number): ComponentFields {
   const c = contextOf(run);
   const { x, b } = bindingOf(c, declared, slot);
   const i = position(component, b.columns.length, "a component");
@@ -183,7 +183,7 @@ export function runComponent(run: Run, declared: number, slot: number, component
   };
 }
 
-export function runDerivation(run: Run, declared: number, slot: number, component: number): [declared: number, slot: number, component: number][] {
+export function runDerivation(run: ProgramRun, declared: number, slot: number, component: number): [declared: number, slot: number, component: number][] {
   const c = contextOf(run);
   let { x, j, b } = bindingOf(c, declared, slot);
   let d = position(declared, c.declared.length, "a declared instance");
@@ -201,7 +201,7 @@ export function runDerivation(run: Run, declared: number, slot: number, componen
 }
 
 /** The slot position behind one local demand of a step: demand i × c + j uses position j. */
-export function runStepPosition(run: Run, step: number, demand: number): number {
+export function runStepPosition(run: ProgramRun, step: number, demand: number): number {
   const r = openRun(run);
   const [instance, instruction] = readStep(r, step);
   const inst = r.instances[instance]!;
@@ -210,12 +210,12 @@ export function runStepPosition(run: Run, step: number, demand: number): number 
 }
 
 /** The number of supplied restrictions, in host order. */
-export function runRestrictions(run: Run): number {
+export function runRestrictions(run: ProgramRun): number {
   return contextOf(run).restrictions.length;
 }
 
 /** One supplied restriction: its path, child slot, retained list, its declared instance. Fresh copies. */
-export function runRestriction(run: Run, restriction: number): {
+export function runRestriction(run: ProgramRun, restriction: number): {
   readonly path: number[]; readonly slot: number; readonly retained: ([number] | [number, number])[]; readonly declared: number;
 } {
   const c = contextOf(run);
@@ -228,20 +228,20 @@ export function runRestriction(run: Run, restriction: number): {
   };
 }
 
-function observedOfRun(run: Run): { r: RunState; o: ObservedState } {
+function observedOfRun(run: ProgramRun): { r: RunState; o: ObservedState } {
   const r = openRun(run);
   if (r.observed === null) throw new TypeError("only an observed run keeps a level and designations");
   return { r, o: r.observed };
 }
 
 /** An observed run's requested level and both selections by label in root declaration order, fresh copies. */
-export function runObserved(run: Run): { readonly level: "answer" | "candidates"; readonly answer: string[]; readonly candidates: string[] } {
+export function runObserved(run: ProgramRun): { readonly level: "answer" | "candidates"; readonly answer: string[]; readonly candidates: string[] } {
   const { r, o } = observedOfRun(run);
   const outputs = r.instances[0]!.state.outputs;
   return { level: o.level, answer: o.answer.map((k) => outputs[k]!.name), candidates: o.candidates.map((k) => outputs[k]!.name) };
 }
 
-export function runCandidate(run: Run, i: number): { readonly label: string; readonly output: number; readonly operand: OperandLink; readonly value: Value } {
+export function runCandidate(run: ProgramRun, i: number): { readonly label: string; readonly output: number; readonly operand: OperandLink; readonly value: Value } {
   const { r, o } = observedOfRun(run);
   const k = position(i, o.candidates.length, "a candidate position");
   const output = o.candidates[k]!;

@@ -124,7 +124,7 @@ export function replayRecordOccurrences(x: ReplayRecord, a: number): {
 }
 
 /** What the evaluation and the record keep of one successful run, selected by the driver. */
-export interface ReplayParts {
+interface ReplayParts {
   readonly root: RootBinding;
   /** The root invocation digest, 32 octets. */
   readonly invocation: Uint8Array;

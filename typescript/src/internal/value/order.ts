@@ -7,7 +7,7 @@ import {
 } from "./rep.ts";
 
 /** Width of a Unicode scalar in UTF-8. */
-export function utf8Width(cp: number): number {
+function utf8Width(cp: number): number {
   return cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
 }
 

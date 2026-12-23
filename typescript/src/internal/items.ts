@@ -8,7 +8,7 @@ import { readEmbeddedPair } from "./value/bytes.ts";
 import { compareOctets, requireBytes } from "./octets.ts";
 
 /** One item and the 32-octet digest it is expected to have, or null. */
-export interface ItemInput {
+interface ItemInput {
   readonly item: Uint8Array;
   readonly expected: Uint8Array | null;
 }

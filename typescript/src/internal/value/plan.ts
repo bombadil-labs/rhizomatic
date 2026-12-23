@@ -106,7 +106,7 @@ export interface SharedBindings {
   readonly sparse: boolean;
 }
 
-export function declName(decls: Declarations, at: number): string {
+function declName(decls: Declarations, at: number): string {
   const n = decls.names.length;
   return at < n ? decls.names[at]! : decls.relations!.names[at - n]!;
 }

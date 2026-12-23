@@ -596,7 +596,7 @@ export interface RecordField {
 }
 
 /** One record read from a result item, and the offset just after it. */
-export interface RecordRead {
+interface RecordRead {
   readonly fields: readonly RecordField[];
   readonly end: number;
 }
@@ -789,7 +789,7 @@ export type Segment =
   | { readonly record: readonly RecordField[] };
 
 /** A measured item, written later into storage of the exact size. */
-export interface SizedSegments {
+interface SizedSegments {
   readonly total: number;
   /** Allocates the measured item and writes every segment. */
   readonly write: () => Uint8Array;

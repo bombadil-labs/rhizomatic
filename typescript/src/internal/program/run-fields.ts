@@ -14,30 +14,30 @@ import {
 import { sharedEntries, type SharedKind, type SharedRun } from "../../shared.ts";
 import {
   boundByName, type DiscoverMode, type InstanceState, type InstructionRun, openRun,
-  type OperandLink, type ProgramGraph, type ProgramPlan, type RunState,
+  type OperandLink, type ProgramGraph, type ProgramPlan, type ProgramRun, type RunState,
 } from "./state.ts";
-import { copyLink, type Plan, position, type Run } from "./plan-fields.ts";
+import { copyLink, position } from "./plan-fields.ts";
 
 /** The plan the run used: the root program. */
-export function runPlan(run: Run): Plan {
+export function runPlan(run: ProgramRun): ProgramPlan {
   return openRun(run).plan;
 }
 
 /** The resolved graph the run used, or null for a standalone plan. */
-export function runGraph(run: Run): ProgramGraph | null {
+export function runGraph(run: ProgramRun): ProgramGraph | null {
   return openRun(run).graph;
 }
 
-const rootOf = (run: Run) => openRun(run).instances[0]!;
+const rootOf = (run: ProgramRun) => openRun(run).instances[0]!;
 
 /** The bound argument at a parameter position of the root. */
-export function runArgument(run: Run, parameter: number): Value {
+export function runArgument(run: ProgramRun, parameter: number): Value {
   const r = rootOf(run);
   return r.arguments[position(parameter, r.arguments.length, "a parameter")]!;
 }
 
 /** The selected labels in declaration order. */
-export function runSelection(run: Run): string[] {
+export function runSelection(run: ProgramRun): string[] {
   return rootOf(run).results.map((x) => x.label);
 }
 
@@ -49,12 +49,12 @@ export interface RunResult {
 }
 
 /** The selected results in declaration order, each with its label and output position. */
-export function runResults(run: Run): RunResult[] {
+export function runResults(run: ProgramRun): RunResult[] {
   return rootOf(run).results.map((x) => ({ label: x.label, output: x.output, value: x.value }));
 }
 
 /** One result by its zero-based index in runResults. */
-export function runResult(run: Run, index: number): RunResult {
+export function runResult(run: ProgramRun, index: number): RunResult {
   const r = rootOf(run);
   const x = r.results[position(index, r.results.length, "a result")]!;
   return { label: x.label, output: x.output, value: x.value };
@@ -96,12 +96,12 @@ function rowsFields(x: InstructionRun): InstructionRunFields {
   };
 }
 
-export function runInstruction(run: Run, instruction: number): InstructionRunFields {
+export function runInstruction(run: ProgramRun, instruction: number): InstructionRunFields {
   return runInstanceInstruction(run, 0, instruction);
 }
 
 /** As for runInstruction, skipped calls are allowed and executed calls require runCall. */
-export function runInstanceInstruction(run: Run, instance: number, instruction: number): InstructionRunFields {
+export function runInstanceInstruction(run: ProgramRun, instance: number, instruction: number): InstructionRunFields {
   const inst = instanceOf(openRun(run), instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
   const x = inst.instructions[k];
@@ -122,7 +122,7 @@ export type CorrectionRunFields = {
 };
 
 /** One correct instruction of an instance: skipped, or its step, Correction and three results. */
-export function runCorrection(run: Run, instance: number, instruction: number): { readonly executed: false } | CorrectionRunFields {
+export function runCorrection(run: ProgramRun, instance: number, instruction: number): { readonly executed: false } | CorrectionRunFields {
   const inst = instanceOf(openRun(run), instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
   const c = inst.state.instructions[k]!.correct;
@@ -155,7 +155,7 @@ export type DiscoveryRunFields = {
   readonly demands: number;
 };
 
-export function runDiscovery(run: Run, instance: number, instruction: number): { readonly executed: false } | DiscoveryRunFields {
+export function runDiscovery(run: ProgramRun, instance: number, instruction: number): { readonly executed: false } | DiscoveryRunFields {
   const inst = instanceOf(openRun(run), instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
   const d = inst.state.instructions[k]!.discover;
@@ -170,7 +170,7 @@ export function runDiscovery(run: Run, instance: number, instruction: number): {
 }
 
 /** One call instruction of an instance: skipped, or its child, bound arguments and selected results. */
-export function runCall(run: Run, instance: number, instruction: number): { readonly executed: false } | CallRunFields {
+export function runCall(run: ProgramRun, instance: number, instruction: number): { readonly executed: false } | CallRunFields {
   const inst = instanceOf(openRun(run), instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
   const c = inst.state.instructions[k]!.call;
@@ -186,7 +186,7 @@ export function runCall(run: Run, instance: number, instruction: number): { read
 }
 
 export function runArgumentItems(
-  run: Run, instance: number, instruction: number, argument: number,
+  run: ProgramRun, instance: number, instruction: number, argument: number,
 ): ItemInspection<"call"> | null {
   const r = openRun(run);
   const inst = instanceOf(r, instance);
@@ -202,12 +202,12 @@ export function runArgumentItems(
 }
 
 /** The value an operand of an executed root instruction received: an argument or an earlier result. */
-export function runOperand(run: Run, instruction: number, operand: number): Value {
+export function runOperand(run: ProgramRun, instruction: number, operand: number): Value {
   return runInstanceOperand(run, 0, instruction, operand);
 }
 
 /** The value an operand of an executed instruction of an instance received. */
-export function runInstanceOperand(run: Run, instance: number, instruction: number, operand: number): Value {
+export function runInstanceOperand(run: ProgramRun, instance: number, instruction: number, operand: number): Value {
   const inst = instanceOf(openRun(run), instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
   if (inst.instructions[k] === null) throw new RangeError("the instruction did not run");
@@ -219,7 +219,7 @@ export function runInstanceOperand(run: Run, instance: number, instruction: numb
 }
 
 export function runExistsOperand(
-  run: Run, instance: number, instruction: number, test: number, site: number,
+  run: ProgramRun, instance: number, instruction: number, test: number, site: number,
 ): { readonly operand: number; readonly link: OperandLink; readonly value: Value | null } | null {
   const inst = instanceOf(openRun(run), instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
@@ -233,7 +233,7 @@ export function runExistsOperand(
 }
 
 export function runCorrelateOperand(
-  run: Run, instance: number, instruction: number, test: number, site: number,
+  run: ProgramRun, instance: number, instruction: number, test: number, site: number,
 ): { readonly operand: number; readonly link: OperandLink; readonly value: Value | null } | null {
   const inst = instanceOf(openRun(run), instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
@@ -246,26 +246,26 @@ export function runCorrelateOperand(
   return { operand, link: copyLink(ins.operands[operand]!), value };
 }
 
-export function runSequence(run: Run): Sequence {
+export function runSequence(run: ProgramRun): Sequence {
   const r = openRun(run);
   if (r.sequence === null) throw new TypeError("a run with a correction, discovery or probe has a shared run: use runShared");
   return r.sequence;
 }
 
-export function runShared(run: Run): SharedRun {
+export function runShared(run: ProgramRun): SharedRun {
   const r = openRun(run);
   if (r.shared === null) throw new TypeError("a run without a correction, discovery or probe has a Sequence: use runSequence");
   return r.shared;
 }
 
-export function runStepKind(run: Run, step: number): "read" | "correct" | "discover" | "probe" {
+export function runStepKind(run: ProgramRun, step: number): "read" | "correct" | "discover" | "probe" {
   const r = openRun(run);
   const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
   const op = r.instances[instance]!.state.instructions[instruction]!.operation;
   return op === "correct" || op === "discover" || op === "probe" ? op : "read";
 }
 
-export function runProbe(run: Run, step: number): {
+export function runProbe(run: ProgramRun, step: number): {
   readonly index: IndexName; readonly keys: Value; readonly slot: number; readonly columns: number[]; readonly names: string[];
   readonly demands: import("../../demands.ts").Demands; readonly reports: import("../../probe.ts").ProbeReports; readonly entries: number[];
 } {
@@ -283,7 +283,7 @@ export function runProbe(run: Run, step: number): {
 }
 
 /** The local slot ordinals of a correction step: S, H and P. A read step throws TypeError (use runStepSlot). */
-export function runStepSlots(run: Run, step: number): { readonly S: number; readonly H: number; readonly P: number } {
+export function runStepSlots(run: ProgramRun, step: number): { readonly S: number; readonly H: number; readonly P: number } {
   const r = openRun(run);
   const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
   const c = r.instances[instance]!.state.instructions[instruction]!.correct;
@@ -299,7 +299,7 @@ export interface DemandSlotFields {
   readonly name: string;
 }
 
-export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: number): DemandSlotFields {
+export function runDemandSlot(run: ProgramRun, step: number, kind: SharedKind, demand: number): DemandSlotFields {
   const r = openRun(run);
   if (typeof kind !== "string" || !(["read", "incoming", "endpoint", "source", "discovery", "probe"] as const).includes(kind)) {
     throw new TypeError("the kind is read, incoming, endpoint, source, discovery or probe");
@@ -342,19 +342,19 @@ export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: 
 }
 
 /** The instruction behind a zero-based sequence step, within its instance. */
-export function runStepInstruction(run: Run, step: number): number {
+export function runStepInstruction(run: ProgramRun, step: number): number {
   const r = openRun(run);
   return r.steps[position(step, r.steps.length, "a step")]![1];
 }
 
 /** The instance behind a zero-based sequence step. */
-export function runStepInstance(run: Run, step: number): number {
+export function runStepInstance(run: ProgramRun, step: number): number {
   const r = openRun(run);
   return r.steps[position(step, r.steps.length, "a step")]![0];
 }
 
 /** The number of executed instances, the root included, numbered in execution order. */
-export function runInstances(run: Run): number {
+export function runInstances(run: ProgramRun): number {
   return openRun(run).instances.length;
 }
 
@@ -377,7 +377,7 @@ export interface InstanceFields {
 }
 
 /** One executed instance by number. */
-export function runInstance(run: Run, instance: number): InstanceFields {
+export function runInstance(run: ProgramRun, instance: number): InstanceFields {
   const r = openRun(run);
   const inst = instanceOf(r, instance);
   let sources: [string, string][] = [];
@@ -399,7 +399,7 @@ export function runInstance(run: Run, instance: number): InstanceFields {
 }
 
 /** The child instance of an executed call of an instance. */
-export function runChild(run: Run, instance: number, instruction: number): number {
+export function runChild(run: ProgramRun, instance: number, instruction: number): number {
   const inst = instanceOf(openRun(run), instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
   const child = inst.children[k]!;
@@ -408,7 +408,7 @@ export function runChild(run: Run, instance: number, instruction: number): numbe
 }
 
 /** The instance at a path of call instruction positions from the root, walked one call at a time. */
-export function runInstanceAt(run: Run, path: readonly number[]): number {
+export function runInstanceAt(run: ProgramRun, path: readonly number[]): number {
   if (!Array.isArray(path)) throw new TypeError("a path is an array of instruction positions");
   let id = 0;
   for (let i = 0; i < path.length; i += 1) {
@@ -418,7 +418,7 @@ export function runInstanceAt(run: Run, path: readonly number[]): number {
 }
 
 /** The number of local slots of an executed instance, unused ones included. */
-export function runSlots(run: Run, instance: number): number {
+export function runSlots(run: ProgramRun, instance: number): number {
   return instanceOf(openRun(run), instance).slots.length;
 }
 
@@ -436,7 +436,7 @@ export interface SlotFields {
 }
 
 /** One local slot of an executed instance: its mapping, root slot and ordered components. Fresh copies. */
-export function runSlot(run: Run, instance: number, slot: number): SlotFields {
+export function runSlot(run: ProgramRun, instance: number, slot: number): SlotFields {
   const r = openRun(run);
   const inst = instanceOf(r, instance);
   const b = inst.slots[position(slot, inst.slots.length, "a slot")]!;
@@ -463,14 +463,14 @@ export function readStep(r: RunState, step: unknown): readonly [number, number] 
 }
 
 /** The local slot ordinal behind a zero-based read step: its read's slot within its instance. A correction step throws TypeError. */
-export function runStepSlot(run: Run, step: number): number {
+export function runStepSlot(run: ProgramRun, step: number): number {
   const r = openRun(run);
   const [instance, instruction] = readStep(r, step);
   return r.instances[instance]!.state.instructions[instruction]!.slot!;
 }
 
 /** The global table position behind one local demand of a step: demand i × c + j uses slot column j. */
-export function runStepColumn(run: Run, step: number, demand: number): number {
+export function runStepColumn(run: ProgramRun, step: number, demand: number): number {
   const r = openRun(run);
   const [instance, instruction] = readStep(r, step);
   const inst = r.instances[instance]!;
@@ -480,17 +480,17 @@ export function runStepColumn(run: Run, step: number, demand: number): number {
 }
 
 /** The component names of the table, in table order. A fresh copy. */
-export function runColumns(run: Run): string[] {
+export function runColumns(run: ProgramRun): string[] {
   return openRun(run).names.slice();
 }
 
 /** The number of distinct entries, numbered by first use. */
-export function runEntries(run: Run): number {
+export function runEntries(run: ProgramRun): number {
   const r = openRun(run);
   return r.shared === null ? r.entries.length : sharedEntries(r.shared);
 }
 
-export function runEntry(run: Run, entry: number): { readonly column: number; readonly name: string; readonly uses: [step: number, demand: number][] } {
+export function runEntry(run: ProgramRun, entry: number): { readonly column: number; readonly name: string; readonly uses: [step: number, demand: number][] } {
   const r = openRun(run);
   if (r.shared !== null) throw new TypeError("a run with a correction or discovery qualifies each use by kind: use runShared");
   const e = r.entries[position(entry, r.entries.length, "an entry")]!;

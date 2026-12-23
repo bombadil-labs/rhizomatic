@@ -34,7 +34,7 @@ export interface Judged {
   readonly pairSourceVertex: Int32Array;
 }
 
-export type RunStandingResult =
+type RunStandingResult =
   | { readonly ok: true; readonly judged: Judged }
   | { readonly ok: false; readonly reason: "incomplete" | "cycle" };
 

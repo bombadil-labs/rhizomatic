@@ -20,7 +20,7 @@ export const POINTER_SET: ValueType = {
 };
 
 /** The discovery modes of 08 §2. */
-export type DiscoveryMode = "whole" | "whole-and-parts";
+type DiscoveryMode = "whole" | "whole-and-parts";
 
 export const demandsPerRef = (mode: DiscoveryMode, r: number, c: number): number =>
   mode === "whole" ? r * c : r === 0 ? 0 : c * (1 + r);

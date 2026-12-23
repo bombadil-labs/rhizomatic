@@ -70,7 +70,7 @@ export function bindRootIn(
   return Object.freeze({ ok: true, binding: r.bound as RootBinding });
 }
 
-export interface BegunRoot {
+interface BegunRoot {
   /** The caller's selection's own checked graph. */
   readonly graph: ProgramGraph;
   /** The batch flag, the publications in path order and the emitter of the root item. */

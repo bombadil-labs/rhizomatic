@@ -38,7 +38,7 @@ const calculationFound = new WeakMap<CalculationPair, readonly (ExistsFound | Co
 const calculationJudged = new WeakMap<CalculationPair, { readonly params: readonly P[]; readonly sources: readonly (readonly P[])[] | null }>();
 
 /** Where a calculated pair sits: its correction and pair numbers and the correction's instance and instruction. */
-export interface CalculationRulePlace {
+interface CalculationRulePlace {
   readonly correction: number;
   readonly pair: number;
   readonly instance: number;
@@ -164,7 +164,7 @@ export function calculationCorrelateRow(
 }
 
 /** The pairs of one visit and the place of every received row. */
-export interface CalculationVisit {
+interface CalculationVisit {
   readonly pairs: readonly CalculationPair[];
   /** Row r of response k belongs to pair rowPair[rowStarts[k] + r] as its member rowMember[rowStarts[k] + r]. */
   readonly rowStarts: Int32Array;

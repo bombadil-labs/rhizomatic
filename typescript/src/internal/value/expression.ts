@@ -63,7 +63,7 @@ export function checkExpression(
   }, budget);
 }
 
-export type InvalidProgram = { readonly ok: false; readonly reason: "invalid-program" };
+type InvalidProgram = { readonly ok: false; readonly reason: "invalid-program" };
 
 /** One check under one allowance of type nodes. The first fault is invalid-program; limits and host errors propagate. */
 export function checkSyntax<T>(check: (b: Build) => T, budget: Budget = new Budget()): T | InvalidProgram {

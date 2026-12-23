@@ -130,7 +130,7 @@ function prepare(at: unknown, columns: unknown, steps: unknown, budget: Budget) 
 }
 
 /** One passed read: its operation, slot names and positions, local Demands and strict result. */
-export interface ReadState {
+interface ReadState {
   readonly kind: "read";
   readonly index: IndexName;
   readonly keys: Value;
@@ -204,7 +204,7 @@ export interface EntryState {
 }
 
 /** A passed run: steps in the original order, the column names, entries and every use in order. */
-export interface SharedState {
+interface SharedState {
   readonly names: readonly string[];
   readonly steps: readonly (ReadState | CorrectionState | DiscoveryState | ProbeState)[];
   /** Each entry's strict DemandEntry once it has a strict use, otherwise its probe DemandEntry. */
@@ -242,7 +242,7 @@ export class SharedRun {
 
 export const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"]);
 
-export type SharedOutcome =
+type SharedOutcome =
   | { readonly ok: true; readonly state: SharedState | null }
   | { readonly ok: false; readonly reason: Failure | "cycle"; readonly step: number };
 
@@ -479,7 +479,7 @@ function sealState(
   });
 }
 
-export interface ProgramCorrection {
+interface ProgramCorrection {
   readonly seeds: Value;
   readonly roles: Value;
   readonly rule: BoundRule;
@@ -490,7 +490,7 @@ export interface ProgramCorrection {
   readonly known: boolean;
 }
 
-export type ProgramStep<T> =
+type ProgramStep<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly reason: Failure | "cycle"; readonly assembled?: true };
 

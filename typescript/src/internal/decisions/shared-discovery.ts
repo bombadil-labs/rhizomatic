@@ -5,9 +5,8 @@ import { type Value } from "../../value.ts";
 import { incomingRefKeys, incomingTargetKeys, pointersKeys, seedRefs } from "../value/discovery.ts";
 import { demandsPerRef, Frontier, sortPositions } from "../discover.ts";
 import { openResponse } from "./response.ts";
-import { failedAt, type Failure, type Position } from "./position.ts";
+import { type Acquirer, type BatchPart, failedAt, type Failure, type Position } from "./position.ts";
 import { type DiscoveryVisit, explore } from "./discovery.ts";
-import type { Acquirer, BatchPart } from "../decisions.ts";
 
 export interface DiscoveryPlan {
   readonly seeds: Value;

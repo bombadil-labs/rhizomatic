@@ -440,7 +440,7 @@ export function ruleParameters(plan: CheckedRule): string[] {
 }
 
 /** The two independent inputs a checked rule needs beyond its pair. Fresh on every call. */
-export interface RuleNeeds {
+interface RuleNeeds {
   /** A matching site anywhere, hidden ones included: the complete incoming group. */
   readonly matching: boolean;
   /** A pointer or correlate site anywhere, hidden ones included: one prepared pointers(source) input,

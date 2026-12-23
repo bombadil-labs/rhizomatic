@@ -85,7 +85,7 @@ export type MatchQuestionResult =
 export const NEGATIVE: MatchQuestionResult = Object.freeze({ ok: false });
 
 /** What the checks before binding established, for the driver alone. */
-export interface Begun {
+interface Begun {
   readonly budget: Budget;
   readonly replay: ReplayItem;
   readonly evaluation: ReplayItem;

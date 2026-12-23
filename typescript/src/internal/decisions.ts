@@ -1,10 +1,8 @@
 // Shared byte-level checking and continuing comparison across operations.
 
-import { type Acquisition, askAnswer, askPins, prepare, type Route } from "./acquire.ts";
-import type { Qualification } from "../evidence.ts";
+import { type Acquisition, askAnswer, askPins, prepare } from "./acquire.ts";
 import {
-  bindKeys, buildQuestion, type ColumnPrefix, type KeyBinding, questionOctets,
-  type Request, requestInventory, requestSuffix,
+  bindKeys, buildQuestion, questionOctets, type Request, requestSuffix,
 } from "./request.ts";
 import { Budget } from "./budget.ts";
 import {
@@ -16,10 +14,12 @@ import { startRule, startSourceRule } from "./value/rule-session.ts";
 import { demandsPerRef, Frontier, prepareDiscovery, prepareEndpoints } from "./discover.ts";
 import type { State as CoverageState } from "./coverage.ts";
 import { type Demand, type Snap, snapshot } from "./demands.ts";
-import { Encounters } from "./identity.ts";
 import { openCoverage } from "./decisions/coverage.ts";
 import { type IndividualResponse, runImplied } from "./decisions/response.ts";
-import { checkAt, decideAt, type Failure, type Position } from "./decisions/position.ts";
+import {
+  type Acquirer, type BatchPart, checkAt, Comparison, decideAt, type Failure, type Position,
+  responseRows, type Traverse, type UseKind,
+} from "./decisions/position.ts";
 import {
   askBatch, buildBatch, closureRows, type DiscoveryRun, explore, exposedPositions,
   newBatch, type PartsRun, type PartsVisit, walkWhole,
@@ -39,10 +39,12 @@ export {
 } from "./decisions/coverage.ts";
 export {
   checkResponse, IndividualResponse, inspectResponse, isIndividualResponse, responseBodies,
-  type ResponseFields, type ResponseResult, responseRows, responseValue, type RowEvidence,
+  type ResponseFields, type ResponseResult, responseValue, type RowEvidence,
   rowEvidence, runImplied, runResponse,
 } from "./decisions/response.ts";
-export type { Failure, Position } from "./decisions/position.ts";
+export {
+  type Acquirer, type BatchPart, type Failure, type Position, responseRows, type UseKind,
+} from "./decisions/position.ts";
 export type { DiscoveryRun, DiscoveryVisit, PartsRun, PartsVisit } from "./decisions/discovery.ts";
 export type { CorrectionPair, CorrectionRun, Fallback } from "./decisions/correction.ts";
 export {
@@ -60,7 +62,7 @@ export interface Joint {
   readonly positions: readonly Position[];
 }
 
-export interface Traversal {
+interface Traversal {
   readonly position: number;
   readonly label: (ref: Uint8Array) => Uint8Array;
 }
@@ -118,56 +120,8 @@ function runSnaps(
   return { outcome, positions: label === null && traversal === null ? positions : [] };
 }
 
-class Comparison {
-  readonly #identity: Encounters;
-  readonly #inventories = new Map<string, Qualification>();
-  #disagreement = false;
-
-  constructor(label: ((ref: Uint8Array) => Uint8Array) | null) {
-    this.#identity = new Encounters(label);
-  }
-
-  /** Whether two unequal bodies were encountered at one address so far. */
-  get conflict(): boolean { return this.#identity.conflict; }
-  /** Whether two established decisions disagreed on the qualification of one inventory so far. */
-  get disagreement(): boolean { return this.#disagreement; }
-
-  /** Compare accepted bodies at their checked Refs with the representative at each address. */
-  encounter(bodies: readonly { readonly ref: Uint8Array; readonly bytes: Uint8Array }[]): void {
-    for (const b of bodies) this.#identity.encounter(b.ref, b.bytes);
-  }
-
-  /** The inventory qualification of an established decision, probes and unavailable included. */
-  inventory(request: Request, coverage: Position["coverage"]): void {
-    if (!coverage.ok) return;
-    const inventory = requestInventory(request);
-    const first = this.#inventories.get(inventory);
-    if (first === undefined) {
-      this.#inventories.set(inventory, coverage.qualification);
-    } else if (first !== coverage.qualification) {
-      this.#disagreement = true; // unknown (2) is a qualification like any other
-    }
-  }
-
-  outcome(uses: readonly Pick<Position, "coverage" | "response">[]): "passed" | Failure {
-    let conflict = this.#identity.conflict;
-    let failed = this.#disagreement;
-    for (const p of uses) {
-      if (!p.coverage.ok) {
-        failed = true;
-        if (p.coverage.reason === "identity-conflict") conflict = true;
-      }
-      if (p.response !== null && !p.response.ok) {
-        failed = true;
-        if (p.response.reason === "identity-conflict") conflict = true;
-      }
-    }
-    return conflict ? "identity-conflict" : failed ? "incomplete" : "passed";
-  }
-}
-
 /** The outcome of one step of a stepper. A passed step carries its uses in local demand order. */
-export type StepOutcome =
+type StepOutcome =
   | { readonly outcome: "passed"; readonly uses: readonly Use[] }
   | { readonly outcome: Failure };
 
@@ -444,8 +398,6 @@ class Stepper {
   }
 }
 
-export type UseKind = "read" | "incoming" | "endpoint" | "source" | "discovery" | "probe";
-
 /** The entries of one strict step without an answer yet, once each in demand order. */
 function firstStrict(uses: readonly SequenceEntry[]): SequenceEntry[] {
   const out: SequenceEntry[] = [];
@@ -458,16 +410,7 @@ function firstStrict(uses: readonly SequenceEntry[]): SequenceEntry[] {
   return out;
 }
 
-export interface BatchPart {
-  readonly kind: Exclude<UseKind, "read">;
-  /** The local demand number of the part's first question. */
-  readonly first: number;
-  readonly binding: KeyBinding;
-  readonly keys: number;
-  readonly slot: readonly number[];
-}
-
-export interface CorrectionStepper {
+interface CorrectionStepper {
   open(): void;
   ask(parts: readonly BatchPart[]): Position[];
   traverse(): Traverse;
@@ -540,15 +483,6 @@ export function runSequence(
       uses,
     })),
   };
-}
-
-/** The checked inputs and shared state of one discovery call. */
-interface Traverse {
-  readonly c: number;
-  readonly prefixes: readonly ColumnPrefix[];
-  readonly routes: readonly Route[];
-  readonly budget: Budget;
-  readonly comparison: Comparison;
 }
 
 function traverseOf(
@@ -727,14 +661,4 @@ export function runEndpoints(
   if (!closureRows(all)) return { outcome: "incomplete" };
   if (label !== null) return { outcome: "passed" };
   return run;
-}
-
-export interface Acquirer {
-  /** The columns, totals, fraction budget and the one comparison of the call or run. */
-  readonly x: Traverse;
-  /** A newly queued target: r × |S| more demands, or logical uses in a run. */
-  target(n: number): void;
-  /** A new local endpoint or source read: its slot width. */
-  read(width: number): void;
-  ask(parts: readonly BatchPart[]): Position[];
 }

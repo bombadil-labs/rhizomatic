@@ -60,7 +60,7 @@ export function linkPosition(links: BasisLinks, e: number): number {
 }
 
 /** The parts of one successful run that a Basis keeps, selected by the driver. */
-export interface BasisParts {
+interface BasisParts {
   readonly pin: Uint8Array;
   readonly publications: readonly { readonly path: readonly bigint[]; readonly ref: Uint8Array }[];
   readonly at: bigint | null;
