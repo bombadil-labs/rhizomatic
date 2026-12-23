@@ -1,4 +1,6 @@
 // Plain read-only surface of one Basis calculation: spec/alg2/14-basis.md §3.
+// Lists that can hold one element per candidate (contributors, hits, group, combinations, sites, the rows
+// and exposed of a use, the uses of an entry) are built anew on each read: read one into a local before a loop.
 
 import type {
   CheckedRule, ItemInspection, OperationRun, RuleDisposition, RuleRoot, SummaryRun, Value,
