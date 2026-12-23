@@ -1,6 +1,6 @@
 // Test runners and trace inspection helpers composed over live ProgramRun and runObservedIn.
 
-import { Unimplemented, type Limits } from "../../src/limits.ts";
+import type { Limits } from "../../src/limits.ts";
 import {
   type ItemInspection, type OperationRun, ruleCorrelateOperand, ruleOperand,
   type SummaryRun, type Value, type ValuesRun,
@@ -34,15 +34,6 @@ import type { RunResult } from "../../src/internal/program/run-fields.ts";
 export type { RunProgramResult };
 
 const DEFAULT_TRUST = Object.freeze({ authority: Uint8Array.of(0x54), choice: Uint8Array.of(0x01) });
-const contextRuns = new WeakSet<ProgramRun>();
-const nonContextRuns = new WeakSet<ProgramRun>();
-
-function stripExecutionObserve(d: Decision): Decision {
-  if (d.kind === "execution") {
-    return Object.freeze({ kind: d.kind, path: d.path, pin: d.pin, selection: d.selection });
-  }
-  return d;
-}
 
 export function runContextIn(
   plan: unknown,
@@ -55,13 +46,8 @@ export function runContextIn(
   decide: unknown,
   budget: Budget = new Budget(),
 ): RunProgramResult {
-  const wrapped = typeof decide === "function"
-    ? (d: Decision) => (decide as (d: Decision) => unknown)(stripExecutionObserve(d))
-    : decide;
-  const r = runObservedIn(plan, args, selection, [], "answer", clock, table, assignments, restrictions, wrapped, budget);
-  if (!r.ok) return { ok: false, reason: r.reason, site: r.site };
-  contextRuns.add(r.run);
-  return { ok: true, run: r.run };
+  const r = runObservedIn(plan, args, selection, [], "answer", clock, table, assignments, restrictions, decide, budget);
+  return r.ok ? { ok: true, run: r.run } : { ok: false, reason: r.reason, site: r.site };
 }
 
 function liftTable(table: unknown): unknown {
@@ -85,11 +71,8 @@ export function runSlotsIn(
   assignments: unknown,
   budget: Budget = new Budget(),
 ): RunProgramResult {
-  if (clock !== null && typeof clock !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   const r = runObservedIn(plan, args, selection, [], "answer", clock, liftTable(table), assignments, [], () => true, budget);
-  if (!r.ok) return { ok: false, reason: r.reason, site: r.site };
-  nonContextRuns.add(r.run);
-  return { ok: true, run: r.run };
+  return r.ok ? { ok: true, run: r.run } : { ok: false, reason: r.reason, site: r.site };
 }
 
 export function runProgramIn(
@@ -100,23 +83,19 @@ export function runProgramIn(
   columns: unknown,
   budget: Budget = new Budget(),
 ): RunProgramResult {
-  if (clock !== null && typeof clock !== "bigint") throw new TypeError("the clock is null or a bigint Time");
-  const graph = openGraph(plan);
-  const s = graph !== null ? graph.bodies[0]!.state : openPlan(plan);
-  if (graph === null && s.imports.length > 0) {
-    return { ok: false, reason: "invalid-program", site: Object.freeze([Object.freeze(["imports", 0] as const)]) };
+  let assignments: unknown[] = [];
+  if (Array.isArray(columns)) {
+    const graph = openGraph(plan);
+    let s = graph !== null ? graph.bodies[0]!.state : null;
+    if (s === null) {
+      try { s = openPlan(plan); } catch { s = null; }
+    }
+    if (s !== null && s.slots.length === 1) {
+      assignments = [[s.slots[0]!.name, columns.map((_, i) => i)]];
+    }
   }
-  if (s.slots.length > 1) throw new Unimplemented("a root with several slots needs named assignments");
-  if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
-  const assignments = s.slots.length === 1
-    ? [[s.slots[0]!.name, columns.map((_, i) => i)]]
-    : columns.length > 0
-      ? [["__unexpected_columns__", [0]]]
-      : [];
   const r = runObservedIn(plan, args, selection, [], "answer", clock, liftTable(columns), assignments, [], () => true, budget);
-  if (!r.ok) return { ok: false, reason: r.reason, site: r.site };
-  nonContextRuns.add(r.run);
-  return { ok: true, run: r.run };
+  return r.ok ? { ok: true, run: r.run } : { ok: false, reason: r.reason, site: r.site };
 }
 
 export function runProgram(
@@ -546,14 +525,13 @@ export function runEntry(run: ProgramRun, entry: number): { readonly column: num
 }
 
 function contextOf(run: ProgramRun): ContextState {
-  if (nonContextRuns.has(run)) throw new TypeError("only a run with a supplied context has declared instances and decisions");
   return openRun(run).context;
 }
 
-function copyDecision(d: Decision, stripObserve: boolean): Decision {
+function copyDecision(d: Decision): Decision {
   switch (d.kind) {
     case "execution": {
-      if (stripObserve || d.candidates === undefined) return { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice() };
+      if (d.candidates === undefined) return { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice() };
       const observed = { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice(), level: d.level!, candidates: d.candidates.slice() };
       if (d.publications === undefined) return observed;
       const authorized = { ...observed, batch: d.batch!, publications: d.publications.map((x) => ({ path: x.path.slice(), ref: x.ref })) };
@@ -575,7 +553,7 @@ export function runDecisions(run: ProgramRun): number {
 
 export function runDecision(run: ProgramRun, decision: number): Decision {
   const c = contextOf(run);
-  return copyDecision(c.decisions[position(decision, c.decisions.length, "a decision")]!, contextRuns.has(run));
+  return copyDecision(c.decisions[position(decision, c.decisions.length, "a decision")]!);
 }
 
 export function runDeclaredInstances(run: ProgramRun): number {

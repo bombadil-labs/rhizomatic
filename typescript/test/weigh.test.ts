@@ -6,7 +6,7 @@ import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 
 import { type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import type { OperationRun, SummaryRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";

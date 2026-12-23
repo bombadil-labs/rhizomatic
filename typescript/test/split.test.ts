@@ -4,13 +4,13 @@ import { basisRequest } from "../src/replay.ts";
 import { runCalls, traceBytes, traceDigest, traceEntries } from "../src/program.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { inspectReports, reportAt } from "../src/internal/probe.ts";
+import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { linkPosition } from "../src/replay.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { sharedEntryFields } from "../src/internal/shared-api.ts";
-import { contributorsAt, inspectStrict } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict } from "./helpers/strict.ts";
 import { calculationContributors, calculationProbe, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";

@@ -118,7 +118,7 @@ describe("programs §3 in a context: argument disclosures", () => {
     const g = graphOf(caller, [NONE]);
     const o = permitAll();
     const run = ran(runProgramContext(g, ARGS(), ["q"], null, [], [], [], o.decide));
-    assert.deepEqual(o.seen, [{ kind: "execution", path: [], pin: sha(caller), selection: ["q"] }, { kind: "argument", path: [], ordinal: 0 }]);
+    assert.deepEqual(o.seen, [{ kind: "execution", path: [], pin: sha(caller), selection: ["q"], level: "answer", candidates: [] }, { kind: "argument", path: [], ordinal: 0 }]);
     assert.deepEqual([runDeclaredInstances(run), runInstances(run), runDeclared(run, 1).executed], [2, 1, null]);
     assert.equal(refusal(runProgramContext(g, ARGS(), ["q"], null, [], [], [], denying(["argument", [], 0]).decide)), `invalid-binding ${ins(0)}`);
   });
@@ -580,13 +580,10 @@ describe("ownership", () => {
     assert.equal(hex(runComponent(r, 0, 0, 0).trust.authority), "54");
   });
 
-  test("forged handles throw TypeError; a run without a context has no declared instances", () => {
+  test("forged handles throw TypeError", () => {
     const cols = tableOf(five(), []);
     assert.throws(() => runProgramContext({} as never, ARGS(), BOTH, null, cols, BIND, RESTRICT, permitAll().decide), TypeError);
     for (const f of [runDecisions, runDeclaredInstances, runRestrictions] as ((r: ProgramRun) => number)[]) assert.throws(() => f({} as ProgramRun), TypeError);
-    const plain = ran(runProgramSlots(WINDOW_GRAPH(), ARGS(), ["original"], null, cols, BIND));
-    for (const f of [runDecisions, runDeclaredInstances, runRestrictions] as ((r: ProgramRun) => number)[]) assert.throws(() => f(plain), TypeError);
-    assert.throws(() => runBinding(plain, 0, 0), TypeError);
   });
 
   test("invalid inspection positions throw RangeError", () => {
@@ -779,7 +776,7 @@ describe("the root and the declared tree", () => {
     // The execution decision comes first and covers the selection as supplied, even an invalid one.
     const o = permitAll();
     assert.equal(refusal(go({ args: noArgs, labels: ["nothing"], decide: o.decide })), root);
-    assert.deepEqual(o.seen, [{ kind: "execution", path: [], pin: sha(WINDOW), selection: ["nothing"] }]);
+    assert.deepEqual(o.seen, [{ kind: "execution", path: [], pin: sha(WINDOW), selection: ["nothing"], level: "answer", candidates: [] }]);
     for (const variation of [
       { decide: () => false }, { clock: "missing" as const }, { restrictions: [...RESTRICT, [[], 0, [[0]]] as Restriction] }, { labels: [] },
       { labels: ["original", "original"] }, { bind: [...BIND, ["archive", [0]]] as Assignment[] }, { args: [["q", value(Q_BN)], ["extra", value(Q_BN)]] as [string, ReturnType<typeof value>][] },

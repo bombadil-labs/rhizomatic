@@ -659,11 +659,6 @@ describe("host inputs and the execution decision", () => {
     const d = seen[0]!;
     assert.ok(Object.isFrozen(d) && Object.isFrozen(d.path) && Object.isFrozen(d.selection));
     assert.ok(d.kind === "execution" && Object.isFrozen(d.candidates));
-    // The older context entry asks without them.
-    const old: Decision[] = [];
-    runProgramContext(TWIN_PLAN, args(), ["keep"], null, [], [], [], (x2) => (old.push(x2), true));
-    assert.deepEqual(old, [{ kind: "execution", path: [], pin: sha(TWIN), selection: ["keep"] }]);
-    assert.ok(!("level" in old[0]!) && !("candidates" in old[0]!));
   });
   test("execution first: a denial wins over a bad designation and walks nothing; designations precede parameter faults", () => {
     const seen: Decision[] = [];
@@ -695,6 +690,7 @@ describe("host inputs and the execution decision", () => {
     for (const level of ["basis", "replay"]) assert.throws(() => run([], level), Unimplemented, level);
     // A malformed list wins over a known stop: the list is read with the selection, then the level.
     assert.throws(() => run([1], "basis"), TypeError);
+    assert.throws(() => runObservedIn(TWIN_PLAN, args(), ["keep"], [], "answer", null, {} as never, [], [], decide), TypeError);
     assert.equal(asked, 0);
   });
   test("128 designations fit and fault as repeats at the root; lowered steps throws ExecutionLimit before any entry is read", () => {

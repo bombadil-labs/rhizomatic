@@ -3,7 +3,8 @@ import { describe, test } from "node:test";
 import { basisRequest, basisRequests } from "../src/replay.ts";
 import { calculationField, calculationProbeUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { inspectReports, reportAt, reportsValue } from "../src/internal/probe.ts";
+import { reportsValue } from "../src/internal/probe.ts";
+import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { linkPosition } from "../src/replay.ts";
 import { checkProgram } from "../src/program.ts";
 

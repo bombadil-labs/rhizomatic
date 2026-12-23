@@ -114,7 +114,7 @@ const decisionsOf = (pin: string, labels: readonly string[], p2: { slot: number;
     { kind: "correction", path, ordinal: 0, slots: slots.map((x) => ({ slot: x.slot, columns: x.columns })) },
   ];
   return [
-    { kind: "execution", path: [], pin, selection: [...labels] },
+    { kind: "execution", path: [], pin, selection: [...labels], level: "answer", candidates: [] },
     { kind: "slot", path: [], ordinal: 0, columns: [0], parents: null },
     { kind: "slot", path: [], ordinal: 1, columns: [0, 1], parents: null },
     { kind: "key", path: [], ordinal: 0, slot: 0, columns: [0] },

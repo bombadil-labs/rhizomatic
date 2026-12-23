@@ -6,7 +6,7 @@ import { inspectCoverage } from "../src/coverage.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { sharedEntryFields } from "../src/internal/shared-api.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import { encodeValue, inspectValue, type Value, type ValueInput } from "../src/value.ts";
 import { programInstruction, runCandidate, runPlan, runProgramObserved, runResults, type Decision, type ObservedResult, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 

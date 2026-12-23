@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 
-import { strictMisses } from "../src/internal/strict.ts";
+import { strictMisses } from "./helpers/strict.ts";
 import { setSize, type Value } from "../src/value.ts";
 
 import { runResults, type Assignment, type ContextColumn, type Decision, type ProgramGraph, type ProgramRun, type Restriction } from "../src/program.ts";
@@ -49,7 +49,7 @@ export const PIN_WINDOW = sha(WINDOW);
 
 // The twenty decisions, by hand, in order. Declared instances: root, Parent at [2], Compare at
 // [2,0] (out) and at [2,1] (back). Table R0 E1 A2 M3 D4.
-export const exec = (selection: readonly string[]): Decision => ({ kind: "execution", path: [], pin: PIN_WINDOW, selection: [...selection] });
+export const exec = (selection: readonly string[]): Decision => ({ kind: "execution", path: [], pin: PIN_WINDOW, selection: [...selection], level: "answer", candidates: [] });
 export const slotD = (p: number[], ordinal: number, columns: number[], parents: number[] | null = null): Decision =>
   ({ kind: "slot", path: p, ordinal, columns, parents });
 export const argD = (p: number[], ordinal: number): Decision => ({ kind: "argument", path: p, ordinal });

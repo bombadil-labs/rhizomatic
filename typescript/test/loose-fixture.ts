@@ -5,7 +5,7 @@ import { inspectCoverage } from "../src/coverage.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { sharedEntryFields } from "../src/internal/shared-api.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import { inspectValue, type Value, type ValueInput } from "../src/value.ts";
 import { programInstruction, runCandidate, runPlan, runProgramObserved, runResults, type Decision, type ObservedResult, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 
@@ -141,7 +141,7 @@ export const DECISIONS = (pin: string, labels: readonly string[], level: "answer
   const all = [0, 1, 2].map(() => ({ slot: 0, columns: [0] }));
   const tools = [0, 1, 2].map(() => ({ slot: 1, columns: [1, 2] }));
   return [
-    level === null ? { kind: "execution", path: [], pin, selection: [...labels] } : { kind: "execution", path: [], pin, selection: [...labels], level, candidates: [...candidates] },
+    { kind: "execution", path: [], pin, selection: [...labels], level: level ?? "answer", candidates: [...candidates] },
     { kind: "slot", path: [], ordinal: 0, columns: [0], parents: null },
     { kind: "slot", path: [], ordinal: 1, columns: [1, 2], parents: null },
     { kind: "key", path: [], ordinal: 3, slot: 0, columns: [0] },

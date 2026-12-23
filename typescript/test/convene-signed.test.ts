@@ -5,7 +5,7 @@ import { runCalls, traceEntries } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { programInstruction, programOutput, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 
-import { contributorsAt } from "../src/internal/strict.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import { inspectReducer, type ItemInspection, type OperationRun, type SummaryRun } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";

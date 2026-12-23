@@ -6,7 +6,7 @@ import { rowEvidence } from "../src/coverage.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { standingDecision, standingTarget } from "../src/internal/standing-handle.ts";
-import { contributorsAt, strictMisses } from "../src/internal/strict.ts";
+import { contributorsAt, strictMisses } from "./helpers/strict.ts";
 import type { Value } from "../src/value.ts";
 import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 
@@ -69,7 +69,7 @@ const DECISIONS = (labels: readonly string[] = BOTH, order: readonly Component[]
   const C = [p.C];
   const T = tools.map((x) => p[x]);
   return [
-    { kind: "execution", path: [], pin: PIN, selection: [...labels] },
+    { kind: "execution", path: [], pin: PIN, selection: [...labels], level: "answer", candidates: [] },
     { kind: "slot", path: [], ordinal: 0, columns: C, parents: null },
     { kind: "slot", path: [], ordinal: 1, columns: T, parents: null },
     { kind: "key", path: [], ordinal: 3, slot: 0, columns: C },

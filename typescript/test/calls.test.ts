@@ -4,7 +4,7 @@ import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 
-import { contributorsAt, inspectStrict, strictMisses } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict, strictMisses } from "./helpers/strict.ts";
 import type { Value } from "../src/value.ts";
 import { checkProgram, graphImport, graphProgram, graphPrograms, programBytes, programImport, programImportCount, programInstruction, programPin, resolveProgram, runGraph, runPlan, runResults, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { runInstances } from "../src/internal/program.ts";

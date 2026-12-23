@@ -6,7 +6,7 @@ import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { checkResponse, rowEvidence } from "../src/coverage.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { inspectStrict, strictMisses } from "../src/internal/strict.ts";
+import { inspectStrict, strictMisses } from "./helpers/strict.ts";
 import { itemsOf } from "./accord-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import {

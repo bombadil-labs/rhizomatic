@@ -5,16 +5,15 @@ import type { Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import type { Demands } from "./comparison.ts";
 import { responseValue } from "./decisions.ts";
-import { namedPosition } from "./host.ts";
 import { checkSlot } from "./slot.ts";
 import { makeValueIn } from "./value/construct.ts";
-import { textNames, type TextNames } from "./value/probe-report.ts";
+import { textNames } from "./value/probe-report.ts";
 import { buildUnion } from "./value/strict-union.ts";
 
 interface State {
   readonly index: IndexName;
   readonly keys: Value;
-  readonly names: TextNames;
+  readonly names: readonly string[];
   readonly demands: Demands;
   readonly value: Value;
   readonly components: number;
@@ -30,37 +29,9 @@ interface State {
   readonly misses: Uint32Array;
 }
 
-/** Fresh copies of the retained inputs and the result. Handles are immutable. */
-interface StrictFields {
-  readonly index: IndexName;
-  /** The original key relation K. */
-  readonly keys: Value;
-  /** The component names in slot order. */
-  readonly names: string[];
-  readonly demands: Demands;
-  /** The checked union, usable by relational operations as it is. */
-  readonly value: Value;
-  /** The number of distinct result rows. */
-  readonly rows: number;
-  /** The number of contributor pairs: every received row exactly once. */
-  readonly contributions: number;
-}
-
-/** One key's half-open result range. Empty at the insertion position for a key with no rows. */
-interface StrictRange {
-  readonly start: number;
-  readonly end: number;
-}
-
-/** The demand of one key and component, and the size of its own response. */
-interface StrictDemandLink {
-  readonly demand: number;
-  readonly rows: number;
-}
-
 const sealed = Symbol("assembled strict read");
 let construct: (state: State) => StrictRead;
-let open: (read: unknown) => State;
+export let openStrict: (read: unknown) => State;
 
 /** One assembled strict read with its inputs, ranges, misses and contributor links. */
 export class StrictRead {
@@ -72,7 +43,7 @@ export class StrictRead {
   }
   static {
     construct = (state) => new StrictRead(sealed, state);
-    open = (read) => {
+    openStrict = (read) => {
       if (typeof read !== "object" || read === null || !(#state in read)) {
         throw new TypeError("expected a StrictRead from assembleStrict");
       }
@@ -107,7 +78,7 @@ export function assembleStrictIn(
   const misses = new Uint32Array(missCount);
   for (let d = 0, t = 0; d < k * c; d += 1) if (built.sizes[d] === 0) misses[t++] = d;
   return construct(Object.freeze({
-    index, keys, names: slot, demands, value: built.value, components: c,
+    index, keys, names: Object.freeze(textNames(slot)), demands, value: built.value, components: c,
     ranges: built.ranges, starts: built.starts, pairDemands: built.demands, pairRows: built.rows,
     sizes: built.sizes, misses,
   }));
@@ -115,49 +86,5 @@ export function assembleStrictIn(
 
 /** The checked union. */
 export function strictValue(read: StrictRead): Value {
-  return open(read).value;
-}
-
-/** Fresh copies of the retained inputs and the result. No returned array changes the run. */
-export function inspectStrict(read: StrictRead): StrictFields {
-  const s = open(read);
-  return {
-    index: s.index,
-    keys: s.keys,
-    names: textNames(s.names),
-    demands: s.demands,
-    value: s.value,
-    rows: s.starts.length - 1,
-    contributions: s.pairDemands.length,
-  };
-}
-
-/** The half-open result range of the key at a zero-based position of K, by direct access. */
-export function strictRange(read: StrictRead, key: number): StrictRange {
-  const s = open(read);
-  const i = namedPosition(key, s.ranges.length - 1, "a key position");
-  return Object.freeze({ start: s.ranges[i]!, end: s.ranges[i + 1]! });
-}
-
-export function strictDemand(read: StrictRead, key: number, component: number): StrictDemandLink {
-  const s = open(read);
-  const i = namedPosition(key, s.ranges.length - 1, "a key position");
-  const j = namedPosition(component, s.components, "a component position");
-  const d = i * s.components + j;
-  return Object.freeze({ demand: d, rows: s.sizes[d]! });
-}
-
-/** The completed misses: every demand position with an explicit empty response, ascending. */
-export function strictMisses(read: StrictRead): number[] {
-  return Array.from(open(read).misses);
-}
-
-export function contributorsAt(read: StrictRead, row: number): { readonly demand: number; readonly row: number }[] {
-  const s = open(read);
-  const r = namedPosition(row, s.starts.length - 1, "a result position");
-  const out: { readonly demand: number; readonly row: number }[] = [];
-  for (let p = s.starts[r]!; p < s.starts[r + 1]!; p += 1) {
-    out.push(Object.freeze({ demand: s.pairDemands[p]!, row: s.pairRows[p]! }));
-  }
-  return out;
+  return openStrict(read).value;
 }

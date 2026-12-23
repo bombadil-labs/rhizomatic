@@ -6,7 +6,7 @@ import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 
-import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "./helpers/strict.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeValue, makeValue, type Value, type ValueType } from "../src/value.ts";
 

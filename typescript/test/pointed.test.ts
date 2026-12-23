@@ -5,7 +5,7 @@ import { runArgument, runResults, type ProgramRun } from "../src/program.ts";
 
 import { linkPosition } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordProof } from "../src/replay.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
 
 import { rowEvidence } from "../src/coverage.ts";

@@ -3,7 +3,8 @@ import { describe, test } from "node:test";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 
-import { contributorsAt, inspectStrict, strictValue } from "../src/internal/strict.ts";
+import { strictValue } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict } from "./helpers/strict.ts";
 import { setSize, type Value } from "../src/value.ts";
 import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { runInstances } from "../src/internal/program.ts";

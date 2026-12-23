@@ -8,7 +8,7 @@ import { runInstances } from "../src/internal/program.ts";
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { rowEvidence } from "../src/coverage.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
 
 import { linkPosition } from "../src/replay.ts";

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
-import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 
-import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "./helpers/strict.ts";
 import type { Value } from "../src/value.ts";
 import type { Column } from "../src/internal/acquire.ts";
 import { checkProgram, graphProgram, programInstruction, programInterface, programCounts, resolveProgram, runResults, type Assignment, type ProgramGraph, type ProgramRun } from "../src/program.ts";
@@ -868,10 +868,8 @@ describe("binding faults in 09 §4 order", () => {
 });
 
 describe("the old shorthand", () => {
-  test("a multi-slot root given only the old columns stops locally, after the import check and before binding", () => {
+  test("a standalone plan with imports fails as with every child missing", () => {
     const c = TABLE(columnsOf(withdraw(), [], true));
-    assert.throws(() => runProgram(PARENT_GRAPH(), [], [], null, c), Unimplemented);
-    // A standalone plan with imports fails as with every child missing, before the stop.
     const standalone = checkedPlan(PARENT);
     assert.equal(refusal(runProgram(standalone, [], [], null, c)), `invalid-program ${at("imports", 0)}`);
     assert.equal(refusal(runProgramSlots(standalone, [], [], null, c, [])), `invalid-program ${at("imports", 0)}`);
@@ -886,8 +884,6 @@ describe("the old shorthand", () => {
     const c = columnsOf(withdraw(), []);
     assert.deepEqual(out(runProgram(g, ARGS(), ["again"], null, [c.M, c.A])), [["again", clean(HEADERS_BN)]]);
     assert.equal(refusal(runProgram(g, ARGS(), ["again"], null, [])), `invalid-binding ${at("slots", 0)}`);
-    const none = checkedPlan(clean(program({ params: [Q_PARAM], outputs: [decl.out("q", I_T, opd("q"))] })));
-    assert.equal(refusal(runProgram(none, ARGS(), ["q"], null, [c.M])), `invalid-binding ${ROOT}`);
     // The general entry gives the same run.
     const r = ran(runProgramSlots(g, ARGS(), ["again"], null, [c.M, c.A], [["evidence", [0, 1]]]));
     assert.deepEqual([runSlot(r, 1, 0).names, runSlot(r, 1, 1).names], [["M", "A"], ["M", "A"]]);

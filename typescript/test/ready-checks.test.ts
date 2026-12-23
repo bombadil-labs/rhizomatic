@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationProbe, calculationProbeReport, calculationProbeUse } from "../src/replay.ts";
-import { inspectReports } from "../src/internal/probe.ts";
+import { inspectReports } from "./helpers/probe.ts";
 import { checkProgram, type ProgramRun } from "../src/program.ts";
 
 import { encodeValue } from "../src/value.ts";

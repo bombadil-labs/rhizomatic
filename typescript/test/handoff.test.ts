@@ -214,7 +214,7 @@ describe("program bytes §13, by hand", () => {
 const DECISIONS = (selection: readonly string[], name: Name = "One", order?: readonly Component[]): Decision[] => {
   const p = positionsOf(order);
   return [
-    { kind: "execution", path: [], pin: sha(ROOT[name]), selection: [...selection] },
+    { kind: "execution", path: [], pin: sha(ROOT[name]), selection: [...selection], level: "answer", candidates: [] },
     { kind: "slot", path: [], ordinal: 0, columns: [p.R], parents: null },
     { kind: "slot", path: [], ordinal: 1, columns: [p.E], parents: null },
     { kind: "slot", path: [], ordinal: 2, columns: [p.M], parents: null },

@@ -3,13 +3,13 @@ import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { inspectReports, reportAt } from "../src/internal/probe.ts";
+import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { checkProgram, resolveProgram, type ProgramRun } from "../src/program.ts";
 
 import { linkPosition } from "../src/replay.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { sharedEntryFields } from "../src/internal/shared-api.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import { table } from "./calls-fixture.ts";
 import { calculationProbeUse, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";

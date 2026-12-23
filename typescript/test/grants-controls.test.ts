@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { runResults, type Restriction, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { contributorsAt, strictDemand } from "../src/internal/strict.ts";
+import { contributorsAt, strictDemand } from "./helpers/strict.ts";
 
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";

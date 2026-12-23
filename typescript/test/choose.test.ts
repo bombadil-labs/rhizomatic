@@ -10,7 +10,7 @@ import { basisItem } from "./question-fixture.ts";
 
 import { type ProgramGraph } from "../src/program.ts";
 import { sharedEntries } from "../src/internal/shared-api.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";

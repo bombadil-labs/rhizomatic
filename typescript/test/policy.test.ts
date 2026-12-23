@@ -5,7 +5,7 @@ import { encodeRequest } from "../src/coverage.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 
-import { contributorsAt, inspectStrict, strictMisses } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict, strictMisses } from "./helpers/strict.ts";
 import { decodeValue, encodeValue, makeValue, Value, type ValueType } from "../src/value.ts";
 import { checkProgramOperation } from "../src/internal/value/operation.ts";
 import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
@@ -854,14 +854,13 @@ describe("binding faults and their order, routes armed", () => {
   const wrongQ = value(standalone(ar("0d", rec(["ref", "07"])), "80"));
   const wrongG = value(standalone(OK_T, "80"));
   const run = (args: [string, Value][], sel: string[], cols = armed()) => refusal(runProgram(ext, args, sel, null, cols));
-  test("root: empty, unknown or repeated selection, an excess argument, columns with no slot", () => {
+  test("root: empty, unknown or repeated selection, an excess argument", () => {
     assert.equal(run([["q", q], ["g", g]], []), `invalid-binding ${ROOT}`);
     assert.equal(run([["q", q], ["g", g]], ["nope"]), `invalid-binding ${ROOT}`);
     assert.equal(run([["q", q], ["g", g]], ["asked", "asked"]), `invalid-binding ${ROOT}`);
     assert.equal(run([["q", q], ["g", g], ["x", g]], ["asked"]), `invalid-binding ${ROOT}`);
     // The root precedes a missing parameter.
     assert.equal(run([["x", g]], ["asked"]), `invalid-binding ${ROOT}`);
-    assert.equal(refusal(runProgram(checked(PROGRAM_P), [["r", R_ARG("80")]], ["keep"], null, armed())), `invalid-binding ${ROOT}`);
   });
   test("parameters in declaration order: missing, repeated and mistyped, even for an empty relation", () => {
     assert.equal(run([["g", g]], ["asked"]), `invalid-binding ${site("parameters", 0)}`);

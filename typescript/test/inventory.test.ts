@@ -7,7 +7,7 @@ import { runCalls, traceRoot } from "../src/program.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { evaluationAuthentication } from "../src/replay.ts";
-import { reportAt } from "../src/internal/probe.ts";
+import { reportAt } from "./helpers/probe.ts";
 import { linkEntry, linkPosition, runBasis, type BasisLinks } from "../src/replay.ts";
 
 import { runObserved, runResults, type Decision, type ProgramRun } from "../src/program.ts";
@@ -16,7 +16,7 @@ import { inspectResponse, rowEvidence } from "../src/coverage.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { bindRoot, rootBindingBytes } from "../src/program.ts";
 import { sharedEntryFields } from "../src/internal/shared-api.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import { itemsOf } from "./accord-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { calcCensusPositions, runCensusPositions } from "./census-paths.ts";

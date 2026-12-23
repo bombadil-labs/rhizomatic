@@ -9,7 +9,7 @@ import { checkProgram, programInstruction } from "../src/program.ts";
 import { linkPosition } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordProof } from "../src/replay.ts";
 
-import { contributorsAt, inspectStrict, strictDemand, strictMisses } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict, strictDemand, strictMisses } from "./helpers/strict.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { evaluationHex, fileMembers, handoffFile, WITHDRAW, authenticationsHex, revisionsHex } from "./replay-fixture.ts";
 import { handRoot, retain, valueOf, EMPTY_RECORD } from "./retain-fixture.ts";
