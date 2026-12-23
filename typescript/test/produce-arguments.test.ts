@@ -4,8 +4,7 @@ import { describe, test } from "node:test";
 import { basisBytes, basisRequest, basisRequests, basisRestrictions } from "../src/replay.ts";
 import type { Decision, Restriction } from "../src/program.ts";
 import { linkEntry } from "../src/replay.ts";
-import { runShared, runStepInstance, runInstance, runStepInstruction } from "../src/internal/program.ts";
-import { sharedUses } from "../src/internal/shared-api.ts";
+
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import {
   choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, quiet, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf,
@@ -217,7 +216,6 @@ describe("§9 Window: three items with the restrictions in both orders", () => {
   });
 });
 
-import { runEntry } from "../src/internal/program.ts";
 import { encodeValuePair } from "../src/value.ts";
 import type { ProgramRun } from "../src/program.ts";
 function entriesUses(run: ProgramRun, e: number): string[] {
@@ -299,6 +297,8 @@ void clean;
 import { basisHex, EMPTY_RECORD, KEEP_TRUE, KEEP_BOTH, P_PIN, R_T } from "./basis-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { decl, I_, OK_FIELD, OK_T, opd, program, X } from "./policy-fixture.ts";
+import { sharedUses } from "./helpers/shared.ts";
+import { runShared, runStepInstance, runInstance, runStepInstruction, runEntry } from "./helpers/program-run.ts";
 
 describe("separate variations of one Relay success: publication, trust choice, revision, effective time, slot order", () => {
   const base = (o: { direct?: boolean; choice?: string; revision?: string; clock?: bigint | null; ba?: boolean } = {}): Inputs => {

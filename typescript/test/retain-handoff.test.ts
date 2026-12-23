@@ -316,13 +316,15 @@ import { fresh } from "./computed-fixture.ts";
 import { ENDPOINT20, INCOMING20, SOURCE8, a as A_W, dOf, f as F_W, lab as pointersLab, ROLES2, W } from "./shared-pointers-fixture.ts";
 import { PX } from "./pointers-fixture.ts";
 import { rec } from "./hand.ts";
-import { runCorrection, runShared } from "../src/internal/program.ts";
-import { correctionSourceUses, correctionSources, inspectCorrection } from "../src/internal/correct-api.ts";
-import { sharedUses, sharedEntries } from "../src/internal/shared-api.ts";
+
+import { sharedEntries } from "../src/internal/shared-api.ts";
 import { linkCount, linkEntry } from "../src/replay.ts";
 import { ONE, TWO } from "./helpers/snapshots.ts";
 import { PAIR15_T, PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";
 import { SH, SS, TH, TS } from "./helpers/rules.ts";
+import { correctionSourceUses, correctionSources, inspectCorrection } from "./helpers/correct.ts";
+import { sharedUses } from "./helpers/shared.ts";
+import { runCorrection, runShared } from "./helpers/program-run.ts";
 
 const selW = (n: string) => RX.field(RX.row, n);
 const T0_16 = RX.kase(selW(SH), RX.bool(true), "s", RX.kase(selW(TH), RX.bool(true), "t", RX.not(RX.bin("member", RX.field(RX.local("s"), "author"), selW(SS)))));

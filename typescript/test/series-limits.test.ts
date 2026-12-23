@@ -2,15 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationSiteItems } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
-import { runCorrection, runInstruction, runProgramContext } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { makeValue, type Value, type ValueType } from "../src/value.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { judgmentPair, type RuleJudgment } from "../src/internal/value/judgment.ts";
-import { judgmentSiteItems } from "../src/internal/value/rule-item.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
-import { correctionJudgment } from "../src/internal/correct-api.ts";
+
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
+
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { accordTable, PARAM_NAMES, storesOf } from "./accord-fixture.ts";
@@ -18,6 +16,9 @@ import { valueOf } from "./retain-fixture.ts";
 import { argsOf, itemsOf, SERIES, seriesRun } from "./series-fixture.ts";
 import { roleArgHexes, roleRun, ROLE_SERIES } from "./role-series-fixture.ts";
 import { pairLetters } from "./reasons-sides.ts";
+import { checkOperation, judgmentPair, judgmentSiteItems, runOperation } from "./helpers/value-runners.ts";
+import { correctionJudgment } from "./helpers/correct.ts";
+import { runCorrection, runInstruction, runProgramContext } from "./helpers/program-run.ts";
 
 const SERIES_GRAPH = graphOf(SERIES, []);
 const ROLE_GRAPH = graphOf(ROLE_SERIES, []);

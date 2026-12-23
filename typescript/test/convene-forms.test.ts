@@ -3,8 +3,7 @@ import { describe, test } from "node:test";
 import { calculationArgument, calculationArgumentItems, calculationInputs } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { checkProgram, resolveProgram, type ProgramRun } from "../src/program.ts";
-import { runArgumentItems } from "../src/internal/program.ts";
-import * as internalProgram from "../src/internal/program.ts";
+
 import * as replayModule from "../src/replay.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -18,6 +17,7 @@ import {
   ar, argsOf, CARD, convene, CONVENE, conveneRun, desk, DESK, EXAMPLE, keyList, keyListHex, keySet, keySetHex, sha, standaloneKeySetLiteral, TRAIL, tx,
 } from "./convene-fixture.ts";
 import { calculationSide, checkCallSite, identity, runSide, type Side } from "./convene-sides.ts";
+import { runArgumentItems } from "./helpers/program-run.ts";
 
 const exampleSides = () => {
   const p = conveneRun();
@@ -210,8 +210,7 @@ describe("one call argument in its caller", () => {
     }
   });
 
-  test("the calculation entry is exported publicly and the internal run entry stays available", () => {
-    assert.equal(typeof internalProgram.runArgumentItems, "function");
+  test("the calculation entry is exported publicly", () => {
     assert.equal(typeof replayModule.calculationArgumentItems, "function");
   });
 });

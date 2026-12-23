@@ -3,10 +3,10 @@
 // their checked Refs and every other user of the class, the response checker included, are untouched.
 
 import assert from "node:assert/strict";
-import { Encounters as Real, type Encounter } from "../src/internal/identity.ts";
+import { Encounters as Real } from "../src/internal/identity.ts";
 import { armed, hexOf, type Experiment } from "./symbolic-experiment.ts";
 
-export type { Encounter };
+export type Encounter = ReturnType<Real["encounter"]>;
 
 export class Encounters extends Real {
   readonly #run: Experiment;

@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
-import { sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
-import { contributorsAt, inspectStrict, strictValue } from "../src/internal/strict.ts";
+
+import { strictValue } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict } from "./helpers/strict.ts";
 import { setSize, type Value } from "../src/value.ts";
 import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { runCall, runChild, runInstance, runInstanceInstruction, runInstances, runOperand, runProgramContext, runProgramSlots, runSequence, type RunProgramResult } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { freshBudget } from "../src/internal/budget.ts";
-import { runContextIn } from "../src/internal/program.ts";
+
 import type { Limits } from "../src/limits.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { graphOf, ins, lazyValue, ran, refusal, sitesOf, value } from "./restrictions-helpers.ts";
@@ -19,6 +20,8 @@ import {
   VALUE_TABLE, withSigned, type Call, type Stores,
 } from "./threshold-fixture.ts";
 import { enc } from "./helpers/values.ts";
+import { sequenceStep, sequenceSteps } from "./helpers/sequence.ts";
+import { runCall, runChild, runInstance, runInstanceInstruction, runOperand, runProgramContext, runProgramSlots, runSequence, type RunProgramResult, runContextIn } from "./helpers/program-run.ts";
 
 type Edition = 1 | 2 | 3;
 const GRAPHS = {

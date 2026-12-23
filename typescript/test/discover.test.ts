@@ -6,16 +6,18 @@ import type { StrictAnswer } from "../src/coverage.ts";
 import type { Column } from "../src/internal/acquire.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
 import { checkProgram, type ProgramRun } from "../src/program.ts";
-import { runProgram, runShared, type RunProgramResult } from "../src/internal/program.ts";
+
 import { encodeRequest, isRequest } from "../src/coverage.ts";
 import { rowEvidence } from "../src/coverage.ts";
-import { sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryMisses, sharedDiscoveryVisit, sharedEntry, sharedEntryFields, sharedStep } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { ECHOES } from "./echoes-fixture.ts";
 import { ar, author, bs, clean, hex, M, m, mb, N, n, pointer, POINTER_T, qHex, rec, response, row, sha, tg, unhex } from "./hand.ts";
 import { calls, coords, GUARD, offer, offerFresh, plain, stipulated, store, type Call, type Coords, type Store } from "./helpers/columns.ts";
 import { dOf, HEAD, NEG_EMPTY, roleKey, rolesOf, RT } from "./helpers/standing.ts";
 import { bytesOf } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
+import { sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryMisses, sharedDiscoveryVisit, sharedEntry, sharedStep } from "./helpers/shared.ts";
+import { runProgram, runShared, type RunProgramResult } from "./helpers/program-run.ts";
 
 const checked = checkProgram(unhex(ECHOES));
 if (!checked.ok) throw new Error("ECHOES program must check");

@@ -8,15 +8,13 @@ import { Writer } from "./restricted.ts";
 import { freshBudget, type Limits } from "./budget.ts";
 import { hexOf } from "./octets.ts";
 
-export { Unimplemented } from "../limits.ts";
-
 export const COLLECTION = "pub.rhizomatic.object2p1";
 /** 17 §1: the largest member carried inline as data. */
 export const MAX_INLINE = 32_768;
 /** 17 §1: the largest member carried as a blob. */
 export const MAX_BLOB = 8_388_608;
 /** The largest binary record: an inline member of MAX_INLINE octets. */
-export const MAX_RECORD = 32_809;
+const MAX_RECORD = 32_809;
 export const MIME = "application/octet-stream";
 
 export type CarrierRefusal =

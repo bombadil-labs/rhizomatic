@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationContributors, calculationRead, calculationUse, calculationCorrection, calculationCorrections, calculationExists, calculationExistsRow, calculationPair } from "../src/replay.ts";
-import { correctionJudgment, inspectCorrection } from "../src/internal/correct-api.ts";
+
 import { ruleExists, ruleOperand, encodeValuePair, type Value } from "../src/value.ts";
-import { judgmentExists, judgmentExistsRow, judgmentSiteKind } from "../src/internal/value/judgment.ts";
+
 import { checkProgram, programInstruction } from "../src/program.ts";
-import { runCorrection, runExistsOperand, runInstruction, runOperand, runShared } from "../src/internal/program.ts";
+
 import { linkPosition } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordProof } from "../src/replay.ts";
-import { sharedEntry } from "../src/internal/shared-api.ts";
-import { contributorsAt, inspectStrict, strictDemand, strictMisses } from "../src/internal/strict.ts";
+
+import { contributorsAt, inspectStrict, strictDemand, strictMisses } from "./helpers/strict.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { evaluationHex, fileMembers, handoffFile, WITHDRAW, authenticationsHex, revisionsHex } from "./replay-fixture.ts";
 import { handRoot, retain, valueOf, EMPTY_RECORD } from "./retain-fixture.ts";
@@ -22,6 +22,10 @@ import {
   a, ar, argHexes, b, bs, claimOfItems, grantsHex, GRANT_ROWS, hex, itemsOf, J, K, model, n, PARAM_NAMES, PERMIT, PERMIT_OCTETS, PERMIT_PIN,
   permitInputs, refsHex, sha, sized, tx, unhex, verifyOn, type Items6, type PermitRun,
 } from "./grants-fixture.ts";
+import { judgmentExists, judgmentExistsRow, judgmentSiteKind } from "./helpers/value-runners.ts";
+import { correctionJudgment, inspectCorrection } from "./helpers/correct.ts";
+import { sharedEntry } from "./helpers/shared.ts";
+import { runCorrection, runExistsOperand, runInstruction, runOperand, runShared } from "./helpers/program-run.ts";
 
 const PUBLISHED = {
   answer: [60, "d49ca0ad5d81ac3a5d4f8e89dff6cc8419fc37dc3f1a2c5f908659507cef37c6"],

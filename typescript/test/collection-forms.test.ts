@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { inspectItems, inspectValue, makeValue, Value, type ValueInput } from "../src/value.ts";
-import { checkExpression, expressionType } from "../src/internal/value/expression.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { lit, row, type X } from "./helpers/expressions.ts";
 import { bool, list, num, option, record, set, text, tuple, type Ty } from "./helpers/types.ts";
+import { checkExpression, expressionType, checkOperation, runExpression, runOperation } from "./helpers/value-runners.ts";
 
 const B = (value: boolean) => ({ kind: "bool", value }) as const;
 const N = (n: bigint | number, d: bigint | number = 1n) => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) }) as const;

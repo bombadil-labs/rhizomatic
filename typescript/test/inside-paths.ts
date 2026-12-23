@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { basisRequest } from "../src/replay.ts";
 import { calculationDiscovery, calculationDiscoveryContributors, calculationInstruction, calculationPartsExposed, calculationPartsTarget, calculationPartsUse, calculationPartsVisit, type BasisCalculation } from "../src/replay.ts";
-import { runDiscovery, runInstanceInstruction, runShared } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { linkPosition, type BasisLinks } from "../src/replay.ts";
-import { sharedDiscoveryContributors, sharedEntryFields, sharedPartsDemand, sharedPartsExposed, sharedPartsTarget, sharedPartsVisit, sharedStep } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import type { OperationRun } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { basisItem } from "./question-fixture.ts";
@@ -13,6 +13,8 @@ import { REF_KEY_T, refKey } from "./hand.ts";
 import { pairHex, payloadOf, refRows } from "./echoes-paths.ts";
 import { RT } from "./inside-fixture.ts";
 import { citingOf } from "./helpers/claims.ts";
+import { sharedDiscoveryContributors, sharedPartsDemand, sharedPartsExposed, sharedPartsTarget, sharedPartsVisit, sharedStep } from "./helpers/shared.ts";
+import { runDiscovery, runInstanceInstruction, runShared } from "./helpers/program-run.ts";
 
 /** The tagged target of a visit's Ref and an optional position. */
 const targetOf = (ref: string, at: bigint | null) => (at === null ? tg.ref(ref) : tg.occ(ref, at));

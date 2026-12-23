@@ -4,14 +4,14 @@ import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { compareValues, decodeValuePair, encodeValuePair, inspectValue, makeValue, Value } from "../src/value.ts";
 import { CheckedExpression, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
-import { checkExpression, expressionType } from "../src/internal/value/expression.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
+
 import { hex, unhex } from "./hand.ts";
 import {
   bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, param, PREFIX, rec, row, run, someOf, type X,
 } from "./helpers/expressions.ts";
 import { B, bool, list, N, none, num, option, record, set, some, T, target, text, tuple, type Ty } from "./helpers/types.ts";
 import { same } from "./helpers/values.ts";
+import { checkExpression, expressionType, runExpression } from "./helpers/value-runners.ts";
 
 const SCALAR_KINDS = ["bool", "number", "text", "bytes", "time", "entity", "ref", "key", "external", "occurrence"] as const;
 const scalarType = (code: number): Ty => ({ kind: SCALAR_KINDS[code]! });

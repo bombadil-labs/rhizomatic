@@ -12,17 +12,14 @@ type SessionStep =
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
 
 export function beginSequence(
-  at: bigint | null,
-  columns: readonly unknown[],
   count: number,
   widths: number,
   answering: ReadonlySet<number>,
   reserved: number,
-  label: ((ref: Uint8Array) => Uint8Array) | null,
   budget: Budget,
-  checked: CheckedColumns | null = null,
+  checked: CheckedColumns,
 ) {
-  const { names, stepper } = startSequence(at, columns, count, widths, answering, reserved, label, budget, checked);
+  const { names, stepper } = startSequence(count, widths, answering, reserved, budget, checked);
   const sealStep = stepSealer();
   const steps: SealedStep[] = [];
   return {
@@ -40,7 +37,7 @@ export function beginSequence(
       return { ok: true, step };
     },
     seal(): Sequence {
-      if (label !== null || steps.length !== count) throw new Error("only a complete nonsymbolic run seals");
+      if (steps.length !== count) throw new Error("only a complete run seals");
       return sealSequence(Object.freeze({ entries: stepper.entries, steps: Object.freeze(steps) }));
     },
   };

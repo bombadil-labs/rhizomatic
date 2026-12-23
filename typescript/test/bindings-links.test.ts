@@ -6,8 +6,8 @@ import { inputsBasis, inputsComponent, inputsEntry, inputsGraph, inputsInstance,
 import { invocationPublication, invocationRestriction, invocationRestrictions } from "../src/program.ts";
 import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
 import { graphProgram, programPin, runCandidate, runResults, type ProgramRun } from "../src/program.ts";
-import { runBinding, runCall, runComponent, runDeclared, runDeclaredAt, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runInstances, runRestriction, runRestrictions } from "../src/internal/program.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { runInstances } from "../src/internal/program.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import type { OperationRun, Value } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { rootItem } from "./question-fixture.ts";
@@ -19,6 +19,7 @@ import {
   basisOf, claimBy, FALSE_PAYLOAD, hex, LEVELS, relayInputs, relayItems, rootOf, runAt, SCOPES, SELECTIONS, sha, TRUE_PAYLOAD, verifyRelay, windowInputs,
   WINDOW_TABLE, withBasis, type RelayRow, type Scope, type Selection,
 } from "./bindings-fixture.ts";
+import { runBinding, runCall, runComponent, runDeclared, runDeclaredAt, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runRestriction, runRestrictions } from "./helpers/program-run.ts";
 
 /** The payload of one row or of a relation, from its standalone encoding. */
 const payload = (v: Value) => arrayItems(enc(v))[4]!;

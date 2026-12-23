@@ -1,7 +1,7 @@
 // Parameter binding and row expression evaluation: spec/alg2/07-relations.md §1.
 
 import { width } from "../assertion.ts";
-import { Budget, freshBudget, type Limits } from "../budget.ts";
+import { Budget } from "../budget.ts";
 import {
   type Byt, construct, type Int, NONE, type Num, type Occ, open, type P, payloadNodes, sized,
   type Some, type Tgt, type Ty, type Value,
@@ -16,15 +16,6 @@ import {
   X_PARAM, X_PREFIX, X_RECORD, X_ROW, X_RULE_SITE, X_SET, X_SOME, X_SUB,
 } from "./plan.ts";
 import { OCTET_NUMBERS, type RunExpressionResult } from "./expression.ts";
-
-export function runExpression(
-  expression: CheckedExpression,
-  row: Value | undefined,
-  bindings: readonly Binding[],
-  limits?: Limits,
-): RunExpressionResult {
-  return runProgramExpression(expression, row, bindings, freshBudget(limits));
-}
 
 export function runProgramExpression(
   expression: CheckedExpression,

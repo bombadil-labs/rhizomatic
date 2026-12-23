@@ -3,12 +3,9 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/replay.ts";
 import { checkProgram, resolveProgram } from "../src/program.ts";
-import { runArgumentItems, runInstruction } from "../src/internal/program.ts";
+
 import { encodeValuePair, inspectItems, inspectValue, makeValue, type Value } from "../src/value.ts";
-import { checkExpression, expressionType } from "../src/internal/value/expression.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
@@ -24,6 +21,8 @@ import { invalidExpression, lit } from "./helpers/expressions.ts";
 import { both } from "./helpers/programs.ts";
 import { bool, list, num, record, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { checkExpression, expressionType, checkOperation, runExpression, runOperation } from "./helpers/value-runners.ts";
+import { runArgumentItems, runInstruction } from "./helpers/program-run.ts";
 
 const bytes: Ty = { kind: "bytes" };
 const B = (media: string, contents: Uint8Array | number[]): Target => ({ kind: "bytes", media, contents: Uint8Array.from(contents) });

@@ -1,7 +1,7 @@
 // Sealed plan, graph and run state: spec/alg2/09-programs.md and 11-program-bytes.md.
 
 import type { IndexName } from "../request.ts";
-import type { Sequence } from "../sequence-api.ts";
+import type { Sequence } from "../sequence.ts";
 import type { StrictRead } from "../strict.ts";
 import type { CheckedRule, MatchMode, OperationRun, ParameterKind, SummaryRun, Value, ValuesRun, ValueType } from "../../value.ts";
 import type { CheckedExpression, CheckedOperation, CheckedSummary, CheckedValues } from "../value/plan.ts";
@@ -282,9 +282,9 @@ export interface RunState {
   readonly names: readonly string[];
   /** Each distinct entry by number: its global column and every (step, demand) use in order. */
   readonly entries: readonly { readonly column: number; readonly uses: readonly (readonly [step: number, demand: number])[] }[];
-  /** A context run's declared instances, decisions, column metadata and restrictions; null otherwise. */
-  readonly context: ContextState | null;
-  readonly observed: ObservedState | null;
+  /** The run's declared instances, decisions, column metadata and restrictions. */
+  readonly context: ContextState;
+  readonly observed: ObservedState;
 }
 
 /** The local record of an observed run. Its execution decision is the first decision of its context. */
@@ -346,7 +346,7 @@ export interface DeclaredState {
 }
 
 /** The binding context of a successful context run, for inspection. */
-export interface ContextState {
+interface ContextState {
   readonly declared: readonly DeclaredState[];
   /** The declared record of each executed instance. */
   readonly records: readonly number[];

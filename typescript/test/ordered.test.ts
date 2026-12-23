@@ -3,12 +3,13 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { compareValues, SummaryRun, type Value } from "../src/value.ts";
-import { checkSummary, runSummary, summaryType } from "../src/internal/value/summary.ts";
+
 import { type Binding, type CheckedSummary, type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { row, type X } from "./helpers/expressions.ts";
 import { checkedSummary } from "./helpers/operations.ts";
 import { B, bool, list, none, num, option, record, set, some, T, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { checkSummary, runSummary, summaryType } from "./helpers/value-runners.ts";
 
 const N = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
 const field = (e: unknown, s: string | number): X => ["field", e, s];

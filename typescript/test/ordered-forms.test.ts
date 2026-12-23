@@ -9,7 +9,7 @@ import {
   preferRun, enc, orderOf, row, sha, tx, unhex, X,
 } from "./prefer-fixture.ts";
 import { runCandidate } from "../src/program.ts";
-import { runInstruction } from "../src/internal/program.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 const check = (h: string) => refusal(checkProgram(unhex(h)) as never);
 const AT0 = `invalid-program [["instructions",0]]`;

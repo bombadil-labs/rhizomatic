@@ -4,7 +4,7 @@ import { basisBytes as basisBytesOf, basisRequests } from "../src/replay.ts";
 import { calculateBasis, calculationArgument, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
 import { inputsBasis, inputsInstance, inputsInstances } from "../src/replay.ts";
 import { linkEntry } from "../src/replay.ts";
-import { runCall, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runStepInstance, runStepInstruction } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { selectionGraph } from "../src/program.ts";
 import {
@@ -24,6 +24,7 @@ import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, ruleOf, RX, TEST0, TEST1 } f
 import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./calculation-fixture.ts";
 import { pairHex } from "./helpers/claims.ts";
 import { TRUE_ROW } from "./invocation-fixture.ts";
+import { runCall, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runStepInstance, runStepInstruction } from "./helpers/program-run.ts";
 
 function againstRun(c: BasisCalculation, run: ProgramRun, links: Parameters<typeof linkEntry>[0]): void {
   const inputs = calculationInputs(c);

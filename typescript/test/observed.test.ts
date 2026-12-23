@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 import { encodeValue, makeValue, type Value } from "../src/value.ts";
 import { checkProgram, runCandidate, runObserved, runProgramObserved, runResults, type ContextColumn, type Decision, type ObservedResult, type ProgramGraph, type ProgramPlan } from "../src/program.ts";
-import { runCall, runDecision, runDecisions, runInstanceInstruction, runProgramContext } from "../src/internal/program.ts";
+
 import { freshBudget } from "../src/internal/budget.ts";
 import { runObservedIn } from "../src/internal/program.ts";
 import { compareObservations, isObservation, Observation, observationField, observationFields, observationForm, observationLabels, observationRefusal, projectObservation } from "../src/result.ts";
@@ -17,6 +17,7 @@ import {
 import { planOf } from "./helpers/programs.ts";
 import { enc } from "./helpers/values.ts";
 import { catalog } from "./result-fixture.ts";
+import { runCall, runDecision, runDecisions, runInstanceInstruction, runProgramContext } from "./helpers/program-run.ts";
 
 const site = (r: ObservedResult) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
 const ROOT = "invalid-binding []";
@@ -658,11 +659,6 @@ describe("host inputs and the execution decision", () => {
     const d = seen[0]!;
     assert.ok(Object.isFrozen(d) && Object.isFrozen(d.path) && Object.isFrozen(d.selection));
     assert.ok(d.kind === "execution" && Object.isFrozen(d.candidates));
-    // The older context entry asks without them.
-    const old: Decision[] = [];
-    runProgramContext(TWIN_PLAN, args(), ["keep"], null, [], [], [], (x2) => (old.push(x2), true));
-    assert.deepEqual(old, [{ kind: "execution", path: [], pin: sha(TWIN), selection: ["keep"] }]);
-    assert.ok(!("level" in old[0]!) && !("candidates" in old[0]!));
   });
   test("execution first: a denial wins over a bad designation and walks nothing; designations precede parameter faults", () => {
     const seen: Decision[] = [];
@@ -694,6 +690,7 @@ describe("host inputs and the execution decision", () => {
     for (const level of ["basis", "replay"]) assert.throws(() => run([], level), Unimplemented, level);
     // A malformed list wins over a known stop: the list is read with the selection, then the level.
     assert.throws(() => run([1], "basis"), TypeError);
+    assert.throws(() => runObservedIn(TWIN_PLAN, args(), ["keep"], [], "answer", null, {} as never, [], [], decide), TypeError);
     assert.equal(asked, 0);
   });
   test("128 designations fit and fault as repeats at the root; lowered steps throws ExecutionLimit before any entry is read", () => {
@@ -750,10 +747,6 @@ describe("handles, positions and copies", () => {
     }
     assert.ok(isObservation(r.observation) && !isObservation(imitation));
     assert.throws(() => new (Observation as unknown as new (...a: unknown[]) => unknown)(Symbol("observation"), {}), TypeError);
-    const old = runProgramContext(TWIN_PLAN, twinArgs(true, ONE_ROW), ["keep"], null, [], [], [], () => true);
-    assert.ok(old.ok);
-    assert.throws(() => runObserved(old.run), TypeError);
-    assert.throws(() => runCandidate(old.run, 0), TypeError);
     // The level of a comparison is checked like the run's.
     assert.throws(() => compareObservations(r.observation, r.observation, "basis" as never), Unimplemented);
     assert.throws(() => compareObservations(r.observation, r.observation, "replay" as never), Unimplemented);

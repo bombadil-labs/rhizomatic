@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationDiscovery, calculationDiscoveryContributors, calculationUses } from "../src/replay.ts";
 import { resolveProgram, type ProgramRun } from "../src/program.ts";
-import { runDiscovery, runInstruction, runShared } from "../src/internal/program.ts";
-import { sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntryFields } from "../src/internal/shared-api.ts";
+
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
@@ -19,6 +19,8 @@ import {
 } from "./echoes-fixture.ts";
 import { calculationPositions, pairHex, runPositions } from "./echoes-paths.ts";
 import { closure, standalone } from "./helpers/programs.ts";
+import { sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses } from "./helpers/shared.ts";
+import { runDiscovery, runInstruction, runShared } from "./helpers/program-run.ts";
 
 const GRAPH = graphOf(ECHOES, []);
 const ok = (p: ReturnType<typeof echoRun>) => {

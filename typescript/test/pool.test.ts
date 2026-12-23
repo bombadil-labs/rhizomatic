@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import type { OperationRun } from "../src/value.ts";
@@ -17,6 +17,7 @@ import {
   SITES_T, verifyPool, WEST_TWICE, type PoolModel, type PoolRun,
 } from "./pool-fixture.ts";
 import { pairHex, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 /** §42's example at (11,22): [octets, SHA-256]. */
 const EXAMPLE = {

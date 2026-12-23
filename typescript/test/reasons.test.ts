@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationCorrelate, calculationCorrelateRow, calculationDecision, calculationExists, calculationHits, calculationIncomingUse, calculationMember, calculationPair, calculationSiteItems, calculationSourceRow, calculationSourceUse, calculationTestItems, type BasisCalculation } from "../src/replay.ts";
-import { correctionJudgment } from "../src/internal/correct-api.ts";
-import { runCorrection, runCorrelateOperand, runExistsOperand } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
-import { judgmentCorrelateRow, judgmentPair, judgmentSiteKind, judgmentSource, judgmentTest, type RuleJudgment } from "../src/internal/value/judgment.ts";
-import { judgmentSiteItems, judgmentTestItems } from "../src/internal/value/rule-item.ts";
-import { sourcePointer } from "../src/internal/value/source.ts";
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
+
 import { calculated, concatenation, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, textOf } from "./retain-fixture.ts";
@@ -20,6 +18,9 @@ import {
 import { C_FORM, EDITED, OTHER_ARM, PINS, POSITIONS, positionsModel, REASONS, REASONS_FILE, reasonsModel, TARGET_OK, SIGNER_OK, type ReasonsRun } from "./reasons-fixture.ts";
 import { calculationRuleSide, checkSide, enc, inModelOrder, opened, pairLetters, runRuleSide } from "./reasons-sides.ts";
 import { createHash } from "node:crypto";
+import { judgmentCorrelateRow, judgmentPair, judgmentSiteKind, judgmentSource, judgmentTest, judgmentSiteItems, judgmentTestItems, sourcePointer } from "./helpers/value-runners.ts";
+import { correctionJudgment } from "./helpers/correct.ts";
+import { runCorrection, runCorrelateOperand, runExistsOperand } from "./helpers/program-run.ts";
 
 const ACCORD_USES = {
   answer: [95, "606d8be447566038f422f938fd547cae50c92a71852893dd47586abf46281c93"],

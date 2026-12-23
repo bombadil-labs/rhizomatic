@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ar, rec, REF_KEY_T, refKey, qHex, tx } from "./hand.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { sequenceSteps } from "../src/internal/sequence-api.ts";
+
 import { checkProgram, runResults, type Assignment, type ContextColumn, type Decision, type ProgramRun, type Restriction } from "../src/program.ts";
-import { runBinding, runCall, runChild, runColumns, runComponent, runDecision, runDecisions, runDeclared, runDeclaredAt, runDeclaredChild, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runRestriction, runRestrictions, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepPosition, runStepSlot } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { freshBudget } from "../src/internal/budget.ts";
-import { runContextIn, runSymbolicContext } from "../src/internal/program.ts";
 import type { Limits } from "../src/limits.ts";
 import { listed } from "./computed-fixture.ts";
 import {
@@ -24,6 +23,8 @@ import {
   answered, ARGS, BIND, BOTH, enc, entriesOf, go, graphOf, ins, lazyValue, missesOf, oracle, ORACLE, out, permitAll, ran, refusal, RESTRICT,
   ROOT, routeColumn, sitesOf, slotAt, slotsOf, value, WINDOW_GRAPH, type Scope,
 } from "./restrictions-helpers.ts";
+import { sequenceSteps } from "./helpers/sequence.ts";
+import { runBinding, runCall, runChild, runColumns, runComponent, runDecision, runDecisions, runDeclared, runDeclaredAt, runDeclaredChild, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runProgramContext, runProgramSlots, runRestriction, runRestrictions, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepPosition, runStepSlot, runContextIn } from "./helpers/program-run.ts";
 
 const REPORT = standalone("06", bs(o1));
 const G1 = gValue(sha(LAB_FILE("roster-1.cbor")), "01", [K]);
@@ -117,7 +118,7 @@ describe("programs §3 in a context: argument disclosures", () => {
     const g = graphOf(caller, [NONE]);
     const o = permitAll();
     const run = ran(runProgramContext(g, ARGS(), ["q"], null, [], [], [], o.decide));
-    assert.deepEqual(o.seen, [{ kind: "execution", path: [], pin: sha(caller), selection: ["q"] }, { kind: "argument", path: [], ordinal: 0 }]);
+    assert.deepEqual(o.seen, [{ kind: "execution", path: [], pin: sha(caller), selection: ["q"], level: "answer", candidates: [] }, { kind: "argument", path: [], ordinal: 0 }]);
     assert.deepEqual([runDeclaredInstances(run), runInstances(run), runDeclared(run, 1).executed], [2, 1, null]);
     assert.equal(refusal(runProgramContext(g, ARGS(), ["q"], null, [], [], [], denying(["argument", [], 0]).decide)), `invalid-binding ${ins(0)}`);
   });
@@ -579,13 +580,10 @@ describe("ownership", () => {
     assert.equal(hex(runComponent(r, 0, 0, 0).trust.authority), "54");
   });
 
-  test("forged handles throw TypeError; a run without a context has no declared instances", () => {
+  test("forged handles throw TypeError", () => {
     const cols = tableOf(five(), []);
     assert.throws(() => runProgramContext({} as never, ARGS(), BOTH, null, cols, BIND, RESTRICT, permitAll().decide), TypeError);
     for (const f of [runDecisions, runDeclaredInstances, runRestrictions] as ((r: ProgramRun) => number)[]) assert.throws(() => f({} as ProgramRun), TypeError);
-    const plain = ran(runProgramSlots(WINDOW_GRAPH(), ARGS(), ["original"], null, cols, BIND));
-    for (const f of [runDecisions, runDeclaredInstances, runRestrictions] as ((r: ProgramRun) => number)[]) assert.throws(() => f(plain), TypeError);
-    assert.throws(() => runBinding(plain, 0, 0), TypeError);
   });
 
   test("invalid inspection positions throw RangeError", () => {
@@ -687,13 +685,6 @@ describe("ownership", () => {
     void missesOf(r);
     void slotsOf(r);
   });
-
-  test("a symbolic run through the context entry returns an outcome and never a handle", () => {
-    const cols = tableOf(five(), []);
-    assert.deepEqual(runSymbolicContext(WINDOW_GRAPH(), ARGS(), BOTH, null, cols, BIND, RESTRICT, permitAll().decide, (ref) => ref), { ok: true });
-    assert.deepEqual(runSymbolicContext(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, () => false, (ref) => ref),
-      { ok: false, reason: "invalid-binding", site: [] });
-  });
 });
 
 const lim = (o: { limits?: Limits; restrictions?: unknown; cols?: ContextColumn[]; log?: Call[];
@@ -785,7 +776,7 @@ describe("the root and the declared tree", () => {
     // The execution decision comes first and covers the selection as supplied, even an invalid one.
     const o = permitAll();
     assert.equal(refusal(go({ args: noArgs, labels: ["nothing"], decide: o.decide })), root);
-    assert.deepEqual(o.seen, [{ kind: "execution", path: [], pin: sha(WINDOW), selection: ["nothing"] }]);
+    assert.deepEqual(o.seen, [{ kind: "execution", path: [], pin: sha(WINDOW), selection: ["nothing"], level: "answer", candidates: [] }]);
     for (const variation of [
       { decide: () => false }, { clock: "missing" as const }, { restrictions: [...RESTRICT, [[], 0, [[0]]] as Restriction] }, { labels: [] },
       { labels: ["original", "original"] }, { bind: [...BIND, ["archive", [0]]] as Assignment[] }, { args: [["q", value(Q_BN)], ["extra", value(Q_BN)]] as [string, ReturnType<typeof value>][] },

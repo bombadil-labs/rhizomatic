@@ -5,15 +5,16 @@ import { calculationContributors, calculationInstruction, calculationRead, calcu
 import { runCalls } from "../src/program.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { runInstruction, runShared } from "../src/internal/program.ts";
+
 import { type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { inspectResponse, rowEvidence } from "../src/coverage.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof, type ReplayRecord } from "../src/replay.ts";
-import { sharedEntries, sharedUseCount } from "../src/internal/shared-api.ts";
-import { contributorsAt, inspectStrict, strictDemand, strictValue } from "../src/internal/strict.ts";
+import { sharedEntries } from "../src/internal/shared-api.ts";
+import { strictValue } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict, strictDemand } from "./helpers/strict.ts";
 import type { OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { answerOf, bindOf, KEYS, REFS } from "./connect-fixture.ts";
@@ -30,6 +31,8 @@ import {
   CBOR, EVIDENCE, EVIDENCE_T, evidenceHex, evidenceRowP, numP, PROOF_E, PROOF_S, PUBLISHED, sha, UNPACK, UNPACK_BYTES, UNPACK_FILE, UNPACK_PIN, unpackInputs,
 } from "./unpack-fixture.ts";
 import { pairHex, payloadOf } from "./helpers/claims.ts";
+import { sharedUseCount } from "./helpers/shared.ts";
+import { runInstruction, runShared } from "./helpers/program-run.ts";
 
 const sized = (h: string) => [h.length / 2, sha(h)] as const;
 let graph: ProgramGraph | undefined;

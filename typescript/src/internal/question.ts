@@ -65,11 +65,11 @@ export function questionRequest(x: ReplayQuestion, p: number): {
   return { revision: s.requestRevisions[k]!, column: s.requestColumns[k]!, question: s.questions[k]! };
 }
 
-export type MatchQuestionResult =
+type MatchQuestionResult =
   | { readonly ok: true; readonly description: ReplayQuestion }
   | { readonly ok: false };
 
-export const NEGATIVE: MatchQuestionResult = Object.freeze({ ok: false });
+const NEGATIVE: MatchQuestionResult = Object.freeze({ ok: false });
 
 /** What the checks before binding established, for the driver alone. */
 interface Begun {

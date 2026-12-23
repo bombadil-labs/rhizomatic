@@ -49,7 +49,7 @@ const sealedDescription = Symbol("listed coverage");
 let constructDescription: (state: DescriptionState) => ListedCoverage;
 let openDescription: (x: unknown) => DescriptionState | null;
 
-export class ListedCoverage {
+class ListedCoverage {
   readonly #state: DescriptionState;
   private constructor(token: typeof sealedDescription, state: DescriptionState) {
     if (token !== sealedDescription) throw new TypeError("only a passing check describes listed coverage");
@@ -78,11 +78,11 @@ export function listedEvidence(x: unknown): ListedEvidence {
   return descriptionOf(x);
 }
 
-export type ListedResult =
+type ListedResult =
   | { readonly ok: true; readonly description: ListedCoverage }
   | { readonly ok: false };
 
-export const NEGATIVE: ListedResult = Object.freeze({ ok: false });
+const NEGATIVE: ListedResult = Object.freeze({ ok: false });
 
 export type Roster = (column: number, question: Request) => readonly RosterEntry[] | null;
 /** A free function of one copied Ref: candidate body views, or null for absence. */

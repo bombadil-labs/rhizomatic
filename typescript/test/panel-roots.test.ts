@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction } from "../src/replay.ts";
-import { runChild, runInstanceInstruction, runInstruction } from "../src/internal/program.ts";
+
 import { runResults } from "../src/program.ts";
 import { inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer, inspectValues, ItemInspection, makeValue, type OperationRun, type SummaryRun, type Value } from "../src/value.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { checkSummary, runSummary } from "../src/internal/value/summary.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { recordField } from "../src/internal/value/row-match.ts";
 import { calculated } from "./calculation-fixture.ts";
@@ -21,6 +19,8 @@ import {
   A_, ar, argsOf, B_, BOARD_ROW, calcSites, ctor, execSites, num, panel, panelRun, REDUCERS, sha, tx, verifyPanel, type Reducer,
 } from "./panel-fixture.ts";
 import { text, type Ty } from "./helpers/types.ts";
+import { checkOperation, checkSummary, runSummary, runOperation } from "./helpers/value-runners.ts";
+import { runChild, runInstanceInstruction, runInstruction } from "./helpers/program-run.ts";
 
 const T = (s: string) => ({ kind: "text", value: s });
 const rel = (...fields: [string, Ty][]): Ty => ({ kind: "set", of: { kind: "record", fields } });

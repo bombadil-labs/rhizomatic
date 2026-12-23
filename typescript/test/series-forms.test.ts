@@ -3,14 +3,10 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/replay.ts";
 import { checkProgram, resolveProgram, runCandidate } from "../src/program.ts";
-import { runArgumentItems, runInstruction } from "../src/internal/program.ts";
+
 import { encodeValuePair, inspectOrder, inspectPredicate, makeValue, rulePair, type Value } from "../src/value.ts";
-import { bindRule, checkRule } from "../src/internal/value/rule.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { checkSummary, runSummary } from "../src/internal/value/summary.ts";
-import { inspectJudgment, judgeRule } from "../src/internal/value/judgment.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
+import { checkRule } from "../src/internal/value/rule.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port, table } from "./calls-fixture.ts";
@@ -372,6 +368,8 @@ import { BOARD, COLLECT, COUNT, FIRST, itemsOf as preferItems, LIST, O_TERMS, or
 import { invalidExpression, lit } from "./helpers/expressions.ts";
 import { bool, num, record, set, T, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { bindRule, checkExpression, checkOperation, checkSummary, runSummary, inspectJudgment, judgeRule, runExpression } from "./helpers/value-runners.ts";
+import { runArgumentItems, runInstruction } from "./helpers/program-run.ts";
 
 describe("demand: no rows, a skipped arm and a sparse root", () => {
   const argsEntries = (basis: string) => arrayItems(arrayItems(basis)[6]!);

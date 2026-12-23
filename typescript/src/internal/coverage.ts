@@ -234,7 +234,7 @@ export interface Encountered {
   readonly bytes: Uint8Array;
 }
 
-export type Outcome = (
+type Outcome = (
   | { readonly kind: "decided"; readonly state: State }
   | { readonly kind: "identity-conflict" }
   | { readonly kind: "incomplete" }

@@ -3,16 +3,16 @@ import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { CheckedRule, encodeValue, inspectRule, rulePair, ruleTest, Value, type RuleDisposition } from "../src/value.ts";
-import { bindRule, BoundRule, checkRule, ruleParameter } from "../src/internal/value/rule.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { inspectJudgment, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentTest, RuleJudgment } from "../src/internal/value/judgment.ts";
+import { BoundRule, checkRule } from "../src/internal/value/rule.ts";
+
+import { RuleJudgment } from "../src/internal/value/judgment.ts";
 import { type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { ar, bs, int, opt, rec, sha, tg, tx } from "./hand.ts";
 import { caseOf, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
 import { bindTo, invalidRule, rulePlan } from "./helpers/rules.ts";
 import { bool, none, num, option, record, ref, set, some, T, target, text } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
+import { bindRule, ruleParameter, checkExpression, checkOperation, inspectJudgment, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentTest } from "./helpers/value-runners.ts";
 
 const pairTy = record(["source", ref], ["target", ref]);
 const pointerTy = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);

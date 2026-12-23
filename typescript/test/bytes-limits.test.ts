@@ -1,21 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationDecision, calculationInstruction, calculationPair, calculationTestItems } from "../src/replay.ts";
-import { correctionJudgment } from "../src/internal/correct-api.ts";
+
 import { freshBudget } from "../src/internal/budget.ts";
 import { startSourceRule } from "../src/internal/value/rule-session.ts";
 import type { Limits } from "../src/limits.ts";
-import { runCorrection, runInstanceInstruction, runInstruction, runProgramContext, runShared } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { inspectItems, inspectPredicate, makeValue, type OperationRun, type Value } from "../src/value.ts";
-import { bindRule, checkRule } from "../src/internal/value/rule.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { inspectJudgment, judgmentPair } from "../src/internal/value/judgment.ts";
-import { judgmentTestItems } from "../src/internal/value/rule-item.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+import { checkRule } from "../src/internal/value/rule.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import {
   a, accordTable, ACCORD_FORM, argHexes, correctOf, f, OUTPUTS as ACCORD_OUTPUTS, PARAM_NAMES, PARAMS as ACCORD_PARAMS, ruleOf, slotOf, storesOf,
@@ -32,6 +27,9 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { UNPACK, unpackInputs } from "./unpack-fixture.ts";
+import { bindRule, checkExpression, checkOperation, inspectJudgment, judgmentPair, judgmentTestItems, runExpression, runOperation } from "./helpers/value-runners.ts";
+import { correctionJudgment } from "./helpers/correct.ts";
+import { runCorrection, runInstanceInstruction, runInstruction, runProgramContext, runShared } from "./helpers/program-run.ts";
 
 const fits = (r: { ok: boolean }) => assert.ok(r.ok, `fits: ${refusal(r as never)}`);
 const EMPTY_LIST = X.literal(ar("0c", "01"), ar());

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type CallTrace } from "../src/program.ts";
 import { calculationInstruction } from "../src/replay.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { runCall, runInstances } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { rootBindingBytes } from "../src/program.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -19,6 +19,7 @@ import {
 } from "./convene-fixture.ts";
 import { calculationSide, plansOf, positionsOf, runSide, type Plans } from "./convene-sides.ts";
 import { checkConcatenations, invocationAt } from "./helpers/claims.ts";
+import { runCall } from "./helpers/program-run.ts";
 
 const ITEMS = {
   answer: [206, "cc5db56f3e00e3aff310206b5049ea54302b7c75f5681d0e615f9c930fe56d00"],

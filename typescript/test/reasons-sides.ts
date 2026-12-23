@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import { calculationCorrection, calculationCorrelate, calculationCorrelatePointer, calculationDecision, calculationExists, calculationMember, calculationPair, calculationSite, calculationSiteItems, calculationSourceRow, calculationTestItems, type BasisCalculation } from "../src/replay.ts";
-import { correctionJudgment, correctionSource } from "../src/internal/correct-api.ts";
-import { runCorrection } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { setElement, type ItemInspection, type RuleRoot, type SiteKind, type Value } from "../src/value.ts";
-import { inspectJudgment, judgmentCorrelate, judgmentCorrelatePointer, judgmentEntry, judgmentExists, judgmentPair, judgmentSiteKind, judgmentSource, type RuleJudgment } from "../src/internal/value/judgment.ts";
-import { judgmentSiteItems, judgmentTestItems } from "../src/internal/value/rule-item.ts";
-import { sourcePointer } from "../src/internal/value/source.ts";
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
+
 import { arrayItems } from "./retain-fixture.ts";
 import { HEAD } from "./rows-fixture.ts";
 import { ar, bs, clean, REF } from "./accord-fixture.ts";
 import { boolSet, type PairModel } from "./reasons-fixture.ts";
 import { LETTERS, OPT_REF, type Letter } from "./helpers/claims.ts";
 import { enc } from "./helpers/values.ts";
+import { inspectJudgment, judgmentCorrelate, judgmentCorrelatePointer, judgmentEntry, judgmentExists, judgmentPair, judgmentSiteKind, judgmentSource, judgmentSiteItems, judgmentTestItems, sourcePointer } from "./helpers/value-runners.ts";
+import { correctionJudgment, correctionSource } from "./helpers/correct.ts";
+import { runCorrection } from "./helpers/program-run.ts";
 
 /** The letter of a Ref payload item bs(ref). */
 const letterOfItem = (item: string): Letter => {

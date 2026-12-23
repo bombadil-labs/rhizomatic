@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { decodeInvocation, identityDigest } from "../src/program.ts";
 import { encodeObservation, resultBytes, projectResult } from "../src/result.ts";
 import { observationForm } from "../src/result.ts";
-import { runCall, runDecision, runDecisions, runInstance, runInstances } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { runObserved, runResults } from "../src/program.ts";
 import { compareRoot, rootBindingBytes, rootBindingDigest } from "../src/program.ts";
 import { compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot, type RunCallsResult } from "../src/program.ts";
@@ -15,6 +15,7 @@ import {
 import { callHex, rootHex, type RootSpec } from "./invocation-fixture.ts";
 import { answerItem, candidatesItem, field, measure, refusalItem } from "./result-fixture.ts";
 import { qValue } from "./policy-fixture.ts";
+import { runCall, runDecision, runDecisions, runInstance } from "./helpers/program-run.ts";
 
 const PUBLISHED: [string, string, number, string][] = [
   ["Assertion of x", hex(XB), 86, "5b5e06856d72930334cb15cb350769c43eceb1fbd0caf3cedae6b3e13c790ddc"],

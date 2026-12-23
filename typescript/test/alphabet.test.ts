@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { makeValue, type OperationRun, type Value } from "../src/value.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
+
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
@@ -18,6 +17,8 @@ import {
   sha, sitesOutHex, SITES_T, sized, tx, unhex, verifyAlphabet, type AlphabetModel, type AlphabetRun, type Clip, type Items6,
 } from "./alphabet-fixture.ts";
 import { pairHex, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
+import { checkExpression, runExpression } from "./helpers/value-runners.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 /** §40's example at mask 31: [octets, SHA-256]. */
 const EXAMPLE = {

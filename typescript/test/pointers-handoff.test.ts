@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest } from "../src/replay.ts";
 import { calculateBasis, calculationCause, calculationCorrection, calculationDecision, calculationMember, calculationPair, calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationVertex } from "../src/replay.ts";
-import { correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceRead, correctionSources, correctionStanding, inspectCorrection } from "../src/internal/correct-api.ts";
+import { correctionStanding } from "../src/internal/correct-api.ts";
 import { checkBasisInputs } from "../src/replay.ts";
-import { runCorrection, runShared } from "../src/internal/program.ts";
+
 import { linkPosition } from "../src/replay.ts";
 import { selectionGraph } from "../src/program.ts";
-import { sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
+
 import { inspectStanding, standingTarget } from "../src/internal/standing-handle.ts";
 import { ruleTest, type Value } from "../src/value.ts";
-import { inspectJudgment, judgmentEntry, judgmentSite, judgmentSiteKind } from "../src/internal/value/judgment.ts";
+
 import { ar, bodyHex, bs, J, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, type BodySpec } from "./hand.ts";
 import { calculated, concatenation, fresh, produce } from "./calculation-fixture.ts";
 import { checkItem, runOf, type Inputs } from "./produce-fixture.ts";
@@ -29,6 +29,10 @@ import { PAIR15_T } from "./helpers/relay.ts";
 import { SH, SS, TH, TS } from "./helpers/rules.ts";
 import { RT } from "./helpers/standing.ts";
 import { enc } from "./helpers/values.ts";
+import { inspectJudgment, judgmentEntry, judgmentSite, judgmentSiteKind } from "./helpers/value-runners.ts";
+import { correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceRead, correctionSources, inspectCorrection } from "./helpers/correct.ts";
+import { sharedUse, sharedUseCount } from "./helpers/shared.ts";
+import { runCorrection, runShared } from "./helpers/program-run.ts";
 
 const sel = (n: string) => RX.field(RX.row, n);
 const T0_16 = RX.kase(sel(SH), RX.bool(true), "s", RX.kase(sel(TH), RX.bool(true), "t", RX.not(RX.bin("member", RX.field(RX.local("s"), "author"), sel(SS)))));

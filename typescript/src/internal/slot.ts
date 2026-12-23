@@ -7,7 +7,7 @@ import { isValue, setSize, type Value, type ValueType } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { readTextNames, sameElement, type TextNames } from "./value/probe-report.ts";
 
-export interface Slot {
+interface Slot {
   readonly names: TextNames;
   readonly keys: number;
   readonly components: number;

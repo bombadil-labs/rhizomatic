@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { inspectReports, reportAt } from "../src/internal/probe.ts";
+import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
-import { runProbe, runShared, runStepKind, runInstanceInstruction } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
-import { sharedDemands, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
-import { contributorsAt, inspectStrict, strictDemand, type StrictRead } from "../src/internal/strict.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { type StrictRead } from "../src/internal/strict.ts";
+import { contributorsAt, inspectStrict, strictDemand } from "./helpers/strict.ts";
 import { calculationContributors, calculationEntryUses, calculationProbe, calculationProbeReport, calculationProbeUse, calculationProbes, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, type BasisCalculation } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
+import { sharedDemands, sharedEntry, sharedUse, sharedUseCount, sharedUses } from "./helpers/shared.ts";
+import { runProbe, runShared, runStepKind, runInstanceInstruction } from "./helpers/program-run.ts";
 
 /** The steps of one Ready instance: its probe step and its strict step (−1 when fetch is idle). */
 function readySteps(run: ProgramRun, instance: number): { probe: number; read: number } {

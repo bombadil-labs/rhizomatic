@@ -10,8 +10,8 @@ import { inspectedSpec, withdrawalMember } from "./basis-fixture.ts";
 import { item, record } from "./inputs-fixture.ts";
 import { CAUSES_T, DECISIONS_T, labOf, ROLES_T, SEEDS_T, tableOf as labTableOf } from "./handoff-fixture.ts";
 import { basisBytes } from "../src/replay.ts";
-import { runCorrection, runShared } from "../src/internal/program.ts";
-import { sharedEntries, sharedUses } from "../src/internal/shared-api.ts";
+
+import { sharedEntries } from "../src/internal/shared-api.ts";
 import { linkPosition } from "../src/replay.ts";
 import { selectionGraph } from "../src/program.ts";
 import { produce } from "./calculation-fixture.ts";
@@ -24,6 +24,8 @@ import {
   reviewClaim, reviewModel, tableOrder, Z, type HV, type Model, type Ptr, type ReviewCase,
 } from "./incoming-fixture.ts";
 import { enc } from "./helpers/values.ts";
+import { sharedUses } from "./helpers/shared.ts";
+import { runCorrection, runShared } from "./helpers/program-run.ts";
 
 const GRAPH = lazyValue(() => graphOf(REVIEW, []));
 const NEGATES_GRAPH = lazyValue(() => graphOf(NEGATES, []));

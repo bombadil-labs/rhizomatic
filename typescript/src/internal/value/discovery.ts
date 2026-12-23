@@ -14,7 +14,7 @@ import {
 import { mergeSort, resultSet } from "./group.ts";
 import { receivedRows } from "./union.ts";
 
-export function setOf(value: { readonly type: Ty }, of: Ty): boolean {
+function setOf(value: { readonly type: Ty }, of: Ty): boolean {
   return value.type.k === SET && typeEqual((value.type as { of: Ty }).of, of);
 }
 

@@ -6,14 +6,15 @@ import { type Target } from "../src/assertion.ts";
 import type { Limits } from "../src/limits.ts";
 import { encodeValue, inspectRule, rulePair, ruleSite, Value, type RuleDisposition } from "../src/value.ts";
 import { BoundRule, checkRule } from "../src/internal/value/rule.ts";
-import { inspectJudgment, judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentSiteKind, judgmentSource, RuleJudgment } from "../src/internal/value/judgment.ts";
-import { inspectSource, isSourcePointers, prepareSource, SourcePointers, sourcePointer, sourceRow } from "../src/internal/value/source.ts";
+import { RuleJudgment } from "../src/internal/value/judgment.ts";
+import { prepareSource, SourcePointers } from "../src/internal/value/source.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
 import { ar, bs, HEADER_T, int, J, K, opt, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row as rowHex, tg, tx } from "./hand.ts";
 import { caseOf, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
 import { bindTo, invalidRule, rulePlan, SH, SS, TH, TS } from "./helpers/rules.ts";
 import { bool, key, list, none, num, option, record, ref, set, some, T, target, text, time, type Ty } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
+import { inspectJudgment, judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentSiteKind, judgmentSource, inspectSource, isSourcePointers, sourcePointer, sourceRow } from "./helpers/value-runners.ts";
 
 const pointerTy = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);
 const pairTy0 = record(["source", ref], ["target", ref]);

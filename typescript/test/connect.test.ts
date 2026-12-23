@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionFields, correctionMisses, correctionOccurrences, correctionReadContributors, correctionReadMisses, correctionStanding, inspectCorrection } from "../src/internal/correct-api.ts";
+import { correctionStanding } from "../src/internal/correct-api.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { encodeRequest } from "../src/coverage.ts";
-import { sharedEntry, sharedEntryFields, sharedSteps, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { standingDecision, standingTarget } from "../src/internal/standing-handle.ts";
-import { contributorsAt, strictMisses } from "../src/internal/strict.ts";
+import { contributorsAt, strictMisses } from "./helpers/strict.ts";
 import type { Value } from "../src/value.ts";
 import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { runCorrection, runDemandSlot, runInstanceInstruction, runProgramContext, runProgramSlots, runShared, runStepInstruction, runStepKind, type RunProgramResult } from "../src/internal/program.ts";
+
 import { arrayItems } from "./computed-fixture.ts";
 import { graphOf, lazyValue, oracle, ran, refusal, value } from "./restrictions-helpers.ts";
 import {
@@ -20,6 +20,9 @@ import {
 } from "./connect-fixture.ts";
 import { op } from "./helpers/programs.ts";
 import { enc } from "./helpers/values.ts";
+import { correctionFields, correctionMisses, correctionOccurrences, correctionReadContributors, correctionReadMisses, inspectCorrection } from "./helpers/correct.ts";
+import { sharedEntry, sharedSteps, sharedUseCount, sharedUses } from "./helpers/shared.ts";
+import { runCorrection, runDemandSlot, runInstanceInstruction, runProgramContext, runProgramSlots, runShared, runStepInstruction, runStepKind, type RunProgramResult } from "./helpers/program-run.ts";
 
 const GRAPH = lazyValue((): ProgramGraph => graphOf(CONNECT, []));
 const PIN = "80b14c1fd2a8dd55e2aefae4e33acc070e456c4079ff59a9d0097a384a547a34";
@@ -66,7 +69,7 @@ const DECISIONS = (labels: readonly string[] = BOTH, order: readonly Component[]
   const C = [p.C];
   const T = tools.map((x) => p[x]);
   return [
-    { kind: "execution", path: [], pin: PIN, selection: [...labels] },
+    { kind: "execution", path: [], pin: PIN, selection: [...labels], level: "answer", candidates: [] },
     { kind: "slot", path: [], ordinal: 0, columns: C, parents: null },
     { kind: "slot", path: [], ordinal: 1, columns: T, parents: null },
     { kind: "key", path: [], ordinal: 3, slot: 0, columns: C },

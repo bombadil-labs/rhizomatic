@@ -5,9 +5,9 @@ import { Budget } from "./budget.ts";
 import { namedPosition } from "./host.ts";
 import { type DecidedPair, DISPOSITIONS, type GroupLookup, type Judged, runStanding } from "./standing.ts";
 
-export type { DecidedPair, GroupLookup };
+export type { DecidedPair };
 
-export type Disposition = "ignore" | "dispute" | "suppress";
+type Disposition = "ignore" | "dispute" | "suppress";
 
 interface State {
   readonly candidates: Value;
@@ -36,7 +36,7 @@ interface State {
 }
 
 /** The inputs and three relations of a passed run. Values are immutable handles. */
-export interface StandingFields {
+interface StandingFields {
   readonly candidates: Value;
   readonly survivors: Value;
   readonly causes: Value;
@@ -50,7 +50,7 @@ export interface StandingFields {
 }
 
 /** One causes row: fresh copies. */
-export interface StandingTargetFields {
+interface StandingTargetFields {
   readonly target: Uint8Array;
   readonly standing: boolean;
   /** The decisions row of each suppressors element, in element order. */
@@ -62,7 +62,7 @@ export interface StandingTargetFields {
 }
 
 /** One decisions row: fresh copies. */
-export interface StandingDecisionFields {
+interface StandingDecisionFields {
   readonly target: Uint8Array;
   readonly source: Uint8Array;
   readonly disposition: Disposition;
@@ -71,7 +71,7 @@ export interface StandingDecisionFields {
   readonly sourceRow: number | null;
 }
 
-export type StandingResult =
+type StandingResult =
   | { readonly ok: true; readonly run: Standing }
   | { readonly ok: false; readonly reason: "incomplete" | "cycle" };
 

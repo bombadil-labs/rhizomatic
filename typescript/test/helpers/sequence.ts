@@ -1,29 +1,23 @@
-// Reuse and consistency across fixed operations: spec/alg2/04-coverage.md §§3–5 and 06-receipts.md §3.
+// Test inspection helpers over Sequence handles via openSequence.
 
-import type { Demands } from "./demands.ts";
-import { openSequence, type Sequence, type SequenceState } from "./sequence.ts";
-import type { IndexName } from "./request.ts";
-import type { Value } from "../value.ts";
+import type { Value } from "../../src/value.ts";
+import type { Demands } from "../../src/internal/demands.ts";
+import type { IndexName } from "../../src/internal/request.ts";
+import { openSequence, type Sequence } from "../../src/internal/sequence.ts";
+type SequenceState = ReturnType<typeof openSequence>;
 
-export { Sequence } from "./sequence.ts";
-
-/** One step of a passed sequence. Handles are immutable; names is a fresh copy. */
 export interface StepFields {
   readonly mode: "probe" | "strict";
   readonly index: IndexName;
   readonly keys: Value;
-  /** The slot's component names in declared order. */
   readonly names: string[];
-  /** The step's demands in local order: position i × c + j for key i and slot column j. */
   readonly demands: Demands;
 }
 
-/** The number of steps, empty steps included. */
 export function sequenceSteps(sequence: Sequence): number {
   return openSequence(sequence).steps.length;
 }
 
-/** The number of distinct (column, q) entries. */
 export function sequenceEntries(sequence: Sequence): number {
   return openSequence(sequence).entries;
 }
@@ -35,7 +29,6 @@ function stepOf(state: SequenceState, step: number) {
   return state.steps[step]!;
 }
 
-/** The fields of one zero-based step by direct access. A bad step throws RangeError. */
 export function sequenceStep(sequence: Sequence, step: number): StepFields {
   const s = stepOf(openSequence(sequence), step);
   return { mode: s.mode, index: s.index, keys: s.keys, names: s.names.slice(), demands: s.demands };

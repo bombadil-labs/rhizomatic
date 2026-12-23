@@ -4,8 +4,8 @@ import { calculationContributors, calculationInstruction, calculationUse, type B
 import { runCalls, traceEntries } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { programInstruction, programOutput, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { runInstruction } from "../src/internal/program.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+
+import { contributorsAt } from "./helpers/strict.ts";
 import { inspectReducer, type ItemInspection, type OperationRun, type SummaryRun } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -22,6 +22,7 @@ import { CARD, CONVENE_SIGNED, conveneModel, DESK, EXAMPLE, keySetHex, LITERALS,
 import { argumentSpan, calculationSide, checkCallSite, itemAt, plansOf, runSide, teamFromBoard, type Side } from "./convene-sides.ts";
 import { rowsOf } from "./helpers/claims.ts";
 import { checkDemands, signed05 } from "./helpers/signed.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 const HOLDINGS: Snapshot[] = ["01", "02", "03", "05", "09", "09r3", "04"];
 let graph: ProgramGraph | undefined;

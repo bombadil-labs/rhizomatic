@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
-import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
-import { strictMisses } from "../src/internal/strict.ts";
+
+import { strictMisses } from "./helpers/strict.ts";
 import { setSize, type Value } from "../src/value.ts";
-import { runInstance, runInstanceInstruction, runProgramContext, runSequence, runSlot, runStepInstance, runStepInstruction, runStepSlot, type RunProgramResult } from "../src/internal/program.ts";
+
 import { runResults, type Assignment, type ContextColumn, type Decision, type ProgramGraph, type ProgramRun, type Restriction } from "../src/program.ts";
 import { hex, Q_BN, sha, unhex, type Call, type Store } from "./slots-fixture.ts";
 import { A, COMPARE, D, declared, E, five, M, PARENT, R, tableOf, WINDOW, type Five, type Meta } from "./restrictions-fixture.ts";
 import { graphOf, lazyValue, ran } from "./helpers/programs.ts";
 export { graphOf, lazyValue, ran, refusal, type Outcome } from "./helpers/programs.ts";
 import { enc, value } from "./helpers/values.ts";
+import { sequenceEntry, sequenceStep, sequenceSteps } from "./helpers/sequence.ts";
+import { runInstance, runInstanceInstruction, runProgramContext, runSequence, runSlot, runStepInstance, runStepInstruction, runStepSlot, type RunProgramResult } from "./helpers/program-run.ts";
 export { enc, value } from "./helpers/values.ts";
 
 /** The question bytes of demand d of step t. */
@@ -47,7 +49,7 @@ export const PIN_WINDOW = sha(WINDOW);
 
 // The twenty decisions, by hand, in order. Declared instances: root, Parent at [2], Compare at
 // [2,0] (out) and at [2,1] (back). Table R0 E1 A2 M3 D4.
-export const exec = (selection: readonly string[]): Decision => ({ kind: "execution", path: [], pin: PIN_WINDOW, selection: [...selection] });
+export const exec = (selection: readonly string[]): Decision => ({ kind: "execution", path: [], pin: PIN_WINDOW, selection: [...selection], level: "answer", candidates: [] });
 export const slotD = (p: number[], ordinal: number, columns: number[], parents: number[] | null = null): Decision =>
   ({ kind: "slot", path: p, ordinal, columns, parents });
 export const argD = (p: number[], ordinal: number): Decision => ({ kind: "argument", path: p, ordinal });

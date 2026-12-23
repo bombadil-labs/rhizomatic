@@ -4,12 +4,10 @@ import type { Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/limits.ts";
 import { calculationArgument, calculationInstruction } from "../src/replay.ts";
 import { checkProgram } from "../src/program.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { inspectItems, inspectKey, inspectPredicate, type OperationRun, type Value, type ValuesRun } from "../src/value.ts";
 import { CheckedOperation, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
-import { checkOperation, operationType } from "../src/internal/value/operation.ts";
-import { checkValues, runValues } from "../src/internal/value/relation.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -26,6 +24,8 @@ import { opRan } from "./helpers/operations.ts";
 import { both, closure, standalone } from "./helpers/programs.ts";
 import { B, bool, list, N, num, record, set, T, text, tuple, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { checkOperation, operationType, checkValues, runValues, runOperation } from "./helpers/value-runners.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 const U = ["union", ["A"], ["B"]];
 function checked(item: unknown, params: readonly ParameterDeclaration[]): CheckedOperation {

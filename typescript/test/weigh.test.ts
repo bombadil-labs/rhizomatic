@@ -4,9 +4,9 @@ import { basisRequest } from "../src/replay.ts";
 import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import type { OperationRun, SummaryRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -28,6 +28,7 @@ import { CREDITS, MEAN_T, model, numP, q, show, type MeanRow, type Q } from "./t
 import { standalone } from "./policy-fixture.ts";
 import { maskOf, sha, WEIGH, WEIGH_BYTES, WEIGH_FILE, WEIGH_OCTETS, WEIGH_PIN, weighArgs, weighInputs } from "./weigh-fixture.ts";
 import { checkDemands } from "./helpers/signed.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 /** §27's table: mask, mean per mapping, mean per source, with credit 1. */
 const TABLE: Record<Snapshot, readonly [number, string, string]> = {

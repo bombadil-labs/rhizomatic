@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Value } from "../src/value.ts";
 import { runCandidate, runProgramObserved, type Decision, type ObservedResult, type ProgramGraph } from "../src/program.ts";
-import { runCorrection } from "../src/internal/program.ts";
+
 import { compareObservations, observationField, observationFields, observationRefusal, type Observation } from "../src/result.ts";
 import { standingDecision } from "../src/internal/standing-handle.ts";
 import { correctionStanding } from "../src/internal/correct-api.ts";
@@ -12,6 +12,7 @@ import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";
 import { bindOf, hex, labOf, m, ma, mb, n, sha, SNAPSHOTS, tableOf, unhex, type Call, type Lab, type Snapshot } from "./handoff-fixture.ts";
 import { EXPECTED, GRAPHS, NINE, ONE, TRACE, TWO, type Name } from "./helpers/snapshots.ts";
 import { enc } from "./helpers/values.ts";
+import { runCorrection } from "./helpers/program-run.ts";
 
 const TRACE_GRAPH = lazyValue(() => graphOf(TRACE, [POLICY]));
 const argsOf = (): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];

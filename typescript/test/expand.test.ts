@@ -5,11 +5,7 @@ import { type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/limits.ts";
 import { compareValues, decodeValue, encodeValue, inspectValue, OperationRun } from "../src/value.ts";
 import { CheckedOperation, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkOperation, operationType } from "../src/internal/value/operation.ts";
-import { checkValues, runValues } from "../src/internal/value/relation.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import { checkedOp, invalidOperationBinding, invalidOperation, opRan } from "./helpers/operations.ts";
 import {
@@ -17,6 +13,7 @@ import {
   tuple, typeNodeCount, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
+import { checkExpression, checkOperation, operationType, checkValues, runValues, runExpression, runOperation } from "./helpers/value-runners.ts";
 
 const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));
 

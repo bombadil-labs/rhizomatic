@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import type { OperationRun } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { enc } from "./restrictions-helpers.ts";
 import type { Model } from "./tolerance-fixture.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 export const STEPS = ["numeric", "opened", "readings", "diff", "kept", "shown"] as const;
 const KINDS = ["where", "expand", "project", "project", "where", "project"] as const;

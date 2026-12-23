@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeInvocation } from "../src/program.ts";
 import { observationForm } from "../src/result.ts";
-import { runDecision } from "../src/internal/program.ts";
+
 import { runObserved, type Decision } from "../src/program.ts";
 import { rootBindingBytes } from "../src/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
@@ -21,6 +21,7 @@ import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { COMPARE, PARENT, WINDOW, tableOf as fiveTable, five } from "./restrictions-fixture.ts";
 import { ARGS, BIND as WINDOW_BIND, RESTRICT } from "./restrictions-helpers.ts";
+import { runDecision } from "./helpers/program-run.ts";
 
 const items = (r: RunCallsResult) => Array.from({ length: traceEntries(r.diagnostic!) }, (_, i) => hex(traceBytes(r.diagnostic!, i)));
 const want = (c: State, d: State, sel: (0 | 1)[] = [0, 1], bind: "CD" | "CC" = "CD") => derive({ level: "answer", bind, sel, c, d });

@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
 import { calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationInstruction, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationUses } from "../src/replay.ts";
-import { runDiscovery, runShared, runStepKind } from "../src/internal/program.ts";
+
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { linkPosition } from "../src/replay.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
 import { replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
-import { sharedDiscoveryContributors, sharedDiscoveryMisses, sharedEntryFields, sharedPartsDemand, sharedPartsExposed, sharedPartsIncoming, sharedPartsPointers, sharedPartsTarget, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
@@ -25,6 +25,8 @@ import {
 import { calculationPartsPositions, runPartsPositions } from "./inside-paths.ts";
 import { pairHex, payloadOf, refRows } from "./echoes-paths.ts";
 import { retain } from "./retain-fixture.ts";
+import { sharedDiscoveryContributors, sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed, sharedPartsIncoming, sharedPartsPointers, sharedPartsTarget, sharedUseCount, sharedUses } from "./helpers/shared.ts";
+import { runDiscovery, runShared, runStepKind } from "./helpers/program-run.ts";
 
 const EXAMPLE = {
   answer: [167, "b1e1d581721db49d15726feb8470c56a67e36d09ae88a7e31d211531a7d0713e"],

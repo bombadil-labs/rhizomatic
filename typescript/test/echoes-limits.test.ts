@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationDiscoveryUse } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
-import { sharedDiscoveryDemand } from "../src/internal/shared-api.ts";
-import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "../src/internal/program.ts";
+
 import { ExecutionLimit } from "../src/limits.ts";
 import type { Column } from "../src/internal/acquire.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -15,6 +14,8 @@ import { ar, bs, CHAIN, chainArgs, ECHOES, echoArgs, echoRun, I_T, keysHex, REF,
 import { valueNodeCount } from "./helpers/values.ts";
 import { calc } from "./calculation-fixture.ts";
 import { fits, stops, type Go } from "./helpers/programs.ts";
+import { sharedDiscoveryDemand } from "./helpers/shared.ts";
+import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "./helpers/program-run.ts";
 
 const ECHO_GRAPH = graphOf(ECHOES, []);
 const SCOPE_GRAPH = graphOf(SCOPES, [ECHOES]);

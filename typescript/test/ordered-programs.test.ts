@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationArgument, calculationInstruction, calculationResult } from "../src/replay.ts";
-import { runCall, runInstanceInstruction, runInstruction } from "../src/internal/program.ts";
+
 import { runResults, type ProgramGraph } from "../src/program.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -13,6 +13,7 @@ import {
   ar, bs, BOARD, clean, decl, enc, fld, FIRST, I_, itemsOf, K, KEY_T, L, LIST, O_TERMS, OFFER_ROW, OFFERS, offersHex, opd, orderOf, PARAMS,
   preferredHex, program, requestsHex, sha, summarize, tx, X, type Offer,
 } from "./prefer-fixture.ts";
+import { runCall, runInstanceInstruction, runInstruction } from "./helpers/program-run.ts";
 
 const ALL6: Offer[] = [...OFFERS, ...OFFERS.map((o) => ({ ...o, at: "z" as const }))];
 const V_ROW = ar("0e", ar(ar(tx("verdicts"), ar("0c", "02"))));

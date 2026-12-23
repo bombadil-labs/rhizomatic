@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationInstruction, calculationResult } from "../src/replay.ts";
-import { runCall, runInstanceInstruction, runInstruction } from "../src/internal/program.ts";
+
 import { runResults } from "../src/program.ts";
 import { encodeValue, type OperationLinks, type SummaryRun, type Value } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
@@ -17,6 +17,7 @@ import { argsOf as tallyArgs } from "./tally-fixture.ts";
 import { hex, rec } from "./hand.ts";
 import { list, none, num, option, record, set, text } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { runCall, runInstanceInstruction, runInstruction } from "./helpers/program-run.ts";
 
 const N = (x: Q): Target => ({ kind: "number", numerator: x.n, denominator: x.d });
 const T = (v: string): Target => ({ kind: "text", value: v });

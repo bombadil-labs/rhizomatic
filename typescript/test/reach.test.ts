@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { inspectValue, makeValue, type OperationRun } from "../src/value.ts";
 import { positionsOf, type Path } from "./reach-paths.ts";
@@ -16,6 +16,7 @@ import {
   unhex, verifyReach, VERTEX, type Edge, type ReachModel, type ReachRun,
 } from "./reach-fixture.ts";
 import { pairHex, payloadOf } from "./helpers/claims.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 /** §46's example at (1,127): [octets, SHA-256]. */
 const EXAMPLE = {

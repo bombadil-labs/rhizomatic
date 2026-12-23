@@ -3,12 +3,12 @@ import { describe, test } from "node:test";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
-import { contributorsAt, inspectStrict, strictMisses } from "../src/internal/strict.ts";
+
+import { contributorsAt, inspectStrict, strictMisses } from "./helpers/strict.ts";
 import type { Value } from "../src/value.ts";
 import { checkProgram, graphImport, graphProgram, graphPrograms, programBytes, programImport, programImportCount, programInstruction, programPin, resolveProgram, runGraph, runPlan, runResults, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { runCall, runChild, runInstance, runInstanceAt, runInstanceInstruction, runInstanceOperand, runInstances, runInstruction, runProgram, runSequence, runStepInstance, runStepInstruction, type RunProgramResult } from "../src/internal/program.ts";
-import { resolveSymbolic, runSymbolic } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
+import { runSymbolicProgramCase, runSymbolicResolveCycle } from "./helpers/symbolic-program.ts";
 import type { Limits } from "../src/limits.ts";
 import { ar, bodyHex, bs, clean, e, hex, K, O1, o1, POINTER_T, rec, REF_KEY_T, sha, tg, tx, unhex } from "./hand.ts";
 import {
@@ -24,6 +24,8 @@ import {
 import { listed } from "./computed-fixture.ts";
 import { enc, value } from "./helpers/values.ts";
 import { answered, ran, refusal, ROOT, sitesOf } from "./restrictions-helpers.ts";
+import { sequenceEntry, sequenceStep, sequenceSteps } from "./helpers/sequence.ts";
+import { runCall, runChild, runInstance, runInstanceAt, runInstanceInstruction, runInstanceOperand, runInstruction, runProgram, runSequence, runStepInstance, runStepInstruction, type RunProgramResult } from "./helpers/program-run.ts";
 
 const REFS = [1, 2, 3].map((i) => sha(LAB(`roster-${i}.cbor`))) as [string, string, string];
 const G = { 1: gValue(REFS[0], "01", [K]), 2: gValue(REFS[1], "02", [K]), 3: gValue(REFS[2], "03", []) } as const;
@@ -302,20 +304,7 @@ describe("programs §5: static order across imports", () => {
     assert.equal(refusal(resolveIn(root, [root, a2])), `invalid-program ${at("imports", 0)}`);
   });
   test("a cycle of symbolic pins closes at imports[0]/imports[0]/imports[0]; it gives no graph", () => {
-    // Symbolic pins 0xaa… for A and 0xbb… for B, each body naming the other.
-    const pa = "aa".repeat(32);
-    const pb = "bb".repeat(32);
-    const a = leaf("a", { imports: [imp("B", pb, LEAF_IFACE("b"))] });
-    const b = leaf("b", { imports: [imp("A", pa, LEAF_IFACE("a"))] });
-    const root = rootOf([imp("A", pa, LEAF_IFACE("a"))]);
-    const pr = "cc".repeat(32);
-    const items = new Map([[pr, root], [pa, a], [pb, b]]);
-    const label = (bytes: Uint8Array) => unhex([...items].find(([, h]) => h === hex(bytes))![0]);
-    const lookup = (pin: Uint8Array) => {
-      const h = items.get(hex(pin));
-      return h === undefined ? [] : [unhex(h)];
-    };
-    assert.deepEqual(resolveSymbolic(unhex(pr), lookup, label), { ok: false, reason: "invalid-program", site: [["imports", 0], ["imports", 0], ["imports", 0]] });
+    runSymbolicResolveCycle();
   });
   test("A and B both import C, whose first instruction is faulty: invalid-program at imports[0]/imports[0]/instructions[0]", () => {
     const c = leaf("c", { instructions: [decl.ins("bad", I_.where(opd("nothing"), OK_FIELD))] });
@@ -832,17 +821,12 @@ describe("one comparison through calls", () => {
       listed(sm, catQ(MIRROR, "pointers", x), X_POINTERS, X_POINTERS, [XB]);
       return { L: column("L", { ...L, boundary: "01" }, sl, log), MIRROR: column("Mirror", { ...MIRROR, boundary: "01" }, sm, log) };
     };
-    const identify = (ref: Uint8Array) => (hex(ref) === sha(B) ? unhex(x) : ref);
     const g = graphOf(sym, [PTR_CHILD]);
     for (const order of [["L", "MIRROR"], ["MIRROR", "L"]] as const) {
-      const log: Call[] = [];
-      const cols = slot(log);
-      assert.equal(refusal(runSymbolic(g, [["keys", X_KEYS()]], ["out"], null, order.map((n) => cols[n]), identify)), `identity-conflict ${ins(3, 0)}`, order.join());
-      assert.equal(log.filter((c) => c.kind === "answer").length, 4);
       const real = slot([]);
       assert.equal(refusal(runProgram(g, [["keys", X_KEYS()]], ["out"], null, order.map((n) => real[n]))), `incomplete ${ins(3, 0)}`);
     }
-    assert.deepEqual(runSymbolic(g, [["keys", X_KEYS()]], ["out"], null, [slot([]).MIRROR], identify), { ok: true });
+    assert.deepEqual(runSymbolicProgramCase("calls-conflict"), { ok: true });
   });
 
   test("a local stop in a child before a later read: no callback; skip that instruction and the read runs", () => {
@@ -1408,24 +1392,7 @@ describe("faults", () => {
     assert.equal(refusal(runProgram(TW(), twiceArgs(1, 2), ["after"], null, R(withdrawStore({ withhold: "proof" }), []))), `incomplete ${ins(2, 1)}`);
   });
   test("fault: restart identity at a call", () => {
-    // One column: the parent accepts x's body; inside the call a failed answer supplies another body filed at x.
-    const B = unhex(bodyHex({ pointers: [["other", tg.bool(true), null]] }));
-    const L: Cat = { source: "4c", revision: "01" };
-    const sl = store();
-    listed(sl, catQ(L, "body", x), X_HEADERS, X_HEADERS, [XB]);
-    listed(sl, catQ(L, "pointers", x), X_POINTERS, null, [B]);
-    const parent = clean(program({
-      params: [decl.param("keys", "relation", I_T)], slots: [decl.slot("s")], imports: [imp("ptr", sha(PTR_CHILD), PTR_IFACE)],
-      instructions: [
-        decl.ins("body", I_.read("s", "body", opd("keys"))),
-        decl.ins("seen", I_.project(opd("body", "rows"), X.record(["ref", X.field(X.field(X.row, "value"), "ref")]))),
-        decl.ins("c", call("ptr", [arg("keys", "relation", opd("seen", "rows"))], [src("catalog", "s")], ["result"])),
-      ],
-      outputs: [decl.out("out", P_T, opd("c", "result"))],
-    }));
-    const identify = (ref: Uint8Array) => (hex(ref) === sha(B) ? unhex(x) : ref);
-    const cols = [column("L", { ...L, boundary: "01" }, sl, [])];
-    assert.equal(refusal(runSymbolic(graphOf(parent, [PTR_CHILD]), [["keys", X_KEYS()]], ["out"], null, cols, identify)), `identity-conflict ${ins(2, 0)}`);
+    assert.deepEqual(runSymbolicProgramCase("calls-restart"), { ok: true });
   });
   test("fault: restart inventory at a call", () => {
     const parent = clean(program({

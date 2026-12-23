@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import type { OperationRun, SummaryRun, Value, ValuesRun } from "../src/value.ts";
 import { ar, bs, clean, hd, hex, rec, sha, tx, unhex } from "./hand.ts";
@@ -16,6 +16,7 @@ import { DEST, fld, K, KEY_T, KEYS, L, maskOffers, OFFERS_T, offersHex, REFS, ty
 import { CONNECT } from "./connect-fixture.ts";
 import { TAIL } from "./choose-fixture.ts";
 import { TRUE_LITERAL } from "./helpers/programs.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 export { TRUE_LITERAL } from "./helpers/programs.ts";
 
 export const PANEL_BYTES = new Uint8Array(readFileSync(new URL("../../vectors/alg2/panel.cbor", import.meta.url)));

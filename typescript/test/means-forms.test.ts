@@ -3,12 +3,12 @@ import { describe, test } from "node:test";
 import { calculationArgument } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { checkProgram, programInstruction, resolveProgram, runResults } from "../src/program.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { SummaryRun } from "../src/value.ts";
 import { Unimplemented } from "../src/limits.ts";
 import { calculated, inputsOf } from "./calculation-fixture.ts";
-import { runContextIn } from "../src/internal/program.ts";
+
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -24,6 +24,7 @@ import {
 import { standalone } from "./policy-fixture.ts";
 import { bs } from "./hand.ts";
 import type { Q } from "./tally-fixture.ts";
+import { runInstruction, runContextIn } from "./helpers/program-run.ts";
 
 /** One t row of a numeric summary by hand: (avg, t, n, total), both Some. */
 const tRow = (avg: Q, total: Q, n: number) => standalone(MEAN_T, ar(ar(ar(numP(avg)), keyP("t"), numP(q(n)), ar(numP(total)))));

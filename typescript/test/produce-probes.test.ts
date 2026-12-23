@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest, basisRequests, basisRestrictions } from "../src/replay.ts";
-import { runDecision } from "../src/internal/program.ts";
+
 import { type Decision } from "../src/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { makeValue, type Value } from "../src/value.ts";
@@ -29,6 +29,7 @@ import { basisHex, EMPTY_RECORD, inspectedSpec, KEEP_BOTH, KEEP_TRUE } from "./b
 import { A_T, aPair, againstRunner, boolPair, checkItem, GATE, lColumn, numberPair, produce, R_PROGRAM, rInputs, runOf, site, type Inputs } from "./produce-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
+import { runDecision } from "./helpers/program-run.ts";
 
 const PUB = {
   s: [376, "6fe975fd5f198342307035fc62776d46d174c8376b0f204405b133621ae28844"],

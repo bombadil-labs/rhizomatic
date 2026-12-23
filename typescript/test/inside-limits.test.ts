@@ -3,10 +3,10 @@ import { describe, test } from "node:test";
 import type { Column } from "../src/internal/acquire.ts";
 import { calculateBasis, calculationDiscoveryMisses, calculationPartsExposed, calculationPartsUse } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
-import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "../src/internal/program.ts";
+
 import { encodeRequest, isRequest } from "../src/coverage.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed } from "../src/internal/shared-api.ts";
+
 import { itemsOf } from "./accord-fixture.ts";
 import { calc, inputsOf } from "./calculation-fixture.ts";
 import { ECHOES, echoRun } from "./echoes-fixture.ts";
@@ -22,6 +22,8 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { retain as retainOf, valueOf } from "./retain-fixture.ts";
 import { column as keyedColumn, offer, stipulated, type Call, type Store } from "./rows-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
+import { sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed } from "./helpers/shared.ts";
+import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "./helpers/program-run.ts";
 
 const GRAPH = graphOf(INSIDE, []);
 const ACROSS_GRAPH = graphOf(ACROSS, [INSIDE]);

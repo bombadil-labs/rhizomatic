@@ -4,7 +4,7 @@ import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
 import { runCandidate, runResults, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { inspectItems, type OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -20,6 +20,7 @@ import {
 } from "./compare-fixture.ts";
 import { hex } from "./hand.ts";
 import { checkConcatenations, levelClaims } from "./helpers/claims.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 const CONCATENATIONS = {
   answer: [5, 6024, "c9285f1f0bf287374aa4db67161f6226833d38d206815666fe5a25655ea1c0e6"],

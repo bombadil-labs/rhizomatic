@@ -3,13 +3,13 @@ import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { inspectReports, reportAt } from "../src/internal/probe.ts";
+import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { checkProgram, resolveProgram, type ProgramRun } from "../src/program.ts";
-import { runInstanceInstruction, runProbe, runShared } from "../src/internal/program.ts";
+
 import { linkPosition } from "../src/replay.ts";
 import { rowEvidence } from "../src/coverage.ts";
-import { sharedEntry, sharedEntryFields } from "../src/internal/shared-api.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import { table } from "./calls-fixture.ts";
 import { calculationProbeUse, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -24,6 +24,8 @@ import { ALL_KEY, ALL_KEY_T, author as authorOf, header, J, K, observation, OBSE
 import { W } from "./inside-fixture.ts";
 import { allResp, answerHex, ar, askHex, basisOf, C_CHECK, C_FETCH, C_REFS, candidatesHex, CENSUS, CENSUS_FILE, CENSUS_OUTPUTS, CENSUS_PIN, census, censusModel, censusRun, clean, columnTotals, evaluationOf, hex, holdAt, invocationHex, qAll, refOrder, handReplay, responseItem, sha, sized, streamHex, tx, unhex, verifyCensus, ASK_T, CAT_T, type Binding, type CensusRun } from "./census-fixture.ts";
 import { calcCensusPositions, runCensusPositions } from "./census-paths.ts";
+import { sharedEntry } from "./helpers/shared.ts";
+import { runInstanceInstruction, runProbe, runShared } from "./helpers/program-run.ts";
 
 const EXAMPLE = {
   answer: [357, "61c9ad980e76406b0cee7eae67beb671c3dea68691e2a1510bfd6a44acf1e5ba"],

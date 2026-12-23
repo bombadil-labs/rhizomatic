@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls, traceEntries, traceEntry } from "../src/program.ts";
-import { runProgram, runProgramContext, runProgramSlots } from "../src/internal/program.ts";
+
 import { runProgramObserved, type ProgramGraph } from "../src/program.ts";
 import { runBasis } from "../src/replay.ts";
 import { runReplay } from "../src/replay.ts";
@@ -22,6 +22,7 @@ import {
   a, AMBIGUOUS_44, AMBIGUOUS_45, answerHex, ar, askedHex, askedAt, availableAt, availableHex, candidatesHex, CITE, clean, DETAILS_T, FOUND, hex, POINTED,
   sha, UNIQUE, UNIQUE_CITE, uniqueCiteInputs, uniqueCiteModel, uniqueInputs, uniqueModel, WITNESSES_T, ASKED_T,
 } from "./unique-fixture.ts";
+import { runProgram, runProgramContext, runProgramSlots } from "./helpers/program-run.ts";
 
 const UNIQUE_GRAPH = graphOf(UNIQUE, []);
 const CITE_GRAPH = graphOf(UNIQUE_CITE, [CITE, POINTED, UNIQUE]);

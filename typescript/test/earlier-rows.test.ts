@@ -4,10 +4,9 @@ import { freshBudget } from "../src/internal/budget.ts";
 import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 import { inspectRule, inspectValue, ruleExists, rulePair, ruleSite, type CheckedRule, type Value, type ValueType } from "../src/value.ts";
-import { bindRule, checkRule, type BoundRule } from "../src/internal/value/rule.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { inspectJudgment, judgeRule, judgmentExists, judgmentExistsRow, judgmentSite, type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { checkRule, type BoundRule } from "../src/internal/value/rule.ts";
+
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { startSourceRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
@@ -23,6 +22,7 @@ import {
 import { key, recordT, refT, T_SET } from "./helpers/types.ts";
 import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
 import { a, b, c, d, f, LETTERS, nameOf, REF, type Holdings } from "./rows-fixture.ts";
+import { bindRule, checkExpression, checkOperation, inspectJudgment, judgeRule, judgmentExists, judgmentExistsRow, judgmentSite } from "./helpers/value-runners.ts";
 
 /** §16: L has a,c and K on a and c; R has a,b,d, J and K on a, K on b and d; E has f,b,d. */
 const L0: Holdings = { source: "4c", rev: "01", boundary: "01", holds: ["a", "c"], signs: { a: ["K"], c: ["K"] } };

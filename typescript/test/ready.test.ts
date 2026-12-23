@@ -3,13 +3,13 @@ import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/internal/demands-api.ts";
-import { inspectReports, reportAt } from "../src/internal/probe.ts";
+import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { linkPosition } from "../src/replay.ts";
-import { runInstanceInstruction, runProbe, runShared, runStepKind } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { rowEvidence } from "../src/coverage.ts";
-import { sharedEntry, sharedEntryFields, sharedUses } from "../src/internal/shared-api.ts";
-import { contributorsAt, strictMisses } from "../src/internal/strict.ts";
+import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { contributorsAt, strictMisses } from "./helpers/strict.ts";
 import { calculationProbe, calculationProbeUse, calculationQuestion, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
@@ -29,6 +29,8 @@ import {
   type Binding, type ReadyRun,
 } from "./ready-fixture.ts";
 import { calculationPositions, runPositions, runReportEvidence } from "./ready-paths.ts";
+import { sharedEntry, sharedUses } from "./helpers/shared.ts";
+import { runInstanceInstruction, runProbe, runShared, runStepKind } from "./helpers/program-run.ts";
 
 const EXAMPLE = {
   answer: [336, "7fe6678810dfcf8d7304219e53867fd238be8b8fbba57019fe1c6ccbcc78287e"],

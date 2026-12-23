@@ -3,15 +3,16 @@ import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { DEFAULT_LIMITS, ExecutionLimit, type Limits } from "../src/limits.ts";
 import { checkProgram, resolveProgram } from "../src/program.ts";
-import { runProgramContext } from "../src/internal/program.ts";
+
 import { Writer } from "../src/internal/restricted.ts";
 import { decodeValue, encodeValue, makeValue } from "../src/value.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { ar, clean, tx, unhex } from "./hand.ts";
 import { LIMIT_PROGRAM } from "./members-fixture.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
+import { checkOperation, runOperation } from "./helpers/value-runners.ts";
+import { runProgramContext } from "./helpers/program-run.ts";
 
 function encodeCbor(x: unknown): Uint8Array {
   const w = new Writer();

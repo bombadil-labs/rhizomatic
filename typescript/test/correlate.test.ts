@@ -3,11 +3,10 @@ import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 import { inspectRule, inspectValue, ruleCorrelate, ruleExists, rulePair, ruleSite, type CheckedRule, type Value } from "../src/value.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
+
 import { checkRule } from "../src/internal/value/rule.ts";
-import { inspectJudgment, judgeRule, judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentExists, judgmentSite, judgmentSource, type RuleJudgment } from "../src/internal/value/judgment.ts";
-import { inspectSource, prepareSource, type SourcePointers } from "../src/internal/value/source.ts";
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { prepareSource, type SourcePointers } from "../src/internal/value/source.ts";
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { startSourceRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
@@ -27,6 +26,7 @@ import { key, option, recordT, refT, T_SET, type Ty } from "./helpers/types.ts";
 import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
 import { a, b, c, d, f, LETTERS, nameOf, REF, SPEC } from "./rows-fixture.ts";
 import { incomingAt, L0, pointersAt, pointersRows, qIn, qPtr, R0 } from "./shared-pointers-fixture.ts";
+import { checkExpression, checkOperation, inspectJudgment, judgeRule, judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentExists, judgmentSite, judgmentSource, inspectSource } from "./helpers/value-runners.ts";
 
 const refTy: Ty = { kind: "ref" };
 const textTy: Ty = { kind: "text" };

@@ -2,15 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
-import { runInstruction, runProgramContext } from "../src/internal/program.ts";
+
 import { type ProgramRun } from "../src/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { inspectItems, makeValue, type OperationRun, type Value, type ValueType } from "../src/value.ts";
-import { bindRule, checkRule } from "../src/internal/value/rule.ts";
-import { checkExpression } from "../src/internal/value/expression.ts";
-import { judgeRule } from "../src/internal/value/judgment.ts";
-import { judgmentTestItems } from "../src/internal/value/rule-item.ts";
-import { runExpression } from "../src/internal/value/evaluate.ts";
+import { checkRule } from "../src/internal/value/rule.ts";
+
 import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -18,6 +15,8 @@ import { valueOf } from "./retain-fixture.ts";
 import { accordTable, storesOf } from "./accord-fixture.ts";
 import { ADDRESSES, addressesRun, argsOf as addressesArgs, itemsOf as addressesItems, A_REF, F_REF, U } from "./addresses-fixture.ts";
 import { argHexes, itemsOf as pointedItems, PARAM_NAMES, POINTED, pointedRun, QUESTIONS, label, type Question } from "./pointed-fixture.ts";
+import { bindRule, checkExpression, judgeRule, judgmentTestItems, runExpression } from "./helpers/value-runners.ts";
+import { runInstruction, runProgramContext } from "./helpers/program-run.ts";
 
 const fits = (r: { ok: boolean }) => assert.ok(r.ok, `fits: ${refusal(r as never)}`);
 

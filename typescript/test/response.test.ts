@@ -3,13 +3,12 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { decodeAssertion } from "../src/assertion.ts";
 import { Coverage, decideCoverage, type RosterEntry } from "../src/coverage.ts";
-import { runResponse as check } from "../src/internal/decisions.ts";
+import { runResponse as check } from "../src/internal/decisions/response.ts";
 import { type Request, responseType } from "../src/coverage.ts";
 import { checkResponse, IndividualResponse, inspectResponse, isIndividualResponse, rowEvidence } from "../src/coverage.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { inspectValue } from "../src/value.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import {
   A, ALL_KEY, ALL_KEY_T, AUTHOR_KEY_T, A_HEX, A_SPEC, B, B_HEX, B_SPEC, C, C1, C2, CBOR, COVERAGE, E, HEADER_T,
   INCOMING_T, J, K, L, LOCATION_KEY_T, M, MA, MA_SPEC, MB, MB_SPEC, N, NULL, N_SPEC, O1, O1_PROOF, O1_SPEC,
@@ -18,6 +17,7 @@ import {
   proofRow, qHex, receipt, refKey, request, response, row, sha, signBy, tg, tx, type BodySpec, unhex, wrap,
 } from "./hand.ts";
 import { members } from "./helpers/cbor.ts";
+import { checkOperation, runOperation } from "./helpers/value-runners.ts";
 
 const entry = (issuer: string, observer: string, observation: Uint8Array): RosterEntry =>
   ({ issuer: unhex(issuer), pin: { observer: unhex(observer), observation: unhex(sha(observation)) } });

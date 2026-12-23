@@ -5,7 +5,7 @@ import {
   construct, LIST, NONE, OPTION, type P, payloadCounts, payloadNodes, sized, type Some, type Ty,
   typeNodes, type Value,
 } from "./rep.ts";
-import { Budget, freshBudget, type Limits } from "../budget.ts";
+import { Budget } from "../budget.ts";
 import { element } from "./order.ts";
 import { at } from "./inspect.ts";
 import {
@@ -27,7 +27,7 @@ export interface WalkStorage {
   readonly reached: number;
   readonly incoming: number;
 }
-export type RunOperationResult =
+type RunOperationResult =
   | { readonly ok: true; readonly run: OperationRun }
   | { readonly ok: false; readonly reason: "invalid-binding" }
   | { readonly ok: false; readonly reason: "ambiguous" };
@@ -362,14 +362,6 @@ function unionSourcesAt(r: Ran, j: number): UnionSource[] {
 /** Resolve a checked singleton group to its original right position, or a miss to null. */
 function attachedRight(index: Keyed, group: number): number | null {
   return group < 0 ? null : index.sorted[index.starts[group]!]!;
-}
-
-export function runOperation(
-  operation: CheckedOperation,
-  bindings: readonly Binding[],
-  limits?: Limits,
-): RunOperationResult {
-  return runProgramOperation(operation, bindings, freshBudget(limits));
 }
 
 export function runProgramOperation(

@@ -4,7 +4,7 @@ import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { makeValue, type Value, type ValueType } from "../src/value.ts";
 import { decodeInvocation } from "../src/program.ts";
-import { runProgram } from "../src/internal/program.ts";
+
 import { runResults as runResultsOf, type Decision } from "../src/program.ts";
 import { selectionGraph as selectionGraphOf } from "../src/program.ts";
 import { compareRoot, rootBindingBytes } from "../src/program.ts";
@@ -14,6 +14,7 @@ import {
   ar, bound, choiceOf, claim, clean, col, E_PARENT, FILTER, FILTER_PIN, go, hex, K_FILTER, K_FILTER_REF, outcome, pairValue, R,
   selectionOf, sha, tx, type ColumnSpec,
 } from "./root-fixture.ts";
+import { runProgram } from "./helpers/program-run.ts";
 
 const A: ColumnSpec = { name: "A", source: "53", revision: "11", boundary: "01", choice: "07" };
 const B: ColumnSpec = { name: "B", source: "52", revision: "12", boundary: "02", choice: "08" };

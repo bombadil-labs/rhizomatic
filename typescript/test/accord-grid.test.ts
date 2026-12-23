@@ -3,11 +3,11 @@ import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
 import { calculationCorrelate, calculationCorrection, calculationPair, calculationSourceRow } from "../src/replay.ts";
-import { correctionJudgment } from "../src/internal/correct-api.ts";
+
 import { runCandidate, runResults } from "../src/program.ts";
-import { runCorrection } from "../src/internal/program.ts";
+
 import { encodeValue } from "../src/value.ts";
-import { judgmentCorrelate } from "../src/internal/value/judgment.ts";
+
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";
@@ -17,6 +17,9 @@ import {
   storesOf, verifyAccord, type AccordRun, type Items6,
 } from "./accord-fixture.ts";
 import { checkConcatenations, levelClaims } from "./helpers/claims.ts";
+import { judgmentCorrelate } from "./helpers/value-runners.ts";
+import { correctionJudgment } from "./helpers/correct.ts";
+import { runCorrection } from "./helpers/program-run.ts";
 
 const CONCATENATIONS = {
   answer: [2, 4330, "eacb45c89f2299ea84da3174662d5afe4574de820d96cfbb4b7e8efe17691256"],

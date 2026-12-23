@@ -497,7 +497,7 @@ export function inputsState(x: unknown): InputsState {
   return s;
 }
 
-export type { InputsState, InstanceState as InputsInstanceState, SlotState as InputsSlotState, ComponentState as InputsComponentState };
+export type { InputsState };
 
 export function isBasisInputs(x: unknown): x is BasisInputs {
   return openInputs(x) !== null;

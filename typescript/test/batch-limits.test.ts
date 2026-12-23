@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
 import { reportsValue } from "../src/internal/probe.ts";
-import { runProbe, runProgramContext } from "../src/internal/program.ts";
+
 import { runReplay } from "../src/replay.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { claimOfItems, itemsOf } from "./accord-fixture.ts";
@@ -18,6 +18,7 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { emptyContext, type RetainInputs } from "./retain-fixture.ts";
 import { offer, stipulated, type Call } from "./rows-fixture.ts";
 import { DETAIL_L, SURVEY, surveyInputs, surveyRun } from "./survey-fixture.ts";
+import { runProbe, runProgramContext } from "./helpers/program-run.ts";
 
 const CENSUS_GRAPH = graphOf(CENSUS, []);
 const SURVEY_GRAPH = graphOf(SURVEY, [CENSUS, READY]);

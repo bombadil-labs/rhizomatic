@@ -7,10 +7,10 @@ import { encodeObservation, resultBytes } from "../src/result.ts";
 import { answerOf, bindOf } from "./connect-fixture.ts";
 import { answerItem, candidatesItem, field } from "./result-fixture.ts";
 import { basisItem } from "./question-fixture.ts";
-import { runInstruction, runShared } from "../src/internal/program.ts";
+
 import { type ProgramGraph } from "../src/program.ts";
-import { sharedEntries, sharedUseCount } from "../src/internal/shared-api.ts";
-import { contributorsAt } from "../src/internal/strict.ts";
+import { sharedEntries } from "../src/internal/shared-api.ts";
+import { contributorsAt } from "./helpers/strict.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
@@ -23,6 +23,8 @@ import {
   I, keyOfUseOf, maskOf, offersOf, sha, SNAPSHOT, sourcesOf, withheldKey, type Snapshot,
 } from "./choose-fixture.ts";
 import { checkDemands } from "./helpers/signed.ts";
+import { sharedUseCount } from "./helpers/shared.ts";
+import { runInstruction, runShared } from "./helpers/program-run.ts";
 
 /** §25's table: Refs at 40 and 41, uses, entries, §24 mask, winner for K. */
 const TABLE: Record<Exclude<Snapshot, "04">, readonly [string, number, number, number, string | null]> = {

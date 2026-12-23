@@ -3,11 +3,10 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationInstruction } from "../src/replay.ts";
 import { resolveProgram, type ProgramRun } from "../src/program.ts";
-import { runCall, runInstanceInstruction, runInstruction } from "../src/internal/program.ts";
+
 import { encodeValuePair, inspectItems, inspectKey, inspectPredicate, type OperationRun, type Value } from "../src/value.ts";
 import { CheckedOperation, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
-import { checkOperation, operationType } from "../src/internal/value/operation.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -25,6 +24,8 @@ import { pairHex } from "./helpers/claims.ts";
 import { both, closure, standalone } from "./helpers/programs.ts";
 import { num, option, record, ref, set, T, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { checkOperation, operationType, runOperation } from "./helpers/value-runners.ts";
+import { runCall, runInstanceInstruction, runInstruction } from "./helpers/program-run.ts";
 
 const N = (n: number): Target => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
 const R = (h: string): Target => ({ kind: "ref", address: unhex(h) });

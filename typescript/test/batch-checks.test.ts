@@ -4,7 +4,7 @@ import { bindRoot } from "../src/program.ts";
 import { runCalls } from "../src/program.ts";
 import { runBasis } from "../src/replay.ts";
 import { checkProgram, programImport, programInterface, resolveProgram, runProgramObserved, type Decision } from "../src/program.ts";
-import { runProgram, runProgramContext, runProgramSlots } from "../src/internal/program.ts";
+
 import { calculated, stage } from "./calculation-fixture.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src, table } from "./calls-fixture.ts";
@@ -24,6 +24,7 @@ import { CENSUS_IFACE, DETAIL, SCAN, SURVEY, survey, surveyInputs, surveyRun, ve
 import { declared } from "./threshold-fixture.ts";
 import { column as keyedColumn } from "./rows-fixture.ts";
 import { standalone } from "./helpers/programs.ts";
+import { runProgram, runProgramContext, runProgramSlots } from "./helpers/program-run.ts";
 
 const resolved = (h: string, items: readonly string[]) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
 const at = (...steps: (readonly [string, number])[]) => `invalid-program ${JSON.stringify(steps)}`;

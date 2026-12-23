@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationProbe, calculationProbeReport, calculationProbeUse } from "../src/replay.ts";
-import { inspectReports } from "../src/internal/probe.ts";
+import { inspectReports } from "./helpers/probe.ts";
 import { checkProgram, type ProgramRun } from "../src/program.ts";
-import { runProbe, runProgramSlots, runShared, runStepColumn, runStepKind, runStepSlot, runDemandSlot } from "../src/internal/program.ts";
-import { sharedDemands, sharedEntry, sharedStep } from "../src/internal/shared-api.ts";
+
 import { encodeValue } from "../src/value.ts";
 import { ar, author, bs, clean, hex, INCOMING_T, J, K, observation, OBSERVATION, rec, sha, tg, tx, unhex, wrap, AUTHOR_KEY_T, LOCATION_KEY_T, REF_KEY_T, ALL_KEY_T } from "./hand.ts";
 import { encodeRequest, type Request } from "../src/coverage.ts";
@@ -25,6 +24,8 @@ import { resolveProgram } from "../src/program.ts";
 import { W } from "./inside-fixture.ts";
 import { standalone } from "./helpers/programs.ts";
 import { HEAD } from "./helpers/standing.ts";
+import { sharedDemands, sharedEntry, sharedStep } from "./helpers/shared.ts";
+import { runProbe, runProgramSlots, runShared, runStepColumn, runStepKind, runStepSlot, runDemandSlot } from "./helpers/program-run.ts";
 
 const reportT = (keyT: string) => ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", keyT], ["qualification", "02"]));
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;

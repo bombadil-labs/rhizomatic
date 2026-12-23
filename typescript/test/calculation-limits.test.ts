@@ -5,8 +5,7 @@ import { freshBudget } from "../src/internal/budget.ts";
 import { programEvaluator } from "../src/internal/value/evaluator.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { makeValue } from "../src/value.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { entry, inspectedSpec, pair, S_SPEC, withdrawalMember, type Component4, type Entry } from "./basis-fixture.ts";
 import { calculated, calculateLowered, fresh, inputsOf, stage } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
@@ -16,6 +15,7 @@ import { decl, I_, I_T, opd, program, X } from "./policy-fixture.ts";
 import { A_T, aPair, boolPair, GATE, GATE_PIN, num, numberPair, R_PROGRAM } from "./produce-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { COMPARE, H_T } from "./slots-fixture.ts";
+import { checkOperation, runOperation } from "./helpers/value-runners.ts";
 
 const REFS_T = ar("0d", REF_KEY_T);
 const L_C: Component4 = ["L", "53", "01", []];

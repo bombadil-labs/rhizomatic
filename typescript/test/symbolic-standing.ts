@@ -4,8 +4,9 @@
 
 import assert from "node:assert/strict";
 import type { Budget } from "../src/internal/budget.ts";
-import { standingIn as real, type StandingResult } from "../src/internal/standing-handle.ts";
+import { standingIn as real } from "../src/internal/standing-handle.ts";
 import type { GroupLookup } from "../src/internal/standing.ts";
+type StandingResult = ReturnType<typeof real>;
 import type { Value } from "../src/value.ts";
 import { armed, hexOf, type StandingRecord } from "./symbolic-experiment.ts";
 import { REF } from "./symbolic-fixture.ts";

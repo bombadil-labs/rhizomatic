@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationCorrection, calculationCorrections, calculationCorrelate, calculationCorrelateRow, calculationExists, calculationPair, calculationSite, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationUse } from "../src/replay.ts";
-import { correctionJudgment, inspectCorrection } from "../src/internal/correct-api.ts";
+
 import { checkProgram, programInstruction, runResults, type ProgramGraph, type ProgramRun, type Restriction } from "../src/program.ts";
-import { runCall, runCorrection, runCorrelateOperand, runExistsOperand, runInstance, runInstruction, runProgramContext, runSlot, type RunProgramResult } from "../src/internal/program.ts";
+
 import { ruleCorrelateOperand, ruleOperand } from "../src/value.ts";
-import { judgmentCorrelate, judgmentExists, judgmentSite, judgmentSiteKind } from "../src/internal/value/judgment.ts";
+
 import { basisBytes } from "../src/replay.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
@@ -23,6 +23,9 @@ import { L0, qBody, withhold, bodyAt, type Call, type Vary } from "./rows-fixtur
 import { POINTER_T, REF_KEY_T, rec } from "./hand.ts";
 import { FALSE_LITERAL, TRUE_LITERAL } from "./helpers/programs.ts";
 import { enc } from "./helpers/values.ts";
+import { judgmentCorrelate, judgmentExists, judgmentSite, judgmentSiteKind } from "./helpers/value-runners.ts";
+import { correctionJudgment, inspectCorrection } from "./helpers/correct.ts";
+import { runCall, runCorrection, runCorrelateOperand, runExistsOperand, runInstance, runInstruction, runProgramContext, runSlot, type RunProgramResult } from "./helpers/program-run.ts";
 
 const standaloneOf = (pairHex: string) => enc(valueOf(pairHex));
 const P_ROWS_T = ar("0d", rec(["key", REF_KEY_T], ["value", POINTER_T]));

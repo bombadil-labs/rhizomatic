@@ -5,7 +5,7 @@ import { basisBytes } from "../src/replay.ts";
 import { runCalls, traceEntries, traceRoot } from "../src/program.ts";
 import { observationField, observationForm, observationLabels, type Observation } from "../src/result.ts";
 import { runBasis } from "../src/replay.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { runObserved, runResults, type Decision, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { rootBindingBytes } from "../src/program.ts";
@@ -21,6 +21,7 @@ import {
   outputHex, P_OUTS, PASS, positionsOf, proofsOf, R1, R2, R3, R_OUTS, REF, SELECTIONS, sha, SPECS, storeAt, strictPasses, tableBy, tableOf, TIMES,
   verifyAttribution, visible, type At, type Call, type HandItems, type Question, type Selected, type Store,
 } from "./attribution-fixture.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 const BOTH = ["Reports", "Full"] as const;
 const sized = (h: string) => [h.length / 2, sha(h)] as const;

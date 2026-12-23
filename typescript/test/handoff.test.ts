@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionFields, correctionMisses, correctionOccurrences, correctionRead, correctionReadContributors, correctionReadMisses, correctionReadOf, correctionReadUses, correctionRow, correctionStanding, inspectCorrection } from "../src/internal/correct-api.ts";
+import { correctionStanding } from "../src/internal/correct-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
-import { sharedDemands, sharedEntries, sharedEntry, sharedEntryFields, sharedStep, sharedSteps, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
+import { sharedEntries, sharedEntryFields } from "../src/internal/shared-api.ts";
 import { standingDecision, standingTarget } from "../src/internal/standing-handle.ts";
 import { setSize, type Value } from "../src/value.ts";
 import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { runCall, runCorrection, runDecision, runDecisions, runDemandSlot, runEntries, runEntry, runInstance, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runSequence, runShared, runStepInstance, runStepInstruction, runStepKind, runStepSlot, runStepSlots, type RunProgramResult } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { graphOf, lazyValue, ran, refusal, value } from "./restrictions-helpers.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";
@@ -60,9 +60,12 @@ const usedQuestions = (run: ProgramRun, lab: Lab): number[] => {
   }
   return out2;
 };
-import { sharedUse } from "../src/internal/shared-api.ts";
+
 import { EXPECTED, GRAPHS, NINE, ONE, TRACE_T, TWO, type Name } from "./helpers/snapshots.ts";
 import { enc } from "./helpers/values.ts";
+import { correctionFields, correctionMisses, correctionOccurrences, correctionRead, correctionReadContributors, correctionReadMisses, correctionReadOf, correctionReadUses, correctionRow, inspectCorrection } from "./helpers/correct.ts";
+import { sharedDemands, sharedEntry, sharedStep, sharedSteps, sharedUseCount, sharedUses, sharedUse } from "./helpers/shared.ts";
+import { runCall, runCorrection, runDecision, runDecisions, runDemandSlot, runEntries, runEntry, runInstance, runInstanceInstruction, runProgramContext, runProgramSlots, runSequence, runShared, runStepInstance, runStepInstruction, runStepKind, runStepSlot, runStepSlots, type RunProgramResult } from "./helpers/program-run.ts";
 const sharedUseOf = (shared: ReturnType<typeof runShared>, u: number) => sharedUse(shared, u).entry;
 const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
 /** The instruction ordinals an instance executed, calls and corrections included. */
@@ -211,7 +214,7 @@ describe("program bytes §13, by hand", () => {
 const DECISIONS = (selection: readonly string[], name: Name = "One", order?: readonly Component[]): Decision[] => {
   const p = positionsOf(order);
   return [
-    { kind: "execution", path: [], pin: sha(ROOT[name]), selection: [...selection] },
+    { kind: "execution", path: [], pin: sha(ROOT[name]), selection: [...selection], level: "answer", candidates: [] },
     { kind: "slot", path: [], ordinal: 0, columns: [p.R], parents: null },
     { kind: "slot", path: [], ordinal: 1, columns: [p.E], parents: null },
     { kind: "slot", path: [], ordinal: 2, columns: [p.M], parents: null },

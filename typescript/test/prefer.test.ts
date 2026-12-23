@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { calculationArgument, calculationInstruction } from "../src/replay.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { runResults, runCandidate, type ProgramGraph } from "../src/program.ts";
 import type { SummaryRun } from "../src/value.ts";
 import { calculated, concatenation, stage } from "./calculation-fixture.ts";
@@ -16,6 +16,7 @@ import {
   PREFER_PIN, preferRun, REFS, sha, sized, tx, verifyPrefer, type Items6, type Model, type Pref, type PreferRun, type Req,
 } from "./prefer-fixture.ts";
 import { checkConcatenations, levelClaims } from "./helpers/claims.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 const CONCATENATIONS = {
   answer: [7, 8004, "d5ff9b40f97750b09691e22ec17bf19721420d570fb0428444fe46c535bceb90"],

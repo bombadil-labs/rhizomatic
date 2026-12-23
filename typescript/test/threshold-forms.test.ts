@@ -4,9 +4,9 @@ import type { Target } from "../src/assertion.ts";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 import { encodeValue, makeValue, setSize, type Value, type ValueType } from "../src/value.ts";
 import { checkProgram, programInstruction, resolveProgram, runResults, type ProgramGraph, type ProgramPlan, type ProgramRun } from "../src/program.ts";
-import { runCall, runChild, runInstanceInstruction, runInstanceOperand, runInstances, runInstruction, runOperand, runProgram } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
 import { freshBudget } from "../src/internal/budget.ts";
-import { runProgramIn } from "../src/internal/program.ts";
+
 import type { Limits } from "../src/limits.ts";
 import { ar, bs, e as eRef, hex, int, o1, sha, tx, unhex } from "./hand.ts";
 import { section } from "./calls-fixture.ts";
@@ -16,6 +16,7 @@ import { planOf, ran, refusal } from "./helpers/programs.ts";
 import { mapInput, toolInput } from "./helpers/operations.ts";
 import { B, bool, entity, list, none, num, option, record, ref, set, some, T, target, text, tuple } from "./helpers/types.ts";
 import { enc } from "./helpers/values.ts";
+import { runCall, runChild, runInstanceInstruction, runInstanceOperand, runInstruction, runOperand, runProgram, runProgramIn } from "./helpers/program-run.ts";
 
 const N = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
 const Rf = (h: string): Target => ({ kind: "ref", address: unhex(h) });

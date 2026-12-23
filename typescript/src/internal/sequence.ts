@@ -1,7 +1,7 @@
 // Preflight and question lookup for a fixed sequence of operations.
 import type { ColumnPrefix, IndexName, KeyBinding, Request } from "./request.ts";
 import type { Value } from "../value.ts";
-import { distinctNames, readColumn, readRoutes, type Route } from "./acquire.ts";
+import { readRoutes, type Route } from "./acquire.ts";
 import { Budget } from "./budget.ts";
 import type { Entry as RosterEntry } from "./coverage.ts";
 import type { Demands } from "./demands.ts";
@@ -17,18 +17,6 @@ export interface Plan {
   readonly binding: KeyBinding;
   readonly k: number;
   readonly slot: readonly number[];
-}
-
-export function prepareStepwise(at: unknown, columns: unknown, steps: number, widths: number, answering: ReadonlySet<number>,
-  reserved: number, budget: Budget): SequenceColumns {
-  if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
-  if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
-  const c = columns.length;
-  budget.checkKeyColumns(c);
-  budget.step(steps + widths);
-  budget.spendKeyColumns(reserved);
-  for (const j of answering) if (!Number.isInteger(j) || j < 0 || j >= c) throw new Error("an answering column lies in the table");
-  return readColumns(at as bigint | null, columns, c, answering, budget);
 }
 
 export interface CheckedColumns {
@@ -52,20 +40,6 @@ export interface SequenceColumns {
   readonly names: readonly string[];
   readonly prefixes: readonly ColumnPrefix[];
   readonly routes: readonly Route[];
-}
-
-export function readColumns(at: bigint | null, columns: readonly unknown[], c: number, answering: ReadonlySet<number>, budget: Budget): SequenceColumns {
-  const names: string[] = [];
-  const prefixes: ColumnPrefix[] = [];
-  const routes: Route[] = [];
-  for (let j = 0; j < c; j += 1) {
-    const read = readColumn(columns, j, at, budget, answering.has(j));
-    names.push(read.name);
-    prefixes.push(read.prefix);
-    routes.push(read.route);
-  }
-  distinctNames(names);
-  return { names: Object.freeze(names), prefixes, routes };
 }
 
 /** One distinct (column, q), numbered by first use. Its facts are fixed once obtained. */
@@ -140,7 +114,7 @@ export interface StepRun {
 }
 
 /** What a passed sequence holds. */
-export interface SequenceState {
+interface SequenceState {
   readonly entries: number;
   readonly steps: readonly {
     readonly mode: "probe" | "strict";

@@ -32,8 +32,7 @@ function resolve(
   rootPin: unknown,
   lookup: unknown,
   budget: Budget,
-  pinOf: ((bytes: Uint8Array) => Uint8Array) | null,
-): ResolveProgramResult | { readonly ok: true; readonly graph: null } {
+): ResolveProgramResult {
   if (!(rootPin instanceof Uint8Array) || rootPin.length !== 32) throw new TypeError("the root pin is a 32-octet Uint8Array");
   if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
   const root = new Uint8Array(rootPin);
@@ -65,7 +64,7 @@ function resolve(
     }
     if (status === "matching") {
       const bytes = copies[0]!;
-      const digest = pinOf === null ? sha256(bytes) : pinOf(bytes.slice());
+      const digest = sha256(bytes);
       if (digest.length !== 32 || compareBytes(digest, pin) !== 0) status = "mismatched";
     }
     const entry: Resolved = {
@@ -173,7 +172,6 @@ function resolve(
     if (error instanceof Fault) return { ok: false, reason: "invalid-program", site: error.site };
     throw error;
   }
-  if (pinOf !== null) return { ok: true, graph: null };
   const sealedBodies = bodies.map((b) => Object.freeze(b!));
   return { ok: true, graph: constructGraph(Object.freeze({ bodies: Object.freeze(sealedBodies) })) };
 }
@@ -233,18 +231,5 @@ function arrayHead(n: number): Uint8Array {
 }
 
 export function resolveProgramGraph(rootPin: unknown, lookup: unknown, budget: Budget = new Budget()): ResolveProgramResult {
-  const r = resolve(rootPin, lookup, budget, null);
-  if (r.ok && r.graph === null) throw new Error("a nonsymbolic resolution returns its graph");
-  return r as ResolveProgramResult;
-}
-
-export function resolveSymbolic(
-  rootPin: unknown,
-  lookup: unknown,
-  pinOf: (bytes: Uint8Array) => Uint8Array,
-  budget: Budget = new Budget(),
-): { readonly ok: true } | { readonly ok: false; readonly reason: "invalid-encoding" } | { readonly ok: false; readonly reason: "unsupported" | "invalid-program"; readonly site: Site } {
-  if (typeof pinOf !== "function") throw new TypeError("a symbolic resolution needs a pin function");
-  const r = resolve(rootPin, lookup, budget, pinOf);
-  return r.ok ? { ok: true } : r;
+  return resolve(rootPin, lookup, budget);
 }

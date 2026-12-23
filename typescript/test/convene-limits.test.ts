@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { runArgumentItems, runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import { setElement, type ItemInspection } from "../src/value.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, value } from "./restrictions-helpers.ts";
@@ -11,6 +11,7 @@ import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { ar, argsOf, CARD, CONVENE, conveneRun, DESK, EXAMPLE, sha, tx } from "./convene-fixture.ts";
 import { calculationSide, runSide, type Side } from "./convene-sides.ts";
 import { fits, stops } from "./helpers/programs.ts";
+import { runArgumentItems, runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
 
 const GRAPH = graphOf(CONVENE, [DESK, CARD]);
 const run = (limits?: Limits): RunProgramResult =>

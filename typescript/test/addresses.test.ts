@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
-import { runInstruction } from "../src/internal/program.ts";
+
 import { runResults, type ProgramRun } from "../src/program.ts";
 import type { OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -15,6 +15,7 @@ import {
   type Proposal,
 } from "./addresses-fixture.ts";
 import { pairHex, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
+import { runInstruction } from "./helpers/program-run.ts";
 
 const EXAMPLE = {
   answer: [130, "f865a59c1fdc00cc7198a4e79b33846b06d4f8c3993000f899e057fbc60fe739"],

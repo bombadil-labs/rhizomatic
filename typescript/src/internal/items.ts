@@ -35,7 +35,7 @@ export function checkedDigest({ item, expected }: ItemInput): Uint8Array | null 
 
 interface Refusal<R extends string> { readonly ok: false; readonly reason: R }
 /** The refusals of one kind of item. Each reader makes its own set once and returns the same objects. */
-export interface Refusals<R extends string> {
+interface Refusals<R extends string> {
   readonly encoding: Refusal<"invalid-encoding">;
   readonly unsupported: Refusal<"unsupported">;
   readonly invalid: Refusal<R>;

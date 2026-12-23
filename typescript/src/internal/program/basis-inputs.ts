@@ -43,7 +43,7 @@ export function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInp
   const r = openRun(run);
   const c = r.context;
   const marks = capture.relations;
-  if (c === null || marks === null) throw new Error("a Basis requires a successful observed binding");
+  if (marks === null) throw new Error("a Basis requires a successful observed binding");
   const top = r.instances[0]!;
   for (let k = 0; k < top.instructions.length; k += 1) {
     if (top.instructions[k] === null) continue;

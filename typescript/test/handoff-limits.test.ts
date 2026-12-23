@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
 import type { Value } from "../src/value.ts";
-import { runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+
 import { runResults, type Decision, type ProgramGraph } from "../src/program.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
@@ -14,6 +14,7 @@ import {
   tableOf, TEST0, TEST1, tx, type Call, type Lab,
 } from "./handoff-fixture.ts";
 import { fits, stops } from "./helpers/programs.ts";
+import { runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
 
 const ONE = lazyValue(() => graphOf(hex(file("one.cbor")), [POLICY]));
 const argsOf = (): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionJudgment, correctionOccurrences, correctionRow, correctionVisit, inspectCorrection } from "../src/internal/correct-api.ts";
+
 import { checkProgram, programInstruction, runResults, type ProgramRun } from "../src/program.ts";
-import { runCorrection, runExistsOperand, runProgramSlots } from "../src/internal/program.ts";
+
 import { encodeValue, inspectValue, rulePair, type Value, type ValueType } from "../src/value.ts";
-import { judgmentPair, type RuleJudgment, judgmentExists, judgmentExistsRow, judgmentSite, judgmentSiteKind } from "../src/internal/value/judgment.ts";
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import { EXISTS, FALSE_LITERAL, G_T, I_T, R_T, T_T, TRUE_LITERAL } from "./grants-fixture.ts";
@@ -15,6 +15,9 @@ import {
 import { STANDING_TABLE } from "./helpers/endpoints.ts";
 import { refT, T_SET } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
+import { judgmentPair, judgmentExists, judgmentExistsRow, judgmentSite, judgmentSiteKind } from "./helpers/value-runners.ts";
+import { correctionJudgment, correctionOccurrences, correctionRow, correctionVisit, inspectCorrection } from "./helpers/correct.ts";
+import { runCorrection, runExistsOperand, runProgramSlots } from "./helpers/program-run.ts";
 
 const { f, a, b, c, d } = REF as Record<"f" | "a" | "b" | "c" | "d", string>;
 

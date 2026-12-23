@@ -42,7 +42,7 @@ export interface SourceRead {
   prepared: SourcePointers | null;
 }
 
-export interface SourceRun {
+interface SourceRun {
   /** Every source demand in source demand order. */
   readonly positions: readonly Position[];
   readonly reads: readonly SourceRead[];
@@ -73,7 +73,7 @@ interface WitnessedPair {
 }
 
 /** The inputs of one correction traversal with endpoints, checked before any callback. */
-export interface EndpointPlan {
+interface EndpointPlan {
   readonly seeds: Value;
   readonly roles: Value;
   readonly r: number;

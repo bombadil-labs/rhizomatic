@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
-import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
-import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
-import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/internal/strict.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+
+import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "./helpers/strict.ts";
 import type { Value } from "../src/value.ts";
 import type { Column } from "../src/internal/acquire.ts";
 import { checkProgram, graphProgram, programInstruction, programInterface, programCounts, resolveProgram, runResults, type Assignment, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { runCall, runColumns, runEntries, runEntry, runInstance, runInstanceInstruction, runInstanceOperand, runInstances, runProgram, runProgramSlots, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepSlot, type RunProgramResult } from "../src/internal/program.ts";
-import { runSymbolicSlots } from "../src/internal/program.ts";
+import { runInstances } from "../src/internal/program.ts";
+import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
 import type { Limits } from "../src/limits.ts";
 import { bodyHex, POINTER_T, rec, REF_KEY_T, tg } from "./hand.ts";
 import { bodyResp, hr, qValue } from "./policy-fixture.ts";
@@ -23,6 +23,8 @@ import {
 } from "./slots-fixture.ts";
 import { enc, value } from "./helpers/values.ts";
 import { answered, entriesOf, graphOf, missesOf, ran, refusal, ROOT, sitesOf } from "./restrictions-helpers.ts";
+import { sequenceEntry, sequenceStep, sequenceSteps } from "./helpers/sequence.ts";
+import { runCall, runColumns, runEntries, runEntry, runInstance, runInstanceInstruction, runInstanceOperand, runProgram, runProgramSlots, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepSlot, type RunProgramResult } from "./helpers/program-run.ts";
 
 const N_ONLY = clean(HEADERS_N);
 const PUBLISHED: [string, string, number, string][] = [
@@ -641,27 +643,18 @@ describe("one comparison across slots", () => {
       listed(sm, catQ(MIRROR, "pointers", x), X_POINTERS, X_POINTERS, [XB]);
       return [column("L", { ...L, boundary: "01" }, sl, log), column("Mirror", { ...MIRROR, boundary: "01" }, sm, log)];
     };
-    const identify = (ref: Uint8Array) => (hex(ref) === sha(B) ? unhex(x) : ref);
     const g = graphOf(sym, [PTR_CHILD]);
     const KX = () => value(qValue([x]));
     // s and t name the same two components; each order of the union and of the table.
     for (const [s, t] of [[[0, 1], [0, 1]], [[1, 0], [1, 0]], [[0, 1], [1, 0]]] as const) {
       for (const flip of [false, true]) {
-        const log: Call[] = [];
-        const c = cols(log);
-        const tbl = flip ? [c[1]!, c[0]!] : c;
         const remap = (u: readonly number[]) => (flip ? u.map((i) => 1 - i) : [...u]);
         const bind: Assignment[] = [["s", remap(s)], ["t", remap(t)]];
-        assert.equal(refusal(runSymbolicSlots(g, [["keys", KX()]], ["out"], null, tbl, bind, identify)), `identity-conflict ${ins(2, 0)}`);
-        // Every answer of the failing step was asked, and nothing is retried or asked later.
-        assert.equal(answered(log).length, 4);
-        assert.equal(new Set(log.map((x) => JSON.stringify(x))).size, log.length);
         const real = cols([]);
         assert.equal(refusal(runProgramSlots(g, [["keys", KX()]], ["out"], null, flip ? [real[1]!, real[0]!] : real, bind)), `incomplete ${ins(2, 0)}`);
       }
     }
-    // Only Mirror in t: no conflict.
-    assert.deepEqual(runSymbolicSlots(g, [["keys", KX()]], ["out"], null, cols([]), [["s", [1]], ["t", [1]]], identify), { ok: true });
+    assert.deepEqual(runSymbolicProgramCase("slots-conflict"), { ok: true });
   });
 });
 
@@ -875,10 +868,8 @@ describe("binding faults in 09 §4 order", () => {
 });
 
 describe("the old shorthand", () => {
-  test("a multi-slot root given only the old columns stops locally, after the import check and before binding", () => {
+  test("a standalone plan with imports fails as with every child missing", () => {
     const c = TABLE(columnsOf(withdraw(), [], true));
-    assert.throws(() => runProgram(PARENT_GRAPH(), [], [], null, c), Unimplemented);
-    // A standalone plan with imports fails as with every child missing, before the stop.
     const standalone = checkedPlan(PARENT);
     assert.equal(refusal(runProgram(standalone, [], [], null, c)), `invalid-program ${at("imports", 0)}`);
     assert.equal(refusal(runProgramSlots(standalone, [], [], null, c, [])), `invalid-program ${at("imports", 0)}`);
@@ -893,8 +884,6 @@ describe("the old shorthand", () => {
     const c = columnsOf(withdraw(), []);
     assert.deepEqual(out(runProgram(g, ARGS(), ["again"], null, [c.M, c.A])), [["again", clean(HEADERS_BN)]]);
     assert.equal(refusal(runProgram(g, ARGS(), ["again"], null, [])), `invalid-binding ${at("slots", 0)}`);
-    const none = checkedPlan(clean(program({ params: [Q_PARAM], outputs: [decl.out("q", I_T, opd("q"))] })));
-    assert.equal(refusal(runProgram(none, ARGS(), ["q"], null, [c.M])), `invalid-binding ${ROOT}`);
     // The general entry gives the same run.
     const r = ran(runProgramSlots(g, ARGS(), ["again"], null, [c.M, c.A], [["evidence", [0, 1]]]));
     assert.deepEqual([runSlot(r, 1, 0).names, runSlot(r, 1, 1).names], [["M", "A"], ["M", "A"]]);

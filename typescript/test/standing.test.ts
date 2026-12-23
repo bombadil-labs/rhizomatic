@@ -3,15 +3,17 @@ import { describe, test } from "node:test";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runStanding } from "../src/internal/standing.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { inspectStanding, standingDecision, standingIn, standingTarget, type DecidedPair, type GroupLookup, type Standing, type StandingResult } from "../src/internal/standing-handle.ts";
+import { inspectStanding, standingDecision, standingIn, standingTarget, type DecidedPair, type Standing } from "../src/internal/standing-handle.ts";
+import type { GroupLookup } from "../src/internal/standing.ts";
+type StandingResult = ReturnType<typeof standingIn>;
 import type { Limits } from "../src/limits.ts";
 import { inspectValue, makeValue, setSize, type Value } from "../src/value.ts";
-import { checkOperation } from "../src/internal/value/operation.ts";
-import { runOperation } from "../src/internal/value/operation-run.ts";
+
 import { CORRECTIONS_SUITE, loadSuite, type ExampleInput } from "./fixture.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { causesHex, DECISIONS_T, HEAD, survivorsHex } from "./helpers/standing.ts";
 import { bytesOf } from "./helpers/values.ts";
+import { checkOperation, runOperation } from "./helpers/value-runners.ts";
 
 type Disp = "ignore" | "dispute" | "suppress";
 /** [source, target, disposition, effective] in row order. */

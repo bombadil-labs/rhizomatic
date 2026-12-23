@@ -283,7 +283,7 @@ export function checkSize(bytes: Uint8Array): void {
 
 export const ASSERTION_DOMAIN = DOMAIN;
 
-export type Head =
+type Head =
   | { readonly ok: true; readonly domain: string; readonly count: number; readonly reader: Reader }
   | { readonly ok: false };
 

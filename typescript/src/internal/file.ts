@@ -10,7 +10,6 @@ import { compareBytes, equal, Writer } from "./restricted.ts";
 import { Budget, freshBudget, type Limits } from "./budget.ts";
 import { hexOf, requireBytes } from "./octets.ts";
 
-export { ExecutionLimit, Unimplemented } from "../limits.ts";
 export { MEMBER_DOMAINS, type MemberOutcome, type MemberRefusal, type MemberRefused } from "./member.ts";
 
 export const FILE_DOMAIN = "rhizomatic.file";

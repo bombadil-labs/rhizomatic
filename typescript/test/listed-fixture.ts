@@ -3,7 +3,9 @@ import { isReplayQuestion, questionEvaluation, type ReplayQuestion } from "../sr
 import { encodeRequest, type Request, type RosterEntry } from "../src/coverage.ts";
 import type { Limits } from "../src/limits.ts";
 import { freshBudget } from "../src/internal/budget.ts";
-import { checkListedIn, listedEvidence, type ListedCoverage, type ListedResult } from "../src/internal/listed.ts";
+import { checkListedIn, listedEvidence } from "../src/internal/listed.ts";
+type ListedResult = ReturnType<typeof checkListedIn>;
+type ListedCoverage = Extract<ListedResult, { readonly ok: true }>["description"];
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
 import {
   ar, author, bs, clean, COVERAGE, hd, hex, J, K, OBSERVATION, observation, receipt, SEED_J, SEED_K, sha, signBy, ownerOf, tx, unhex, wrap,
