@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes, basisRequest } from "../src/basis.ts";
-import { calculationProbe, calculationProbes, calculationProbeUse } from "../src/calculation.ts";
-import { runCalls } from "../src/calls.ts";
-import { linkCount, runBasis } from "../src/produce.ts";
+import { basisBytes, basisRequest } from "../src/replay.ts";
+import { calculationProbe, calculationProbes, calculationProbeUse } from "../src/replay.ts";
+import { runCalls } from "../src/program.ts";
+import { linkCount, runBasis } from "../src/replay.ts";
 import { runResults, type Decision } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { itemsOf } from "./accord-fixture.ts";

@@ -1,7 +1,7 @@
 // Sealed Correction state: spec/alg2/08-discovery.md §§3–7.
 
-import { demandAt, demandCount } from "../demands.ts";
-import { type DecidedPair, inspectStanding, type Standing, standingDecision } from "../standing.ts";
+import { demandAt, demandCount } from "./demands-api.ts";
+import { type DecidedPair, inspectStanding, type Standing, standingDecision } from "./standing-handle.ts";
 import { standingIn } from "./standing-handle.ts";
 import { type BoundRule, type RuleJudgment, setSize, type SourcePointers, type Value } from "../value.ts";
 import { Budget } from "./budget.ts";

@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisRequest } from "../src/basis.ts";
+import { basisRequest } from "../src/replay.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
-import { calculationContributors, calculationInstruction, calculationRead, calculationUse, calculationUses, type BasisCalculation } from "../src/calculation.ts";
-import { runCalls, traceEntries, traceEntry } from "../src/calls.ts";
-import {
-  runCall, runEntries, runEntry, runInstanceInstruction, runInstances, runResults, runSequence, type ProgramRun,
-} from "../src/program.ts";
-import { rowEvidence } from "../src/response.ts";
-import { contributorsAt } from "../src/strict.ts";
-import { demandAt } from "../src/demands.ts";
-import { sequenceStep } from "../src/sequence.ts";
-import { linkPosition } from "../src/produce.ts";
-import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/retain.ts";
+import { calculationContributors, calculationInstruction, calculationRead, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { runCalls, traceEntries, traceEntry } from "../src/program.ts";
+import { runCall, runEntries, runEntry, runInstanceInstruction, runInstances, runSequence } from "../src/internal/program.ts";
+import { runResults, type ProgramRun } from "../src/program.ts";
+import { rowEvidence } from "../src/coverage.ts";
+import { contributorsAt } from "../src/coverage.ts";
+import { demandAt } from "../src/coverage.ts";
+import { sequenceStep } from "../src/internal/sequence-api.ts";
+import { linkPosition } from "../src/replay.ts";
+import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
 import type { OperationRun, Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";

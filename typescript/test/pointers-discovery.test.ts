@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationPair, calculationSite, calculationSourceRead, calculationSourceRow, type BasisCalculation } from "../src/calculation.ts";
-import { checkBasisInputs } from "../src/inputs.ts";
+import { calculateBasis, calculationPair, calculationSite, calculationSourceRead, calculationSourceRow, type BasisCalculation } from "../src/replay.ts";
+import { checkBasisInputs } from "../src/replay.ts";
 import { makeValue, prepareSource } from "../src/value.ts";
 import { ar, bs, hex, POINTER_T, rec, sha, tg, tx, unhex } from "./hand.ts";
 import { calculated, fresh } from "./calculation-fixture.ts";

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
+import { basisBytes } from "../src/replay.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import { O1_PROOF, tx } from "./hand.ts";
 import { FIVE, handoffFile } from "./replay-fixture.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";

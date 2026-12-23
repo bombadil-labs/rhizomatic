@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { isReplayQuestion, type ReplayQuestion } from "../src/question.ts";
-import { encodeRequest, type Request } from "../src/request.ts";
+import { isReplayQuestion, type ReplayQuestion } from "../src/internal/question.ts";
+import { encodeRequest, type Request } from "../src/coverage.ts";
 import type { Limits } from "../src/limits.ts";
-import {
-  authenticationBody, authenticationOccurrence, authenticationOccurrences, bodyAuthentication, bodyOccurrence, checkListedCoverage, listedAuthentications,
-  listedBodies, listedBody, listedEntries, listedEntry, listedIssuer, listedOccurrence, listedQuestion, type ListedCoverage, type ListedResult,
-} from "../src/listed.ts";
-import { questionEvaluation } from "../src/question.ts";
+import { authenticationBody, authenticationOccurrence, authenticationOccurrences, bodyAuthentication, bodyOccurrence, checkListedCoverage, listedAuthentications, listedBodies, listedBody, listedEntries, listedEntry, listedIssuer, listedOccurrence, listedQuestion, type ListedCoverage, type ListedResult } from "../src/internal/listed.ts";
+import { questionEvaluation } from "../src/internal/question.ts";
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
 import type { RosterEntry } from "../src/coverage.ts";
 import {

@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectValue } from "../src/value.ts";
-import {
-  callInstruction, callParent, decodeInvocation, identityArgument, identityArguments, identityBytes, identityDigest, identityKind, identityLength, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, type InvocationIdentity,
-} from "../src/invocation.ts";
+import { callInstruction, callParent, decodeInvocation, identityArgument, identityArguments, identityBytes, identityDigest, identityKind, identityLength, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, type InvocationIdentity } from "../src/program.ts";
 import {
   A_DIGEST, A_PUBLISHED, A_SPEC, ar, B_DIGEST, B_PUBLISHED, B_REF, B_SPEC, bs, C_DIGEST, C_PUBLISHED, C_SPEC, callHex, clean,
   D_DIGEST, D_PUBLISHED, E_CHILD_DIGEST, E_DIGEST, E_PUBLISHED, E_RESTRICTION, E_SPEC, EIGHT, EIGHT_SPECS, gArg, hex, I_T,

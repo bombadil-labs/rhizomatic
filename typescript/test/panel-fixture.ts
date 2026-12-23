@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
-import { runInstruction, type ProgramRun } from "../src/program.ts";
+import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import { runInstruction } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
 import type { OperationRun, SummaryRun, Value, ValuesRun } from "../src/value.ts";
 import { ar, bs, clean, hd, hex, rec, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, program, standalone, X } from "./policy-fixture.ts";

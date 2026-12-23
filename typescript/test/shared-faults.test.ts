@@ -3,10 +3,10 @@ import { describe, test } from "node:test";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runShared } from "../src/internal/shared.ts";
 import type { Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { acquireShared, sharedEntry, sharedStep, sharedUses, type SharedResult, type SharedRun, type SharedStep } from "../src/shared.ts";
-import { inspectCorrection, type Correction } from "../src/correct.ts";
-import { inspectStanding } from "../src/standing.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { acquireShared, sharedEntry, sharedStep, sharedUses, type SharedResult, type SharedRun, type SharedStep } from "../src/internal/shared-api.ts";
+import { inspectCorrection, type Correction } from "../src/internal/correct-api.ts";
+import { inspectStanding } from "../src/internal/standing-handle.ts";
 import { bindRule, checkRule, encodeValue, makeValue } from "../src/value.ts";
 import { bodyResp } from "./policy-fixture.ts";
 import {

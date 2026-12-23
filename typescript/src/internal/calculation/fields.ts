@@ -4,7 +4,7 @@ import type {
   ItemInspection, OperationRun, SummaryRun, Value, ValuesRun, ValueType,
 } from "../../value.ts";
 import { prepareArgumentItems } from "../value/item.ts";
-import { type IndexName, keyResponseType } from "../../request.ts";
+import { type IndexName, keyResponseType } from "../request.ts";
 import { basisAt, basisRequest, type Qualification } from "../basis.ts";
 import { type BasisInputs, inputsState } from "../inputs.ts";
 import { boundByName } from "../program.ts";

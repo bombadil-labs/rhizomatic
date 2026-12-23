@@ -404,6 +404,6 @@ describe("what the reader can reach", () => {
   test("the reader module imports only public witness modules and Node built-ins: no sender, fixture, key, route or store", () => {
     const source = readFileSync(new URL("./at-handoff-reader.ts", import.meta.url), "utf8");
     const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
-    assert.deepEqual(imports, ["../src/at.ts", "../src/at-json.ts", "../src/file.ts", "node:crypto"]);
+    assert.deepEqual(imports, ["../src/at.ts", "../src/file.ts", "node:crypto"]);
   });
 });

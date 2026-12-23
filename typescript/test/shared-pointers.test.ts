@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  correctEndpoints, correctionEndpoints, correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceRead,
-  correctionSources, inspectCorrection, type Correction, type CorrectionResult,
-} from "../src/correct.ts";
-import { acquireShared, sharedEntry, sharedStep, sharedUses, type SharedResult, type SharedRun, type SharedStep } from "../src/shared.ts";
-import { inspectStanding } from "../src/standing.ts";
+import { correctEndpoints, correctionEndpoints, correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceRead, correctionSources, inspectCorrection, type Correction, type CorrectionResult } from "../src/internal/correct-api.ts";
+import { acquireShared, sharedEntry, sharedStep, sharedUses, type SharedResult, type SharedRun, type SharedStep } from "../src/internal/shared-api.ts";
+import { inspectStanding } from "../src/internal/standing-handle.ts";
 import { inspectJudgment, makeValue, type BoundRule, type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import {
   bindTo, dOf, f, a, c, hex, lab, L0, rulePlan, qIn, qPtr, R0, rolesOf, ROLES2, RULE_W, RULE_W0, ONLY_PX, unhex, type Lab, type Holdings,

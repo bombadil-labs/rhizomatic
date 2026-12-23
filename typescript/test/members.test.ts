@@ -2,17 +2,16 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { checkCarrier, COLLECTION, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
-import { checkJsonCarrier, inspectJsonDelivery, prepareJsonRecord } from "../src/at-json.ts";
-import { callInstruction, callParent, identityDigest, identityLength, invocationLevel, invocationPin } from "../src/invocation.ts";
-import { basisDigest, basisPin } from "../src/basis.ts";
-import {
-  encodeFile, inspectFile, inspectMember, readFile, receiveClaim, ExecutionLimit, type InspectResult, type MemberOutcome,
-} from "../src/file.ts";
+import { checkJsonCarrier, inspectJsonDelivery, prepareJsonRecord } from "../src/at.ts";
+import { callInstruction, callParent, identityDigest, identityLength, invocationLevel, invocationPin } from "../src/program.ts";
+import { basisDigest, basisPin } from "../src/replay.ts";
+import { encodeFile, inspectFile, inspectMember, readFile, receiveClaim, type InspectResult, type MemberOutcome } from "../src/file.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { programImport, programPin, resolveProgram } from "../src/program.ts";
 import { evaluationInvocation, replayBasis, replayEvaluation, replayItemDigest, replayItemLength } from "../src/replay.ts";
-import { inspectRequest } from "../src/request.ts";
+import { inspectRequest } from "../src/coverage.ts";
 import { resultDigest, resultForm, resultLength } from "../src/result.ts";
-import { supportDigest, supportOutcome, supportSide } from "../src/support.ts";
+import { supportDigest, supportOutcome, supportSide } from "../src/result.ts";
 import { inspectValue } from "../src/value.ts";
 import {
   A,

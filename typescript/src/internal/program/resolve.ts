@@ -1,7 +1,7 @@
 // Root pin and import resolution: spec/alg2/11-program-bytes.md §6 and 09-programs.md §4.
 
-import { sha256 } from "../../assertion.ts";
-import { compareBytes, itemEnd } from "../../restricted.ts";
+import { sha256 } from "../assertion.ts";
+import { compareBytes, itemEnd } from "../restricted.ts";
 import { Budget } from "../budget.ts";
 import { framedItems as scanFramedItems } from "../framing.ts";
 import {

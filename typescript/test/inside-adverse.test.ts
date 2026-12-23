@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationPartsExposed, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationPartsVisit, calculationUseKind, calculationUses,
-} from "../src/calculation.ts";
+import { calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationPartsExposed, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationPartsVisit, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { runSymbolicContext } from "../src/internal/program.ts";
-import { runDemandSlot, runDiscovery, runShared, runStepKind, type ProgramRun } from "../src/program.ts";
+import { runDemandSlot, runDiscovery, runShared, runStepKind } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
 
-import {
-  sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntries, sharedPartsDemand, sharedPartsExposed,
-  sharedPartsIncoming, sharedPartsPointers, sharedPartsTarget, sharedPartsVisit, sharedStep, sharedUse, sharedUseCount, type SharedRun,
-} from "../src/shared.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntries, sharedPartsDemand, sharedPartsExposed, sharedPartsIncoming, sharedPartsPointers, sharedPartsTarget, sharedPartsVisit, sharedStep, sharedUse, sharedUseCount, type SharedRun } from "../src/internal/shared-api.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { calculated, calculateLowered, inputsOf, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";

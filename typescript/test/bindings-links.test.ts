@@ -1,18 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisPublication, basisPublications, basisRequest, basisRestriction, basisRestrictions } from "../src/basis.ts";
-import {
-  calculationContributors, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationRead, calculationReads, calculationUse,
-  calculationUses, type BasisCalculation,
-} from "../src/calculation.ts";
-import { inputsBasis, inputsComponent, inputsEntry, inputsGraph, inputsInstance, inputsInstances, inputsMember, inputsPublication, inputsSlot } from "../src/inputs.ts";
-import { invocationPublication, invocationRestriction, invocationRestrictions } from "../src/invocation.ts";
-import { linkEntry, linkPosition, type BasisLinks } from "../src/produce.ts";
-import {
-  graphProgram, programPin, runBinding, runCall, runCandidate, runComponent, runDeclared, runDeclaredAt, runDerivation, runEntries, runEntry, runInstance, runInstanceAt,
-  runInstanceInstruction, runInstances, runRestriction, runRestrictions, runResults, type ProgramRun,
-} from "../src/program.ts";
-import { contributorsAt } from "../src/strict.ts";
+import { basisPublication, basisPublications, basisRequest, basisRestriction, basisRestrictions } from "../src/replay.ts";
+import { calculationContributors, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { inputsBasis, inputsComponent, inputsEntry, inputsGraph, inputsInstance, inputsInstances, inputsMember, inputsPublication, inputsSlot } from "../src/replay.ts";
+import { invocationPublication, invocationRestriction, invocationRestrictions } from "../src/program.ts";
+import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
+import { graphProgram, programPin, runCandidate, runResults, type ProgramRun } from "../src/program.ts";
+import { runBinding, runCall, runComponent, runDeclared, runDeclaredAt, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runInstances, runRestriction, runRestrictions } from "../src/internal/program.ts";
+import { contributorsAt } from "../src/coverage.ts";
 import type { OperationRun, Value } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { rootItem } from "./question-fixture.ts";

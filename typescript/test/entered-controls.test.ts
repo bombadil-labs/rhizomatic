@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { compareObservations, observationForm } from "../src/observation.ts";
-import { decodeInvocation, identityArgument, identityArguments } from "../src/invocation.ts";
-import { selectionGraph } from "../src/publication.ts";
-import {
-  runCall, runDecision, runDecisions, runInstance, runInstances, runProgramObserved, runResults, type ContextColumn, type Decision, type ObservedResult, type Restriction, type Assignment,
-} from "../src/program.ts";
-import { bindRoot, rootBindingBytes, type RootColumn } from "../src/root.ts";
-import {
-  compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type RunCallsResult,
-} from "../src/calls.ts";
+import { compareObservations, observationForm } from "../src/result.ts";
+import { decodeInvocation, identityArgument, identityArguments } from "../src/program.ts";
+import { selectionGraph } from "../src/program.ts";
+import { runCall, runDecision, runDecisions, runInstance, runInstances } from "../src/internal/program.ts";
+import { runProgramObserved, runResults, type ContextColumn, type Decision, type ObservedResult, type Restriction, type Assignment } from "../src/program.ts";
+import { bindRoot, rootBindingBytes, type RootColumn } from "../src/program.ts";
+import { compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type RunCallsResult } from "../src/program.ts";
 import { runCallsIn } from "../src/internal/calls.ts";
 import type { Value } from "../src/value.ts";
-import { Unimplemented } from "../src/restricted.ts";
+import { Unimplemented } from "../src/limits.ts";
 import {
   C_DIGEST, C_SPEC, D_DIGEST, D_PUBLISHED, E_CHILD_DIGEST, E_DIGEST, E_SPEC, EIGHT, EIGHT_SPECS, callHex, oneChild, qBN, R_ARG, rootHex,
   SIX, SIX_SPECS, gArg, ROSTER_2, type RootSpec,

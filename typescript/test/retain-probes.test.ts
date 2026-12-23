@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage } from "../src/coverage.ts";
-import { rootBindingBytes, rootBindingSelection } from "../src/root.ts";
-import { selectionLinks } from "../src/publication.ts";
+import { rootBindingBytes, rootBindingSelection } from "../src/program.ts";
+import { selectionLinks } from "../src/program.ts";
 import { evaluationRevision, evaluationRevisions, replayItemBytes } from "../src/replay.ts";
-import { replayRecordEntry, replayRecordEvaluation, replayRecordOccurrences, replayRecordReplay, replayRecordRoot, ReplayRecord } from "../src/retain.ts";
-import { runBasis } from "../src/produce.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { replayRecordEntry, replayRecordEvaluation, replayRecordOccurrences, replayRecordReplay, replayRecordRoot, ReplayRecord } from "../src/replay.ts";
+import { runBasis } from "../src/replay.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import type { Decision } from "../src/program.ts";
 import { ar, bs, hex, sha, tx } from "./hand.ts";
 import {

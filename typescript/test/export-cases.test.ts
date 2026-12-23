@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
+import { basisBytes } from "../src/replay.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordBasis, replayRecordEvaluation, replayRecordReplay, replayRecordRoot, type ReplayRecord } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { replayRecordBasis, replayRecordEvaluation, replayRecordReplay, replayRecordRoot, type ReplayRecord } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import { exportAll, fileOf, positionsOf, succeed, withdrawLab, oneInputs } from "./export-fixture.ts";
 import { batchesOf } from "./handoff-fixture.ts";
 import { A as A_BODY, author, clean, hex, J, K, REF_KEY_T, refKey, sha, unhex, lab as labQ } from "./hand.ts";

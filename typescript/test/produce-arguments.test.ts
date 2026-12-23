@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
-import { basisBytes, basisRequest, basisRequests, basisRestrictions } from "../src/basis.ts";
+import { basisBytes, basisRequest, basisRequests, basisRestrictions } from "../src/replay.ts";
 import type { Decision, Restriction } from "../src/program.ts";
-import { linkEntry } from "../src/produce.ts";
-import { runShared, runStepInstance, runInstance, runStepInstruction } from "../src/program.ts";
-import { sharedUses } from "../src/shared.ts";
+import { linkEntry } from "../src/replay.ts";
+import { runShared, runStepInstance, runInstance, runStepInstruction } from "../src/internal/program.ts";
+import { sharedUses } from "../src/internal/shared-api.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import {
   choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, quiet, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf,
@@ -217,7 +217,7 @@ describe("§9 Window: three items with the restrictions in both orders", () => {
   });
 });
 
-import { runEntry } from "../src/program.ts";
+import { runEntry } from "../src/internal/program.ts";
 import { encodeValuePair } from "../src/value.ts";
 import type { ProgramRun } from "../src/program.ts";
 function entriesUses(run: ProgramRun, e: number): string[] {

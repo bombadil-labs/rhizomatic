@@ -3,7 +3,7 @@
 import type { P } from "./rep.ts";
 
 /** Every received row of a union as one pair (response, row), and the groups that merges form. */
-export interface ReceivedRows {
+interface ReceivedRows {
   /** The payload of one pair. */
   readonly at: (pair: number) => P;
   /** Merge responses `from` up to `to` into groups of equal rows, each named by its lowest pair. */

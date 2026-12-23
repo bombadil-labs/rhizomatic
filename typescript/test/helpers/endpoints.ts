@@ -1,10 +1,10 @@
 // Checks shared by the endpoint, pointer and correlate corrections.
 
 import assert from "node:assert/strict";
-import { inspectCorrection, type Correction } from "../../src/correct.ts";
-import { demandAt, type Demands } from "../../src/demands.ts";
+import { inspectCorrection, type Correction } from "../../src/internal/correct-api.ts";
+import { demandAt, type Demands } from "../../src/coverage.ts";
 import { runEndpoints } from "../../src/internal/decisions.ts";
-import { standingDecision } from "../../src/standing.ts";
+import { standingDecision } from "../../src/internal/standing-handle.ts";
 import { inspectValue, type BoundRule, type Value } from "../../src/value.ts";
 import { author, clean, hex, qHex, unhex } from "../hand.ts";
 import { a, b, c, d, f, nameOf } from "../rows-fixture.ts";

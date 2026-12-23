@@ -1,25 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { acquire, type Column } from "../src/acquire.ts";
+import { acquire, type Column } from "../src/coverage.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import {
-  correctByRule, correctEndpoints, correctionDemandOf, correctionEndpoints, correctionFields, correctionJudgment, correctionMisses,
-  correctionOccurrences, correctionReadMisses, correctionSource, correctionSourceContributors, correctionSourceMisses,
-  correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSources, correctionSourceUses, correctionVisit,
-  inspectCorrection, type Correction, type CorrectionResult,
-} from "../src/correct.ts";
-import { demandCount, type Demands } from "../src/demands.ts";
+import { correctByRule, correctEndpoints, correctionDemandOf, correctionEndpoints, correctionFields, correctionJudgment, correctionMisses, correctionOccurrences, correctionReadMisses, correctionSource, correctionSourceContributors, correctionSourceMisses, correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSources, correctionSourceUses, correctionVisit, inspectCorrection, type Correction, type CorrectionResult } from "../src/internal/correct-api.ts";
+import { demandCount, type Demands } from "../src/coverage.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runEndpoints } from "../src/internal/decisions.ts";
 import type { Limits } from "../src/limits.ts";
-import { encodeRequest } from "../src/request.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
-import { inspectStanding } from "../src/standing.ts";
-import {
-  inspectJudgment, inspectSource, inspectValue, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, sourcePointer,
-  type BoundRule, type Value,
-} from "../src/value.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
+import { inspectStanding } from "../src/internal/standing-handle.ts";
+import { inspectJudgment, inspectSource, inspectValue, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, sourcePointer, type BoundRule, type Value } from "../src/value.ts";
 import { startEndpointRule, startSourceRule } from "../src/internal/value/rule-session.ts";
 import { bodyHex, clean, hex, J, K, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, unhex } from "./hand.ts";
 import { answersAsked, askedAny, noRetry, pinsAsked, stipulated, type Call } from "./helpers/columns.ts";

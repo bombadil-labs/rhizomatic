@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Decision } from "../src/program.ts";
-import type { RootColumn } from "../src/root.ts";
+import type { RootColumn } from "../src/program.ts";
 import { bindOf, answerOf, at, BODIES, CASE, CONNECT, CURATOR_ARG, DEST_ARG, ENTITY_ARG, I, keyOfUse, NAME_OF, qOf, REFS, usesOf, coords, type Use } from "./connect-fixture.ts";
 import { fresh, type Evidence } from "./computed-fixture.ts";
 import { fileOf } from "./export-fixture.ts";

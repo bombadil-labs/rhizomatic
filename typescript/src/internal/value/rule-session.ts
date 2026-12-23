@@ -1,6 +1,6 @@
 // Bound correction rule session across an exploration or run: spec/alg2/08-discovery.md §§3–4.
 
-import { Unimplemented } from "../../restricted.ts";
+import { Unimplemented } from "../../limits.ts";
 import { Budget } from "../budget.ts";
 import { construct, open, type P, payloadNodes, typeNodes, type Value } from "./rep.ts";
 import { typeEqual } from "./order.ts";

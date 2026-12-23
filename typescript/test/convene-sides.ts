@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import { calculationArgument, calculationArgumentItems, calculationInputs, calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
-import { inputsChild, inputsInstance } from "../src/inputs.ts";
-import {
-  checkProgram, programInstruction, programOutput, runArgumentItems, runCall, runInstance, runInstanceAt, runInstanceInstruction, type ProgramPlan,
-  type ProgramRun,
-} from "../src/program.ts";
-import {
-  inspectValues, setElement, setSize, type ItemInspection, type OperationRun, type SummaryRun, type Value, type ValuesRun,
-} from "../src/value.ts";
+import { calculationArgument, calculationArgumentItems, calculationInputs, calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import { inputsChild, inputsInstance } from "../src/replay.ts";
+import { checkProgram, programInstruction, programOutput, type ProgramPlan, type ProgramRun } from "../src/program.ts";
+import { runArgumentItems, runCall, runInstance, runInstanceAt, runInstanceInstruction } from "../src/internal/program.ts";
+import { inspectValues, setElement, setSize, type ItemInspection, type OperationRun, type SummaryRun, type Value, type ValuesRun } from "../src/value.ts";
 import { recordField } from "../src/internal/value/row-match.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { enc } from "./prefer-fixture.ts";

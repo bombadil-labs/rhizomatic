@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { projectResult, type PortableResult } from "../src/result.ts";
-import { compareSupport, decodeSupport, supportBytes } from "../src/support.ts";
+import { compareSupport, decodeSupport, supportBytes } from "../src/result.ts";
 import { answerItem, candidatesItem, refusalItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import {

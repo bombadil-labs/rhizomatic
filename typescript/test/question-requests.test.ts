@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import { replayRecordRoot } from "../src/retain.ts";
+import { basisBytes } from "../src/replay.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { rootBindingBytes } from "../src/program.ts";
+import { replayRecordRoot } from "../src/replay.ts";
 import { a as A_REF, ar, bs, clean, hd, hex, O1_PROOF, qHex, REF_KEY_T, refKey, sha, unhex } from "./hand.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
 import {

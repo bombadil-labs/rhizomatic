@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { inputsComponent, inputsInstance, inputsInstances, inputsMember, inputsSlot } from "../src/inputs.ts";
+import { inputsComponent, inputsInstance, inputsInstances, inputsMember, inputsSlot } from "../src/replay.ts";
 import type { Restriction } from "../src/program.ts";
 import {
   A_REF, BODY_T, E_PAIR, entry, inspectedSpec, J, L, O_EMPTY, O_ONE, pair, R_ARG, R_T, S_SPEC, responseT, type BasisSpec, type Component4,

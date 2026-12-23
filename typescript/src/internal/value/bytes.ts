@@ -1,7 +1,7 @@
 // Canonical typed bytes and records built from them: spec/alg2/05-typed-bytes.md, 12-result-bytes.md §1, 13-invocations.md §1, 14-basis.md and 15-replay.md §§1–2.
 
 import { reducedWithWidths, sha256, width } from "../assertion.ts";
-import { framed, itemEnd } from "../../restricted.ts";
+import { framed, itemEnd } from "../restricted.ts";
 import { Budget, ExecutionLimit, freshBudget, type Limits } from "../budget.ts";
 import {
   type Byt, construct, counted, type Int, KINDS, LIST, NONE, type Num, type Occ, open, OPTION,
@@ -596,7 +596,7 @@ export interface RecordField {
 }
 
 /** One record read from a result item, and the offset just after it. */
-export interface RecordRead {
+interface RecordRead {
   readonly fields: readonly RecordField[];
   readonly end: number;
 }
@@ -789,7 +789,7 @@ export type Segment =
   | { readonly record: readonly RecordField[] };
 
 /** A measured item, written later into storage of the exact size. */
-export interface SizedSegments {
+interface SizedSegments {
   readonly total: number;
   /** Allocates the measured item and writes every segment. */
   readonly write: () => Uint8Array;

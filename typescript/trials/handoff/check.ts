@@ -2,19 +2,16 @@
 // Uses only public top-level modules of ../../src and Node built-ins; never reads files directly.
 
 import { createHash } from "node:crypto";
-import { decodeAssertion } from "../../src/assertion.ts";
-import { type BasisItem, basisRequest } from "../../src/basis.ts";
-import type { StrictAnswer } from "../../src/acquire.ts";
-import type { RosterEntry } from "../../src/coverage.ts";
-import { ExecutionLimit, inspectFile, type MemberOutcome, Unimplemented } from "../../src/file.ts";
-import { type InvocationIdentity } from "../../src/invocation.ts";
-import type { Decision } from "../../src/program.ts";
-import { verifyProof } from "../../src/proof.ts";
-import { admitPublication, selectionGraph, selectPublications } from "../../src/publication.ts";
-import { evaluationInvocation, type ReplayItem, replayBasis, replayEvaluation } from "../../src/replay.ts";
-import { verifyReplay } from "../../src/reproduce.ts";
-import { encodeRequest, type Request } from "../../src/request.ts";
-import type { RootColumn } from "../../src/root.ts";
+import { decodeAssertion, verifyProof } from "../../src/assertion.ts";
+import { encodeRequest, type Request, type RosterEntry, type StrictAnswer } from "../../src/coverage.ts";
+import { inspectFile, type MemberOutcome } from "../../src/file.ts";
+import { ExecutionLimit, Unimplemented } from "../../src/limits.ts";
+import {
+  admitPublication, type Decision, type InvocationIdentity, type RootColumn, selectionGraph, selectPublications,
+} from "../../src/program.ts";
+import {
+  type BasisItem, basisRequest, evaluationInvocation, type ReplayItem, replayBasis, replayEvaluation, verifyReplay,
+} from "../../src/replay.ts";
 import { compareValues, decodeValue, encodeValue, inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
 import { type Choices, KEY_J } from "./choices.ts";
 import { explain, type Explanation } from "./explain.ts";

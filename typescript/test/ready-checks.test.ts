@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationProbe, calculationProbeReport, calculationProbeUse } from "../src/calculation.ts";
-import { inspectReports } from "../src/probe.ts";
-import {
-  checkProgram, runProbe, runProgramSlots, runShared, runStepColumn, runStepKind, runStepSlot, runDemandSlot, type ProgramRun,
-} from "../src/program.ts";
-import { sharedDemands, sharedEntry, sharedStep } from "../src/shared.ts";
+import { calculationProbe, calculationProbeReport, calculationProbeUse } from "../src/replay.ts";
+import { inspectReports } from "../src/coverage.ts";
+import { checkProgram, type ProgramRun } from "../src/program.ts";
+import { runProbe, runProgramSlots, runShared, runStepColumn, runStepKind, runStepSlot, runDemandSlot } from "../src/internal/program.ts";
+import { sharedDemands, sharedEntry, sharedStep } from "../src/internal/shared-api.ts";
 import { encodeValue } from "../src/value.ts";
 import { ar, author, bs, clean, hex, INCOMING_T, J, K, observation, OBSERVATION, rec, sha, tg, tx, unhex, wrap, AUTHOR_KEY_T, LOCATION_KEY_T, REF_KEY_T, ALL_KEY_T } from "./hand.ts";
-import { encodeRequest, type Request } from "../src/request.ts";
+import { encodeRequest, type Request } from "../src/coverage.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";

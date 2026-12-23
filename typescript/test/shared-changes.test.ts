@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { inspectCorrection, type Correction } from "../src/correct.ts";
+import { inspectCorrection, type Correction } from "../src/internal/correct-api.ts";
 import { runShared } from "../src/internal/shared.ts";
-import { acquireShared, sharedEntry, sharedStep, type SharedResult, type SharedRun, type SharedStep } from "../src/shared.ts";
-import { inspectStanding } from "../src/standing.ts";
-import { strictValue } from "../src/strict.ts";
+import { acquireShared, sharedEntry, sharedStep, type SharedResult, type SharedRun, type SharedStep } from "../src/internal/shared-api.ts";
+import { inspectStanding } from "../src/internal/standing-handle.ts";
+import { strictValue } from "../src/coverage.ts";
 import { bindRule, checkRule } from "../src/value.ts";
 import { bodyResp, hr, store } from "./policy-fixture.ts";
 import {

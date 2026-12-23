@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  inputsChild, inputsComponent, inputsComponents, inputsEntry, inputsField, inputsInstance, inputsInstances, inputsMember, inputsSlot,
-} from "../src/inputs.ts";
+import { inputsChild, inputsComponent, inputsComponents, inputsEntry, inputsField, inputsInstance, inputsInstances, inputsMember, inputsSlot } from "../src/replay.ts";
 import {
   A_REF, B_REF, EMPTY_RECORD, entry, J, K, K_PUB, L, M64, N53, O_EMPTY, pair, R_ARG, R_T, responseT, S_SPEC, type BasisSpec, type Component4,
 } from "./basis-fixture.ts";

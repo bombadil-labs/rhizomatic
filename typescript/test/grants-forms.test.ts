@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkProgram, programInstruction } from "../src/program.ts";
-import { Unimplemented } from "../src/restricted.ts";
+import { Unimplemented } from "../src/limits.ts";
 import { ruleExists, ruleOperand, type ValueType } from "../src/value.ts";
 import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
 import { checkProgramRule } from "../src/internal/value/rule.ts";

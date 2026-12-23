@@ -1,9 +1,9 @@
 // Keyed source columns: each route accepts exactly the listed inputs and logs its calls.
 
 import assert from "node:assert/strict";
-import type { Column, StrictAnswer } from "../../src/acquire.ts";
+import type { Column, StrictAnswer } from "../../src/coverage.ts";
 import type { Lookup, RosterEntry } from "../../src/coverage.ts";
-import { encodeRequest, isRequest } from "../../src/request.ts";
+import { encodeRequest, isRequest } from "../../src/coverage.ts";
 import { author, clean, COVERAGE, hex, J, K, OBSERVATION, observation, qHex, receipt, sha, unhex, wrap } from "../hand.ts";
 import { roleKey, RT } from "./standing.ts";
 

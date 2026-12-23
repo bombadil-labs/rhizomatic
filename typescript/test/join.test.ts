@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
-import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import {
-  CheckedOperation, checkExpression, checkOperation, encodeValue, inspectValue, OperationRun, operationType, runExpression, runOperation, type Binding, type ParameterDeclaration,
-} from "../src/value.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { type Target } from "../src/assertion.ts";
+import { CheckedOperation, checkExpression, checkOperation, encodeValue, inspectValue, OperationRun, operationType, runExpression, runOperation, type Binding, type ParameterDeclaration } from "../src/value.ts";
 import { hex } from "./hand.ts";
 import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import {

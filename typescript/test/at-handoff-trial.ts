@@ -1,5 +1,5 @@
 import { encodeFile, readFile } from "../src/file.ts";
-import { projectBasis } from "../src/basis.ts";
+import { projectBasis } from "../src/replay.ts";
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
 import { projectResult, resultBytes, type PortableResult } from "../src/result.ts";
 import { checkOne, type Context, type Report } from "../trials/handoff/check.ts";

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkCarrier, inspectCarried, prepareRecord } from "../src/at.ts";
-import { ExecutionLimit, inspectFile, inspectMember, receiveClaim } from "../src/file.ts";
-import { identityBytes } from "../src/invocation.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { inspectFile, inspectMember, receiveClaim } from "../src/file.ts";
+import { identityBytes } from "../src/program.ts";
 import { replayItemBytes } from "../src/replay.ts";
 import { resultBytes } from "../src/result.ts";
 import {

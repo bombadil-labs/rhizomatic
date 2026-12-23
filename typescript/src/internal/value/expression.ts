@@ -1,6 +1,6 @@
 // Row expression checking: spec/alg2/07-relations.md §1.
 
-import { Unimplemented } from "../../restricted.ts";
+import { Unimplemented } from "../../limits.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import {
   isChecked, KINDS, LIST, NONE, type Num, open, OPTION, type P, RECORD, SCALARS, SET, TARGET, TUPLE,
@@ -63,7 +63,7 @@ export function checkExpression(
   }, budget);
 }
 
-export type InvalidProgram = { readonly ok: false; readonly reason: "invalid-program" };
+type InvalidProgram = { readonly ok: false; readonly reason: "invalid-program" };
 
 /** One check under one allowance of type nodes. The first fault is invalid-program; limits and host errors propagate. */
 export function checkSyntax<T>(check: (b: Build) => T, budget: Budget = new Budget()): T | InvalidProgram {

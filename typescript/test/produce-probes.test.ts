@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes, basisRequest, basisRequests, basisRestrictions } from "../src/basis.ts";
-import { runDecision, type Decision } from "../src/program.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { basisBytes, basisRequest, basisRequests, basisRestrictions } from "../src/replay.ts";
+import { runDecision } from "../src/internal/program.ts";
+import { type Decision } from "../src/program.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { makeValue, type Value } from "../src/value.ts";
-import { linkEntry, linkPosition } from "../src/produce.ts";
+import { linkEntry, linkPosition } from "../src/replay.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runBasisIn } from "../src/internal/calls.ts";
 import { ar, clean, hex, sha, tx } from "./hand.ts";

@@ -1,5 +1,5 @@
 import { checkCarrier, MAX_INLINE, prepareRecord } from "../src/at.ts";
-import { checkJsonCarrier, prepareJsonRecord } from "../src/at-json.ts";
+import { checkJsonCarrier, prepareJsonRecord } from "../src/at.ts";
 import { readFile } from "../src/file.ts";
 import { createHash } from "node:crypto";
 

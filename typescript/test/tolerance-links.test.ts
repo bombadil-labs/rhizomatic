@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument } from "../src/calculation.ts";
+import { calculationArgument } from "../src/replay.ts";
 import type { ProgramGraph } from "../src/program.ts";
 import { inspectItems } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";

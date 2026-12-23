@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import type { Column, StrictAnswer } from "../src/acquire.ts";
+import type { Column, StrictAnswer } from "../src/coverage.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
-import { encodeRequest, isRequest } from "../src/request.ts";
+import { encodeRequest, isRequest } from "../src/coverage.ts";
 import {
   ar, author, bodyHex, bs, clean, header, HEADER_T, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, qHex, REF_KEY_T, refKey,
   response, row, SEED_J, SEED_K, sha, signBy, tg, tx, unhex, type BodySpec,

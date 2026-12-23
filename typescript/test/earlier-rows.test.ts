@@ -1,20 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  correctByRule, correctEndpoints, correctionDemandOf, correctionJudgment, correctionOccurrences, correctionVisit, inspectCorrection,
-  type Correction,
-} from "../src/correct.ts";
-import { demandAt } from "../src/demands.ts";
+import { correctByRule, correctEndpoints, correctionDemandOf, correctionJudgment, correctionOccurrences, correctionVisit, inspectCorrection, type Correction } from "../src/internal/correct-api.ts";
+import { demandAt } from "../src/coverage.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
 import type { Limits } from "../src/limits.ts";
-import { encodeRequest } from "../src/request.ts";
-import { rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
-import { standingDecision } from "../src/standing.ts";
-import {
-  bindRule, checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectValue, judgeRule, judgeWithSource, judgmentEntry, judgmentExists, judgmentExistsRow, judgmentPair, judgmentSite, judgmentSiteKind, ruleExists, rulePair, ruleSite, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type Value, type ValueType,
-} from "../src/value.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
+import { standingDecision } from "../src/internal/standing-handle.ts";
+import { bindRule, checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectValue, judgeRule, judgeWithSource, judgmentEntry, judgmentExists, judgmentExistsRow, judgmentPair, judgmentSite, judgmentSiteKind, ruleExists, rulePair, ruleSite, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type Value, type ValueType } from "../src/value.ts";
 import { startEndpointRule, startRule, startSourceRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
 import {

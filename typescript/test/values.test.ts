@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test, type TestContext } from "node:test";
-import { ExecutionLimit } from "../src/assertion.ts";
-import { Unimplemented } from "../src/restricted.ts";
-import {
-  CheckedValues, checkOperation, checkValues, encodeValue, inspectValue, runOperation, runValues, ValuesRun, valuesType, type Binding, type ParameterDeclaration,
-} from "../src/value.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { Unimplemented } from "../src/limits.ts";
+import { CheckedValues, checkOperation, checkValues, encodeValue, inspectValue, runOperation, runValues, ValuesRun, valuesType, type Binding, type ParameterDeclaration } from "../src/value.ts";
 import { hex, sha } from "./hand.ts";
 import { bin, doubled, field, lit, local, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import {

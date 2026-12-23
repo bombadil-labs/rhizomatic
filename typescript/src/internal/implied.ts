@@ -1,7 +1,7 @@
 // Implied-row consistency test across strict responses: spec/alg2/04-coverage.md §4.
 
-import type { Target } from "../assertion.ts";
-import { inspectRequest, requestScope, type Request } from "../request.ts";
+import type { Target } from "./assertion.ts";
+import { inspectRequest, requestScope, type Request } from "./request.ts";
 import { inspectValue, type ValueInput } from "../value.ts";
 import type { Budget } from "./budget.ts";
 import type { KeptBody, State } from "./response.ts";

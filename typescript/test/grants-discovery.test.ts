@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionJudgment, correctionOccurrences, correctionRow, correctionVisit, inspectCorrection } from "../src/correct.ts";
-import { checkProgram, programInstruction, runCorrection, runExistsOperand, runProgramSlots, runResults, type ProgramRun } from "../src/program.ts";
-import {
-  encodeValue, inspectValue, judgmentPair, type RuleJudgment, judgmentExists, judgmentExistsRow, judgmentSite, judgmentSiteKind,
-  rulePair, type Value, type ValueType,
-} from "../src/value.ts";
+import { correctionJudgment, correctionOccurrences, correctionRow, correctionVisit, inspectCorrection } from "../src/internal/correct-api.ts";
+import { checkProgram, programInstruction, runResults, type ProgramRun } from "../src/program.ts";
+import { runCorrection, runExistsOperand, runProgramSlots } from "../src/internal/program.ts";
+import { encodeValue, inspectValue, judgmentPair, type RuleJudgment, judgmentExists, judgmentExistsRow, judgmentSite, judgmentSiteKind, rulePair, type Value, type ValueType } from "../src/value.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import { EXISTS, FALSE_LITERAL, G_T, I_T, R_T, T_T, TRUE_LITERAL } from "./grants-fixture.ts";

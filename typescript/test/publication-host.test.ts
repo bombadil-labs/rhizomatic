@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { hex, sha, unhex } from "./hand.ts";
 import { BODY, choice, DEST_PIN, H, ORIGINAL, PATHS, PIN, REF, table, THREE, ZERO32, type Choice } from "./publication-fixture.ts";
-import {
-  admitPublication, isPublication, isSelection, Publication, publicationAuthor, publicationBytes, publicationContents, publicationPin, publicationPointer, publicationRef, Selection, selectionArrivals, selectionBody, selectionGraph, selectionLink, selectionLinks, selectionPath, selectionPublication, selectPublications, type SelectResult,
-} from "../src/publication.ts";
+import { admitPublication, isPublication, isSelection, Publication, publicationAuthor, publicationBytes, publicationContents, publicationPin, publicationPointer, publicationRef, Selection, selectionArrivals, selectionBody, selectionGraph, selectionLink, selectionLinks, selectionPath, selectionPublication, selectPublications, type SelectResult } from "../src/program.ts";
 
 const u = unhex;
 const outcome = (r: SelectResult) => (r.ok ? "ok" : "site" in r ? `${r.reason} at ${JSON.stringify(r.site)}` : r.reason);

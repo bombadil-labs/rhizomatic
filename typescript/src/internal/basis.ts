@@ -1,8 +1,8 @@
 // Standalone Basis items: spec/alg2/14-basis.md §§1, 2 and 4.
 
 import { createHash } from "node:crypto";
-import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
-import { ExecutionLimit, Reader } from "../restricted.ts";
+import { isIndexName, keyResponseType, type IndexName } from "./request.ts";
+import { Reader } from "./restricted.ts";
 import { hasType, type Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { labelOrder, readResultRecord, type RecordField } from "./value/bytes.ts";

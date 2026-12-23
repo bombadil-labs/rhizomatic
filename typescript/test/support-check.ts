@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { inspectValue } from "../src/value.ts";
 import { decodeResult, type PortableResult } from "../src/result.ts";
-import {
-  compareSupport, decodeSupport, SUPPORT_CHANGES, supportBytes, supportChange, supportDigest, supportLength, supportOutcome, supportSide,
-  supportTypes, type SupportReport, type SupportSideInput,
-} from "../src/support.ts";
+import { compareSupport, decodeSupport, SUPPORT_CHANGES, supportBytes, supportChange, supportDigest, supportLength, supportOutcome, supportSide, supportTypes, type SupportReport, type SupportSideInput } from "../src/result.ts";
 import { payloadHex, typeHex } from "./result-fixture.ts";
 import { hex, obs, sha, unhex, type HandSide } from "./support-fixture.ts";
 

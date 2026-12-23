@@ -1,8 +1,8 @@
 // Retaining one authorized success as an evaluation and Replay: spec/alg2/15-replay.md §§1–3.
 
-import type { DemandEntry } from "../demands.ts";
-import { prefixRevision, type ColumnPrefix } from "../request.ts";
-import { Writer } from "../restricted.ts";
+import type { DemandEntry } from "./demands.ts";
+import { prefixRevision, type ColumnPrefix } from "./request.ts";
+import { Writer } from "./restricted.ts";
 import type { Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { sizeSegments, type Segment } from "./value/bytes.ts";
@@ -124,7 +124,7 @@ export function replayRecordOccurrences(x: ReplayRecord, a: number): {
 }
 
 /** What the evaluation and the record keep of one successful run, selected by the driver. */
-export interface ReplayParts {
+interface ReplayParts {
   readonly root: RootBinding;
   /** The root invocation digest, 32 octets. */
   readonly invocation: Uint8Array;

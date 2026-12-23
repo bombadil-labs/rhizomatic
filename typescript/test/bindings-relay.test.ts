@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { observationField, observationForm, observationLabels } from "../src/observation.ts";
-import { runComponent, runDeclaredAt, runResults, type Decision } from "../src/program.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { observationField, observationForm, observationLabels } from "../src/result.ts";
+import { runComponent, runDeclaredAt } from "../src/internal/program.ts";
+import { runResults, type Decision } from "../src/program.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import { arrayItems, checkRecord } from "./retain-fixture.ts";
 import { ask, checkMatch, itemsOf } from "./question-fixture.ts";
 import { evaluationHex } from "./replay-fixture.ts";

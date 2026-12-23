@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { checkProgram, resolveProgram, runProgramObserved } from "../src/program.ts";
-import { admitPublication, selectPublications, type SelectionRefusal, type SelectResult } from "../src/publication.ts";
-import {
-  decodeResult, encodeObservation, encodeSelectionRefusal, resultBytes, resultDigest, resultLength, resultRefusal, type PortableResult,
-} from "../src/result.ts";
+import { admitPublication, selectPublications, type SelectionRefusal, type SelectResult } from "../src/program.ts";
+import { decodeResult, encodeObservation, encodeSelectionRefusal, resultBytes, resultDigest, resultLength, resultRefusal, type PortableResult } from "../src/result.ts";
 import * as publicationInternals from "../src/internal/publication.ts";
 import { INSPECT, x } from "./calls-fixture.ts";
 import { value } from "./observed-fixture.ts";

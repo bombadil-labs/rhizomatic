@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { decodeRequest, type Request } from "../src/request.ts";
+import { decodeRequest, type Request } from "../src/coverage.ts";
 
 // A hand encoder (02 §1, 05 §1). Hex strings in, hex strings out.
 

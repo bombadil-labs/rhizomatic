@@ -1,6 +1,6 @@
 // Correction rule checking and binding: spec/alg2/08-discovery.md §§3–4.
 
-import { Unimplemented } from "../../restricted.ts";
+import { Unimplemented } from "../../limits.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { open, type P, SCALARS, SET, type Ty, typeNodes, Value, type ValueType } from "./rep.ts";
 import { typeEqual } from "./order.ts";
@@ -440,7 +440,7 @@ export function ruleParameters(plan: CheckedRule): string[] {
 }
 
 /** The two independent inputs a checked rule needs beyond its pair. Fresh on every call. */
-export interface RuleNeeds {
+interface RuleNeeds {
   /** A matching site anywhere, hidden ones included: the complete incoming group. */
   readonly matching: boolean;
   /** A pointer or correlate site anywhere, hidden ones included: one prepared pointers(source) input,

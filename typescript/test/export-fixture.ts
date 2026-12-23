@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { decodeValue } from "../src/value.ts";
-import { exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
+import { exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/file.ts";
 import type { Limits } from "../src/limits.ts";
-import type { ReplayRecord } from "../src/retain.ts";
+import type { ReplayRecord } from "../src/replay.ts";
 import { bindOf, labOf, questionsOf, tableOf, type Component, type Lab } from "./handoff-fixture.ts";
 import { ar, bs, hd, hex, K, sha, tx, unhex, VECTORS } from "./hand.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";

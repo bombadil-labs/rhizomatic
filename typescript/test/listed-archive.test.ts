@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { listedEntry, isListedCoverage } from "../src/listed.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { listedEntry, isListedCoverage } from "../src/internal/listed.ts";
 import {
   BODIES, BOTH, check, claimWith, CHANGED_ROOT, cosign, D, DJ, evaluationWith, FILE, hex, holding, J, J_CHOICES, K, K_CHOICES, matchOf,
   ORIGINAL_PROOFS, ORIGINAL_REQUESTS, P, pin, proofRef, proofsOf, PUBLISHED_REFS, Q4, QJ, S2, SELF, sha, sized, SJ, trace, triplesOf,

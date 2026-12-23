@@ -1,14 +1,14 @@
 // Identity and inventory comparisons across demanded requests: spec/alg2/04-coverage.md §4 and 06-receipts.md §4.
 
-import { type DemandEntry, type Demands, type DemandsResult, openDemands, sealJoint } from "./internal/comparison.ts";
-import { freshBudget, type Limits } from "./internal/budget.ts";
-import { runImplied, runJoint } from "./internal/decisions.ts";
-import type { Demand } from "./internal/demands.ts";
+import { type DemandEntry, type Demands, type DemandsResult, openDemands, sealJoint } from "./comparison.ts";
+import { freshBudget, type Limits } from "./budget.ts";
+import { runImplied, runJoint } from "./decisions.ts";
+import type { Demand } from "./demands.ts";
 
-export { type DemandEntry, Demands, type DemandsResult } from "./internal/comparison.ts";
+export { type DemandEntry, Demands, type DemandsResult } from "./comparison.ts";
 export {
   type Demand, type ProbeDemand, type StrictDemand,
-} from "./internal/demands.ts";
+} from "./demands.ts";
 
 export function isDemands(x: unknown): x is Demands {
   try {

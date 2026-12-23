@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { runProgramContext, type RunProgramResult } from "../src/program.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import {

@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculateBasis, calculationCorrection, calculationEndpointContributor, calculationEndpointElement, calculationIncomingRow, calculationMember, calculationVertex, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationPairField, calculationUseKind, calculationUses, type BasisCalculation,
-} from "../src/calculation.ts";
-import { checkBasisInputs } from "../src/inputs.ts";
+import { calculateBasis, calculationCorrection, calculationEndpointContributor, calculationEndpointElement, calculationIncomingRow, calculationMember, calculationVertex, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationPairField, calculationUseKind, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { checkBasisInputs } from "../src/replay.ts";
 import { setSize } from "../src/value.ts";
 import { ar, bs, CBOR, file, HEADER_T, hex, J, K, ma, mb, n as N_REF, N, proofRow, rec, REF_KEY_T, refKey, response, sha, signBy, SEED_J, PROOF_T, tx } from "./hand.ts";
 import { calculated, concatenation, fresh } from "./calculation-fixture.ts";

@@ -1,11 +1,11 @@
 // Replay claims: result items, pair encodings and the claim at each level.
 
 import assert from "node:assert/strict";
-import { basisBytes } from "../../src/basis.ts";
+import { basisBytes } from "../../src/replay.ts";
 import { replayItemBytes } from "../../src/replay.ts";
 import { encodeObservation, projectResult, resultBytes } from "../../src/result.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../../src/retain.ts";
-import { rootBindingBytes } from "../../src/root.ts";
+import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../../src/replay.ts";
+import { rootBindingBytes } from "../../src/program.ts";
 import { encodeValuePair, type OperationRun, type Value } from "../../src/value.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "../hand.ts";
 import type { Component } from "../invocation-fixture.ts";

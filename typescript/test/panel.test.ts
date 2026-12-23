@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { runCalls } from "../src/calls.ts";
+import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { runCandidate, runResults, type ProgramGraph } from "../src/program.ts";
-import {
-  inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer, inspectValues, type ItemInspection,
-} from "../src/value.ts";
+import { inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer, inspectValues, type ItemInspection } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";

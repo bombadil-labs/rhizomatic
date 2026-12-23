@@ -1,25 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Column, StrictAnswer } from "../src/acquire.ts";
+import type { Column, StrictAnswer } from "../src/coverage.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
-import {
-  correctByRule, correctEndpoints, correctionDemand, correctionDemandOf, correctionElementRows, correctionEndpoints, correctionFields,
-  correctionJudgment, correctionMisses, correctionOccurrences, correctionRead, correctionReadContributors, correctionReadMisses,
-  correctionReadOf, correctionReadRow, correctionReadUses, correctionRow, correctionRowElement, correctionVisit, inspectCorrection,
-  type Correction, type CorrectionResult,
-} from "../src/correct.ts";
-import { demandAt, demandCount, type Demands } from "../src/demands.ts";
+import { correctByRule, correctEndpoints, correctionDemand, correctionDemandOf, correctionElementRows, correctionEndpoints, correctionFields, correctionJudgment, correctionMisses, correctionOccurrences, correctionRead, correctionReadContributors, correctionReadMisses, correctionReadOf, correctionReadRow, correctionReadUses, correctionRow, correctionRowElement, correctionVisit, inspectCorrection, type Correction, type CorrectionResult } from "../src/internal/correct-api.ts";
+import { demandAt, demandCount, type Demands } from "../src/coverage.ts";
 import { compareEndpoints } from "../src/internal/comparison.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
 import type { Limits } from "../src/limits.ts";
-import { encodeRequest, isRequest } from "../src/request.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
-import { inspectStanding, standingDecision } from "../src/standing.ts";
-import {
-  inspectJudgment, inspectValue, judgmentEntry, judgmentPair, judgmentSite, type BoundRule, type Value, type ValueInput,
-} from "../src/value.ts";
+import { encodeRequest, isRequest } from "../src/coverage.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
+import { inspectStanding, standingDecision } from "../src/internal/standing-handle.ts";
+import { inspectJudgment, inspectValue, judgmentEntry, judgmentPair, judgmentSite, type BoundRule, type Value, type ValueInput } from "../src/value.ts";
 import { endpointUnion, startEndpointRule } from "../src/internal/value/rule-session.ts";
 import {
   ar, bodyHex, bs, clean, header, HEADER_T, hex, J, K, opt, optP, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row, sha, tg,

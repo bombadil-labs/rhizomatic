@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/calculation.ts";
-import { runCalls } from "../src/calls.ts";
+import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/replay.ts";
+import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { runInstruction, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { contributorsAt } from "../src/strict.ts";
+import { runInstruction } from "../src/internal/program.ts";
+import { type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { contributorsAt } from "../src/coverage.ts";
 import { inspectGrouping, inspectReducer, inspectValues, type OperationRun, type SummaryRun, type ValuesRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";

@@ -1,9 +1,7 @@
 // Checked values: construction, encoding and comparison.
 
 import assert from "node:assert/strict";
-import {
-  compareValues, decodeValue, encodeValue, encodeValuePair, makeValue, Value,
-} from "../../src/value.ts";
+import { compareValues, decodeValue, encodeValue, encodeValuePair, makeValue, Value } from "../../src/value.ts";
 import { readEmbeddedPair } from "../../src/internal/value/bytes.ts";
 import { hex, sha, unhex } from "../hand.ts";
 import { B, bool, key, type Ty } from "./types.ts";

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
+import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 import { makeValue, type Value, type ValueType } from "../src/value.ts";
-import {
-  checkProgram, programInstruction, resolveProgram, runInstanceInstruction, runProgram, runProgramContext, runResults, type ProgramGraph, type ProgramPlan, type ProgramRun, type RunProgramResult,
-} from "../src/program.ts";
+import { checkProgram, programInstruction, resolveProgram, runResults, type ProgramGraph, type ProgramPlan, type ProgramRun } from "../src/program.ts";
+import { runInstanceInstruction, runProgram, runProgramContext, type RunProgramResult } from "../src/internal/program.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runContextIn, runProgramIn } from "../src/internal/program.ts";
 import type { Limits } from "../src/limits.ts";

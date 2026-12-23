@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
+import { basisBytes } from "../src/replay.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { ar, clean, qHex, REF_KEY_T, refKey, sha, unhex } from "./hand.ts";
 import { hex } from "./hand.ts";
 import { EMPTY_RECORD, Q_ARG } from "./basis-fixture.ts";

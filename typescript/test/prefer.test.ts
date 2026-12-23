@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { runCalls } from "../src/calls.ts";
+import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { calculationArgument, calculationInstruction } from "../src/calculation.ts";
-import { runInstruction, runResults, runCandidate, type ProgramGraph } from "../src/program.ts";
+import { calculationArgument, calculationInstruction } from "../src/replay.ts";
+import { runInstruction } from "../src/internal/program.ts";
+import { runResults, runCandidate, type ProgramGraph } from "../src/program.ts";
 import type { SummaryRun } from "../src/value.ts";
 import { calculated, concatenation, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";

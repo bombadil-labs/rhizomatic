@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeInvocation, type InvocationIdentity } from "../src/invocation.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { runDecision, type Decision } from "../src/program.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import {
-  compareCall, instanceEntry, isCallTrace, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot, type CallTrace,
-} from "../src/calls.ts";
+import { decodeInvocation, type InvocationIdentity } from "../src/program.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { runDecision } from "../src/internal/program.ts";
+import { type Decision } from "../src/program.ts";
+import { rootBindingBytes } from "../src/program.ts";
+import { compareCall, instanceEntry, isCallTrace, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot, type CallTrace } from "../src/program.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runCallsIn } from "../src/internal/calls.ts";
 import {

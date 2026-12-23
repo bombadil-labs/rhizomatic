@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculationCorrelate, calculationCorrelateRow, calculationDecision, calculationExists, calculationHits, calculationIncomingUse, calculationMember,
-  calculationPair, calculationSiteItems, calculationSourceRow, calculationSourceUse, calculationTestItems, type BasisCalculation,
-} from "../src/calculation.ts";
-import { correctionJudgment } from "../src/correct.ts";
-import { runCorrection, runCorrelateOperand, runExistsOperand, type ProgramRun } from "../src/program.ts";
-import {
-  judgmentCorrelateRow, judgmentPair, judgmentSiteItems, judgmentSiteKind, judgmentSource, judgmentTest, judgmentTestItems, sourcePointer,
-  type RuleJudgment,
-} from "../src/value.ts";
+import { calculationCorrelate, calculationCorrelateRow, calculationDecision, calculationExists, calculationHits, calculationIncomingUse, calculationMember, calculationPair, calculationSiteItems, calculationSourceRow, calculationSourceUse, calculationTestItems, type BasisCalculation } from "../src/replay.ts";
+import { correctionJudgment } from "../src/internal/correct-api.ts";
+import { runCorrection, runCorrelateOperand, runExistsOperand } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
+import { judgmentCorrelateRow, judgmentPair, judgmentSiteItems, judgmentSiteKind, judgmentSource, judgmentTest, judgmentTestItems, sourcePointer, type RuleJudgment } from "../src/value.ts";
 import { calculated, concatenation, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, textOf } from "./retain-fixture.ts";

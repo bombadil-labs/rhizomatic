@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
+import { basisBytes } from "../src/replay.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot, runReplay } from "../src/retain.ts";
-import { runBasis } from "../src/produce.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot, runReplay } from "../src/replay.ts";
+import { runBasis } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import { ar, hex, sha, tx } from "./hand.ts";
 import { choiceOf, selectionOf } from "./root-fixture.ts";
 import { JONE, PIN, POLICY, ONE as ONE_BYTES, TWO as TWO_BYTES } from "./publication-fixture.ts";

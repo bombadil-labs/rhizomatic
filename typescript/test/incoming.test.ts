@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses, calculationHits, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationUseKind, calculationUses, calculationVertex, type BasisCalculation,
-} from "../src/calculation.ts";
-import { checkBasisInputs } from "../src/inputs.ts";
+import { calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses, calculationHits, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationUseKind, calculationUses, calculationVertex, type BasisCalculation } from "../src/replay.ts";
+import { checkBasisInputs } from "../src/replay.ts";
 import { setSize } from "../src/value.ts";
 import { ar, bs, hex, ma, mb, n as N_REF, sha, tx } from "./hand.ts";
 import { calculated, concatenation, fresh } from "./calculation-fixture.ts";
@@ -11,11 +9,11 @@ import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { inspectedSpec, withdrawalMember } from "./basis-fixture.ts";
 import { item, record } from "./inputs-fixture.ts";
 import { CAUSES_T, DECISIONS_T, labOf, ROLES_T, SEEDS_T, tableOf as labTableOf } from "./handoff-fixture.ts";
-import { basisBytes } from "../src/basis.ts";
-import { runCorrection, runShared } from "../src/program.ts";
-import { sharedEntries, sharedUses } from "../src/shared.ts";
-import { linkPosition } from "../src/produce.ts";
-import { selectionGraph } from "../src/publication.ts";
+import { basisBytes } from "../src/replay.ts";
+import { runCorrection, runShared } from "../src/internal/program.ts";
+import { sharedEntries, sharedUses } from "../src/internal/shared-api.ts";
+import { linkPosition } from "../src/replay.ts";
+import { selectionGraph } from "../src/program.ts";
 import { produce } from "./calculation-fixture.ts";
 import { checkItem, runOf, type Inputs } from "./produce-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";

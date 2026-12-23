@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { Results } from "../trials/handoff/compare.ts";
 import { T, TWO } from "../trials/handoff/choices.ts";
 import { type ForkFixture, type ForkIo, main } from "../trials/handoff/fork.ts";

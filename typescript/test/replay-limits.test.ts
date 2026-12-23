@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEFAULT_LIMITS, type Limits } from "../src/limits.ts";
-import {
-  decodeReplayItem, evaluationAuthentication, evaluationContext, evaluationInvocation, evaluationRequest, evaluationRevision, isReplayItem,
-  replayBasis, replayEvaluation, ReplayItem, replayItemBytes, replayItemDigest, replayItemKind, replayItemLength, sameReplayItem,
-} from "../src/replay.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { decodeReplayItem, evaluationAuthentication, evaluationContext, evaluationInvocation, evaluationRequest, evaluationRevision, isReplayItem, replayBasis, replayEvaluation, ReplayItem, replayItemBytes, replayItemDigest, replayItemKind, replayItemLength, sameReplayItem } from "../src/replay.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { INCOMING_T, incomingKey, int, rec, tg } from "./hand.ts";
 import {
   ar, bs, evaluationHex, evaluationItems, G, hd, hex, J, K, O_REF, pair, replayHex, sha, TWO, TWO_REQUEST, TWO_SPEC, tx, unhex, Y,

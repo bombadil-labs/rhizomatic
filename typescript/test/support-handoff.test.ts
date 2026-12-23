@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runProgramObserved, type Decision, type ObservedResult } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes, type PortableResult } from "../src/result.ts";
-import { compareSupport, decodeSupport } from "../src/support.ts";
+import { compareSupport, decodeSupport } from "../src/result.ts";
 import { lazyValue, value } from "./restrictions-helpers.ts";
 import { BUDGET, G, REPORT, V12, X_T } from "./threshold-fixture.ts";
 import { bindOf, file, labOf, ma, mb, SNAPSHOTS, tableOf, type Snapshot } from "./handoff-fixture.ts";

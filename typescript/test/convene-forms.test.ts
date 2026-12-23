@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationArgumentItems, calculationInputs } from "../src/calculation.ts";
-import { runCalls } from "../src/calls.ts";
-import { checkProgram, resolveProgram, runArgumentItems, type ProgramRun } from "../src/program.ts";
-import * as programModule from "../src/program.ts";
+import { calculationArgument, calculationArgumentItems, calculationInputs } from "../src/replay.ts";
+import { runCalls } from "../src/program.ts";
+import { checkProgram, resolveProgram, type ProgramRun } from "../src/program.ts";
+import { runArgumentItems } from "../src/internal/program.ts";
 import * as internalProgram from "../src/internal/program.ts";
-import * as calculationModule from "../src/calculation.ts";
+import * as replayModule from "../src/replay.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { table } from "./calls-fixture.ts";
@@ -210,9 +210,9 @@ describe("one call argument in its caller", () => {
     }
   });
 
-  test("the public modules export the two entries", () => {
-    assert.equal(programModule.runArgumentItems, internalProgram.runArgumentItems);
-    assert.equal(typeof calculationModule.calculationArgumentItems, "function");
+  test("the calculation entry is exported publicly and the internal run entry stays available", () => {
+    assert.equal(typeof internalProgram.runArgumentItems, "function");
+    assert.equal(typeof replayModule.calculationArgumentItems, "function");
   });
 });
 

@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectValue } from "../src/value.ts";
-import {
-  callInstruction, decodeInvocation, identityArgument, identityArguments, identityDigest, invocationAt, invocationBatch,
-  invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPublication,
-  invocationPublications, invocationRestriction, type InvocationIdentity,
-} from "../src/invocation.ts";
+import { callInstruction, decodeInvocation, identityArgument, identityArguments, identityDigest, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPublication, invocationPublications, invocationRestriction, type InvocationIdentity } from "../src/program.ts";
 import {
   B64, callHex, clean, COMP_A, COMP_B, compSA, compZ, E_SPEC, hex, int, NINE, refOf, rebuild, rootHex, sha,
   SPARSE_CUTOFFS, SPARSE_LARGE_SPEC, SPARSE_PATHS, SPARSE_RESTRICTIONS, SPARSE_SPEC, sparseCall, T, TEN, TEN_COMPONENTS, TEN_NAMES,

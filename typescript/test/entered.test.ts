@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeInvocation, identityDigest } from "../src/invocation.ts";
+import { decodeInvocation, identityDigest } from "../src/program.ts";
 import { encodeObservation, resultBytes, projectResult } from "../src/result.ts";
-import { observationForm } from "../src/observation.ts";
-import { runCall, runDecision, runDecisions, runInstance, runInstances, runObserved, runResults } from "../src/program.ts";
-import { compareRoot, rootBindingBytes, rootBindingDigest } from "../src/root.ts";
-import {
-  compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot, type RunCallsResult,
-} from "../src/calls.ts";
+import { observationForm } from "../src/result.ts";
+import { runCall, runDecision, runDecisions, runInstance, runInstances } from "../src/internal/program.ts";
+import { runObserved, runResults } from "../src/program.ts";
+import { compareRoot, rootBindingBytes, rootBindingDigest } from "../src/program.ts";
+import { compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot, type RunCallsResult } from "../src/program.ts";
 import { encodeValue } from "../src/value.ts";
 import {
   arm, bodyAt, catalogStore, cases, clean, component, ctxColumn, decider, derive, directSelection, ECHO16, exec, hex, INSPECT16, KEYS, LABELS,

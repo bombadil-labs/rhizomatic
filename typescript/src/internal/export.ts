@@ -1,6 +1,6 @@
 // Exact Replay file export: spec/alg2/16-files.md §§1, 4 and 5.
 
-import { sha256 } from "../assertion.ts";
+import { sha256 } from "./assertion.ts";
 import { basisBorrowed } from "./basis.ts";
 import { Budget } from "./budget.ts";
 import { coverageBodies, responseBodies } from "./decisions.ts";

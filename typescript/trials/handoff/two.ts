@@ -1,14 +1,14 @@
 // Runs Two (requiring two surviving mappings) at Withdraw under its own pin and grant.
 
-import { basisBytes, decodeBasis, projectBasis } from "../../src/basis.ts";
-import { decodeInvocation, invocationPin, invocationPublications } from "../../src/invocation.ts";
+import type { Request } from "../../src/coverage.ts";
+import {
+  decodeInvocation, invocationPin, invocationPublications, rootBindingBytes, type SelectResult, selectionGraph, selectPublications,
+} from "../../src/program.ts";
+import {
+  basisBytes, decodeBasis, decodeReplayItem, projectBasis, replayItemBytes, replayRecordBasis, replayRecordEvaluation,
+  replayRecordReplay, replayRecordRoot, verifyReplay,
+} from "../../src/replay.ts";
 import { type PortableResult } from "../../src/result.ts";
-import { type SelectResult, selectionGraph, selectPublications } from "../../src/publication.ts";
-import { verifyReplay } from "../../src/reproduce.ts";
-import type { Request } from "../../src/request.ts";
-import { decodeReplayItem, replayItemBytes } from "../../src/replay.ts";
-import { replayRecordBasis, replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../../src/retain.ts";
-import { rootBindingBytes } from "../../src/root.ts";
 import type { Value } from "../../src/value.ts";
 import { type Choices, KEY_J, type TwoChoices } from "./choices.ts";
 import {

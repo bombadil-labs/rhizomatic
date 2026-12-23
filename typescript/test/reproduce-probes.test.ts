@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes } from "../src/basis.ts";
-import { runReplay } from "../src/retain.ts";
-import { matchReplayQuestion } from "../src/question.ts";
+import { basisBytes } from "../src/replay.ts";
+import { runReplay } from "../src/replay.ts";
+import { matchReplayQuestion } from "../src/internal/calls.ts";
 import { A as A_BODY, hex, J, K, sha, unhex } from "./hand.ts";
 import { C_BODY, evaluationHex, G, O_BODY, O_REF, TWO_SPEC, X, Y } from "./replay-fixture.ts";
 import { H, HA_SILENCE, nineInputs, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, X2, Z } from "./retain-cases.ts";
@@ -14,7 +14,7 @@ import { Q_ARG } from "./basis-fixture.ts";
 import { A_REF_KEY_FLIP, EMPTY_ARG, nineRootWith } from "./reproduce-cases.ts";
 import { answersOf, collection, heldOf, nothing, verifyClaim, type Held, type Verify } from "./reproduce-fixture.ts";
 import { ar, bs, clean, tx } from "./hand.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 
 type Order = "z,aa" | "aa,z";
 const BOTH = [pin(J, K, SILENCE_REF), pin(K, J, O_REF)];
@@ -47,8 +47,8 @@ const twoClaim = (cProofs: readonly string[]) => {
   return claimOf(hex(replayBytes(rec, "evaluation")), hex(basisBytes(p.r.basis!)), hex(rootBytes(rec)));
 };
 import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordRoot } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { replayRecordEvaluation, replayRecordRoot } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import { LAB, ORDERED, withdrawHeld } from "./helpers/relay.ts";
 const replayBytes = (rec: NonNullable<ReturnType<typeof retain>["r"]["record"]>, _k: "evaluation") => replayItemBytes(replayRecordEvaluation(rec));
 const rootBytes = (rec: NonNullable<ReturnType<typeof retain>["r"]["record"]>) => rootBindingBytes(replayRecordRoot(rec));

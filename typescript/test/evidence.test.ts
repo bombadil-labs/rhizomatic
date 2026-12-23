@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { ExecutionLimit } from "../src/assertion.ts";
-import {
-  decodeEvidence, makeObservation, makeReceipt, type DecodeEvidenceResult, type ObservationInput, type ReceiptInput,
-} from "../src/evidence.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { decodeEvidence, makeObservation, makeReceipt, type DecodeEvidenceResult, type ObservationInput, type ReceiptInput } from "../src/coverage.ts";
 import { decodeEvidenceIn } from "../src/internal/evidence.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { readFile } from "../src/file.ts";
-import { signAssertion, verifyProof } from "../src/proof.ts";
-import {
-  decodeRequest, encodeRequest, inspectRequest, makeRequest, Request, responseType, sameRequest,
-} from "../src/request.ts";
-import { itemEnd } from "../src/restricted.ts";
+import { signAssertion, verifyProof } from "../src/assertion.ts";
+import { decodeRequest, encodeRequest, inspectRequest, makeRequest, Request, responseType, sameRequest } from "../src/coverage.ts";
+import { itemEnd } from "../src/internal/restricted.ts";
 import { encodeValue, makeValue } from "../src/value.ts";
 import { ar, bs, CBOR, clean, COVERAGE, hd, hex, int, J, K, NULL, OBSERVATION, sha, tx, unhex } from "./hand.ts";
 import { A_REF } from "./helpers/cbor.ts";

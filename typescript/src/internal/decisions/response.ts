@@ -1,6 +1,6 @@
 // Individually valid response and sealed rows: spec/alg2/04-coverage.md §4 and 06-receipts.md §4.
 
-import { isRequest, type Request } from "../../request.ts";
+import { isRequest, type Request } from "../request.ts";
 import type { Value } from "../../value.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { type Answer, implied } from "../implied.ts";
@@ -9,7 +9,6 @@ import {
   type State as ResponseState,
 } from "../response.ts";
 import { type Coverage, inspectCoverage, isCoverage } from "./coverage.ts";
-import type { Position } from "./position.ts";
 
 /** Fresh copies of an individually valid response. Handles are immutable. */
 export interface ResponseFields {
@@ -141,12 +140,6 @@ export function runResponse(
   const { input, copies } = snapshotResponse(response, candidates, budget);
   const accepted = decodeCandidates(copies, budget);
   return check(request, coverage, inspectCoverage(coverage), input, accepted, label, budget);
-}
-
-/** The row count of a checked strict Position's response. */
-export function responseRows(p: Position): number {
-  if (p.response === null || !p.response.ok) throw new Error("a checked strict Position");
-  return openResponse(p.response.response).rows.length;
 }
 
 export function runImplied(

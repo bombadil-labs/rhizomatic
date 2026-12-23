@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { bodyHex, CBOR, hex, K, sha, tg, unhex } from "./hand.ts";
 import { BODY, choice, H, P, PIN, table, ZERO32, type Choice } from "./publication-fixture.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { admitPublication, selectPublications, type SelectResult } from "../src/publication.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { admitPublication, selectPublications, type SelectResult } from "../src/program.ts";
 import { K_PUB } from "./invocation-fixture.ts";
 
 const u = unhex;

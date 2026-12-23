@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { calculationArgument, calculationInstruction, calculationResult } from "../src/calculation.ts";
-import { runCall, runInstanceInstruction, runInstruction, runResults } from "../src/program.ts";
+import { calculationArgument, calculationInstruction, calculationResult } from "../src/replay.ts";
+import { runCall, runInstanceInstruction, runInstruction } from "../src/internal/program.ts";
+import { runResults } from "../src/program.ts";
 import { encodeValue, type OperationLinks, type SummaryRun, type Value } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";

@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
-import { type Demand, demandAt, Demands } from "../src/demands.ts";
-import {
-  assembleReports, inspectReports, isProbeReports, ProbeReports, reportAt, reportsValue,
-} from "../src/probe.ts";
-import { encodeRequest, type IndexName } from "../src/request.ts";
+import { type Demand } from "../src/internal/demands-api.ts";
+import { demandAt, Demands } from "../src/coverage.ts";
+import { assembleReports } from "../src/internal/probe.ts";
+import { inspectReports, isProbeReports, ProbeReports, reportAt, reportsValue } from "../src/coverage.ts";
+import { encodeRequest, type IndexName } from "../src/coverage.ts";
 import { freshBudget } from "../src/internal/budget.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  checkExpression, checkOperation, inspectValue, makeValue, runExpression, runOperation, type Value, type ValueInput, type ValueType,
-} from "../src/value.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { checkExpression, checkOperation, inspectValue, makeValue, runExpression, runOperation, type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import { buildReports, readTextNames } from "../src/internal/value/probe-report.ts";
 import {
   a, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, clean, COVERAGE, ctxP, header,

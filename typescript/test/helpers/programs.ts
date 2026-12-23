@@ -2,12 +2,10 @@
 
 import assert from "node:assert/strict";
 import type { Limits } from "../../src/limits.ts";
-import type { Observation } from "../../src/observation.ts";
-import {
-  checkProgram, resolveProgram, runInstanceInstruction, type ObservedResult, type ProgramGraph, type ProgramPlan, type ProgramRun,
-  type ResolveProgramResult, type RunProgramResult,
-} from "../../src/program.ts";
-import { ExecutionLimit } from "../../src/restricted.ts";
+import type { Observation } from "../../src/result.ts";
+import { checkProgram, resolveProgram, type ObservedResult, type ProgramGraph, type ProgramPlan, type ProgramRun, type ResolveProgramResult } from "../../src/program.ts";
+import { runInstanceInstruction, type RunProgramResult } from "../../src/internal/program.ts";
+import { ExecutionLimit } from "../../src/limits.ts";
 import { ar, hex, sha, tx, unhex } from "../hand.ts";
 import type { Call } from "./columns.ts";
 

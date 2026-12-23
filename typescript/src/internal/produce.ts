@@ -1,8 +1,8 @@
 // Producing a Basis from one authorized success: spec/alg2/14-basis.md §§1–2.
 
-import type { DemandEntry } from "../demands.ts";
-import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
-import { equal, Writer } from "../restricted.ts";
+import type { DemandEntry } from "./demands.ts";
+import { requestQuestion, prefixItems, type ColumnPrefix } from "./request.ts";
+import { equal, Writer } from "./restricted.ts";
 import { type Value } from "../value.ts";
 import { encodeValuePairIn } from "./value/bytes.ts";
 import { Budget } from "./budget.ts";
@@ -60,7 +60,7 @@ export function linkPosition(links: BasisLinks, e: number): number {
 }
 
 /** The parts of one successful run that a Basis keeps, selected by the driver. */
-export interface BasisParts {
+interface BasisParts {
   readonly pin: Uint8Array;
   readonly publications: readonly { readonly path: readonly bigint[]; readonly ref: Uint8Array }[];
   readonly at: bigint | null;

@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
 import { inspectCoverage } from "../src/coverage.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { basisDigest } from "../src/basis.ts";
-import { linkEntry } from "../src/produce.ts";
-import { requestQuestion } from "../src/request.ts";
-import { rootBindingBytes, rootBindingDigest } from "../src/root.ts";
-import { decodeReplayItem, evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, replayItemBytes,
-  replayItemDigest, sameReplayItem } from "../src/replay.ts";
-import {
-  isReplayRecord, replayRecordBasis, replayRecordEntry, replayRecordEvaluation, replayRecordLinks, replayRecordOccurrenceCount,
-  replayRecordOccurrences, replayRecordProof, replayRecordReplay, replayRecordRoot, runReplay, type ReplayRecord, type RunReplayResult,
-} from "../src/retain.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
+import { basisDigest } from "../src/replay.ts";
+import { linkEntry } from "../src/replay.ts";
+import { requestQuestion } from "../src/internal/request.ts";
+import { rootBindingBytes, rootBindingDigest } from "../src/program.ts";
+import { decodeReplayItem, evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, replayItemBytes, replayItemDigest, sameReplayItem } from "../src/replay.ts";
+import { isReplayRecord, replayRecordBasis, replayRecordEntry, replayRecordEvaluation, replayRecordLinks, replayRecordOccurrenceCount, replayRecordOccurrences, replayRecordProof, replayRecordReplay, replayRecordRoot, runReplay, type ReplayRecord, type RunReplayResult } from "../src/replay.ts";
 import { decodeValuePair, encodeValuePair, type Value } from "../src/value.ts";
 import type { Decision } from "../src/program.ts";
 import type { Evidence } from "./computed-fixture.ts";

@@ -1,6 +1,6 @@
 // Standalone invocation and call identities: spec/alg2/13-invocations.md §§1–4.
 
-import { Reader } from "../restricted.ts";
+import { Reader } from "./restricted.ts";
 import type { Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { checkedDigest, compareSpans, fault, itemInput, readPair, readShape, readText, refusals, snapshotItem, type Span } from "./items.ts";

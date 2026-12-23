@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionFields, correctionReadContributors } from "../src/correct.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { sharedDemands, sharedEntry, sharedUses } from "../src/shared.ts";
+import { correctionFields, correctionReadContributors } from "../src/internal/correct-api.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { sharedDemands, sharedEntry, sharedUses } from "../src/internal/shared-api.ts";
 import { rulePair, type Value } from "../src/value.ts";
-import {
-  checkProgram, programInstruction, runCorrection, runProgramContext, runResults, runShared, type Decision, type ProgramRun,
-} from "../src/program.ts";
+import { checkProgram, programInstruction, runResults, type Decision, type ProgramRun } from "../src/program.ts";
+import { runCorrection, runProgramContext, runShared } from "../src/internal/program.ts";
 import type { Limits } from "../src/limits.ts";
 import { arg, call, iface, imp, port, POLICY, src } from "./calls-fixture.ts";
 import { D_PARAM, decl, H_T, I_, I_T, opd, program, qValue, standalone, X } from "./policy-fixture.ts";

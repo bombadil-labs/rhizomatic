@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationField, calculationInstruction, calculationResult } from "../src/calculation.ts";
+import { calculationArgument, calculationField, calculationInstruction, calculationResult } from "../src/replay.ts";
 import { ar, int, rec, sha, tx } from "./hand.ts";
 import { item, record } from "./inputs-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";

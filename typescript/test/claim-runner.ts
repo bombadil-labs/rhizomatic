@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { decodeAssertion, encodeAssertion, type AssertionBody, type Target } from "../src/assertion.ts";
 import { encodeFile, exportClaim, inspectFile, receiveClaim } from "../src/file.ts";
-import { signAssertion, verifyProof, type SignMode } from "../src/proof.ts";
+import { signAssertion, verifyProof, type SignMode } from "../src/assertion.ts";
 
 type Json = null | boolean | string | readonly Json[];
 

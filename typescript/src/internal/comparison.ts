@@ -1,48 +1,20 @@
 // Checked demand handles built from passed comparisons: spec/alg2/04-coverage.md §§3–5.
 
-import type { Coverage } from "./decisions.ts";
-import type { IndexName, Request } from "../request.ts";
+import type { IndexName } from "./request.ts";
 import type { BoundRule, RuleJudgment, Value } from "../value.ts";
 import type { Acquisition } from "./acquire.ts";
 import { Budget } from "./budget.ts";
 import {
-  runAcquisition, runCorrect, runDiscover, runDiscoverParts, runEndpoints, runFollow, runSequence,
-  type CorrectionPair, type CorrectionRun, type EndpointRead, type EndpointRun, type Fallback, type IndividualResponse, type Joint,
+  constructDemands as construct, type DemandEntry, Demands, type DemandsResult, openDemands,
+} from "./demands.ts";
+import {
+  runAcquisition, runCorrect, runEndpoints, runFollow, runSequence,
+  type CorrectionPair, type CorrectionRun, type EndpointRead, type EndpointRun, type Fallback, type Joint,
   type Position, type SourceRead,
 } from "./decisions.ts";
 import type { StepRun } from "./sequence.ts";
 
-/** The individual results at one position. Handles are immutable and need no recheck. */
-export type DemandEntry =
-  | { readonly mode: "probe"; readonly request: Request; readonly coverage: Coverage }
-  | { readonly mode: "strict"; readonly request: Request; readonly coverage: Coverage; readonly response: IndividualResponse };
-
-export type DemandsResult =
-  | { readonly ok: true; readonly demands: Demands }
-  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
-
-const sealed = Symbol("compared demands");
-let construct: (entries: readonly DemandEntry[]) => Demands;
-export let openDemands: (demands: unknown) => readonly DemandEntry[];
-
-/** The individual results of a passed comparison, by position. */
-export class Demands {
-  readonly #entries: readonly DemandEntry[];
-  private constructor(token: typeof sealed, entries: readonly DemandEntry[]) {
-    if (token !== sealed) throw new TypeError("only compareDemands produces Demands");
-    this.#entries = entries;
-    Object.freeze(this);
-  }
-  static {
-    construct = (entries) => new Demands(sealed, entries);
-    openDemands = (demands) => {
-      if (typeof demands !== "object" || demands === null || !(#entries in demands)) {
-        throw new TypeError("expected Demands from compareDemands");
-      }
-      return (demands as Demands).#entries;
-    };
-  }
-}
+export { type DemandEntry, Demands, type DemandsResult, openDemands };
 
 /** The Demands of one joint step, or its refusal. */
 export function sealJoint(joint: Joint): DemandsResult {
@@ -144,7 +116,7 @@ export function sharedSealer() {
   };
 }
 
-export type SequenceComparison =
+type SequenceComparison =
   | { readonly ok: true; readonly entries: number; readonly steps: readonly SealedStep[] }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
 
@@ -153,85 +125,6 @@ export function compareSequence(at: bigint | null, columns: unknown, steps: unkn
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome, step: run.step };
   if (!("steps" in run)) throw new Error("an unlabelled run returns its steps");
   return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(stepSealer())) };
-}
-
-/** A passed whole discovery: its operands, names, visit order and Demands in visit order. */
-export interface SealedDiscovery {
-  readonly seeds: Value;
-  readonly roles: Value;
-  readonly names: readonly string[];
-  /** The Refs reached beyond the seeds, in order of first encounter. */
-  readonly found: readonly Uint8Array[];
-  /** The visited Refs in visit order. */
-  readonly visits: readonly Uint8Array[];
-  /** Demand (i × r + j) × c + k belongs to visit i, role j and component k. */
-  readonly demands: Demands;
-}
-
-export type DiscoveryComparison =
-  | { readonly ok: true; readonly discovery: SealedDiscovery }
-  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
-
-export function compareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, budget: Budget = new Budget()): DiscoveryComparison {
-  const run = runDiscover(seeds, roles, at, slot, null, budget);
-  if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
-  if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
-  const entries: DemandEntry[] = [];
-  for (const v of run.visits) {
-    for (const p of v.positions) entries.push(strictEntry(p));
-  }
-  return {
-    ok: true,
-    discovery: Object.freeze({
-      seeds: run.seeds, roles: run.roles, names: run.names, found: run.found,
-      visits: Object.freeze(run.visits.map((v) => v.ref)), demands: construct(Object.freeze(entries)),
-    }),
-  };
-}
-
-/** A passed whole-and-parts discovery: its operands, names, visit order, visits and Demands. */
-export interface SealedPartsDiscovery {
-  readonly seeds: Value;
-  readonly roles: Value;
-  readonly names: readonly string[];
-  /** The Refs reached beyond the seeds, in order of first encounter. */
-  readonly found: readonly Uint8Array[];
-  readonly visits: readonly {
-    readonly ref: Uint8Array;
-    readonly first: number;
-    readonly count: number;
-    readonly exposed: readonly number[];
-    readonly contributors: readonly (readonly number[])[];
-  }[];
-  /** The checked strict demands of both batches in visit order. */
-  readonly demands: Demands;
-}
-
-export type PartsComparison =
-  | { readonly ok: true; readonly discovery: SealedPartsDiscovery }
-  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
-
-export function compareDiscoveryParts(seeds: unknown, roles: unknown, at: unknown, slot: unknown, budget: Budget = new Budget()): PartsComparison {
-  const run = runDiscoverParts(seeds, roles, at, slot, null, budget);
-  if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
-  if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
-  const entries: DemandEntry[] = [];
-  const visits: SealedPartsDiscovery["visits"][number][] = [];
-  for (const v of run.visits) {
-    const first = entries.length;
-    for (const p of v.positions) entries.push(strictEntry(p));
-    visits.push(Object.freeze({
-      ref: v.ref, first, count: v.positions.length, exposed: v.exposed,
-      contributors: Object.freeze(v.contributors.map((g) => Object.freeze(g.map((x, i) => (i % 2 === 0 ? first + x : x))))),
-    }));
-  }
-  return {
-    ok: true,
-    discovery: Object.freeze({
-      seeds: run.seeds, roles: run.roles, names: run.names, found: run.found, visits: Object.freeze(visits),
-      demands: construct(Object.freeze(entries)),
-    }),
-  };
 }
 
 /** A passed correction traversal: its operands, names, visit order, decided pairs and Demands. */

@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { evaluateCorrections, indexIncoming } from "../src/corrections.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runStanding } from "../src/internal/standing.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  inspectStanding, isStanding, standing, standingDecision, standingTarget, type DecidedPair, type GroupLookup, type Standing, type StandingResult,
-} from "../src/standing.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { inspectStanding, isStanding, standing, standingDecision, standingTarget, type DecidedPair, type GroupLookup, type Standing, type StandingResult } from "../src/internal/standing-handle.ts";
 import { checkOperation, inspectValue, makeValue, runOperation, setSize, type Value } from "../src/value.ts";
-import { CORRECTIONS_SUITE, encode, loadSuite, run as provisional, type ExampleInput } from "./fixture.ts";
+import { CORRECTIONS_SUITE, loadSuite, type ExampleInput } from "./fixture.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { causesHex, DECISIONS_T, HEAD, survivorsHex } from "./helpers/standing.ts";
 import { bytesOf } from "./helpers/values.ts";
@@ -486,31 +483,28 @@ function asFixture(r: StandingResult): string {
   return JSON.stringify(["ok", survivors, causes]);
 }
 
-describe("the provisional fixtures through the adapter", () => {
+describe("the shared correction vectors through standing", () => {
   const examples = loadSuite(CORRECTIONS_SUITE);
   test("all 26 fixtures are read", () => assert.equal(examples.length, 26));
   for (const { name, input, expected } of examples) {
     test(name, () => {
-      const { d, groups } = adapt(input);
-      const got = asFixture(standing(d, keyed(groups).lookup));
-      assert.equal(got, expected);
-      assert.equal(got, encode(provisional(input)));
+      const lists = (change: <T>(items: readonly T[]) => readonly T[]): ExampleInput => ({
+        candidates: change(input.candidates), evidence: change(input.evidence), complete: change(input.complete),
+        pointers: change(input.pointers), decisions: change(input.decisions),
+      });
+      for (const each of [input, lists((x) => [...x].reverse()), lists((x) => [...x, ...x])]) {
+        const { d, groups } = adapt(each);
+        assert.equal(asFixture(standing(d, keyed(groups).lookup)), expected);
+      }
     });
   }
-  test("a disputed counter agrees with the provisional witness through its own index", () => {
-    // A small direct comparison through the original witness's own index.
+  test("a disputed counter leaves its target standing while suppressing the downstream target", () => {
     const input: ExampleInput = {
       candidates: ["d"], evidence: ["n", "m"], complete: ["d", "n", "m"],
       pointers: [["n", "negates", "ref", "d"], ["m", "negates", "ref", "n"]], decisions: [["n", "d", "allow"], ["m", "n", "dispute"]],
     };
-    const old = evaluateCorrections(input.candidates, indexIncoming({
-      evidence: input.evidence, complete: input.complete,
-      pointers: input.pointers.map(([source, role, kind, target]) => ({ source, role, kind, target })),
-      decisions: input.decisions.map(([source, target, disposition]) => ({ source, target, disposition })),
-    }));
-    assert.equal(old.outcome, "ok");
     const { d, groups } = adapt(input);
-    assert.equal(asFixture(standing(d, keyed(groups).lookup)), encode(provisional(input)));
+    assert.equal(asFixture(standing(d, keyed(groups).lookup)), '["ok",[], [["d",["n"],[]],["m",[],[]],["n",[],["m"]]]]'.replace(", ", ","));
   });
 });
 

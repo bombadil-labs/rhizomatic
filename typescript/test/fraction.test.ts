@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  decodeAssertion,
-  encodeAssertion,
-  ExecutionLimit,
-  type AssertionBody,
-  type Pointer,
-} from "../src/assertion.ts";
+import { decodeAssertion, encodeAssertion, type AssertionBody, type Pointer } from "../src/assertion.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { exportClaim, inspectFile, inspectMember, readFile, receiveClaim } from "../src/file.ts";
-import { signAssertion, verifyProof } from "../src/proof.ts";
+import { signAssertion, verifyProof } from "../src/assertion.ts";
 import { corpusRows, runner, suite, write, type Row } from "./claim-corpus.ts";
 import { hex, K } from "./hand.ts";
 import { A_REF, bstrHead, cat, h, PROFILE } from "./helpers/cbor.ts";

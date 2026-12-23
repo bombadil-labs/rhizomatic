@@ -1,6 +1,6 @@
 // Internal checked representation of typed values: spec/alg2/01-values.md §1.
 
-import type { Target } from "../../assertion.ts";
+import type { Target } from "../assertion.ts";
 
 /** The ten scalar types take the Target tags, in ascending variant order. */
 export type ScalarKind = Target["kind"];

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import type { Column, StrictAnswer } from "../src/acquire.ts";
+import type { Column, StrictAnswer } from "../src/coverage.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
-import { correctEndpoints } from "../src/correct.ts";
-import { encodeRequest, isRequest } from "../src/request.ts";
+import { correctEndpoints } from "../src/internal/correct-api.ts";
+import { encodeRequest, isRequest } from "../src/coverage.ts";
 import type { BoundRule, Value } from "../src/value.ts";
 import {
   author, clean, header, HEADER_T, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, REF_KEY_T, refKey, response, row, sha, tg, unhex,

@@ -10,7 +10,7 @@ import {
 import { boundColumns, orderNames } from "./retain.ts";
 import { compareRootIn, type RootBinding } from "./root.ts";
 import type { BoundRoot } from "./program.ts";
-import { prefixRevision, type Request } from "../request.ts";
+import { prefixRevision, type Request } from "./request.ts";
 import { sizeKeyQuestion } from "./request.ts";
 import { isRecordValue, isValue, type Value } from "../value.ts";
 import { sameCanonical } from "./value/row-match.ts";
@@ -85,7 +85,7 @@ export type MatchQuestionResult =
 export const NEGATIVE: MatchQuestionResult = Object.freeze({ ok: false });
 
 /** What the checks before binding established, for the driver alone. */
-export interface Begun {
+interface Begun {
   readonly budget: Budget;
   readonly replay: ReplayItem;
   readonly evaluation: ReplayItem;

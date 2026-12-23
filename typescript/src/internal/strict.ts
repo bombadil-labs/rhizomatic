@@ -1,8 +1,8 @@
 // Strict reads over compared demands: spec/alg2/04-coverage.md §4.
 
-import type { IndexName } from "../request.ts";
+import type { IndexName } from "./request.ts";
 import type { Value } from "../value.ts";
-import { Budget } from "./budget.ts";
+import { Budget, freshBudget, type Limits } from "./budget.ts";
 import { type Demands, openDemands } from "./comparison.ts";
 import { responseValue, runImplied } from "./decisions.ts";
 import { namedPosition } from "./host.ts";
@@ -182,4 +182,14 @@ export function contributorsAt(read: StrictRead, row: number): Contribution[] {
   const s = open(read);
   const r = namedPosition(row, s.starts.length - 1, "a result position");
   return contributionsOf(s.starts, s.pairDemands, s.pairRows, r);
+}
+
+export function assembleStrict(
+  index: IndexName,
+  keys: Value,
+  names: readonly string[],
+  demands: Demands,
+  limits?: Limits,
+): StrictResult {
+  return assembleStrictIn(index, keys, names, demands, freshBudget(limits));
 }

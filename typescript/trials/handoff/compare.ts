@@ -1,10 +1,11 @@
 // Support comparison of two rules' disclosed results under spec/alg2/12-result-bytes.md.
 
-import { compareSupport, type SideStatus, SUPPORT_CHANGES, type SupportChange, supportBytes, supportChange, supportDigest, supportOutcome, type SupportReport,
-  type SupportSideInput } from "../../src/support.ts";
-import { type PortableResult, resultBytes, resultDigest } from "../../src/result.ts";
+import {
+  compareSupport, type ExpectedSide, type PortableResult, resultBytes, resultDigest, type SideStatus, SUPPORT_CHANGES,
+  type SupportChange, supportBytes, supportChange, supportDigest, supportOutcome, type SupportReport, type SupportSideInput,
+  type Verification, verifySupport,
+} from "../../src/result.ts";
 import { inspectValue, type ValueInput } from "../../src/value.ts";
-import { type ExpectedSide, type Verification, verifySupport } from "../../src/verify.ts";
 import type { ExpectedRule, Pinned, TwoChoices } from "./choices.ts";
 import { hexOf, sameBytes } from "./check.ts";
 

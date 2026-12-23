@@ -1,7 +1,7 @@
 // Decided probe of one request and its coverage: spec/alg2/04-coverage.md §§3–4.
 
-import type { Qualification } from "../../evidence.ts";
-import type { Request } from "../../request.ts";
+import type { Qualification } from "../evidence.ts";
+import type { Request } from "../request.ts";
 import { freshBudget, type Limits } from "../budget.ts";
 import {
   type Disposition, type Kept, type Lookup, type RosterEntry, run as runCoverage,

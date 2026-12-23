@@ -1,8 +1,14 @@
-// Execution limits: one limit per resource hazard.
+// Execution limits and host-stop errors: one limit per resource hazard.
 
-import { ExecutionLimit } from "./restricted.ts";
+/** A recognized form needs a check this witness does not implement. */
+export class Unimplemented extends Error {
+  override name = "Unimplemented";
+}
 
-export { ExecutionLimit };
+/** Execution stopped at a host limit. This is not a semantic outcome. */
+export class ExecutionLimit extends Error {
+  override name = "ExecutionLimit";
+}
 
 /** Optional resource limits accepted by entry points that can do unbounded work.
  * Omitted or undefined fields take their defaults from DEFAULT_LIMITS. */

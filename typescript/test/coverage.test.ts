@@ -3,13 +3,11 @@ import { createHash, createPublicKey, sign, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { Point } from "@noble/ed25519";
-import {
-  type Candidates, Coverage, decideCoverage, inspectCoverage, isCoverage, type Lookup, type RosterEntry,
-} from "../src/coverage.ts";
+import { type Candidates, Coverage, decideCoverage, inspectCoverage, isCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
 import { run as traverse } from "../src/internal/coverage.ts";
-import { verifyProof } from "../src/proof.ts";
-import { decodeRequest, type Request } from "../src/request.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
+import { verifyProof } from "../src/assertion.ts";
+import { decodeRequest, type Request } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import {
   ar, bs, CBOR, clean, COVERAGE, hex, int, J, K, NULL, OBSERVATION, observation, privateKey, receipt, request, sha, tx, unhex,
 } from "./hand.ts";

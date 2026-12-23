@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import type { Column } from "../src/acquire.ts";
-import type { SharedStep } from "../src/shared.ts";
-import {
-  bindRule, checkRule, makeValue, type BoundRule, type Value, type ValueInput, type ValueType,
-} from "../src/value.ts";
+import type { Column } from "../src/coverage.ts";
+import type { SharedStep } from "../src/internal/shared-api.ts";
+import { bindRule, checkRule, makeValue, type BoundRule, type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import {
   ar, author, bs, clean, COVERAGE, file, hex, J, K, MA, MA_SPEC, ma, MB, MB_SPEC, mb, N, N_SPEC, n, OBSERVATION, observation, pointer,
   POINTER_T, qHex, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, wrap,

@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeReplayItem, replayItemBytes } from "../src/replay.ts";
-import { runBasis } from "../src/produce.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  isReplayRecord, replayRecordEntry, replayRecordEvaluation, replayRecordOccurrences, replayRecordProof, ReplayRecord, runReplay,
-} from "../src/retain.ts";
+import { runBasis } from "../src/replay.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { isReplayRecord, replayRecordEntry, replayRecordEvaluation, replayRecordOccurrences, replayRecordProof, ReplayRecord, runReplay } from "../src/replay.ts";
 import { type Value } from "../src/value.ts";
 import type { Decision } from "../src/program.ts";
 import { ar, bs, clean, HEADER_T, hex, J, K, qHex, REF_KEY_T, refKey, response, sha, tx, unhex } from "./hand.ts";

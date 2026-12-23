@@ -6,14 +6,11 @@ import {
 } from "../request.ts";
 import { type Value } from "../../value.ts";
 import { citingRefs, incomingRefKeys, seedRefs } from "../value/discovery.ts";
-import { Frontier, type prepareDiscovery, sortPositions } from "../discover.ts";
+import { Frontier, type prepareDiscovery } from "../discover.ts";
 import type { Entry } from "../coverage.ts";
 import type { Supplied } from "../response.ts";
 import { type IndividualResponse, openResponse, runImplied } from "./response.ts";
-import { checkAt, decideAt, type Failure, type Position } from "./position.ts";
-import type { Acquirer } from "../decisions.ts";
-
-type Traverse = Acquirer["x"];
+import { checkAt, decideAt, type Failure, type Position, type Traverse } from "./position.ts";
 
 /** One visit: the reached Ref and its r × c checked positions in (role, component) order. */
 export interface DiscoveryVisit {
@@ -126,47 +123,4 @@ export function walkWhole(
   if (!closureRows(visits.flatMap((v) => v.positions))) return { outcome: "incomplete" };
 
   return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
-}
-
-export interface PartsVisit {
-  readonly ref: Uint8Array;
-  readonly positions: readonly Position[];
-  readonly exposed: readonly number[];
-  readonly contributors: readonly (readonly number[])[];
-}
-
-export type PartsRun =
-  | {
-    readonly outcome: "passed";
-    readonly seeds: Value;
-    readonly roles: Value;
-    readonly names: readonly string[];
-    readonly found: readonly Uint8Array[];
-    readonly visits: readonly PartsVisit[];
-  }
-  | { readonly outcome: Failure };
-
-export function exposedPositions(pointers: readonly Position[]): { exposed: number[]; contributors: number[][] } {
-  const index = new Map<number, number>();
-  const found: number[] = [];
-  const groups: number[][] = [];
-  for (let d = 0; d < pointers.length; d += 1) {
-    const p = pointers[d]!;
-    if (p.response === null || !p.response.ok) continue;
-    const rows = openResponse(p.response.response).rows;
-    for (let row = 0; row < rows.length; row += 1) {
-      const at = rows[row]!.position;
-      if (at === null) throw new Error("a pointers row keeps its verified position");
-      let g = index.get(at);
-      if (g === undefined) {
-        g = found.length;
-        index.set(at, g);
-        found.push(at);
-        groups.push([]);
-      }
-      groups[g]!.push(d, row);
-    }
-  }
-  const exposed = sortPositions(found);
-  return { exposed, contributors: exposed.map((at) => groups[index.get(at)!]!) };
 }

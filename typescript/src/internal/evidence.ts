@@ -3,7 +3,7 @@
 import { decodeAssertionIn, encodeAssertionIn, GENERATION, PROFILE, type AssertionBody, type DecodeRefusal } from "./assertion.ts";
 import { Budget, freshBudget, type Limits } from "./budget.ts";
 import { decodeRequestIn, encodeRequest, isRequest, type Request } from "./request.ts";
-import { compareBytes, framed, itemEnd, Reader } from "../restricted.ts";
+import { compareBytes, framed, itemEnd, Reader } from "./restricted.ts";
 import { headSize, ItemWriter, stringSize, textSize } from "./wire.ts";
 
 export const RECEIPT_ROLE = "rhizomatic.coverage";

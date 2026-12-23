@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisRequest } from "../src/basis.ts";
-import {
-  calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationInstruction, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationUses,
-} from "../src/calculation.ts";
-import { runDiscovery, runResults, runShared, runStepKind, type ProgramRun } from "../src/program.ts";
-import { linkPosition } from "../src/produce.ts";
-import { rowEvidence } from "../src/response.ts";
+import { basisRequest } from "../src/replay.ts";
+import { calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationInstruction, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationUses } from "../src/replay.ts";
+import { runDiscovery, runShared, runStepKind } from "../src/internal/program.ts";
+import { runResults, type ProgramRun } from "../src/program.ts";
+import { linkPosition } from "../src/replay.ts";
+import { rowEvidence } from "../src/coverage.ts";
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordProof } from "../src/retain.ts";
-import {
-  sharedDiscoveryContributors, sharedDiscoveryMisses, sharedEntryFields, sharedPartsDemand, sharedPartsExposed, sharedPartsIncoming, sharedPartsPointers,
-  sharedPartsTarget, sharedUseCount, sharedUses,
-} from "../src/shared.ts";
+import { replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
+import { sharedDiscoveryContributors, sharedDiscoveryMisses, sharedEntryFields, sharedPartsDemand, sharedPartsExposed, sharedPartsIncoming, sharedPartsPointers, sharedPartsTarget, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";

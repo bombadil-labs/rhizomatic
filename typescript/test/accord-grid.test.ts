@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { runCalls } from "../src/calls.ts";
+import { runCalls } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { calculationCorrelate, calculationCorrection, calculationPair, calculationSourceRow } from "../src/calculation.ts";
-import { correctionJudgment } from "../src/correct.ts";
-import { runCandidate, runCorrection, runResults } from "../src/program.ts";
+import { calculationCorrelate, calculationCorrection, calculationPair, calculationSourceRow } from "../src/replay.ts";
+import { correctionJudgment } from "../src/internal/correct-api.ts";
+import { runCandidate, runResults } from "../src/program.ts";
+import { runCorrection } from "../src/internal/program.ts";
 import { encodeValue, judgmentCorrelate } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";

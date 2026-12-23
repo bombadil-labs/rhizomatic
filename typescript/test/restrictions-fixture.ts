@@ -1,5 +1,5 @@
 import type { ContextColumn } from "../src/program.ts";
-import type { Column } from "../src/acquire.ts";
+import type { Column } from "../src/coverage.ts";
 import { arg, call, imp, iface, port, src } from "./calls-fixture.ts";
 import {
   bodyAt, clean, column, COMPARE, decl, EMPTY_H, fresh, H_T, HEADERS_N, I_, KEY, opd, ONE_SLOTS, PARENT, program, Q_PARAM,

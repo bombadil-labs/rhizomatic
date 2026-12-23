@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionJudgment } from "../src/correct.ts";
-import {
-  runCall, runCorrection, runExistsOperand, runInstance, runInstruction, runProgramContext, runResults, runSlot, type Restriction, type ProgramGraph,
-  type ProgramRun, type RunProgramResult,
-} from "../src/program.ts";
-import { contributorsAt, strictDemand } from "../src/strict.ts";
+import { correctionJudgment } from "../src/internal/correct-api.ts";
+import { runCall, runCorrection, runExistsOperand, runInstance, runInstruction, runProgramContext, runSlot, type RunProgramResult } from "../src/internal/program.ts";
+import { runResults, type Restriction, type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { contributorsAt, strictDemand } from "../src/coverage.ts";
 import { judgmentExists, judgmentSite } from "../src/value.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
@@ -13,10 +11,10 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { labOf, tableOf, type Lab } from "./handoff-fixture.ts";
 import { valueOf, arrayItems, retain, type RetainInputs } from "./retain-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
-import { calculationExists, calculationContributors, calculationUse } from "../src/calculation.ts";
+import { calculationExists, calculationContributors, calculationUse } from "../src/replay.ts";
 import { transport, verifyClaim } from "./reproduce-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
-import { basisBytes } from "../src/basis.ts";
+import { basisBytes } from "../src/replay.ts";
 import {
   a, ar, b, B_T, bs, boolHex, correctOf, EXISTS, FALSE_LITERAL, G_T, GRANT_EXISTS, grantsHex, HEADER_EXISTS, HEADERS, hex, I_T, J, K, keyHex, n, OUTPUTS,
   PARAMS, permit, permitRule, R_T, refsHex, ROLES_HEX, sha, T_T, tx, JUDGE, TWICE, itemsOf, claimOfItems,
@@ -213,8 +211,8 @@ describe("private control 4: a child hit through a restricted slot", () => {
   });
 });
 
-import { runInstanceInstruction } from "../src/program.ts";
-import type { StrictRead } from "../src/strict.ts";
+import { runInstanceInstruction } from "../src/internal/program.ts";
+import type { StrictRead } from "../src/coverage.ts";
 import { enc } from "./helpers/values.ts";
 function runInstanceInstructionOf(run: ProgramRun, instance: number, instruction: number): StrictRead {
   const x = runInstanceInstruction(run, instance, instruction);

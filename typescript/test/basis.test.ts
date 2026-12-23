@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  basisArgument, basisArguments, basisAt, basisBytes, basisComponent, basisDigest, basisField, basisFields, basisLength, basisPin, basisPublication, basisPublications, basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, decodeBasis, projectBasis, sameBasis,
-} from "../src/basis.ts";
+import { basisArgument, basisArguments, basisAt, basisBytes, basisComponent, basisDigest, basisField, basisFields, basisLength, basisPin, basisPublication, basisPublications, basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, decodeBasis, projectBasis, sameBasis } from "../src/replay.ts";
 import { decodeResult, resultBytes, resultDigest, resultForm } from "../src/result.ts";
 import { inspectValue } from "../src/value.ts";
 import {

@@ -4,10 +4,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { decodeAssertion } from "../src/assertion.ts";
-import {
-  BodyIndex, encodeFile, exportClaim, inspectFile, inspectMember, readFile, receiveClaim, type ReceiveResult,
-} from "../src/file.ts";
-import { framed } from "../src/restricted.ts";
+import { BodyIndex } from "../src/internal/file.ts";
+import { encodeFile, exportClaim, inspectFile, inspectMember, readFile, receiveClaim, type ReceiveResult } from "../src/file.ts";
+import { framed } from "../src/internal/restricted.ts";
 import { CORPUS, corpusRows, dir, inventoryFailures, raw, runner, suite, write, type Row } from "./claim-corpus.ts";
 import { hex, J, K } from "./hand.ts";
 import { A_REF, B_REF, cat, h } from "./helpers/cbor.ts";

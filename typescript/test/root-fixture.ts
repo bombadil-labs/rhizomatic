@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { decodeValuePair, type Value } from "../src/value.ts";
-import { selectPublications, type PublicationChoice, type Selection } from "../src/publication.ts";
-import { bindRoot, type BindRootResult, type RootColumn } from "../src/root.ts";
+import { selectPublications, type PublicationChoice, type Selection } from "../src/program.ts";
+import { bindRoot, type BindRootResult, type RootColumn } from "../src/program.ts";
 import type { Limits } from "../src/limits.ts";
 import type { Assignment, Decision, Restriction } from "../src/program.ts";
-import { decodeInvocation, type InvocationIdentity } from "../src/invocation.ts";
+import { decodeInvocation, type InvocationIdentity } from "../src/program.ts";
 import { ar, bs, clean, hex, K, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, OK_FIELD, OK_T, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";

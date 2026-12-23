@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
-import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { Unimplemented } from "../src/restricted.ts";
-import {
-  CheckedOperation, checkExpression, checkOperation, checkValues, compareValues, decodeValue, encodeValue, inspectValue, OperationRun, operationType, runExpression, runOperation, runValues, type Binding, type ParameterDeclaration,
-} from "../src/value.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { type Target } from "../src/assertion.ts";
+import { Unimplemented } from "../src/limits.ts";
+import { CheckedOperation, checkExpression, checkOperation, checkValues, compareValues, decodeValue, encodeValue, inspectValue, OperationRun, operationType, runExpression, runOperation, runValues, type Binding, type ParameterDeclaration } from "../src/value.ts";
 import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import { checkedOp, invalidOperationBinding, invalidOperation, opRan } from "./helpers/operations.ts";
 import {

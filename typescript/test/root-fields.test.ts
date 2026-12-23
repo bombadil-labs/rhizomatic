@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Decision } from "../src/program.ts";
-import { decodeInvocation } from "../src/invocation.ts";
-import {
-  bindRoot, compareRoot, isRootBinding, RootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection,
-} from "../src/root.ts";
+import { decodeInvocation } from "../src/program.ts";
+import { bindRoot, compareRoot, isRootBinding, RootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection } from "../src/program.ts";
 import { E_SPEC, rootHex, rootItems, type Component, type RootSpec } from "./invocation-fixture.ts";
 import {
   bound, claim, clean, col, E_PARENT, FILTER, go, hex, outcome, R, recorder, selectionOf, sha, unhex, type ColumnSpec,

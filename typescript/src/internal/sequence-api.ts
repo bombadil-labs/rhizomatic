@@ -1,16 +1,16 @@
 // Reuse and consistency across fixed operations: spec/alg2/04-coverage.md §§3–5 and 06-receipts.md §3.
 
 import type { Demands } from "./demands.ts";
-import type { Column } from "./internal/acquire.ts";
-import { freshBudget, type Limits } from "./internal/budget.ts";
-import { compareSequence } from "./internal/comparison.ts";
+import type { Column } from "./acquire.ts";
+import { freshBudget, type Limits } from "./budget.ts";
+import { compareSequence } from "./comparison.ts";
 import {
   openSequence, sealSequence, type Sequence, type SequenceState, type SequenceStep,
-} from "./internal/sequence.ts";
+} from "./sequence.ts";
 import type { IndexName } from "./request.ts";
-import type { Value } from "./value.ts";
+import type { Value } from "../value.ts";
 
-export { Sequence, type SequenceStep } from "./internal/sequence.ts";
+export { Sequence, type SequenceStep } from "./sequence.ts";
 
 /** One step of a passed sequence. Handles are immutable; names is a fresh copy. */
 export interface StepFields {

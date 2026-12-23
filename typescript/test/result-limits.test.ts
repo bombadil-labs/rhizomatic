@@ -3,13 +3,10 @@ import { describe, test } from "node:test";
 import { freshBudget } from "../src/internal/budget.ts";
 import { readResultRecord, writeResultRecords } from "../src/internal/value/bytes.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
-import { compareObservations, observationFields, type Observation } from "../src/observation.ts";
+import { compareObservations, observationFields, type Observation } from "../src/result.ts";
 import { runProgramObserved, type ProgramGraph } from "../src/program.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import {
-  decodeResult, encodeObservation, isPortableResult, PortableResult, projectResult, resultBytes, resultDigest, resultField, resultFields,
-  resultForm, resultLabels, resultLength, resultRefusal,
-} from "../src/result.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { decodeResult, encodeObservation, isPortableResult, PortableResult, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength, resultRefusal } from "../src/result.ts";
 import { encodeValuePair, type Value } from "../src/value.ts";
 import { INSPECT, x } from "./calls-fixture.ts";
 import { rec } from "./hand.ts";

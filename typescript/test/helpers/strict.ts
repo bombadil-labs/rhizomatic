@@ -2,9 +2,10 @@
 
 import assert from "node:assert/strict";
 import type { Lookup } from "../../src/coverage.ts";
-import { compareDemands, Demands, type Demand } from "../../src/demands.ts";
-import { decodeRequest, type Request } from "../../src/request.ts";
-import { contributorsAt, inspectStrict, strictMisses, strictRange, StrictRead } from "../../src/strict.ts";
+import { compareDemands, type Demand } from "../../src/internal/demands-api.ts";
+import { Demands } from "../../src/coverage.ts";
+import { decodeRequest, type Request } from "../../src/coverage.ts";
+import { contributorsAt, inspectStrict, strictMisses, strictRange, StrictRead } from "../../src/coverage.ts";
 import { inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
 import { ar, author, hex, ma, mb, n, pointer, POINTER_T, response, row, sha, tg, tx, unhex } from "../hand.ts";
 import { RT } from "./standing.ts";

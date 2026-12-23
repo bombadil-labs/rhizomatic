@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { encodeRequest, isRequest } from "../src/request.ts";
-import { selectPublications, type Selection } from "../src/publication.ts";
-import { runCalls, type RunCallsResult } from "../src/calls.ts";
+import { encodeRequest, isRequest } from "../src/coverage.ts";
+import { selectPublications, type Selection } from "../src/program.ts";
+import { runCalls, type RunCallsResult } from "../src/program.ts";
 import type { Limits } from "../src/limits.ts";
 import type { Decision, Restriction, Assignment } from "../src/program.ts";
 import type { Value } from "../src/value.ts";

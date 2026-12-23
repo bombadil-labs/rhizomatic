@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { ContextColumn } from "../src/program.ts";
-import type { Column } from "../src/acquire.ts";
+import type { Column } from "../src/coverage.ts";
 import { section } from "./calls-fixture.ts";
 import {
   CANDIDATES, fileEvidence, freshStore, headers, incomingQ, KEY_T, listed, proofs, questions, RESPONSES, withdrawStore, type Answer,

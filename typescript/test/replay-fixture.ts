@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  evaluationAuthentication, evaluationAuthentications, evaluationContext, evaluationInvocation, evaluationRequest, evaluationRequests,
-  evaluationRevision, evaluationRevisions, replayBasis, replayEvaluation, decodeReplayItem, replayItemKind, type ReplayItem, type ReplayKind,
-} from "../src/replay.ts";
+import { evaluationAuthentication, evaluationAuthentications, evaluationContext, evaluationInvocation, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, replayBasis, replayEvaluation, decodeReplayItem, replayItemKind, type ReplayItem, type ReplayKind } from "../src/replay.ts";
 import {
   a as A_REF, A_SPEC as BODY_A, ar, author, bs, clean, COVERAGE, hd, header, hex, J, K, lab, OBSERVATION, observation, receipt, REF_KEY_T,
   refKey, sha, tx, unhex, VECTORS, wrap,

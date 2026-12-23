@@ -1,14 +1,14 @@
 // Shared standalone item decoding steps; order is normative: host checks, framing, domain, binding, payload, digest.
 
-import { bound, readHead, sha256 } from "../assertion.ts";
-import { equal, type Reader } from "../restricted.ts";
+import { bound, readHead, sha256 } from "./assertion.ts";
+import { equal, type Reader } from "./restricted.ts";
 import type { Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { readEmbeddedPair } from "./value/bytes.ts";
 import { compareOctets, requireBytes } from "./octets.ts";
 
 /** One item and the 32-octet digest it is expected to have, or null. */
-export interface ItemInput {
+interface ItemInput {
   readonly item: Uint8Array;
   readonly expected: Uint8Array | null;
 }

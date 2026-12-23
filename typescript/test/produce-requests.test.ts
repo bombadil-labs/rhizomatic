@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes, basisRequest, basisRequests } from "../src/basis.ts";
+import { basisBytes, basisRequest, basisRequests } from "../src/replay.ts";
 import { checkProgram } from "../src/program.ts";
-import { Unimplemented } from "../src/restricted.ts";
+import { Unimplemented } from "../src/limits.ts";
 import type { Value } from "../src/value.ts";
 import {
   a, ar, author, clean, COVERAGE, HEADER_T, hex, J, K, lab, ma, mb, observation, OBSERVATION, receipt, REF_KEY_T, refKey, response, sha, tx, unhex, wrap,
@@ -204,7 +204,7 @@ describe("reversed tool order", () => {
 
 // Basis §3 and §7. Exercise the writer with signed replies in the same cases
 // where the standalone reader has to preserve every proof and order whole keys.
-import { linkEntry } from "../src/produce.ts";
+import { linkEntry } from "../src/replay.ts";
 
 const atL = { source: "53", revision: "01", boundary: "50" };
 const spoke = [[K, true]] as const;

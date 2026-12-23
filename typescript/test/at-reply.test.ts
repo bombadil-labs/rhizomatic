@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeAssertion, encodeAssertion, ExecutionLimit, type AssertionBody } from "../src/assertion.ts";
+import { decodeAssertion, encodeAssertion, type AssertionBody } from "../src/assertion.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { checkCarrier, COLLECTION, type Delivery } from "../src/at.ts";
-import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON } from "../src/at-json.ts";
-import { MAX_REPLY, readRecordReply, type ReplyResult } from "../src/at-reply.ts";
+import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON } from "../src/at.ts";
+import { MAX_REPLY, readRecordReply, type ReplyResult } from "../src/at.ts";
 import { encodeFile, receiveClaim } from "../src/file.ts";
-import { verifyProof } from "../src/proof.ts";
+import { verifyProof } from "../src/assertion.ts";
 import { hex, K } from "./hand.ts";
 import { A_REF, cat, cidOf, digest, h, P, PROFILE, vector } from "./helpers/cbor.ts";
 

@@ -1,22 +1,20 @@
 // Sealed plan, graph and run state: spec/alg2/09-programs.md and 11-program-bytes.md.
 
-import type { IndexName } from "../../request.ts";
-import type { Sequence } from "../../sequence.ts";
-import type { StrictRead } from "../../strict.ts";
+import type { IndexName } from "../request.ts";
+import type { Sequence } from "../sequence-api.ts";
+import type { StrictRead } from "../strict.ts";
 import type {
   CheckedExpression, CheckedOperation, CheckedRule, CheckedSummary, CheckedValues, MatchMode,
   OperationRun, ParameterKind, SummaryRun, Value, ValuesRun, ValueType,
 } from "../../value.ts";
 import type { Declarations, ProgramType } from "../value/plan.ts";
-import type { Correction } from "../../correct.ts";
-import type { SharedRun } from "../../shared.ts";
+import type { Correction } from "../correct-api.ts";
+import type { SharedRun } from "../shared-api.ts";
 import type { DiscoveryState, ProbeState } from "../shared.ts";
-import type { ObservationLevel } from "../observation.ts";
+import type { ObservationLevel, Section, Site } from "../observation.ts";
 import type { ContextColumn, Decision, Restricted } from "./binding.ts";
 
-export type Section = "parameters" | "slots" | "imports" | "instructions" | "outputs";
-/** Section and zero-based ordinal pairs. The program root is the empty path. */
-export type Site = readonly (readonly [section: Section, ordinal: number])[];
+export type { Section, Site };
 
 export type CheckProgramResult =
   | { readonly ok: true; readonly plan: ProgramPlan }

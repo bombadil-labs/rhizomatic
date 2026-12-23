@@ -1,21 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Column } from "../src/acquire.ts";
-import {
-  correct, correctByRule, correctionDemand, correctionDemandOf, correctionJudgment, correctionMisses, correctionOccurrences,
-  correctionRow, correctionStanding, correctionVisit, inspectCorrection, type Correction, type Fallback,
-} from "../src/correct.ts";
-import { demandAt, demandCount } from "../src/demands.ts";
+import type { Column } from "../src/coverage.ts";
+import { correct, correctByRule, correctionDemand, correctionDemandOf, correctionJudgment, correctionMisses, correctionOccurrences, correctionRow, correctionStanding, correctionVisit, inspectCorrection, type Correction, type Fallback } from "../src/internal/correct-api.ts";
+import { demandAt, demandCount } from "../src/coverage.ts";
 import { runFollow } from "../src/internal/decisions.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import type { Limits } from "../src/limits.ts";
-import { encodeRequest } from "../src/request.ts";
-import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { inspectStanding, standingDecision, standingTarget } from "../src/standing.ts";
-import {
-  bindRule, checkOperation, inspectJudgment, inspectRule, inspectValue, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, ruleParameter, runOperation, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type Value, type ValueInput, type ValueType,
-} from "../src/value.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { inspectResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { inspectStanding, standingDecision, standingTarget } from "../src/internal/standing-handle.ts";
+import { bindRule, checkOperation, inspectJudgment, inspectRule, inspectValue, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, ruleParameter, runOperation, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import { incomingPointer, startRule } from "../src/internal/value/rule-session.ts";
 import {
   ar, author, bodyHex, bs, clean, hex, J, M, m, ma, mb, N, n, pointer, POINTER_T, qHex, response, row, sha, tg, tx, unhex,

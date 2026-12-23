@@ -1,7 +1,18 @@
-import { inspectDelivery, takeDelivery } from "../src/at.ts";
-import { inspectJsonDelivery } from "../src/at-json.ts";
+import { inspectDelivery, inspectJsonDelivery } from "../src/at.ts";
 import { encodeFile } from "../src/file.ts";
 import { createHash } from "node:crypto";
+
+function takeDelivery(d: Delivery): Omit<Delivery, "representation"> {
+  if (typeof d !== "object" || d === null) throw new TypeError("the delivery must be an object");
+  const { did, collection, key, record, cid, blob, revision } = d;
+  if (typeof did !== "string" || typeof collection !== "string" || typeof key !== "string" || typeof cid !== "string") {
+    throw new TypeError("delivery metadata fields must be strings");
+  }
+  if (!(record instanceof Uint8Array)) throw new TypeError("the record must be a Uint8Array");
+  if (blob !== undefined && !(blob instanceof Uint8Array)) throw new TypeError("a blob must be a Uint8Array");
+  if (revision !== undefined && typeof revision !== "string") throw new TypeError("a revision must be a string");
+  return { did, collection, key, record, cid, blob, revision };
+}
 
 export const LIMITS = Object.freeze({ deliveries: 64, octets: 262_144, keys: 64 });
 export type ReaderLimits = { readonly deliveries: number; readonly octets: number; readonly keys: number };

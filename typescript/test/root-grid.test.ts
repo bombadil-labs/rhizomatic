@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createHash } from "node:crypto";
 import type { Decision, Restriction } from "../src/program.ts";
-import { compareRoot, rootBindingBytes, rootBindingDigest } from "../src/root.ts";
+import { compareRoot, rootBindingBytes, rootBindingDigest } from "../src/program.ts";
 import { R_ARG, rootHex, type Component, type RootSpec } from "./invocation-fixture.ts";
 import {
   bound, choiceOf, claim, clean, col, FILTER, FILTER_PIN, go, hex, K_FILTER, K_FILTER_REF, outcome, pairValue, recorder, RELAY, RELAY_LABELS,

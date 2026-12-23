@@ -1,8 +1,8 @@
 // Standalone member inspection across all domains: spec/alg2/16-files.md §2.
 
-import { ASSERTION_DOMAIN, bound, readHead, type AssertionBody } from "../assertion.ts";
-import { proofFields, SIGNATURE_DOMAIN, type ProofShapeOk } from "../proof.ts";
-import type { Request } from "../request.ts";
+import { ASSERTION_DOMAIN, bound, readHead, type AssertionBody } from "./assertion.ts";
+import { proofFields, SIGNATURE_DOMAIN, type ProofShapeOk } from "./proof.ts";
+import type { Request } from "./request.ts";
 import type { Value } from "../value.ts";
 import { acceptBody } from "./assertion.ts";
 import { decodeBasisIn, type BasisItem } from "./basis.ts";

@@ -1,9 +1,9 @@
 // Probe report relations over compared demands: spec/alg2/04-coverage.md §4.
 
-import type { Demands } from "../demands.ts";
-import type { IndexName } from "../request.ts";
+import type { Demands } from "./demands.ts";
+import type { IndexName } from "./request.ts";
 import type { Value } from "../value.ts";
-import { Budget } from "./budget.ts";
+import { Budget, freshBudget, type Limits } from "./budget.ts";
 import { coverageReport } from "./decisions.ts";
 import { checkSlot } from "./slot.ts";
 import { buildReports, textNames, type TextNames } from "./value/probe-report.ts";
@@ -120,4 +120,14 @@ export function reportAt(reports: ProbeReports, position: number): ReportLinks {
   }
   const demand = s.links[position]!;
   return Object.freeze({ key: Math.floor(demand / s.components), component: demand % s.components, demand });
+}
+
+export function assembleReports(
+  index: IndexName,
+  keys: Value,
+  names: readonly string[],
+  demands: Demands,
+  limits?: Limits,
+): ProbeReports {
+  return assembleReportsIn(index, keys, names, demands, freshBudget(limits));
 }

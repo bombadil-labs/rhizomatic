@@ -1,9 +1,9 @@
 // Individual response check: spec/alg2/04-coverage.md §4.
 import { decodeAssertionIn, GENERATION, PROFILE, type AssertionBody, type Target } from "./assertion.ts";
-import type { Coverage, CoverageFields } from "./decisions.ts";
-import { checkProof } from "../proof.ts";
-import { inspectRequest, responseType, sameRequest, type Request } from "../request.ts";
-import { equal } from "../restricted.ts";
+import type { Coverage, CoverageFields } from "./decisions/coverage.ts";
+import { checkProof } from "./proof.ts";
+import { inspectRequest, responseType, sameRequest, type Request } from "./request.ts";
+import { equal } from "./restricted.ts";
 import { inspectValue, type Value, type ValueInput } from "../value.ts";
 import { decodeValueIn } from "./value/bytes.ts";
 import { Budget } from "./budget.ts";
@@ -18,7 +18,7 @@ export interface KeptBody {
   /** Decoded chapter 02 body for this candidate. */
   readonly body: AssertionBody;
 }
-export interface KeptRow {
+interface KeptRow {
   /** Index of the supporting body in State.bodies. */
   readonly body: number;
   /** The pointer position for a Pointer row, otherwise null. */

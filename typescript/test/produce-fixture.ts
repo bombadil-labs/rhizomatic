@@ -21,19 +21,18 @@ export const gatePin = () => sha(GATE);
 export { hex };
 
 import assert from "node:assert/strict";
-import { basisBytes, basisDigest, basisLength, basisRequest, basisRequests, decodeBasis, projectBasis, sameBasis, type BasisItem } from "../src/basis.ts";
+import { basisBytes, basisDigest, basisLength, basisRequest, basisRequests, decodeBasis, projectBasis, sameBasis, type BasisItem } from "../src/replay.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import {
-  runDecision, runDecisions, runEntries, runEntry, runProgramObserved, runResults, runSequence, runShared, type Assignment, type ContextColumn,
-  type Decision, type ObservedResult, type ProgramRun, type Restriction,
-} from "../src/program.ts";
-import { sharedEntries, sharedEntryFields, sharedUses } from "../src/shared.ts";
-import { selectionGraph, type Selection } from "../src/publication.ts";
-import { encodeRequest, requestQuestion, type Request } from "../src/request.ts";
-import { demandAt } from "../src/demands.ts";
-import { sequenceStep } from "../src/sequence.ts";
+import { runDecision, runDecisions, runEntries, runEntry, runSequence, runShared } from "../src/internal/program.ts";
+import { runProgramObserved, runResults, type Assignment, type ContextColumn, type Decision, type ObservedResult, type ProgramRun, type Restriction } from "../src/program.ts";
+import { sharedEntries, sharedEntryFields, sharedUses } from "../src/internal/shared-api.ts";
+import { selectionGraph, type Selection } from "../src/program.ts";
+import { encodeRequest, type Request } from "../src/coverage.ts";
+import { requestQuestion } from "../src/internal/request.ts";
+import { demandAt } from "../src/coverage.ts";
+import { sequenceStep } from "../src/internal/sequence-api.ts";
 import { encodeValuePair, type Value } from "../src/value.ts";
-import { linkCount, linkEntry, linkPosition, runBasis, type RunBasisResult } from "../src/produce.ts";
+import { linkCount, linkEntry, linkPosition, runBasis, type RunBasisResult } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
 import { rebuild } from "./basis-fixture.ts";
 

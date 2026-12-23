@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction, type CheckProgramResult, type ProgramPlan, type ProgramRun, type RunProgramResult,
-} from "../src/program.ts";
+import { checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, runArgument, runPlan, runResult, runResults, runSelection, type CheckProgramResult, type ProgramPlan, type ProgramRun } from "../src/program.ts";
+import { runInstruction, runOperand, runProgram, runSequence, runStepInstruction, type RunProgramResult } from "../src/internal/program.ts";
 import { runSymbolic } from "../src/internal/program.ts";
-import { encodeRequest } from "../src/request.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
-import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
-import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
-import { demandAt } from "../src/demands.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
+import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
+import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/coverage.ts";
+import { demandAt } from "../src/coverage.ts";
 import { checkValues, encodeValue, makeValue, type Value, type ValueType } from "../src/value.ts";
 import { ProgramType } from "../src/internal/value/plan.ts";
 import { freshBudget } from "../src/internal/budget.ts";

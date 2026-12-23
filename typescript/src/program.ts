@@ -1,33 +1,53 @@
-// Checking, resolving and running pinned programs: spec/alg2/09-programs.md and 11-program-bytes.md §§1–3, 6.
+// Programs, publications, invocations, entered calls and observed execution: spec/alg2/09-programs.md, 11-program-bytes.md and 13-invocations.md.
 
-import type { Value } from "./value.ts";
 import { freshBudget, type Limits } from "./internal/budget.ts";
+import { compareCallIn, runCallsIn, type CallTrace, type RunCallsResult } from "./internal/calls.ts";
+import { decodeInvocationIn, type DecodeInvocation, type IdentityKind, type InvocationIdentity } from "./internal/invocation.ts";
 import {
-  checkProgramBytes, resolveProgramGraph, runContextIn, runObservedIn, runProgramIn, runSlotsIn,
-  type Assignment, type Clock, type Decision, type Restriction, type CheckProgramResult, type ObservedResult, type ProgramGraph, type ProgramPlan,
-  type ResolveProgramResult, type RunProgramResult,
+  checkProgramBytes, resolveProgramGraph, runObservedIn,
+  type Assignment, type CheckProgramResult, type Clock, type ContextColumn, type Decision, type ObservedResult,
+  type ProgramGraph, type ProgramPlan, type ResolveProgramResult, type Restriction,
 } from "./internal/program.ts";
-import type { Column } from "./internal/acquire.ts";
+import { admitPublicationIn, selectPublicationsIn, type AdmitResult, type SelectResult, type Selection } from "./internal/publication.ts";
+import { bindRootIn, compareRootIn, type BindRootResult, type RootBinding, type RootColumn } from "./internal/root.ts";
+import type { Value } from "./value.ts";
 
 export {
-  ProgramGraph, ProgramPlan, ProgramRun,
-  programBytes, programPin, programInterface, programCounts, programImport, programImportCount, programInstruction, programOutput,
-  graphPrograms, graphProgram, graphImport,
-  runPlan, runGraph, runArgument, runSelection, runResults, runResult, runInstruction, runOperand, runSequence, runStepInstruction,
-  runStepInstance, runInstances, runInstance, runInstanceAt, runChild, runCall, runArgumentItems, runInstanceInstruction, runInstanceOperand, runExistsOperand, runCorrelateOperand,
-  runSlots, runSlot, runStepSlot, runStepColumn, runColumns, runEntries, runEntry,
-  runDecisions, runDecision, runDeclaredInstances, runDeclared, runDeclaredChild, runDeclaredAt, runInstanceDeclared, runBinding,
-  runComponent, runDerivation, runStepPosition, runRestrictions, runRestriction,
-  runShared, runStepKind, runStepSlots, runDemandSlot, runCorrection, runDiscovery, runProbe, runObserved, runCandidate,
-  type ObservedResult,
-  type DemandSlotFields, type CorrectionRunFields, type CorrectFieldsView, type DiscoveryRunFields,
-  type SlotFields, type Union, type Assignment, type Clock, type Retained, type Restriction, type Decision,
-  type DeclaredFields, type BindingFields, type ComponentFields,
-  type ProgramInterface, type ImportFields, type InstructionFields, type CallFieldsView, type RunResult, type InstructionRunFields,
-  type CallRunFields, type InstanceFields,
-  type CheckProgramResult, type ExpressionSpan, type OperandLink, type Operation, type ResolveProgramResult, type RunProgramResult,
-  type Section, type Site,
+  graphImport, graphProgram, graphPrograms, ProgramGraph, ProgramPlan, ProgramRun,
+  programBytes, programCounts, programImport, programImportCount, programInstruction, programInterface, programOutput, programPin,
+  runArgument, runCandidate, runGraph, runObserved, runPlan, runResult, runResults, runSelection,
+  type Assignment, type CallFieldsView, type CheckProgramResult, type Clock, type ContextColumn, type Decision,
+  type ExpressionSpan, type ImportFields, type InstructionFields, type ObservedResult, type OperandLink, type Operation,
+  type ProgramInterface, type ResolveProgramResult, type Restriction, type Retained, type RunResult, type Section, type Site, type Union,
 } from "./internal/program.ts";
+
+export {
+  isPublication, isSelection, Publication, publicationAuthor, publicationBytes, publicationContents, publicationLength,
+  publicationPin, publicationPointer, publicationRef, Selection, selectionArrivals, selectionBody,
+  selectionGraph, selectionLink, selectionLinks, selectionPath, selectionPublication,
+  type AdmissionRefusal, type AdmitResult, type SelectionRefusal, type SelectResult,
+} from "./internal/publication.ts";
+
+export {
+  callInstruction, callParent, identityArgument, identityArguments, identityBytes, identityDigest, identityKind, identityLength,
+  invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, InvocationIdentity, invocationLevel,
+  invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions,
+  invocationSlots, isInvocationIdentity,
+  type Cutoff, type DecodeInvocation, type IdentityKind, type InvocationLevel, type InvocationRefusal,
+} from "./internal/invocation.ts";
+
+export {
+  isRootBinding, RootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection,
+  type BindRootResult, type RootColumn, type RootLevel,
+} from "./internal/root.ts";
+
+export {
+  CallTrace, instanceEntry, isCallTrace, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot,
+  type RunCallsResult,
+} from "./internal/calls.ts";
+
+/** One selected publication: [importPath, expectedRef, expectedPin, assertionBytes]. */
+export type PublicationChoice = readonly [importPath: readonly bigint[], expectedRef: Uint8Array, expectedPin: Uint8Array, assertion: Uint8Array];
 
 export function checkProgram(bytes: Uint8Array, limits?: Limits): CheckProgramResult {
   return checkProgramBytes(bytes, freshBudget(limits));
@@ -41,41 +61,42 @@ export function resolveProgram(
   return resolveProgramGraph(rootPin, lookup, freshBudget(limits));
 }
 
-export function runProgram(
-  plan: ProgramPlan | ProgramGraph,
-  args: readonly (readonly [name: string, value: Value])[],
-  selection: readonly string[],
-  at: bigint | null,
-  columns: readonly Column[],
-  limits?: Limits,
-): RunProgramResult {
-  return runProgramIn(plan, args, selection, at, columns, freshBudget(limits));
+export function admitPublication(bytes: Uint8Array, expectedRef: Uint8Array, expectedPin: Uint8Array, limits?: Limits): AdmitResult {
+  return admitPublicationIn(bytes, expectedRef, expectedPin, freshBudget(limits));
 }
 
-export function runProgramSlots(
-  plan: ProgramPlan | ProgramGraph,
-  args: readonly (readonly [name: string, value: Value])[],
-  selection: readonly string[],
-  at: bigint | null,
-  table: readonly Column[],
-  assignments: readonly Assignment[],
+export function selectPublications(
+  rootPin: Uint8Array,
+  lookup: (pin: Uint8Array) => readonly Uint8Array[],
+  choices: readonly PublicationChoice[],
   limits?: Limits,
-): RunProgramResult {
-  return runSlotsIn(plan, args, selection, at, table, assignments, freshBudget(limits));
+): SelectResult {
+  return selectPublicationsIn(rootPin, lookup, choices, freshBudget(limits));
 }
 
-export function runProgramContext(
-  plan: ProgramPlan | ProgramGraph,
+export function decodeInvocation(domain: IdentityKind, bytes: Uint8Array, expected?: Uint8Array, limits?: Limits): DecodeInvocation {
+  return decodeInvocationIn(domain, bytes, expected, freshBudget(limits));
+}
+
+export function bindRoot(
+  selection: Selection,
   args: readonly (readonly [name: string, value: Value])[],
-  selection: readonly string[],
+  answers: readonly string[],
+  candidates: readonly string[],
+  level: "answer" | "candidates" | "basis" | "replay",
+  batch: boolean,
   clock: Clock,
-  table: readonly ContextColumn[],
+  table: readonly RootColumn[],
   assignments: readonly Assignment[],
   restrictions: readonly Restriction[],
   decide: (decision: Decision) => boolean | undefined,
   limits?: Limits,
-): RunProgramResult {
-  return runContextIn(plan, args, selection, clock, table, assignments, restrictions, decide, freshBudget(limits));
+): BindRootResult {
+  return bindRootIn(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, freshBudget(limits));
+}
+
+export function compareRoot(binding: RootBinding, identity: InvocationIdentity): boolean {
+  return compareRootIn(binding, identity);
 }
 
 export function runProgramObserved(
@@ -94,8 +115,23 @@ export function runProgramObserved(
   return runObservedIn(plan, args, selection, candidates, level, clock, table, assignments, restrictions, decide, freshBudget(limits));
 }
 
-export interface ContextColumn extends Column {
-  readonly generation: number;
-  readonly profile: string;
-  readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array };
+export function runCalls(
+  selection: Selection,
+  args: readonly (readonly [name: string, value: Value])[],
+  answers: readonly string[],
+  candidates: readonly string[],
+  level: "answer" | "candidates" | "basis" | "replay",
+  batch: boolean,
+  clock: Clock,
+  table: readonly (RootColumn & ContextColumn)[],
+  assignments: readonly Assignment[],
+  restrictions: readonly Restriction[],
+  decide: (decision: Decision) => boolean | undefined,
+  limits?: Limits,
+): RunCallsResult {
+  return runCallsIn(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, freshBudget(limits));
+}
+
+export function compareCall(trace: CallTrace, i: number, identity: InvocationIdentity): boolean {
+  return compareCallIn(trace, i, identity);
 }

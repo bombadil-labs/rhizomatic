@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { runCalls } from "../src/calls.ts";
-import {
-  calculationCorrection, calculationCorrelate, calculationDecision, calculationPair, calculationSiteItems, calculationTestItems,
-} from "../src/calculation.ts";
+import { runCalls } from "../src/program.ts";
+import { calculationCorrection, calculationCorrelate, calculationDecision, calculationPair, calculationSiteItems, calculationTestItems } from "../src/replay.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { correctionJudgment } from "../src/correct.ts";
-import { runCall, runCandidate, runCorrection, runResults, type ProgramRun } from "../src/program.ts";
-import {
-  bindRule, checkRule, encodeValue, inspectRule, judgeWithSource, judgmentSiteItems, judgmentTestItems, prepareSource, type BoundRule,
-  type ParameterDeclaration, type RuleJudgment, type SourcePointers, type ValueType,
-} from "../src/value.ts";
+import { correctionJudgment } from "../src/internal/correct-api.ts";
+import { runCall, runCorrection } from "../src/internal/program.ts";
+import { runCandidate, runResults, type ProgramRun } from "../src/program.ts";
+import { bindRule, checkRule, encodeValue, inspectRule, judgeWithSource, judgmentSiteItems, judgmentTestItems, prepareSource, type BoundRule, type ParameterDeclaration, type RuleJudgment, type SourcePointers, type ValueType } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, evaluationOf, expectedSpec, retain, textOf, valueOf } from "./retain-fixture.ts";

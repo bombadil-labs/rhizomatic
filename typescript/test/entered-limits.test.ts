@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
-import { decodeInvocation } from "../src/invocation.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { decodeInvocation } from "../src/program.ts";
 import { makeValue, type Value } from "../src/value.ts";
-import { runCalls, traceBytes, traceDigest, traceEntries, traceRoot } from "../src/calls.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { runCalls, traceBytes, traceDigest, traceEntries, traceRoot } from "../src/program.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import {
   arm, bodyAt, catalogStore, clean, ctxColumn, derive, directSelection, ECHO16, exec, hex, KEYS, PAIR, PAIR_X, SCAN, sha, unhex, type Logged, type State,
 } from "./entered-fixture.ts";

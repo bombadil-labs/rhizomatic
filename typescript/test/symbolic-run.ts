@@ -1,18 +1,13 @@
 import assert from "node:assert/strict";
-import { basisBytes } from "../src/basis.ts";
-import { CallTrace, runCalls, traceEntries, traceEntry, traceInstance, traceRoot } from "../src/calls.ts";
-import {
-  compareObservations, observationField, observationFields, observationForm, observationLabels, observationRefusal, projectObservation, type Observation,
-} from "../src/observation.ts";
-import { runBasis } from "../src/produce.ts";
+import { basisBytes } from "../src/replay.ts";
+import { CallTrace, runCalls, traceEntries, traceEntry, traceInstance, traceRoot } from "../src/program.ts";
+import { compareObservations, observationField, observationFields, observationForm, observationLabels, observationRefusal, projectObservation, type Observation } from "../src/result.ts";
+import { runBasis } from "../src/replay.ts";
 import type { Decision, ObservedResult } from "../src/program.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import {
-  decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength, resultRefusal,
-  type PortableResult,
-} from "../src/result.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot, runReplay } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
+import { decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength, resultRefusal, type PortableResult } from "../src/result.ts";
+import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot, runReplay } from "../src/replay.ts";
+import { rootBindingBytes } from "../src/program.ts";
 import { oneInputs } from "./export-fixture.ts";
 import { batchesOf, callsOf, labOf, type Call, type Lab } from "./handoff-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";

@@ -4,10 +4,7 @@ import {
   LOCATION_KEY_T, locationKey, NULL, POINTER_T, PROOF_T, rec, REF_KEY_T, refKey, sha, tg, tx, unhex,
 } from "./hand.ts";
 import { cutoffs, K_PUB, P_PIN, R_ARG, R_T, restriction, valuePairHex, withdrawalMember, type Cutoff, type Restriction } from "./invocation-fixture.ts";
-import {
-  basisArgument, basisArguments, basisAt, basisComponent, basisComponents, basisField, basisFields, basisPin, basisPublication,
-  basisPublications, basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, decodeBasis, type BasisItem,
-} from "../src/basis.ts";
+import { basisArgument, basisArguments, basisAt, basisComponent, basisComponents, basisField, basisFields, basisPin, basisPublication, basisPublications, basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, decodeBasis, type BasisItem } from "../src/replay.ts";
 
 export { A_REF, B_REF, ar, bs, clean, file, hd, hex, int, J, K, K_PUB, NULL, P_PIN, R_ARG, R_T, rec, sha, tg, tx, unhex, withdrawalMember };
 

@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
-import { basisRequest } from "../src/basis.ts";
-import {
-  calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationDiscoveryVisit, calculationInstruction,
-  type BasisCalculation,
-} from "../src/calculation.ts";
-import { runDiscovery, runInstanceInstruction, runShared, type ProgramRun } from "../src/program.ts";
-import { linkPosition, type BasisLinks } from "../src/produce.ts";
-import {
-  sharedDemands, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryVisit, sharedEntryFields, sharedStep,
-} from "../src/shared.ts";
+import { basisRequest } from "../src/replay.ts";
+import { calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationDiscoveryVisit, calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import { runDiscovery, runInstanceInstruction, runShared } from "../src/internal/program.ts";
+import { type ProgramRun } from "../src/program.ts";
+import { linkPosition, type BasisLinks } from "../src/replay.ts";
+import { sharedDemands, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryVisit, sharedEntryFields, sharedStep } from "../src/internal/shared-api.ts";
 import type { OperationRun, Value } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { basisItem } from "./question-fixture.ts";
