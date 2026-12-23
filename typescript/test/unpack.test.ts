@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
-import { calculationContributors, calculationInstruction, calculationRead, calculationUse, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "./helpers/strict.ts";
@@ -32,6 +32,7 @@ import {
 import { pairHex, payloadOf } from "./helpers/claims.ts";
 import { sharedUseCount } from "./helpers/shared.ts";
 import { runInstruction, runShared } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const sized = (h: string) => [h.length / 2, sha(h)] as const;
 let graph: ProgramGraph | undefined;
@@ -236,7 +237,7 @@ function runHops(r: ProgramRun): Hops {
 }
 function calculationHops(calc: BasisCalculation): Hops {
   const op = (k: number) => {
-    const x = calculationInstruction(calc, 0, k);
+    const x = calc.instances[0]!.instructions[k]!;
     assert.ok(x.executed && "run" in x && x.operation !== "values" && x.operation !== "summarize");
     return x.run as OperationRun;
   };
@@ -292,10 +293,10 @@ describe("§41: both ship offers and the block reach the matching proofs via 43 
   test("after transport each evidence row leads to both signed answers, including the empty one", () => {
     const { x } = ok();
     const calc = calculated(x.basis, GRAPH());
-    const marks = calculationInstruction(calc, 0, 41);
-    assert.ok(marks.executed && marks.operation === "read");
-    const read = calculationRead(calc, marks.read);
-    assert.deepEqual([read.width, read.uses, read.rows, read.contributions], [2, 4, 2, 2]);
+    const marks = calc.instances[0]!.instructions[41]!;
+    if (!marks.executed || marks.operation !== "read") assert.fail("expected read");
+    const read = calc.reads[marks.read]!;
+    assert.deepEqual([read.width, read.uses, read.rows.length, read.contributions], [2, 4, 2, 2]);
     const unpacked = calculationHops(calc).unpacked;
     const links = unpacked.links();
     assert.ok(links.kind === "project");
@@ -311,14 +312,14 @@ describe("§41: both ship offers and the block reach the matching proofs via 43 
     for (const [j, [holder, y, proof]] of ([["E", "e", PROOF_E], ["S", "s", PROOF_S]] as const).entries()) {
       assert.deepEqual(links.contributors[j], [j], "both relations order e before s");
       const k: number = links.contributors[j]![0]!;
-      const producers = calculationContributors(calc, marks.read, k);
+      const producers: readonly { readonly use: number; readonly row: number }[] = read.rows[k]!.contributors;
       assert.equal(producers.length, 1);
       const producer = producers[0]!;
-      const key = calculationUse(calc, producer.use).key;
+      const key = useOf(calc.uses[producer.use], "read").key;
       assert.equal(key, j);
       for (const [member, comp] of (["E", "S"] as const).entries()) {
         const position = read.first + key * read.width + member;
-        const use = calculationUse(calc, position);
+        const use = useOf(calc.uses[position], "read");
         const count = comp === holder ? 1 : 0;
         assert.deepEqual([use.read, use.key, use.member, use.rows], [marks.read, key, member, count], comp + " asks about " + y);
         const q = basisRequest(basis, use.entry);

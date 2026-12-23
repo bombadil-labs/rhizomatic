@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { calculationArgument, calculationInstruction } from "../src/replay.ts";
 
 import { runResults, runCandidate, type ProgramGraph } from "../src/program.ts";
 import type { SummaryRun } from "../src/value.ts";
@@ -111,12 +110,12 @@ describe("§24: all 72 reports", () => {
       inspect(ins.summary, m, `run ${n}`);
       // The calculation of the Basis alone, after the bytes travel.
       const calc = calculated(x.basis, GRAPH());
-      const c0 = calculationInstruction(calc, 0, 0);
+      const c0 = calc.instances[0]!.instructions[0]!;
       assert.ok(c0.executed && c0.operation === "summarize");
       assert.equal(enc(c0.value), m.boardHex);
       inspect(c0.run, m, `Basis ${n}`);
       // Every Basis binds all three arguments, even when no order term runs.
-      assert.deepEqual([0, 1, 2].map((k) => calculationArgument(calc, 0, k).present), [true, true, true], `run ${n}`);
+      assert.deepEqual([0, 1, 2].map((k) => (calc.instances[0]!.arguments[k] !== undefined)), [true, true, true], `run ${n}`);
       // The stream from the witness's own links.
       const byte = (k: number) => k.toString(16).padStart(2, "0");
       const r = c0.run;

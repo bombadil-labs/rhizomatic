@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationInstruction } from "../src/replay.ts";
 
 import { runResults } from "../src/program.ts";
 import { inspectItems, ItemInspection, makeValue, rulePair, type OperationRun, type ValueType } from "../src/value.ts";
@@ -72,7 +71,7 @@ describe("a collection through a child, twice", () => {
     const args2 = [standalone(TEXTS, setP("block")), standalone("02", tx("y")), standalone(ONE_T, ar(ar()))];
     for (const [k, want, made] of [[0, args, "x"], [1, args2, "y"]] as const) {
       const e = runCall(run, 0, k);
-      const c = calculationInstruction(calc, 0, k);
+      const c = calc.instances[0]!.instructions[k]!;
       assert.ok(e.executed && c.executed && c.operation === "call");
       assert.deepEqual([e.arguments.map(enc), c.arguments.map(enc)], [want, want], `call ${k}`);
       // Each child's own project run: its made Set from items 0 and 1, its given a copy of xs with no constructor.
@@ -83,7 +82,7 @@ describe("a collection through a child, twice", () => {
           return r.operation;
         })()],
         ["Basis", (() => {
-          const r = calculationInstruction(calc, c.child, 0);
+          const r = calc.instances[c.child]!.instructions[0]!;
           assert.ok(r.executed && r.operation === "project");
           return r.run;
         })()],
@@ -102,7 +101,7 @@ describe("a collection through a child, twice", () => {
       assert.deepEqual(e.operation.expansionRange(0), [0, 2]);
     }
     // The values of p and q stay bound in the Basis though only a call argument reads them.
-    assert.deepEqual([0, 1, 2, 3].map((i) => calculationArgument(calc, 0, i).present), [true, true, true, true]);
+    assert.deepEqual([0, 1, 2, 3].map((i) => (calc.instances[0]!.arguments[i] !== undefined)), [true, true, true, true]);
     const r: Recipient = twiceInputs();
     assert.equal(verifyClaim(claimOfItems(x), r, { rosters: never, bodies: never, held: never }).r.ok, true);
   });
@@ -166,7 +165,7 @@ describe("a parameter read only inside an item", () => {
       const basis = itemsOf(p).basis;
       const c = calculated(inputsOf(basis, graphOf(h, [])), null);
       // offers 0, spare 1 present; unused 2 absent.
-      assert.deepEqual([0, 1, 2].map((i) => calculationArgument(c, 0, i).present), [true, true, false]);
+      assert.deepEqual([0, 1, 2].map((i) => (c.instances[0]!.arguments[i] !== undefined)), [true, true, false]);
     }
   });
 });

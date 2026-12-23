@@ -1,15 +1,51 @@
 // Calculations: the trace of uses and a hand decision over the windows.
 
-import { calculationEndpointUse, calculationIncomingUse, calculationSourceUse, calculationUse, calculationUseKind, calculationUses, type BasisCalculation } from "../../src/replay.ts";
+import assert from "node:assert/strict";
+import type {
+  BasisCalculation, CalculationDiscovery, CalculationInstruction, CalculationSite, CalculationUse,
+} from "../../src/replay.ts";
 
 /** Every use's kind and table position, in global use order. */
 export function trace(c: BasisCalculation): [string, number][] {
-  return Array.from({ length: calculationUses(c) }, (_, u) => {
-    const kind = calculationUseKind(c, u);
-    const entry = kind === "read" ? calculationUse(c, u).entry : kind === "incoming" ? calculationIncomingUse(c, u).entry
-      : kind === "endpoint" ? calculationEndpointUse(c, u).entry : calculationSourceUse(c, u).entry;
-    return [kind, entry];
-  });
+  return c.uses.map((u) => [u.kind, u.entry]);
+}
+
+export function useOf<K extends Exclude<CalculationUse["kind"], "discovery">>(
+  u: CalculationUse | undefined, kind: K,
+): Extract<CalculationUse, { readonly kind: K }> {
+  assert.ok(u !== undefined && u.kind === kind, `expected ${kind} use, got ${u?.kind}`);
+  return u as Extract<CalculationUse, { readonly kind: K }>;
+}
+
+export function wholeUseOf(u: CalculationUse | undefined): Extract<CalculationUse, { readonly kind: "discovery"; readonly mode: "whole" }> {
+  assert.ok(u !== undefined && u.kind === "discovery" && u.mode === "whole", `expected whole discovery use`);
+  return u;
+}
+
+export function partsUseOf(u: CalculationUse | undefined): Extract<CalculationUse, { readonly kind: "discovery"; readonly mode: "whole-and-parts" }> {
+  assert.ok(u !== undefined && u.kind === "discovery" && u.mode === "whole-and-parts", `expected parts discovery use`);
+  return u;
+}
+
+export function discoveryOf<M extends CalculationDiscovery["mode"]>(
+  d: CalculationDiscovery | undefined, mode: M,
+): Extract<CalculationDiscovery, { readonly mode: M }> {
+  assert.ok(d !== undefined && d.mode === mode, `expected ${mode} discovery`);
+  return d as Extract<CalculationDiscovery, { readonly mode: M }>;
+}
+
+export function siteOf<K extends CalculationSite["kind"]>(
+  s: CalculationSite | undefined, kind: K,
+): Extract<CalculationSite, { readonly kind: K }> {
+  assert.ok(s !== undefined && s.kind === kind, `expected ${kind} site, got ${s?.kind}`);
+  return s as Extract<CalculationSite, { readonly kind: K }>;
+}
+
+export function callOf(
+  ins: CalculationInstruction | undefined,
+): Extract<CalculationInstruction, { readonly executed: true; readonly operation: "call" }> {
+  assert.ok(ins !== undefined && ins.executed && ins.operation === "call", "expected executed call instruction");
+  return ins;
 }
 
 export function windowPasses(original: boolean, m: number, c: number, k: number): boolean {

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { calculationCorrelate, calculationSourceRow } from "../src/replay.ts";
 import { calculated, concatenation } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
@@ -58,9 +57,10 @@ export function checkGrid(order: "original" | "edited"): void {
       counts.M += pair.M.length;
       counts.P += pair.P.length;
       counts.X += pair.X.length;
-      const c = calculationCorrelate(calc, 0, e, 0, 0)!;
+      const c = calc.corrections[0]!.pairs[e]!.sites[0]![0]!;
+      assert.ok(c.kind === "correlate");
       counts.hits += c.combinations.length;
-      for (const [i] of c.combinations) counts.copies += calculationSourceRow(calc, 0, c.read, i).contributors.length;
+      for (const [i] of c.combinations) counts.copies += calc.corrections[0]!.sourceReads[c.read]!.rows[i]!.contributors.length;
     }
   }
   assert.deepEqual(counts, { C: 960, M: 448, P: 640, X: 384, hits: 160, copies: 280 });

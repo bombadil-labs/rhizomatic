@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import * as calculationModule from "../src/replay.ts";
-import * as internalCalculation from "../src/internal/calculation.ts";
-import { calculationSiteItems, calculationTestItems, type BasisCalculation } from "../src/replay.ts";
+import type { BasisCalculation } from "../src/replay.ts";
 
 import { ItemInspection } from "../src/value.ts";
 
@@ -37,31 +35,22 @@ describe("checks in order on both paths", () => {
     const runSite = judgmentSiteItems as Site;
     const runTest = judgmentTestItems as Test;
     assert.ok(judgmentSiteItems(j, 0, 0, "E", [0]));
-    assert.ok(calculationSiteItems(calc, 0, 3, 0, 0, "E", [0]));
+    assert.ok(calc.corrections[0]!.pairs[3]!.siteItems(0, 0, "E", [0]));
     for (const bad of [{ unknown: 1 }, { steps: -1 }, { arithmetic: -1 }, null]) {
       assert.throws(() => runSite(j, 99, 99, "x", "x", bad), TypeError);
       assert.throws(() => runTest(j, 99, bad), TypeError);
+      assert.throws(() => calc.corrections[0]!.pairs[3]!.siteItems(99, 99, "x" as never, "x" as never, bad as never), TypeError);
+      assert.throws(() => calc.corrections[0]!.pairs[3]!.testItems(99, bad as never), TypeError);
     }
-    const cs = calculationSiteItems as unknown as (x: unknown, c: unknown, p: unknown, ...r: unknown[]) => unknown;
-    const ct = calculationTestItems as unknown as (x: unknown, c: unknown, p: unknown, ...r: unknown[]) => unknown;
-    for (const bad of [{}, null, j]) {
-      assert.throws(() => cs(bad, 0, 3, 0, 0, "E", [0]), TypeError);
-      assert.throws(() => ct(bad, 0, 3, 0), TypeError);
-      assert.throws(() => cs(bad, 99, 99, 99, 99, "x", "x", {}), TypeError);
-      assert.throws(() => ct(bad, 99, 99, 99, {}), TypeError);
-    }
-    assert.throws(() => ct(calc, 99, 99, 99, { steps: -1 }), TypeError);
-    assert.throws(() => cs(calc, 99, 99, 99, 99, "x", "x", { steps: -1 }), TypeError);
-    for (const c of [-1, 1, 0.5, "0", NaN]) assert.throws(() => cs(calc, c, 99, 99, 99, "x", "x"), RangeError, `correction ${String(c)}`);
-    for (const p of [-1, 5, 0.5]) assert.throws(() => cs(calc, 0, p, 99, 99, "x", "x"), RangeError, `pair ${p}`);
-    for (const p of [-1, 5]) assert.throws(() => ct(calc, 0, p, 99), RangeError);
+    assert.equal(calc.corrections[1], undefined);
+    assert.equal(calc.corrections[0]!.pairs[5], undefined);
   });
 
   test("then test, site, root, arity and each coordinate in the table's order; both i and j before membership", () => {
     const { j, calc } = fixture();
     const sides: [string, Site][] = [
       ["run", (_h, t, s, root, at, limits) => judgmentSiteItems(j, t as never, s as never, root as never, at as never, limits as never)],
-      ["calculation", (_h, t, s, root, at, limits) => calculationSiteItems(calc, 0, 3, t as never, s as never, root as never, at as never, limits as never)],
+      ["calculation", (_h, t, s, root, at, limits) => calc.corrections[0]!.pairs[3]!.siteItems(t as never, s as never, root as never, at as never, limits as never)],
     ];
     for (const [name, f] of sides) {
       for (const t of [-1, 2, 0.5, "0", -0]) assert.throws(() => f(null, t, 99, "x", "x"), RangeError, `${name} test ${String(t)}`);
@@ -98,9 +87,9 @@ describe("checks in order on both paths", () => {
     const { j, af, calc } = fixture();
     for (const [name, open] of [
       ["run c → b", (at: number[]) => judgmentSiteItems(j, 0, 0, "predicate", at)],
-      ["calculation c → b", (at: number[]) => calculationSiteItems(calc, 0, 3, 0, 0, "predicate", at)],
+      ["calculation c → b", (at: number[]) => calc.corrections[0]!.pairs[3]!.siteItems(0, 0, "predicate", at)],
       ["run a → f", (at: number[]) => judgmentSiteItems(af, 0, 0, "predicate", at)],
-      ["calculation a → f", (at: number[]) => calculationSiteItems(calc, 0, 0, 0, 0, "predicate", at)],
+      ["calculation a → f", (at: number[]) => calc.corrections[0]!.pairs[0]!.siteItems(0, 0, "predicate", at)],
     ] as const) {
       const at = name.endsWith("a → f") ? [2, 3] : [0, 5];
       assert.equal(open(at), null, name);
@@ -109,14 +98,14 @@ describe("checks in order on both paths", () => {
     }
     // X at c → b: grant 0 (ref f) is outside the group {5, 6}.
     assert.equal(judgmentSiteItems(j, 1, 2, "predicate", [0]), null);
-    assert.equal(calculationSiteItems(calc, 0, 3, 1, 2, "predicate", [0]), null);
+    assert.equal(calc.corrections[0]!.pairs[3]!.siteItems(1, 2, "predicate", [0]), null);
   });
 });
 
 describe("returned copies and sealed inspections", () => {
   test("coordinates, paths, elements and items are fresh; the inspection is frozen and each preparation is new", () => {
     const { j, calc } = fixture();
-    for (const ins of [judgmentSiteItems(j, 0, 0, "predicate", [0, 6])!, calculationSiteItems(calc, 0, 3, 0, 0, "predicate", [0, 6])!]) {
+    for (const ins of [judgmentSiteItems(j, 0, 0, "predicate", [0, 6])!, calc.corrections[0]!.pairs[3]!.siteItems(0, 0, "predicate", [0, 6])!]) {
       assert.ok(ins instanceof ItemInspection);
       const c = ins.coordinates();
       c.push(9);
@@ -134,14 +123,15 @@ describe("returned copies and sealed inspections", () => {
     // Outside a rule the new accessors are null or empty.
     const t = judgmentTestItems(j, 1);
     assert.deepEqual([t.test, t.ruleSite, t.form, t.correction, t.pair, t.instance, t.instruction, t.name], [1, null, null, null, null, null, null, null]);
-    const ct = calculationTestItems(calc, 0, 3, 1);
+    const ct = calc.corrections[0]!.pairs[3]!.testItems(1);
     assert.deepEqual([ct.test, ct.correction, ct.pair, ct.instance, ct.instruction, ct.reducer, ct.term], [1, 0, 3, 0, 0, null, null]);
   });
 });
 
-describe("direct imports", () => {
-  test("the public module re-exports the internal entries", () => {
-    assert.equal(calculationModule.calculationSiteItems, internalCalculation.calculationSiteItems);
-    assert.equal(calculationModule.calculationTestItems, internalCalculation.calculationTestItems);
+describe("pair methods", () => {
+  test("a calculated pair exposes testItems and siteItems", () => {
+    const { calc } = fixture();
+    assert.equal(typeof calc.corrections[0]!.pairs[0]!.siteItems, "function");
+    assert.equal(typeof calc.corrections[0]!.pairs[0]!.testItems, "function");
   });
 });

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationEntryUses, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses } from "../src/replay.ts";
 import { setSize } from "../src/value.ts";
 import { itemLength as lengthAt, pair, type Component4, type Entry } from "./basis-fixture.ts";
 import {
@@ -116,7 +115,7 @@ function rowCount(p: string): number {
 describe("reads on the six supported indexes", () => {
   test("every index answers its key; incoming keeps its two schemas apart; the typed key order is not the table order", () => {
     const c = calculated(claimOf(base()), GRAPH());
-    assert.equal(calculationReads(c), 7);
+    assert.equal(c.reads.length, 7);
     // Table: L's entries sorted by index then encoded key: author, body, incoming (three), location, pointers, proof.
     const t = tableOrder(base().entries);
     assert.deepEqual(t.map((e) => e.index), ["author", "body", "incoming", "incoming", "incoming", "location", "pointers", "proof"]);
@@ -127,13 +126,13 @@ describe("reads on the six supported indexes", () => {
     const ctAt = pos("incoming", INCOMING_T.ct, ar(ctxP(null), Z_TEXT));
     assert.deepEqual([zAt, aaAt, ctAt], [2, 3, 4]);
     // Uses in execution order: one per key; i1 visits "aa" before "z" (typed order), table positions 3 then 2.
-    const entries = Array.from({ length: calculationUses(c) }, (_, u) => calculationUse(c, u).entry);
+    const entries = Array.from({ length: c.uses.length }, (_, u) => c.uses[u]!.entry);
     assert.deepEqual(entries, [1, 6, 7, 0, 5, aaAt, zAt, ctAt]);
     for (let r = 0; r < 7; r += 1) {
-      const f = calculationRead(c, r);
+      const f = c.reads[r]!;
       assert.deepEqual([f.instruction, f.slot, f.index, f.width], [r, 0, READS[r]![1], 1]);
     }
-    const q = calculationQuestion(c, ctAt);
+    const q = c.entries[ctAt]!.question;
     assert.deepEqual([q.name, q.index, q.schema.kind], ["L", "incoming", "set"]);
   });
   test("None versus an omitted context, a Target variant, name only, index only and schema only: each missing triple fails at its read", () => {
@@ -199,11 +198,11 @@ describe("computed keys, repeats and close keys", () => {
   test("keys from a returned port and from the parameter share each entry: two uses per entry, in execution order", () => {
     const refs = [lastOctet(1), lastOctet(2)];
     const c = calculated(portClaim(refs, refs), PORT_GRAPH());
-    const r1 = calculationRead(c, 0);
-    const call_ = calculationInstruction(c, 0, 0);
+    const r1 = c.reads[0]!;
+    const call_ = c.instances[0]!.instructions[0]!;
     assert.ok(call_.executed && call_.operation === "call");
     assert.equal(r1.keys, call_.ports[0]);
-    assert.deepEqual([calculationEntryUses(c, 0), calculationEntryUses(c, 1)], [[0, 2], [1, 3]]);
+    assert.deepEqual([c.entries[0]!.uses, c.entries[1]!.uses], [[0, 2], [1, 3]]);
     // Each lookup compares to the last octet: the 34-octet pairs share 33 octets.
   });
   test("a key that differs only at its last octet is a different triple", () => {
@@ -237,6 +236,6 @@ describe("computed keys, repeats and close keys", () => {
       pin: sha(PORT_ROOT), publications: [], at: null, args: [[0, pair(REFS_T, "80")]], slots: [[L_C]], restrictions: [], requests: [],
       outputs: record([["first", respT(REF_KEY_T, HEADER_T), "80"], ["second", respT(REF_KEY_T, HEADER_T), "80"]]), candidates: record([]),
     }), PORT_GRAPH());
-    assert.deepEqual([calculationReads(c), calculationUses(c), setSize(calculationRead(c, 0).value), calculationRead(c, 1).uses], [2, 0, 0, 0]);
+    assert.deepEqual([c.reads.length, c.uses.length, setSize(c.reads[0]!.value), c.reads[1]!.uses], [2, 0, 0, 0]);
   });
 });

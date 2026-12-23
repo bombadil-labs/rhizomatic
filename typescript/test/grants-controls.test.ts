@@ -10,7 +10,6 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { labOf, tableOf, type Lab } from "./handoff-fixture.ts";
 import { valueOf, arrayItems, retain, type RetainInputs } from "./retain-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
-import { calculationExists, calculationContributors, calculationUse } from "../src/replay.ts";
 import { transport, verifyClaim } from "./reproduce-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { basisBytes } from "../src/replay.ts";
@@ -89,7 +88,7 @@ describe("private control 1: an exists operand is an earlier correction's port",
 
   test("the same groups through Replay and the calculation of its Basis", () => {
     const calc = offline(CHAIN, [], CHAIN_ARGS);
-    const e = calculationExists(calc, 1, 0, 0, 0)!;
+    const e = siteOf(calc.corrections[1]!.pairs[0]!.sites[0]![0], "exists");
     assert.deepEqual(e.link, { kind: "instruction", instruction: 0, label: "decisions", port: 2 });
     assert.deepEqual([e.group, e.hits], [[0], [0]]);
   });
@@ -134,8 +133,8 @@ describe("private control 2: two selected ports of one call", () => {
     assert.deepEqual(runExistsOperand(run, 0, 1, 1, 0)!.link, { kind: "instruction", instruction: 0, label: "toA" });
     assert.equal(enc(runResults(run)[1]!.value), standaloneOf(ar(T_T, ar(T_ROW("suppress", true, n, b)))));
     const calc = offline(PORTS, [SPLIT], CHAIN_ARGS);
-    const first = calculationExists(calc, 0, 0, 0, 0)!;
-    const second = calculationExists(calc, 0, 0, 1, 0)!;
+    const first = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "exists");
+    const second = siteOf(calc.corrections[0]!.pairs[0]!.sites[1]![0], "exists");
     assert.deepEqual([first.group, first.hits, second.group, second.hits], [[1, 2, 3], [2, 3], [0], [0]]);
     assert.deepEqual([first.link, second.link], [
       { kind: "instruction", instruction: 0, label: "toB", port: 1 },
@@ -202,10 +201,10 @@ describe("private control 4: a child hit through a restricted slot", () => {
     assert.deepEqual(contributors, [{ demand: strictDemand(r0, 0, 0).demand, row: 0 }]);
     assert.equal(v.components[0], 1);
     const calc = offline(OUTER, [READER], [["keys", refsHex(n)], ["D", refsHex(b)], ["roles", ROLES_HEX], ["inspect", keyHex(J)]], true);
-    const site = calculationExists(calc, 0, 0, 0, 0)!;
+    const site = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "exists");
     assert.deepEqual([site.group, site.hits], [[0], [0]]);
-    assert.deepEqual(calculationContributors(calc, 0, 0), [{ use: 0, row: 0 }]);
-    const use = calculationUse(calc, 0);
+    assert.deepEqual(calc.reads[0]!.rows[0]!.contributors, [{ use: 0, row: 0 }]);
+    const use = useOf(calc.uses[0], "read");
     assert.deepEqual([use.member, use.component], [0, 1]);
   });
 });
@@ -215,6 +214,7 @@ import { enc } from "./helpers/values.ts";
 import { judgmentExists, judgmentSite } from "./helpers/value-runners.ts";
 import { correctionJudgment } from "./helpers/correct.ts";
 import { runCall, runCorrection, runExistsOperand, runInstance, runInstruction, runProgramContext, runSlot, type RunProgramResult, runInstanceInstruction } from "./helpers/program-run.ts";
+import { siteOf, useOf } from "./helpers/calculations.ts";
 function runInstanceInstructionOf(run: ProgramRun, instance: number, instruction: number): StrictRead {
   const x = runInstanceInstruction(run, instance, instruction);
   assert.ok(x.executed && x.read !== null);

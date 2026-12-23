@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDiscoveryUse } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
 
 import { ExecutionLimit } from "../src/limits.ts";
@@ -16,6 +15,7 @@ import { calc } from "./calculation-fixture.ts";
 import { fits, stops, type Go } from "./helpers/programs.ts";
 import { sharedDiscoveryDemand } from "./helpers/shared.ts";
 import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "./helpers/program-run.ts";
+import { wholeUseOf } from "./helpers/calculations.ts";
 
 const ECHO_GRAPH = graphOf(ECHOES, []);
 const SCOPE_GRAPH = graphOf(SCOPES, [ECHOES]);
@@ -149,7 +149,7 @@ test("repeated discovery demand queries agree between execution and calculation"
   assert.ok(c.ok);
   for (const d of [16, 1, 19, 16, 1]) {
     const a = sharedDiscoveryDemand(shared, 0, d);
-    const b = calculationDiscoveryUse(c.calculation, d);
+    const b = wholeUseOf(c.calculation.uses[d]);
     assert.equal(a.rows, b.rows);
   }
 });

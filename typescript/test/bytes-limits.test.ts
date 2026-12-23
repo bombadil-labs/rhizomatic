@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDecision, calculationInstruction, calculationPair, calculationTestItems } from "../src/replay.ts";
 
 import { freshBudget } from "../src/internal/budget.ts";
 import { startSourceRule } from "../src/internal/value/rule-session.ts";
@@ -81,7 +80,7 @@ describe("Alphabet at 31", () => {
     const r = runAlphabet();
     assert.ok(r.ok);
     const calc = calculated(itemsOf(alphabetRun()).basis, ALPHABET_GRAPH);
-    const c = calculationInstruction(calc, 0, 0);
+    const c = calc.instances[0]!.instructions[0]!;
     assert.ok(c.executed && "run" in c);
     const a0 = runInstruction(r.run as ProgramRun, 0);
     assert.ok(a0.executed && a0.operation !== null && a0.operation !== undefined);
@@ -102,7 +101,7 @@ describe("Unpack at 05: instruction 47 sizes and inspection", () => {
     assert.deepEqual([x.operation.inputSize, x.operation.resultNodes], [2, 352]);
     const ub = itemsOf(u as never).basis;
     const calc = calculated(ub, graphOf(UNPACK, []));
-    const k = calculationInstruction(calc, 0, 47);
+    const k = calc.instances[0]!.instructions[47]!;
     assert.ok(k.executed && "run" in k);
     for (const op of [x.operation, k.run as OperationRun]) {
       assert.equal(op.resultNodes, 352);
@@ -313,9 +312,9 @@ describe("a correction sharing steps with a where over Bytes.octets", () => {
       if (j === null || pairLetters(judgmentPair(j)).join("") !== "af") continue;
       found.push(row);
       assert.equal(judgmentTestItems(j, 1).count, 0);
-      const d = calculationDecision(calc, 0, row);
-      assert.equal(pairLetters(calculationPair(calc, 0, d).pair).join(""), "af");
-      assert.equal(calculationTestItems(calc, 0, d, 1).count, 0);
+      const d = calc.corrections[0]!.decisions[row]!;
+      assert.equal(pairLetters(calc.corrections[0]!.pairs[d]!.pair).join(""), "af");
+      assert.equal(calc.corrections[0]!.pairs[d]!.testItems(1).count, 0);
     }
     assert.equal(found.length, 1);
     assert.throws(() => calculateLowered(inputsOf(withArgument(x.basis, bytesHex(10), bytesHex(2_000)), BIG_GRAPH), { steps: 4_000 }), ExecutionLimit);

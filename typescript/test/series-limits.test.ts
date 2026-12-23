@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationSiteItems } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
 
 import { type ProgramRun } from "../src/program.ts";
@@ -78,10 +77,10 @@ describe("RoleSeries: defaults pass and lowered steps stop", () => {
     for (const [t, s, at] of [[0, 0, [1, 3]], [1, 0, [0]], [1, 1, [0]]] as const) {
       for (let k = 0; k < 3; k += 1) {
         assert.ok(judgmentSiteItems(j, t, s, "predicate", at));
-        assert.ok(calculationSiteItems(calc, 0, 0, t, s, "predicate", at));
+        assert.ok(calc.corrections[0]!.pairs[0]!.siteItems(t, s, "predicate", at));
       }
       assert.throws(() => judgmentSiteItems(j, t, s, "predicate", at, { steps: 5 }), ExecutionLimit);
-      assert.throws(() => calculationSiteItems(calc, 0, 0, t, s, "predicate", at, { steps: 5 }), ExecutionLimit);
+      assert.throws(() => calc.corrections[0]!.pairs[0]!.siteItems(t, s, "predicate", at, { steps: 5 }), ExecutionLimit);
     }
   });
 });

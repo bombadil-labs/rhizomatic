@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
 
-import { calculationCorrection, calculationExists, calculationPair } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
@@ -19,6 +18,7 @@ import { checkConcatenations } from "./helpers/claims.ts";
 import { judgmentExists } from "./helpers/value-runners.ts";
 import { correctionJudgment } from "./helpers/correct.ts";
 import { runCorrection } from "./helpers/program-run.ts";
+import { siteOf } from "./helpers/calculations.ts";
 
 const CONCATENATIONS = {
   answer: [2, 8_240, "984767d30c7f3df95f7330401a6e18206fb942119ba3a2d403c981d9a83104b1"],
@@ -88,12 +88,12 @@ describe("§21: how many ways can the same answer arise?", () => {
       const c = runCorrection(p.r.outcome.run, 0, 1);
       assert.ok(c.executed);
       const calc = calculated(x.basis, graph);
-      assert.equal(calculationCorrection(calc, 0).pairs, m.pair ? 1 : 0);
+      assert.equal(calc.corrections[0]!.pairs.length, m.pair ? 1 : 0);
       if (m.pair) {
-        const first = calculationExists(calc, 0, 0, 0, 0)!;
-        const hidden = calculationExists(calc, 0, 0, 1, 0)!;
+        const first = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "exists");
+        const hidden = siteOf(calc.corrections[0]!.pairs[0]!.sites[1]![0], "exists");
         assert.deepEqual([first.group, first.hits, hidden.group, hidden.hits], [m.group0, m.hits0, m.group1, m.hits1], `Basis ${i}`);
-        assert.equal(calculationPair(calc, 0, 0).disposition, m.disposition);
+        assert.equal(calc.corrections[0]!.pairs[0]!.disposition, m.disposition);
         const j = correctionJudgment(c.correction, 0)!;
         const s0 = judgmentExists(j, 0, 0)!;
         const s1 = judgmentExists(j, 1, 0)!;

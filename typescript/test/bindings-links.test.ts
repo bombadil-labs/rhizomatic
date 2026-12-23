@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisPublication, basisPublications, basisRequest, basisRestriction, basisRestrictions } from "../src/replay.ts";
-import { calculationContributors, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 import { inputsBasis, inputsComponent, inputsEntry, inputsGraph, inputsInstance, inputsInstances, inputsMember, inputsPublication, inputsSlot } from "../src/replay.ts";
 import { invocationPublication, invocationRestriction, invocationRestrictions } from "../src/program.ts";
 import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
@@ -20,6 +20,7 @@ import {
   WINDOW_TABLE, withBasis, type RelayRow, type Scope, type Selection,
 } from "./bindings-fixture.ts";
 import { runBinding, runCall, runComponent, runDeclared, runDeclaredAt, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runRestriction, runRestrictions } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 /** The payload of one row or of a relation, from its standalone encoding. */
 const payload = (v: Value) => arrayItems(enc(v))[4]!;
@@ -60,17 +61,17 @@ function relayRunPath(run: ProgramRun): RelayPath {
   };
 }
 function relayCalculationPath(c: BasisCalculation): RelayPath {
-  const inputs = calculationInputs(c);
-  const f = calculationInstruction(c, 0, 0);
-  const k = calculationInstruction(c, 0, 1);
+  const inputs = c.inputs;
+  const f = c.instances[0]!.instructions[0]!;
+  const k = c.instances[0]!.instructions[1]!;
   assert.ok(f.executed && f.operation === "where" && k.executed && k.operation === "call");
-  const inner = calculationInstruction(c, k.child, 0);
+  const inner = c.instances[k.child]!.instructions[0]!;
   assert.ok(inner.executed && inner.operation === "where");
   assert.deepEqual([inputsInstances(inputs), k.child, k.ports.length], [2, 1, 1]);
   const m = inputsMember(inputs, k.child, 0, 0);
   return {
     // Records sort by Text: alpha, early and late, zulu.
-    name: "calculation", early: calculationField(c, "outputs", 1), late: calculationField(c, "candidates", 0), outer: f.run, argument: k.arguments[0]!, keep: k.ports[0]!,
+    name: "calculation", early: c.outputs[1]!, late: c.candidates[0]!, outer: f.run, argument: k.arguments[0]!, keep: k.ports[0]!,
     inner: inner.run, path: inputsInstance(inputs, k.child).path, parent: m.parent, component: inputsComponent(inputs, m.component).name,
   };
 }
@@ -121,7 +122,7 @@ describe("§59: what entering Filter keeps", () => {
         assert.deepEqual([runInstances(run.run!), runInstanceInstruction(run.run!, 0, 0).executed, runCall(run.run!, 0, 1).executed], [1, false, false]);
         assert.deepEqual([runDeclared(run.run!, declared).executed, runRestrictions(run.run!), runBinding(run.run!, declared, 0).parents], [null, 1, [parent]]);
         const calc = calculated(basisOf(run), RELAY_GRAPH());
-        assert.deepEqual([inputsInstances(calculationInputs(calc)), calculationInstruction(calc, 0, 1).executed, calculationReads(calc)], [1, false, 0]);
+        assert.deepEqual([inputsInstances(calc.inputs), calc.instances[0]!.instructions[1]!.executed, calc.reads.length], [1, false, 0]);
         const root = rootItem(rootOf(run)!);
         assert.equal(invocationRestrictions(root), 1);
         assert.equal(invocationRestriction(root, 0).retained[0]!.parent, BigInt(parent));
@@ -138,7 +139,7 @@ describe("§59: what entering Filter keeps", () => {
       const run = runAt(relayInputs(row));
       const root = rootItem(rootOf(run)!);
       // Import 0 names Filter even if no instance of Filter was needed.
-      const inputs = calculationInputs(calculated(basisOf(run), RELAY_GRAPH()));
+      const inputs = (calculated(basisOf(run), RELAY_GRAPH())).inputs;
       assert.equal(hex(programPin(graphProgram(inputsGraph(inputs), inputsPublication(inputs, 0)))), FILTER_PIN, digits);
       const [rp, bp] = [invocationPublication(root, 0), basisPublication(run.basis!, 0)];
       for (const p of [rp, bp]) assert.deepEqual([p.importPath, hex(p.ref)], [[0n], K_FILTER_REF], digits);
@@ -163,13 +164,13 @@ describe("§59: a substituted Basis", () => {
         const x = relayItems({ ...mine, level });
         const received = relayItems({ ...theirs, level }).basis;
         const calc = calculated(received, RELAY_GRAPH());
-        const inputs = calculationInputs(calc);
+        const inputs = calc.inputs;
         const item = inputsBasis(inputs);
         // The calculation follows what this Basis states: B's position, or no publication.
         assert.equal(basisPublications(item), theirs.published ? 1 : 0);
         if (!theirs.published) assert.throws(() => inputsPublication(inputs, 0), RangeError);
         if (mine.digits === "2121") checkRelayPath(relayCalculationPath(calc), theirs.parent, name);
-        else assert.equal(inputsInstances(calculationInputs(calc)), 1);
+        else assert.equal(inputsInstances(calc.inputs), 1);
         const claim = withBasis(x, received);
         digests.add(sha(claim.replay)).add(sha(x.replay));
         const v = verifyRelay(claim, relayInputs({ ...mine, level }));
@@ -225,7 +226,7 @@ function runHops(run: ProgramRun, path: readonly number[], slot: number): Hop[] 
   return hops.map(([d, j, i]) => [runDeclared(run, d).path.join("/"), j, i, runBinding(run, d, j).names[i]!]);
 }
 function calculationHops(c: BasisCalculation, path: readonly number[], slot: number): Hop[] {
-  const inputs = calculationInputs(c);
+  const inputs = c.inputs;
   let x = calculationInstanceAt(c, path);
   const out: Hop[] = [];
   for (let j = slot, p = 0; ;) {
@@ -268,23 +269,23 @@ function limitedRun(run: ProgramRun, links: BasisLinks): Limited {
   };
 }
 function limitedCalculation(c: BasisCalculation): Limited {
-  const ask = calculationInstruction(c, 0, 2);
+  const ask = c.instances[0]!.instructions[2]!;
   assert.ok(ask.executed && ask.operation === "call");
-  const back = calculationInstruction(c, ask.child, 1);
+  const back = c.instances[ask.child]!.instructions[1]!;
   assert.ok(back.executed && back.operation === "call");
-  const [h, v] = [calculationInstruction(c, back.child, 0), calculationInstruction(c, back.child, 2)];
+  const [h, v] = [c.instances[back.child]!.instructions[0]!, c.instances[back.child]!.instructions[2]!];
   assert.ok(h.executed && h.operation === "read" && v.executed && v.operation === "read");
   // With all restrictions, both contributors name D n. Only use 10 supports the last read.
   assert.deepEqual([h.read, v.read], [3, 4]);
   const from = (read: number, use: number) => {
-    const cs = calculationContributors(c, read, 0);
+    const cs = c.reads[read]!.rows[0]!.contributors;
     assert.deepEqual(cs.map((x) => x.use), [use]);
-    return [calculationUse(c, cs[0]!.use).entry, cs[0]!.row] as const;
+    return [c.uses[cs[0]!.use]!.entry, cs[0]!.row] as const;
   };
-  const inputs = calculationInputs(c);
+  const inputs = c.inputs;
   return {
     // The outputs record sorts limited before original.
-    name: "calculation", values: [calculationField(c, "outputs", 0), ask.ports[1]!, back.ports[1]!, v.value],
+    name: "calculation", values: [c.outputs[0]!, ask.ports[1]!, back.ports[1]!, v.value],
     paths: [inputsInstance(inputs, ask.child).path, inputsInstance(inputs, back.child).path], support: from(v.read, 10), key: from(h.read, 9),
   };
 }
@@ -307,7 +308,7 @@ describe("§60: which read uses the narrower scope", () => {
         assert.deepEqual([p.support, p.key], [[last, 0], [3, 0]], p.name);
       }
       for (const e of [last, 3]) {
-        const q = basisRequest(inputsBasis(calculationInputs(c)), e);
+        const q = basisRequest(inputsBasis(c.inputs), e);
         assert.ok(q.response.form === "rows");
         assert.deepEqual([q.name, rows(q.response.rows)], [WINDOW_TABLE.both[e]!.name, [n]]);
       }
@@ -324,7 +325,7 @@ describe("§60: which read uses the narrower scope", () => {
       const run = r.run!;
       const at = runDeclaredAt(run, [2, 1]);
       assert.deepEqual([runBinding(run, at, 1).restriction, runComponent(run, at, 1, 0).narrowed, runComponent(run, at, 1, 0).parent], [scope === "all" ? 2 : null, scope === "all", 0]);
-      assert.equal(inputsSlot(calculationInputs(c), calculationInstanceAt(c, [2, 1]), 1).restriction, scope === "all" ? 2 : -1);
+      assert.equal(inputsSlot(c.inputs, calculationInstanceAt(c, [2, 1]), 1).restriction, scope === "all" ? 2 : -1);
       // catalog is A at 0 and M at 1. Position 0 names A only in the root slot.
       assert.deepEqual([runBinding(run, 0, 2).names, runBinding(run, runDeclaredAt(run, [2]), 2).parents], [["A", "M"], [1]]);
     });
@@ -350,20 +351,20 @@ describe("§60: which read uses the narrower scope", () => {
         number.forEach((e, p) => assert.deepEqual(runEntry(run, e).uses, inverse[p]!.map((u) => [flat[u]!.step, flat[u]!.demand]), what));
 
         const c = calculated(basisOf(r), WINDOW_GRAPH());
-        const inputs = calculationInputs(c);
-        assert.deepEqual([calculationReads(c), calculationUses(c)], [reads.length, flat.length], what);
+        const inputs = c.inputs;
+        assert.deepEqual([c.reads.length, c.uses.length], [reads.length, flat.length], what);
         reads.forEach((x, k) => {
-          const read = calculationRead(c, k);
+          const read = c.reads[k]!;
           assert.equal([...inputsInstance(inputs, read.instance).path, read.instruction].join("/"), x.site, what);
           assert.equal(enc(read.value), x.value, `${what} ${x.site}`);
         });
         flat.forEach((u, i) => {
-          const f = calculationUse(c, i);
+          const f = useOf(c.uses[i], "read");
           assert.equal(f.component, inputsEntry(inputs, u.p), `${what} component at use ${i}`);
           assert.equal(inputsComponent(inputs, f.component).name, WINDOW_TABLE[selection][u.p]!.name, `${what} source at use ${i}`);
-          assert.deepEqual([f.read, f.key * calculationRead(c, f.read).width + f.member, f.entry, f.rows], [u.step, u.demand, u.p, u.miss ? 0 : 1], `${what} use ${i}`);
+          assert.deepEqual([f.read, f.key * c.reads[f.read]!.width + f.member, f.entry, f.rows], [u.step, u.demand, u.p, u.miss ? 0 : 1], `${what} use ${i}`);
         });
-        inverse.forEach((us, p) => assert.deepEqual(calculationEntryUses(c, p), us, `${what} entry ${p}`));
+        inverse.forEach((us, p) => assert.deepEqual(c.entries[p]!.uses, us, `${what} entry ${p}`));
       }
     }
   });
@@ -378,12 +379,12 @@ describe("§60: which read uses the narrower scope", () => {
       assert.throws(() => runInstanceAt(run, [2]), RangeError);
       // The unused call's scope is still decided, position by position.
       assert.deepEqual([runHops(run, [2, 1], 1), runHops(run, [2, 1], 0)], [DERIVATIONS[scope].check, DERIVATIONS[scope].look]);
-      assert.deepEqual([inputsInstances(calculationInputs(c)), basisRestrictions(r.basis!), calculationInstruction(c, 0, 2).executed], [1, 0, false]);
+      assert.deepEqual([inputsInstances(c.inputs), basisRestrictions(r.basis!), c.instances[0]!.instructions[2]!.executed], [1, 0, false]);
       assert.deepEqual(Array.from({ length: runEntries(run) }, (_, e) => runEntry(run, e).name), ["A", "M", "A", "M"]);
     }
   });
 });
 function calculationInstanceAt(c: BasisCalculation, path: readonly number[]): number {
-  const inputs = calculationInputs(c);
+  const inputs = c.inputs;
   return Array.from({ length: inputsInstances(inputs) }, (_, i) => i).find((i) => inputsInstance(inputs, i).path.join("/") === path.join("/"))!;
 }

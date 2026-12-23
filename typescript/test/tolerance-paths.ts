@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import type { BasisCalculation } from "../src/replay.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 import type { OperationRun } from "../src/value.ts";
@@ -24,7 +24,7 @@ export const executed = (run: ProgramRun): Path => ({
 export const recalculated = (calc: BasisCalculation): Path => ({
   name: "calculation",
   ops: STEPS.map((what, k) => {
-    const x = calculationInstruction(calc, 0, k);
+    const x = calc.instances[0]!.instructions[k]!;
     assert.ok(x.executed && x.operation === KINDS[k] && "run" in x, what);
     assert.equal(enc(x.value), enc((x.run as OperationRun).result), what);
     return x.run as OperationRun;

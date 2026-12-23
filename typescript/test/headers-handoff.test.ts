@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/replay.ts";
-import { calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationUseKind, calculationUses, calculationVertex } from "../src/replay.ts";
+import { calculateBasis } from "../src/replay.ts";
 import { correctionStanding } from "./helpers/correct.ts";
 import { inspectStanding, standingTarget } from "../src/internal/standing-handle.ts";
 import { checkBasisInputs } from "../src/replay.ts";
@@ -25,7 +25,7 @@ import { inspectedSpec } from "./basis-fixture.ts";
 import { item } from "./inputs-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { ELEVEN, ONE, TWO } from "./helpers/snapshots.ts";
-import { trace } from "./helpers/calculations.ts";
+import { trace, useOf } from "./helpers/calculations.ts";
 import { enc } from "./helpers/values.ts";
 import { inspectJudgment } from "./helpers/value-runners.ts";
 import { correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionVisit, inspectCorrection } from "./helpers/correct.ts";
@@ -73,25 +73,25 @@ function compared(o: Inputs, octets: number, digest: string) {
   }
   assert.deepEqual(trace(c), theirs, "every use: its kind and table position");
   // Each correction: its ports, visits, every judgment and every field's read.
-  for (let k = 0; k < calculationCorrections(c); k += 1) {
-    const mine = calculationCorrection(c, k);
+  for (let k = 0; k < c.corrections.length; k += 1) {
+    const mine = c.corrections[k]!;
     const r = runCorrection(run, mine.instance, mine.instruction);
     assert.ok(r.executed);
     assert.deepEqual(mine.ports.map(enc), r.ports.map((x) => enc(x.value)), "ports");
     const fields = inspectCorrection(r.correction);
     assert.equal(mine.visits, fields.visits, "visits");
-    for (let v = 0; v < mine.visits; v += 1) assert.equal(hex(calculationVertex(c, k, v).ref), hex(correctionVisit(r.correction, v)));
+    for (let v = 0; v < mine.visits; v += 1) assert.equal(hex(c.corrections[k]!.vertices[v]!.ref), hex(correctionVisit(r.correction, v)));
     const st = correctionStanding(r.correction);
-    assert.equal(inspectStanding(st).targets, mine.reached);
-    for (let row = 0; row < mine.reached; row += 1) {
-      const ours = calculationCause(c, k, row);
+    assert.equal(inspectStanding(st).targets, mine.vertices.length);
+    for (let row = 0; row < mine.vertices.length; row += 1) {
+      const ours = c.corrections[k]!.causes[row]!;
       const theirs = standingTarget(st, row);
       assert.deepEqual([hex(ours.target), ours.standing], [hex(theirs.target), theirs.standing], "standing");
-      assert.equal(calculationVertex(c, k, ours.vertex).standing, theirs.standing);
+      assert.equal(c.corrections[k]!.vertices[ours.vertex]!.standing, theirs.standing);
     }
-    assert.equal(mine.pairs, fields.pairs, "pairs");
-    for (let p = 0; p < mine.pairs; p += 1) {
-      const x = calculationPair(c, k, p);
+    assert.equal(mine.pairs.length, fields.pairs, "pairs");
+    for (let p = 0; p < mine.pairs.length; p += 1) {
+      const x = c.corrections[k]!.pairs[p]!;
       const j = correctionJudgment(r.correction, x.decision);
       assert.ok(j !== null);
       const jf = inspectJudgment(j);
@@ -101,27 +101,28 @@ function compared(o: Inputs, octets: number, digest: string) {
       assert.equal(used.length, selected.length);
       used.forEach((u, i) => {
         const [, read] = selected[i]!;
-        const ours = calculationEndpointRead(c, k, read);
+        const ours = c.corrections[k]!.endpointReads[read]!;
         const run = correctionRead(r.correction, u.read);
         assert.deepEqual([read, ours.index, hex(ours.ref), enc(ours.value), enc(ours.union)], [u.read, run.index, hex(run.ref), enc(run.value), enc(run.union)]);
       });
     }
-    for (let read = 0; read < mine.endpointReads; read++) {
-      const x = calculationEndpointRead(c, k, read);
+    for (let read = 0; read < mine.endpointReads.length; read++) {
+      const x = mine.endpointReads[read]!;
       for (let use = x.first; use < x.first + x.width; use++) {
-        const n = calculationEndpointUse(c, use).rows;
+        const eu = useOf(c.uses[use], "endpoint");
+        const n = eu.rows.length;
         assert.equal(x.misses.includes(use), n === 0);
         for (let row = 0; row < n; row++) {
-          const back = calculationEndpointContributor(c, use, row);
+          const back = { correction: eu.correction, read: eu.read, ...eu.rows[row]! };
           assert.deepEqual([back.correction, back.read], [k, read]);
-          const merged = calculationEndpointRow(c, k, read, back.unionRow);
+          const merged = c.corrections[k]!.endpointReads[read]!.rows[back.unionRow]!;
           assert.ok(merged.contributors.some((p) => p.use === use && p.row === row));
           assert.equal(merged.element, back.element);
-          assert.ok(calculationEndpointElement(c, k, read, back.element).includes(back.unionRow));
+          assert.ok(c.corrections[k]!.endpointReads[read]!.elements[back.element]!.includes(back.unionRow));
         }
       }
     }
-    assert.equal(calculationEndpointReads(c, k), correctionEndpoints(r.correction)?.reads ?? 0, "endpoint reads");
+    assert.equal(c.corrections[k]!.endpointReads.length, correctionEndpoints(r.correction)?.reads ?? 0, "endpoint reads");
   }
   return { p, b, c, run, transported };
 }
@@ -142,36 +143,36 @@ describe("§11 the six lab successes after transport", () => {
 
   test("Restore: m → n reuses the body read at n of n → b; four new component uses and two incoming misses at m make 28; both directions", () => {
     const { c } = compared(lab("One", "restore"), ...ELEVEN.One.restore);
-    const k = calculationCorrection(c, 0);
-    assert.deepEqual([k.instruction, k.pairs, k.endpointReads, calculationUses(c) - 10], [24, 2, 5, 18]);
-    assert.equal(calculationUses(c), 28);
-    const [nb, mn] = [calculationPair(c, 0, 0), calculationPair(c, 0, 1)];
+    const k = c.corrections[0]!;
+    assert.deepEqual([k.instruction, k.pairs.length, k.endpointReads.length, c.uses.length - 10], [24, 2, 5, 18]);
+    assert.equal(c.uses.length, 28);
+    const [nb, mn] = [c.corrections[0]!.pairs[0]!, c.corrections[0]!.pairs[1]!];
     assert.deepEqual([hex(nb.source), hex(nb.target), hex(mn.source), hex(mn.target)], [N_REF, mb, M_REF, N_REF]);
     // n → b reads body n (0), proof n (1), body b (2); m → n reads body m (3), proof m (4) and body n again.
     assert.deepEqual([nb.reads, mn.reads], [[0, 1, 2, null], [3, 4, 0, null]]);
-    const shared = calculationEndpointRead(c, 0, 0);
+    const shared = c.corrections[0]!.endpointReads[0]!;
     assert.deepEqual([shared.index, hex(shared.ref)], ["body", N_REF]);
     assert.deepEqual(shared.answers, [{ pair: 0, field: "sourceHeader" }, { pair: 1, field: "targetHeader" }]);
     // From the reused Header: its element, union rows and contributors, then each decision row and back.
-    for (let el = 0; el < shared.elements; el += 1) {
-      for (const row of calculationEndpointElement(c, 0, 0, el)) {
-        const back = calculationEndpointRow(c, 0, 0, row);
+    for (let el = 0; el < shared.elements.length; el += 1) {
+      for (const row of shared.elements[el]!) {
+        const back = shared.rows[row]!;
         assert.equal(back.element, el);
         for (const { use } of back.contributors) {
-          assert.equal(calculationEndpointUse(c, use).read, 0);
-          assert.ok(calculationEntryUses(c, calculationEndpointUse(c, use).entry).includes(use));
+          assert.equal(useOf(c.uses[use], "endpoint").read, 0);
+          assert.ok(c.entries[c.uses[use]!.entry]!.uses.includes(use));
         }
       }
     }
     for (const { pair } of shared.answers) {
-      const d = calculationPair(c, 0, pair).decision;
-      assert.equal(calculationDecision(c, 0, d), pair);
+      const d = c.corrections[0]!.pairs[pair]!.decision;
+      assert.equal(c.corrections[0]!.decisions[d]!, pair);
     }
     // Only four new component uses for m → n: body m and proof m in (M, A). Then incoming at m: two misses.
-    const newUses = [calculationEndpointRead(c, 0, 3), calculationEndpointRead(c, 0, 4)].reduce((x, r) => x + r.width, 0);
+    const newUses = [c.corrections[0]!.endpointReads[3]!, c.corrections[0]!.endpointReads[4]!].reduce((x, r) => x + r.width, 0);
     assert.equal(newUses, 4);
-    const mVertex = Array.from({ length: k.reached }, (_, v) => calculationVertex(c, 0, v)).find((v) => hex(v.ref) === M_REF)!;
-    assert.deepEqual([mVertex.uses, [0, 1].map((i) => calculationIncomingUse(c, mVertex.first + i).rows)], [2, [0, 0]]);
+    const mVertex = k.vertices.find((v) => hex(v.ref) === M_REF)!;
+    assert.deepEqual([mVertex.uses, [0, 1].map((i) => useOf(c.uses[mVertex.first + i], "incoming").rows.length)], [2, [0, 0]]);
     void ma;
   });
 });
@@ -187,10 +188,10 @@ describe("§12 the three tool successes after transport", () => {
     const graph = selectionGraph(tool("loose01").selection());
     for (const drop of [10, 17]) {
       // The use that asked entry `drop` in the full calculation, and every use before it.
-      const uses = calculationEntryUses(c, drop);
+      const uses = c.entries[drop]!.uses;
       assert.equal(uses.length, 1);
-      assert.equal(calculationUseKind(c, uses[0]!), "incoming");
-      assert.equal(calculationIncomingUse(c, uses[0]!).instruction, 37);
+      assert.equal(c.uses[uses[0]!]!.kind, "incoming");
+      assert.equal(useOf(c.uses[uses[0]!], "incoming").instruction, 37);
       const r = checkBasisInputs(fresh(item({ ...spec, requests: spec.requests.filter((_, k) => k !== drop) })), graph);
       assert.ok(r.ok, "the prerequisites pass");
       assert.equal(calculateBasis(r.inputs).ok, false);

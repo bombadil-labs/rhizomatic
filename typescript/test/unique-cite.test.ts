@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
-import { calculationContributors, calculationInstruction, calculationRead, calculationUse, calculationUses, calculateBasis, type BasisCalculation } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
 import { runCalls, traceBytes, traceEntries, traceEntry, traceInstance } from "../src/program.ts";
 import { checkProgram, resolveProgram, type ProgramRun } from "../src/program.ts";
 import { runInstances } from "../src/internal/program.ts";
@@ -37,6 +37,7 @@ import {
 import { pairHex, payloadOf } from "./helpers/claims.ts";
 import { sequenceStep } from "./helpers/sequence.ts";
 import { runCall, runEntries, runEntry, runInstanceInstruction, runSequence, runStepInstance } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 /** §45's example at (31,0,0): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -134,12 +135,12 @@ function runPath(run: ProgramRun): Path {
 }
 function calculationPath(calc: BasisCalculation): Path {
   const op = (instance: number, k: number) => {
-    const x = calculationInstruction(calc, instance, k);
+    const x = calc.instances[instance]!.instructions[k]!;
     assert.ok(x.executed && "run" in x && x.operation !== "values" && x.operation !== "summarize");
     return x.run as OperationRun;
   };
   const callAt = (instance: number, k: number) => {
-    const c = calculationInstruction(calc, instance, k);
+    const c = calc.instances[instance]!.instructions[k]!;
     assert.ok(c.executed && c.operation === "call");
     return c;
   };
@@ -147,10 +148,10 @@ function calculationPath(calc: BasisCalculation): Path {
   const checked = callAt(0, 1);
   const side = (k: number): Side => {
     const c = callAt(picked.child, k);
-    assert.deepEqual(calculationInstruction(calc, c.child, 2), { executed: false });
+    assert.deepEqual(calc.instances[c.child]!.instructions[2]!, { executed: false });
     return { instance: c.child, kept: op(c.child, 1), port: c.ports[0]! };
   };
-  assert.deepEqual(calculationInstruction(calc, picked.child, 3), { executed: false });
+  assert.deepEqual(calc.instances[picked.child]!.instructions[3]!, { executed: false });
   return {
     name: "calculation", cite: picked.child, unique: checked.child, found: op(checked.child, 0), shown: op(checked.child, 1),
     both: op(picked.child, 2), sides: [side(0), side(1)], picked: picked.ports[0]!, available: checked.arguments[1]!,
@@ -430,20 +431,20 @@ describe("§45: from Some to a's body, on execution and after transport", () => 
       const basis = basisItem(items.basis);
       const evi = evaluationItem(items.evaluation);
       assert.equal(evaluationAuthentications(evi), 4);
-      assert.equal(calculationUses(calc), 4);
+      assert.equal(calc.uses.length, 4);
       const { L, R } = storesOf();
       const received = transport([L, R], ["L", "R"], items.evaluation);
       for (const [rr, side] of cp.sides.entries()) {
-        const read = calculationInstruction(calc, side.instance, 0);
+        const read = calc.instances[side.instance]!.instructions[0]!;
         assert.ok(read.executed && read.operation === "read");
         assert.equal(read.read, rr);
         const where = side.kept.links();
         assert.ok(where.kind === "where");
         const seen = where.kept[0] ?? 0;
-        const copies = calculationContributors(calc, read.read, seen);
-        assert.equal(copies.length, calculationRead(calc, read.read).width);
+        const copies = calc.reads[read.read]!.rows[seen]!.contributors;
+        assert.equal(copies.length, calc.reads[read.read]!.width);
         for (const c of copies) {
-          const use = calculationUse(calc, c.use);
+          const use = useOf(calc.uses[c.use], "read");
           const q = basisRequest(basis, use.entry);
           const request = evaluationRequest(evi, use.entry);
           const h = q.name === "L" ? L0 : R0;

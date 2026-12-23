@@ -3,10 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { selectPublications, selectionGraph } from "../src/program.ts";
-import {
-  calculateBasis, calculationCorrection, calculationPair, calculationUseKind, calculationUses,
-  checkBasisInputs, runBasis,
-} from "../src/replay.ts";
+import { calculateBasis, checkBasisInputs, runBasis } from "../src/replay.ts";
 import { observationField } from "../src/result.ts";
 import { encodeValue } from "../src/value.ts";
 import {
@@ -92,7 +89,7 @@ describe("discovery §11 and §13 through public runBasis", () => {
     // Every observation lookup in the live run hits the exact published pins.
     const livePins = calls(x.log, "lookup").filter((_, i) => i % 2 === 0).map((c) => c.arg).join("");
     PUB("quotes Pins", livePins);
-    assert.equal(calculationCorrection(r.calculation, 0).pairs, 4);
+    assert.equal(r.calculation.corrections[0]!.pairs.length, 4);
 
     // Sibling blocking under a matching rule: withholding one incoming question at f blocks f's visit, so b is never followed.
     const first = clean(INCOMING20[0]!.q);
@@ -163,9 +160,9 @@ describe("discovery §16 endpoint pairs through public runBasis and calculateBas
         S: x.S, H: x.H, P: x.P,
       });
       assert.ok(r.ok, label);
-      const corr = calculationCorrection(r.calculation, 0);
-      assert.equal(corr.pairs, wantPairs);
-      const pairBytes = Array.from({ length: corr.pairs }, (_, p) => hex(encodeValue(calculationPair(r.calculation, 0, p).pair).bytes)).join("");
+      const corr = r.calculation.corrections[0]!;
+      assert.equal(corr.pairs.length, wantPairs);
+      const pairBytes = corr.pairs.map((p) => hex(encodeValue(p.pair).bytes)).join("");
       PUB(label, pairBytes);
     }
   });
@@ -257,7 +254,7 @@ describe("discovery §21 shared reads and corrections through public runBasis", 
     assert.ok(inputs.ok);
     const calc = calculateBasis(inputs.inputs);
     assert.ok(calc.ok);
-    assert.equal(calculationUses(calc.calculation), USES.length);
-    assert.equal(calculationUseKind(calc.calculation, 0), "read");
+    assert.equal(calc.calculation.uses.length, USES.length);
+    assert.equal(calc.calculation.uses[0]!.kind, "read");
   });
 });

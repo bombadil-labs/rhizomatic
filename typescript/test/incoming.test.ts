@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses, calculationHits, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationUseKind, calculationUses, calculationVertex, type BasisCalculation } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
 import { checkBasisInputs } from "../src/replay.ts";
 import { setSize } from "../src/value.ts";
 import { ar, bs, hex, ma, mb, n as N_REF, sha, tx } from "./hand.ts";
@@ -26,16 +26,17 @@ import {
 import { enc } from "./helpers/values.ts";
 import { sharedUses } from "./helpers/shared.ts";
 import { runCorrection, runShared } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const GRAPH = lazyValue(() => graphOf(REVIEW, []));
 const NEGATES_GRAPH = lazyValue(() => graphOf(NEGATES, []));
 const digestOf = (h: string) => [h.length / 2, sha(h)] as const;
 
 /** Every use's table position, in global use order. */
-const positions = (c: BasisCalculation) => Array.from({ length: calculationUses(c) }, (_, u) => calculationIncomingUse(c, u).entry);
+const positions = (c: BasisCalculation) => Array.from({ length: c.uses.length }, (_, u) => c.uses[u]!.entry);
 
 /** The witness's three ports, re-encoded as payload hex: compare them with the hand model. */
-const portHex = (c: BasisCalculation) => calculationCorrection(c, 0).ports.map(enc);
+const portHex = (c: BasisCalculation) => c.corrections[0]!.ports.map(enc);
 
 /** The calculation's verdict and where it stopped, by counters: a cycle, a missing triple, an unused entry or a field. */
 function verdictOf(h: string, graph = GRAPH()) {
@@ -79,66 +80,66 @@ describe("§21 which withdrawal still acts", () => {
   test("true 2020 traced: one step, three slot positions, six uses at 0,3 then 1,4 then 2,5, 354 key octets; B → A loses its effect, C → B acts", () => {
     const c = calculated(reviewClaim(gridCase(true, "2020")), GRAPH());
     assert.deepEqual(positions(c), [0, 3, 1, 4, 2, 5]);
-    assert.equal(calculationCorrections(c), 1);
-    const k = calculationCorrection(c, 0);
-    assert.deepEqual([k.reached, k.seedCount, k.visits, k.pairs, k.first, k.uses], [3, 1, 3, 2, 0, 6]);
+    assert.equal(c.corrections.length, 1);
+    const k = c.corrections[0]!;
+    assert.deepEqual([k.vertices.length, k.seedCount, k.visits, k.pairs.length, k.first, k.uses], [3, 1, 3, 2, 0, 6]);
     assert.deepEqual(k.parameters.map(([n]) => n), ["act"], "idle is absent from the Basis and stays unbound");
     assert.deepEqual([k.slots, k.components], [{ S: 0, H: 0, P: 0 }, { S: [0], H: [0], P: [0] }]);
     // Reached in traversal order: A (seed), B (through B → A), C (through C → B).
-    const refs = [0, 1, 2].map((v) => hex(calculationVertex(c, 0, v).ref));
+    const refs = [0, 1, 2].map((v) => hex(c.corrections[0]!.vertices[v]!.ref));
     assert.deepEqual(refs, [A, B, C]);
-    assert.deepEqual([0, 1, 2].map((v) => calculationVertex(c, 0, v).reachedBy), [null, 0, 1]);
-    assert.deepEqual([0, 1, 2].map((v) => calculationVertex(c, 0, v).standing), [true, false, true]);
+    assert.deepEqual([0, 1, 2].map((v) => c.corrections[0]!.vertices[v]!.reachedBy), [null, 0, 1]);
+    assert.deepEqual([0, 1, 2].map((v) => c.corrections[0]!.vertices[v]!.standing), [true, false, true]);
     // Each visit asks d then s, even the last visit with two misses.
     assert.deepEqual([0, 1, 2].map((v) => {
-      const visit = calculationVertex(c, 0, v);
+      const visit = c.corrections[0]!.vertices[v]!;
       return [visit.first, visit.uses];
     }), [[0, 2], [2, 2], [4, 2]]);
     for (let u = 0; u < 6; u += 1) {
-      const f = calculationIncomingUse(c, u);
+      const f = useOf(c.uses[u], "incoming");
       assert.deepEqual([f.correction, f.instance, f.instruction, f.slot, f.visit, f.role, f.member, f.component], [0, 0, 0, 0, u >> 1, u & 1, 0, 0]);
-      assert.equal(calculationUseKind(c, u), "incoming");
-      assert.deepEqual(calculationEntryUses(c, f.entry), [u]);
+      assert.equal(c.uses[u]!.kind, "incoming");
+      assert.deepEqual(c.entries[f.entry]!.uses, [u]);
     }
     // Only s at A (B's Pointer at 1) and s at B (C's at 5) have a row.
-    assert.deepEqual(Array.from({ length: 6 }, (_, u) => calculationIncomingUse(c, u).rows), [0, 1, 0, 1, 0, 0]);
-    const p0 = calculationPair(c, 0, 0);
-    const p1 = calculationPair(c, 0, 1);
+    assert.deepEqual(Array.from({ length: 6 }, (_, u) => useOf(c.uses[u], "incoming").rows.length), [0, 1, 0, 1, 0, 0]);
+    const p0 = c.corrections[0]!.pairs[0]!;
+    const p1 = c.corrections[0]!.pairs[1]!;
     assert.deepEqual([hex(p0.source), hex(p0.target), p0.disposition, p0.winner, p0.tests, p0.admitted, p0.effective, p0.reaches],
       [B, A, "suppress", 0, [true, false], true, false, true]);
     assert.deepEqual([hex(p1.source), hex(p1.target), p1.disposition, p1.effective, p1.reaches], [C, B, "suppress", true, true]);
-    assert.deepEqual(calculationMember(c, 0, 0, 0).contributors, [{ use: 1, row: 0 }]);
-    assert.deepEqual(calculationMember(c, 0, 1, 0).contributors, [{ use: 3, row: 0 }]);
-    assert.deepEqual(calculationIncomingRow(c, 3, 0), { correction: 0, pair: 1, member: 0 });
-    assert.deepEqual([calculationHits(c, 0, 0, 0, 0), calculationHits(c, 0, 0, 1, 0)], [[0], []]);
+    assert.deepEqual(c.corrections[0]!.pairs[0]!.members[0]!.contributors, [{ use: 1, row: 0 }]);
+    assert.deepEqual(c.corrections[0]!.pairs[1]!.members[0]!.contributors, [{ use: 3, row: 0 }]);
+    assert.deepEqual({ correction: useOf(c.uses[3], "incoming").correction, ...useOf(c.uses[3], "incoming").rows[0]! }, { correction: 0, pair: 1, member: 0 });
+    assert.deepEqual([c.corrections[0]!.pairs[0]!.sites[0]![0]!.hits, c.corrections[0]!.pairs[0]!.sites[1]![0]!.hits], [[0], []]);
     // Causes in typed order A, C (both empty), then B with suppressor C; decisions in typed order.
-    const causes = [0, 1, 2].map((r) => calculationCause(c, 0, r));
+    const causes = [0, 1, 2].map((r) => c.corrections[0]!.causes[r]!);
     assert.deepEqual(causes.map((x) => hex(x.target)), [A, C, B]);
     assert.deepEqual(causes.map((x) => [x.suppressors, x.disputes, x.decisions]), [[[], [], [p0.decision]], [[], [], []], [[p1.decision], [], [p1.decision]]]);
     // Decisions: (suppress, false, B, A) precedes (suppress, true, C, B).
-    assert.deepEqual([calculationDecision(c, 0, 0), calculationDecision(c, 0, 1)], [0, 1]);
+    assert.deepEqual([c.corrections[0]!.decisions[0]!, c.corrections[0]!.decisions[1]!], [0, 1]);
     assert.deepEqual([p0.decision, p1.decision], [0, 1]);
-    const ins = calculationInstruction(c, 0, 0);
+    const ins = c.instances[0]!.instructions[0]!;
     assert.ok(ins.executed && ins.operation === "correct");
     assert.equal(ins.correction, 0);
   });
 
   test("true 3020: both tests pass on B → A and the first wins; every hit of both sites is kept", () => {
     const c = calculated(reviewClaim(gridCase(true, "3020")), GRAPH());
-    const p0 = calculationPair(c, 0, 0);
-    assert.deepEqual([p0.members, p0.tests, p0.winner, p0.disposition], [2, [true, true], 0, "suppress"]);
+    const p0 = c.corrections[0]!.pairs[0]!;
+    assert.deepEqual([p0.members.length, p0.tests, p0.winner, p0.disposition], [2, [true, true], 0, "suppress"]);
     // Members in Pointer order: d at 0, then s at 1. Test 0 hits s, test 1 hits d.
-    assert.deepEqual([calculationHits(c, 0, 0, 0, 0), calculationHits(c, 0, 0, 1, 0)], [[1], [0]]);
-    assert.deepEqual([0, 1].map((x) => calculationMember(c, 0, 0, x).contributors), [[{ use: 0, row: 0 }], [{ use: 1, row: 0 }]]);
+    assert.deepEqual([c.corrections[0]!.pairs[0]!.sites[0]![0]!.hits, c.corrections[0]!.pairs[0]!.sites[1]![0]!.hits], [[1], [0]]);
+    assert.deepEqual([0, 1].map((x) => c.corrections[0]!.pairs[0]!.members[x]!.contributors), [[{ use: 0, row: 0 }], [{ use: 1, row: 0 }]]);
   });
 
   test("false 2020: B → A is ignored, only A is reached and only its two entries are used", () => {
     const c = calculated(reviewClaim(gridCase(false, "2020")), GRAPH());
-    const k = calculationCorrection(c, 0);
-    assert.deepEqual([k.reached, k.visits, k.pairs, k.uses], [1, 1, 1, 2]);
-    const p = calculationPair(c, 0, 0);
+    const k = c.corrections[0]!;
+    assert.deepEqual([k.vertices.length, k.visits, k.pairs.length, k.uses], [1, 1, 1, 2]);
+    const p = c.corrections[0]!.pairs[0]!;
     assert.deepEqual([p.disposition, p.winner, p.tests, p.sourceVertex, p.reaches], ["ignore", null, [false, false], null, false]);
-    assert.deepEqual(calculationCause(c, 0, 0).decisions, [0]);
+    assert.deepEqual(c.corrections[0]!.causes[0]!.decisions, [0]);
   });
 
   test("each change passes the input check and fails the calculation where the hand trace says", () => {
@@ -200,17 +201,17 @@ describe("§22 which cycles are reached", () => {
         assert.equal(v.stage, "pass", `${act} ${digits}`);
         passing.push(h);
         const calc = calculated(h, GRAPH());
-        const k = calculationCorrection(calc, 0);
+        const k = calc.corrections[0]!;
         totals.visits += k.visits;
         totals.uses += k.uses;
         for (let u = 0; u < k.uses; u += 1) {
-          const f = calculationIncomingUse(calc, u);
-          totals.rows += f.rows;
-          if (f.rows === 0) totals.empty += 1;
+          const f = useOf(calc.uses[u], "incoming");
+          totals.rows += f.rows.length;
+          if (f.rows.length === 0) totals.empty += 1;
         }
-        totals.pairs += k.pairs;
-        for (let p = 0; p < k.pairs; p += 1) {
-          const f = calculationPair(calc, 0, p);
+        totals.pairs += k.pairs.length;
+        for (let p = 0; p < k.pairs.length; p += 1) {
+          const f = calc.corrections[0]!.pairs[p]!;
           const mp = m.pairs[p]!;
           assert.deepEqual([hex(f.source), hex(f.target), f.disposition, f.effective], [mp.source, mp.target, mp.disposition, mp.effective]);
           if (f.disposition === "ignore") totals.ignored += 1;
@@ -272,14 +273,14 @@ describe("§22 which cycles are reached", () => {
     }
     // No rows: no entry, no visit, no decision; A keeps its empty cause sets and survives.
     const none = calculated(reviewClaim(selfLoop([])), GRAPH());
-    const k = calculationCorrection(none, 0);
-    assert.deepEqual([k.reached, k.visits, k.pairs, k.uses, calculationUses(none)], [1, 0, 0, 0, 0]);
+    const k = none.corrections[0]!;
+    assert.deepEqual([k.vertices.length, k.visits, k.pairs.length, k.uses, none.uses.length], [1, 0, 0, 0, 0]);
     assert.deepEqual([setSize(k.ports[0]!), setSize(k.ports[1]!), setSize(k.ports[2]!)], [1, 1, 0]);
-    assert.deepEqual(calculationVertex(none, 0, 0).visited, false);
+    assert.deepEqual(none.corrections[0]!.vertices[0]!.visited, false);
     // The empty Text: one ignored self-loop, kept as a decision; its member has the empty role.
     const empty = calculated(reviewClaim(selfLoop([""])), GRAPH());
-    const p = calculationPair(empty, 0, 0);
-    assert.deepEqual([hex(p.source), hex(p.target), p.disposition, p.effective, p.members, p.tests], [A, A, "ignore", false, 1, [false, false]]);
+    const p = empty.corrections[0]!.pairs[0]!;
+    assert.deepEqual([hex(p.source), hex(p.target), p.disposition, p.effective, p.members.length, p.tests], [A, A, "ignore", false, 1, [false, false]]);
   });
 });
 
@@ -304,19 +305,19 @@ describe("§23 two roles claim the same position", () => {
       const calc = calculated(h, GRAPH());
       // Table: aa then z, each d at A, d at B, s at A, s at B; uses visit A: d in z, aa; s in z, aa; then B.
       assert.deepEqual(positions(calc), [4, 0, 6, 2, 5, 1, 7, 3], name);
-      const k = calculationCorrection(calc, 0);
-      assert.deepEqual([k.reached, k.pairs, k.uses], [2, 1, 8], name);
-      const p = calculationPair(calc, 0, 0);
-      assert.equal(p.members, 2, `${name}: d and s stay distinct members`);
+      const k = calc.corrections[0]!;
+      assert.deepEqual([k.vertices.length, k.pairs.length, k.uses], [2, 1, 8], name);
+      const p = calc.corrections[0]!.pairs[0]!;
+      assert.equal(p.members.length, 2, `${name}: d and s stay distinct members`);
       const expect = c.act ? { tests: [true, true], winner: 0, disposition: "suppress" } : { tests: [false, true], winner: 1, disposition: "dispute" };
       assert.deepEqual([p.tests, p.winner, p.disposition, p.effective], [expect.tests, expect.winner, expect.disposition, true], name);
       // Members in Pointer order: d before s. d has both contributors (z's use 0, aa's use 1).
-      const d = calculationMember(calc, 0, 0, 0);
-      const s = calculationMember(calc, 0, 0, 1);
+      const d = calc.corrections[0]!.pairs[0]!.members[0]!;
+      const s = calc.corrections[0]!.pairs[0]!.members[1]!;
       assert.deepEqual(d.contributors, [{ use: 0, row: 0 }, { use: 1, row: 0 }], name);
       assert.deepEqual(s.contributors, name === "supply s in z too" ? [{ use: 2, row: 0 }, { use: 3, row: 0 }] : [{ use: 3, row: 0 }], name);
       for (const { use, row } of [...d.contributors, ...s.contributors]) {
-        const back = calculationIncomingRow(calc, use, row);
+        const back = { correction: useOf(calc.uses[use], "incoming").correction, ...useOf(calc.uses[use], "incoming").rows[row]! };
         assert.equal(back.pair, 0);
       }
       assert.deepEqual(setSize(k.ports[0]!), c.act ? 0 : 1, name);
@@ -353,17 +354,17 @@ describe("§24 which archive miss finishes the search", () => {
     assert.deepEqual(digestOf(h), [1941, "1268366bb05fa60951cdf8c4360e7f1340150f2d68b35885fc21d66d61f4c9dd"]);
     const c = calculated(h, NEGATES_GRAPH());
     assert.deepEqual(positions(c), [3, 0, 4, 1, 5, 2]);
-    const k = calculationCorrection(c, 0);
-    assert.deepEqual([0, 1, 2].map((v) => hex(calculationVertex(c, 0, v).ref)), [mb, ma, N_REF]);
-    assert.deepEqual(Array.from({ length: 6 }, (_, u) => calculationIncomingUse(c, u).rows), [1, 0, 0, 0, 0, 0]);
-    assert.deepEqual([k.pairs, calculationPair(c, 0, 0).disposition, calculationPair(c, 0, 0).effective, hex(calculationPair(c, 0, 0).source)],
+    const k = c.corrections[0]!;
+    assert.deepEqual([0, 1, 2].map((v) => hex(c.corrections[0]!.vertices[v]!.ref)), [mb, ma, N_REF]);
+    assert.deepEqual(Array.from({ length: 6 }, (_, u) => useOf(c.uses[u], "incoming").rows.length), [1, 0, 0, 0, 0, 0]);
+    assert.deepEqual([k.pairs.length, c.corrections[0]!.pairs[0]!.disposition, c.corrections[0]!.pairs[0]!.effective, hex(c.corrections[0]!.pairs[0]!.source)],
       [1, "suppress", true, N_REF]);
     const drop = claimOf(SIX.filter((i) => i !== 4));
     assert.deepEqual(digestOf(drop), [1740, "7c9220b5d2e76e7e378f2b6158c5ec8417835aa4322bdff8eab88505d5db9dc2"]);
     const v = verdictOf(drop, NEGATES_GRAPH());
     assert.equal(v.stage, "fail");
     // The other direction: every entry of the six has exactly one use, so no table answers for another.
-    for (let e = 0; e < 6; e += 1) assert.equal(calculationEntryUses(c, e).length, 1);
+    for (let e = 0; e < 6; e += 1) assert.equal(c.entries[e]!.uses.length, 1);
   });
 });
 
@@ -392,7 +393,7 @@ describe("§24 produced by 4.10 from signed Withdraw deliveries", () => {
       const run = runOf(p.r);
       const theirs = runCorrection(run, 0, 0);
       assert.ok(theirs.executed);
-      assert.deepEqual(calculationCorrection(c, 0).ports.map(enc), theirs.ports.map((x) => enc(x.value)));
+      assert.deepEqual(c.corrections[0]!.ports.map(enc), theirs.ports.map((x) => enc(x.value)));
       // Every incoming use of the run reaches the same table position as the calculation's use.
       const shared = runShared(run);
       const byDemand: number[] = [];
@@ -405,7 +406,7 @@ describe("§24 produced by 4.10 from signed Withdraw deliveries", () => {
       assert.deepEqual(byDemand, [3, 0, 4, 1, 5, 2]);
       assert.deepEqual(positions(c), byDemand);
       // idle = false was supplied to the run; the Basis leaves it out, and the calculation never binds it.
-      assert.deepEqual(calculationCorrection(c, 0).parameters.map(([n]) => n), ["act"]);
+      assert.deepEqual(c.corrections[0]!.parameters.map(([n]) => n), ["act"]);
     }
   });
 });

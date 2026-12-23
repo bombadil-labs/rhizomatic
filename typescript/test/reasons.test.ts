@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationCorrelate, calculationCorrelateRow, calculationDecision, calculationExists, calculationHits, calculationIncomingUse, calculationMember, calculationPair, calculationSiteItems, calculationSourceRow, calculationSourceUse, calculationTestItems, type BasisCalculation } from "../src/replay.ts";
+import type { BasisCalculation } from "../src/replay.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 import { type RuleJudgment } from "../src/internal/value/judgment.ts";
@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { judgmentCorrelateRow, judgmentPair, judgmentSiteKind, judgmentSource, judgmentTest, judgmentSiteItems, judgmentTestItems, sourcePointer } from "./helpers/value-runners.ts";
 import { correctionJudgment } from "./helpers/correct.ts";
 import { runCorrection, runCorrelateOperand, runExistsOperand } from "./helpers/program-run.ts";
+import { siteOf, useOf } from "./helpers/calculations.ts";
 
 const ACCORD_USES = {
   answer: [95, "606d8be447566038f422f938fd547cae50c92a71852893dd47586abf46281c93"],
@@ -157,8 +158,8 @@ function hop(x: ReturnType<typeof fullCase>, source: string, target: string) {
   const rows = [0, 1, 2, 3, 4].filter((row) => pairLetters(judgmentPair(x.judgment(row))).join("") === source + target);
   assert.equal(rows.length, 1);
   const row = rows[0]!;
-  const pair = calculationDecision(x.calc, 0, row);
-  assert.deepEqual(pairLetters(calculationPair(x.calc, 0, pair).pair), [source, target]);
+  const pair = x.calc.corrections[0]!.decisions[row]!;
+  assert.deepEqual(pairLetters(x.calc.corrections[0]!.pairs[pair]!.pair), [source, target]);
   return { row, j: x.judgment(row), pair };
 }
 
@@ -172,10 +173,10 @@ describe("evidence 2: the full case followed from each decisions row", () => {
       assert.equal(row, expected[e]);
       assert.equal(pair, e, "encounter order");
       assert.deepEqual([judgmentTest(j, 0), judgmentTest(j, 1)], [p.sites[0], false]);
-      assert.deepEqual(calculationPair(x.calc, 0, pair).tests, [p.sites[0], false]);
+      assert.deepEqual(x.calc.corrections[0]!.pairs[pair]!.tests, [p.sites[0], false]);
       assert.deepEqual([judgmentSiteKind(j, 0, 0), judgmentSiteKind(j, 1, 0), judgmentSiteKind(j, 1, 1), judgmentSiteKind(j, 1, 2)],
         ["correlate", "matching", "pointer", "exists"]);
-      assert.equal(calculationPair(x.calc, 0, pair).disposition, p.disposition);
+      assert.equal(x.calc.corrections[0]!.pairs[pair]!.disposition, p.disposition);
     });
   });
 
@@ -186,8 +187,8 @@ describe("evidence 2: the full case followed from each decisions row", () => {
     assert.deepEqual([c.operand, c.link, e.operand, e.link], [2, { kind: "parameter", parameter: 2 }, 3, { kind: "parameter", parameter: 2 }]);
     assert.equal(enc(c.value!), enc(e.value!));
     for (let pair = 0; pair < 5; pair += 1) {
-      const cc = calculationCorrelate(x.calc, 0, pair, 0, 0)!;
-      const xx = calculationExists(x.calc, 0, pair, 1, 2)!;
+      const cc = siteOf(x.calc.corrections[0]!.pairs[pair]!.sites[0]![0], "correlate");
+      const xx = siteOf(x.calc.corrections[0]!.pairs[pair]!.sites[1]![2], "exists");
       assert.deepEqual([cc.operand, cc.link, xx.operand, xx.link], [2, { kind: "parameter", parameter: 2 }, 3, { kind: "parameter", parameter: 2 }]);
     }
   });
@@ -195,10 +196,10 @@ describe("evidence 2: the full case followed from each decisions row", () => {
   test("c → b: (0,6) fails at targetOK and (1,5) at signerOK; each false item leads to its written condition, its source row and its grant", () => {
     const x = fullCase();
     const { j, pair } = hop(x, "c", "b");
-    const read = calculationCorrelate(x.calc, 0, pair, 0, 0)!.read;
+    const read = siteOf(x.calc.corrections[0]!.pairs[pair]!.sites[0]![0], "correlate").read;
     const original = C_FORM("original");
     for (const [i, g, falseItem, condition] of [[0, 6, 1, TARGET_OK], [1, 5, 3, SIGNER_OK]] as const) {
-      for (const ins of [opened(judgmentSiteItems(j, 0, 0, "predicate", [i, g]), "run"), opened(calculationSiteItems(x.calc, 0, pair, 0, 0, "predicate", [i, g]), "calculation")]) {
+      for (const ins of [opened(judgmentSiteItems(j, 0, 0, "predicate", [i, g]), "run"), opened(x.calc.corrections[0]!.pairs[pair]!.siteItems(0, 0, "predicate", [i, g]), "calculation")]) {
         // {false, true}: false is element 0, produced only by the failed check.
         assert.equal(ins.site(0).elements, 2);
         assert.deepEqual([ins.items(0, 0), ins.items(0, 1)], [[falseItem], [0, 1, 2, 3].filter((k) => k !== falseItem)]);
@@ -206,15 +207,15 @@ describe("evidence 2: the full case followed from each decisions row", () => {
         assert.equal(atPath(original, [4, ...path]), condition, "the item at that path of the predicate root is the written condition");
       }
       // The source row and grant of this evaluation, on both paths.
-      const row = calculationSourceRow(x.calc, 0, read, i);
+      const row = x.calc.corrections[0]!.sourceReads[read]!.rows[i]!;
       assert.equal(enc(row.pointer), enc(sourcePointer(judgmentSource(j)!, i)));
-      assert.equal(enc(calculationCorrelateRow(x.calc, 0, pair, 0, 0, g).row), enc(judgmentCorrelateRow(j, 0, 0, g).row));
+      assert.equal(enc(siteOf(x.calc.corrections[0]!.pairs[pair]!.sites[0]![0], "correlate").operandRows[g]!.row), enc(judgmentCorrelateRow(j, 0, 0, g).row));
       assert.equal(arrayItems(enc(judgmentCorrelateRow(j, 0, 0, g).row))[4]!, grantRow(G_ROWS[g]!));
       // c's body is held by L alone: one copy, at slot position 0.
-      assert.deepEqual(row.contributors.map(({ use }) => calculationSourceUse(x.calc, use).member), [0]);
+      assert.deepEqual(row.contributors.map(({ use }) => x.calc.uses[use]!.member), [0]);
     }
     // The Set at test 0 is {false}; C has no hit; X's grants 5 then 6 fail at items 1 then 0.
-    for (const t of [judgmentTestItems(j, 0), calculationTestItems(x.calc, 0, pair, 0)]) assert.deepEqual([t.site(0).elements, t.elements(0)], [1, [0, 0]]);
+    for (const t of [judgmentTestItems(j, 0), x.calc.corrections[0]!.pairs[pair]!.testItems(0)]) assert.deepEqual([t.site(0).elements, t.elements(0)], [1, [0, 0]]);
     for (const [g, falseItem] of [[5, 1], [6, 0]] as const) {
       const ins = judgmentSiteItems(j, 1, 2, "predicate", [g])!;
       assert.deepEqual(ins.items(0, 0), [falseItem]);
@@ -222,20 +223,20 @@ describe("evidence 2: the full case followed from each decisions row", () => {
     // Neither C nor X evaluated grant 0; F still gives [Some(d)] for C and {f} for X there.
     assert.equal(judgmentSiteItems(j, 0, 0, "predicate", [0, 0]), null);
     assert.equal(judgmentSiteItems(j, 1, 2, "predicate", [0]), null);
-    assert.equal(enc(judgmentSiteItems(j, 0, 0, "F", [0])!.collection(0)!), enc(calculationSiteItems(x.calc, 0, pair, 0, 0, "F", [0])!.collection(0)!));
+    assert.equal(enc(judgmentSiteItems(j, 0, 0, "F", [0])!.collection(0)!), enc(x.calc.corrections[0]!.pairs[pair]!.siteItems(0, 0, "F", [0])!.collection(0)!));
   });
 
   test("c → a: (0,6) has four producers of true and no false; grant 6 is the same grant that failed c → b", () => {
     const x = fullCase();
     const { j, pair } = hop(x, "c", "a");
-    for (const ins of [judgmentSiteItems(j, 0, 0, "predicate", [0, 6])!, calculationSiteItems(x.calc, 0, pair, 0, 0, "predicate", [0, 6])!]) {
+    for (const ins of [judgmentSiteItems(j, 0, 0, "predicate", [0, 6])!, x.calc.corrections[0]!.pairs[pair]!.siteItems(0, 0, "predicate", [0, 6])!]) {
       assert.deepEqual([ins.site(0).elements, ins.items(0, 0)], [1, [0, 1, 2, 3]]);
       assert.equal(ins.collection(0) !== null, true);
     }
     const cb = hop(x, "c", "b");
     assert.equal(enc(judgmentCorrelateRow(j, 0, 0, 6).row), enc(judgmentCorrelateRow(cb.j, 0, 0, 6).row));
     // One source read serves both pairs.
-    assert.equal(calculationCorrelate(x.calc, 0, pair, 0, 0)!.read, calculationCorrelate(x.calc, 0, cb.pair, 0, 0)!.read);
+    assert.equal(siteOf(x.calc.corrections[0]!.pairs[pair]!.sites[0]![0], "correlate").read, siteOf(x.calc.corrections[0]!.pairs[cb.pair]!.sites[0]![0], "correlate").read);
   });
 
   test("a → f: each incoming member and each source row of its C hits leads to both component entries and their signed evidence", () => {
@@ -257,8 +258,8 @@ describe("evidence 2: the full case followed from each decisions row", () => {
     };
     // Members 0, 1 and 2 (authored positions 0, 1, 2): each from the incoming answers of L and R.
     for (let mm = 0; mm < 3; mm += 1) {
-      const member = calculationMember(x.calc, 0, pair, mm);
-      const stores = member.contributors.map(({ use }) => calculationIncomingUse(x.calc, use));
+      const member = x.calc.corrections[0]!.pairs[pair]!.members[mm]!;
+      const stores = member.contributors.map(({ use }) => useOf(x.calc.uses[use], "incoming"));
       assert.deepEqual(stores.map((u) => u.member), [0, 1], `member ${mm} in L and R`);
       for (const u of stores) {
         const [name, h] = u.member === 0 ? ["L", L0] as const : ["R", R0] as const;
@@ -267,35 +268,35 @@ describe("evidence 2: the full case followed from each decisions row", () => {
       }
     }
     // The C hits (0,3), (0,4), (1,3), (1,4): rows 0 and 1, each with copies in L and R.
-    const site = calculationCorrelate(x.calc, 0, pair, 0, 0)!;
+    const site = siteOf(x.calc.corrections[0]!.pairs[pair]!.sites[0]![0], "correlate");
     assert.deepEqual(site.combinations, [[0, 3], [0, 4], [1, 3], [1, 4]]);
     for (const i of [0, 1]) {
-      const copies = calculationSourceRow(x.calc, 0, site.read, i).contributors.map(({ use }) => calculationSourceUse(x.calc, use));
+      const copies = x.calc.corrections[0]!.sourceReads[site.read]!.rows[i]!.contributors.map(({ use }) => useOf(x.calc.uses[use], "source"));
       assert.deepEqual(copies.map((u) => u.member), [0, 1]);
       for (const u of copies) {
         const [name, h] = u.member === 0 ? ["L", L0] as const : ["R", R0] as const;
         evidenceAt(u.entry, name, qPtr(h, REF.a!), pointersAt(h, "a").resp);
       }
-      for (const g of [3, 4]) assert.deepEqual(calculationSiteItems(x.calc, 0, pair, 0, 0, "predicate", [i, g])!.items(0, 0), [0, 1, 2, 3]);
+      for (const g of [3, 4]) assert.deepEqual(x.calc.corrections[0]!.pairs[pair]!.siteItems(0, 0, "predicate", [i, g])!.items(0, 0), [0, 1, 2, 3]);
     }
     // M hits 0 and 1, P hits 0 and 1, X hits 3 and 4 (the table's row 3).
-    assert.deepEqual([calculationHits(x.calc, 0, pair, 1, 0), calculationHits(x.calc, 0, pair, 1, 1), calculationHits(x.calc, 0, pair, 1, 2)],
+    assert.deepEqual([x.calc.corrections[0]!.pairs[pair]!.sites[1]![0]!.hits, x.calc.corrections[0]!.pairs[pair]!.sites[1]![1]!.hits, x.calc.corrections[0]!.pairs[pair]!.sites[1]![2]!.hits],
       [[0, 1], [0, 1], [3, 4]]);
   });
 
   test("quotes: at a → f M hits 2, P hits 3 and C (3,3) and (3,4), all authored position 2; at row 2 P gives [false, false] and C an E with no group", () => {
     const x = fullCase({ role: "quotes" });
     const { j, pair } = hop(x, "a", "f");
-    assert.deepEqual([calculationHits(x.calc, 0, pair, 1, 0), calculationHits(x.calc, 0, pair, 1, 1), calculationCorrelate(x.calc, 0, pair, 0, 0)!.combinations],
+    assert.deepEqual([x.calc.corrections[0]!.pairs[pair]!.sites[1]![0]!.hits, x.calc.corrections[0]!.pairs[pair]!.sites[1]![1]!.hits, siteOf(x.calc.corrections[0]!.pairs[pair]!.sites[0]![0], "correlate").combinations],
       [[2], [3], [[3, 3], [3, 4]]]);
     const p = judgmentSiteItems(j, 1, 1, "predicate", [2])!;
     assert.deepEqual([p.site(0).elements, p.items(0, 0)], [1, [0, 1]]);
-    assert.equal(enc(p.collection(0)!), enc(calculationSiteItems(x.calc, 0, pair, 1, 1, "predicate", [2])!.collection(0)!));
+    assert.equal(enc(p.collection(0)!), enc(x.calc.corrections[0]!.pairs[pair]!.siteItems(1, 1, "predicate", [2])!.collection(0)!));
     const E = judgmentSiteItems(j, 0, 0, "E", [2])!;
     assert.equal(E.site(0).elements, 1);
     for (let g = 0; g < 7; g += 1) {
       assert.equal(judgmentSiteItems(j, 0, 0, "predicate", [2, g]), null);
-      assert.equal(calculationSiteItems(x.calc, 0, pair, 0, 0, "predicate", [2, g]), null);
+      assert.equal(x.calc.corrections[0]!.pairs[pair]!.siteItems(0, 0, "predicate", [2, g]), null);
     }
   });
 
@@ -303,12 +304,12 @@ describe("evidence 2: the full case followed from each decisions row", () => {
     const x = fullCase({ program: EDITED });
     const { j, pair } = hop(x, "c", "b");
     assert.deepEqual([judgmentSiteItems(j, 0, 0, "predicate", [0, 6])!.items(0, 0), judgmentSiteItems(j, 0, 0, "predicate", [1, 5])!.items(0, 0)], [[3], [1]]);
-    assert.deepEqual([calculationSiteItems(x.calc, 0, pair, 0, 0, "predicate", [0, 6])!.items(0, 0),
-      calculationSiteItems(x.calc, 0, pair, 0, 0, "predicate", [1, 5])!.items(0, 0)], [[3], [1]]);
+    assert.deepEqual([x.calc.corrections[0]!.pairs[pair]!.siteItems(0, 0, "predicate", [0, 6])!.items(0, 0),
+      x.calc.corrections[0]!.pairs[pair]!.siteItems(0, 0, "predicate", [1, 5])!.items(0, 0)], [[3], [1]]);
     const o = fullCase();
     for (let row = 0; row < 5; row += 1) {
-      assert.deepEqual(calculationPair(x.calc, 0, calculationDecision(x.calc, 0, row)).disposition,
-        calculationPair(o.calc, 0, calculationDecision(o.calc, 0, row)).disposition);
+      assert.deepEqual(x.calc.corrections[0]!.pairs[x.calc.corrections[0]!.decisions[row]!]!.disposition,
+        o.calc.corrections[0]!.pairs[o.calc.corrections[0]!.decisions[row]!]!.disposition);
     }
   });
 });
@@ -341,28 +342,28 @@ describe("§34: the copy edits and withheld answers of the full Reasons case", (
     const x = items({ program: REASONS });
     const graph = graphOf(REASONS, []);
     // First the original Basis: a's row 2 is the Occurrence (uses), so P gives [true, false] there.
-    assert.deepEqual(calculationSiteItems(calculated(x.basis, graph), 0, 0, 1, 1, "predicate", [2])!.elements(0), [1, 0]);
+    assert.deepEqual(calculated(x.basis, graph).corrections[0]!.pairs[0]!.siteItems(1, 1, "predicate", [2])!.elements(0), [1, 0]);
     for (const ks of [[12], [12, 26]] as const) {
       const basis = dropFirstRow(x.basis, ks);
       const calc: BasisCalculation = calculated(basis, graph);
-      const site = calculationCorrelate(calc, 0, 0, 0, 0)!;
-      const stores = (i: number) => calculationSourceRow(calc, 0, site.read, i).contributors.map(({ use }) => calculationSourceUse(calc, use).member);
+      const site = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "correlate");
+      const stores = (i: number) => calc.corrections[0]!.sourceReads[site.read]!.rows[i]!.contributors.map(({ use }) => calc.uses[use]!.member);
       // The original M group of a → f: three members, positions 0, 1, 2, in L and R.
-      assert.equal(calculationPair(calc, 0, 0).members, 3);
+      assert.equal(calc.corrections[0]!.pairs[0]!.members.length, 3);
       if (ks.length === 1) {
         assert.deepEqual(site.combinations, [[0, 3], [0, 4], [1, 3], [1, 4]]);
         assert.deepEqual([stores(0), stores(1)], [[1], [0, 1]]);
       } else {
         assert.deepEqual(site.combinations, [[0, 3], [0, 4]]);
         assert.deepEqual(stores(0), [0, 1]);
-        const pointer = arrayItems(arrayItems(enc(calculationSourceRow(calc, 0, site.read, 0).pointer))[4]!);
+        const pointer = arrayItems(arrayItems(enc(calc.corrections[0]!.sourceReads[site.read]!.rows[0]!.pointer))[4]!);
         assert.equal(pointer[1], ar("01", "01"), "authored position 1");
         // The received union is now positions 1, 3, 2: row 2 is the quotes pointer (role fails, same
         // holds) and no row 3 exists. The original row 2 (the Occurrence) would give [true, false].
-        assert.deepEqual(calculationSiteItems(calc, 0, 0, 1, 1, "predicate", [2])!.elements(0), [0, 1]);
-        assert.throws(() => calculationSiteItems(calc, 0, 0, 0, 0, "E", [3]), RangeError);
+        assert.deepEqual(calc.corrections[0]!.pairs[0]!.siteItems(1, 1, "predicate", [2])!.elements(0), [0, 1]);
+        assert.throws(() => calc.corrections[0]!.pairs[0]!.siteItems(0, 0, "E", [3]), RangeError);
       }
-      const ins = calculationSiteItems(calc, 0, 0, 0, 0, "predicate", [0, 3])!;
+      const ins = calc.corrections[0]!.pairs[0]!.siteItems(0, 0, "predicate", [0, 3])!;
       assert.deepEqual([ins.site(0).elements, ins.items(0, 0)], [1, [0, 1, 2, 3]], "four producers of true");
       // Recomputing the Replay's Basis address cannot make the changed evidence verify.
       assert.equal(verifyAccord(claimOf(x.evaluation, basis, x.invocation), { program: REASONS }).r.ok, false);

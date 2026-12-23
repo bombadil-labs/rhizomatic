@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { basisRequest } from "../src/replay.ts";
-import { calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationDiscoveryVisit, calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import { basisRequest, type BasisCalculation } from "../src/replay.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 import { linkPosition, type BasisLinks } from "../src/replay.ts";
@@ -11,6 +10,7 @@ import { basisItem } from "./question-fixture.ts";
 import { ar, clean, hex, tg } from "./hand.ts";
 import { RT } from "./rows-fixture.ts";
 import { citingOf, pairHex, payloadOf } from "./helpers/claims.ts";
+import { discoveryOf, wholeUseOf } from "./helpers/calculations.ts";
 import { sharedDemands, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryVisit, sharedStep } from "./helpers/shared.ts";
 import { runDiscovery, runInstanceInstruction, runShared } from "./helpers/program-run.ts";
 export { pairHex, payloadOf } from "./helpers/claims.ts";
@@ -60,21 +60,21 @@ export function runPositions(run: ProgramRun, links: BasisLinks, basis: string |
 
 /** §48's Positions after transport: discovery `index` of the calculation and its projection. */
 export function calculationPositions(calc: BasisCalculation, index = 0, distinct = 1): number[] {
-  const d = calculationDiscovery(calc, index);
+  const d = discoveryOf(calc.discoveries[index], "whole");
   const reached = refRows(d.reached);
   const out = [reached.length];
-  for (let v = 0; v < d.visits; v += 1) out.push(reached.indexOf(hex(calculationDiscoveryVisit(calc, index, v))));
-  out.push(d.demands, d.rows);
+  for (let v = 0; v < d.visits.length; v += 1) out.push(reached.indexOf(hex(d.visits[v]!)));
+  out.push(d.demands, d.rows.length);
   for (let k = 0; k < d.demands; k += 1) {
-    const u = calculationDiscoveryUse(calc, d.first + k);
+    const u = wholeUseOf(calc.uses[d.first + k]);
     assert.equal(u.demand, k);
     out.push(u.entry);
   }
-  const project = calculationInstruction(calc, d.instance, distinct);
+  const project = calc.instances[d.instance]!.instructions[distinct]!;
   assert.ok(project.executed && "run" in project && project.operation === "project");
-  const citing = citingOf(project.run as OperationRun, d.rows);
-  for (let u = 0; u < d.rows; u += 1) {
-    const copies = calculationDiscoveryContributors(calc, index, u);
+  const citing = citingOf(project.run as OperationRun, d.rows.length);
+  for (let u = 0; u < d.rows.length; u += 1) {
+    const copies = d.rows[u]!.contributors;
     out.push(citing[u]!, copies.length);
     for (const c of copies) out.push(c.use - d.first, c.row);
   }

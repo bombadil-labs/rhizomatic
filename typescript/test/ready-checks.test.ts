@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationProbe, calculationProbeReport, calculationProbeUse } from "../src/replay.ts";
 import { inspectReports } from "./helpers/probe.ts";
 import { checkProgram, type ProgramRun } from "../src/program.ts";
 
@@ -282,13 +281,10 @@ describe("handles, positions, copies, meters and module loads", () => {
     for (const [step, demand] of [[-0, 0], [0, -0]] as const) {
       assert.throws(() => runDemandSlot(run, step, "probe", demand), RangeError);
       assert.throws(() => sharedEntry(shared, step, "probe", demand), RangeError);
-      assert.throws(() => calculationProbeReport(calc, step, demand), RangeError);
     }
-    assert.throws(() => calculationProbe(calc, -0), RangeError);
-    assert.throws(() => calculationProbeUse(calc, -0), RangeError);
-    assert.throws(() => calculationProbe(calc, 1), RangeError);
-    assert.throws(() => calculationProbeUse(calc, 4), TypeError, "a read use");
-    assert.throws(() => calculationProbeUse(calc, 6), RangeError);
+    assert.equal(calc.probes[1], undefined);
+    assert.equal(calc.uses[4]!.kind, "read");
+    assert.equal(calc.uses[6], undefined);
   });
   test("meters: probe decisions, probe uses within read uses, calculation and verification counts", () => {
     const p = readyRun();

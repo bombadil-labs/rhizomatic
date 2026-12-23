@@ -11,7 +11,6 @@ import { rowEvidence } from "../src/coverage.ts";
 import { sharedEntryFields } from "./helpers/shared.ts";
 import { contributorsAt } from "./helpers/strict.ts";
 import { table } from "./calls-fixture.ts";
-import { calculationProbeUse, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -26,6 +25,7 @@ import { allResp, answerHex, ar, askHex, basisOf, C_CHECK, C_FETCH, C_REFS, cand
 import { calcCensusPositions, runCensusPositions } from "./census-paths.ts";
 import { sharedEntry } from "./helpers/shared.ts";
 import { runInstanceInstruction, runProbe, runShared } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const EXAMPLE = {
   answer: [357, "61c9ad980e76406b0cee7eae67beb671c3dea68691e2a1510bfd6a44acf1e5ba"],
@@ -123,8 +123,8 @@ describe("§54: the example, the levels and verification", () => {
     const calc = calculated(r.items.basis, GRAPH);
     assert.equal(streamHex(calcCensusPositions(calc)), STREAM);
     // The calculation derives both reports from the pairs, never from rows: both uses read "rows".
-    assert.deepEqual([0, 1].map((u) => calculationProbeUse(calc, u).form), ["rows", "rows"]);
-    assert.equal(calculationUses(calc), 4);
+    assert.deepEqual([0, 1].map((u) => useOf(calc.uses[u], "probe").form), ["rows", "rows"]);
+    assert.equal(calc.uses.length, 4);
   });
 
   test("both reports complete with qualification none-observed, each K's receipt and J's observation of its exact all question", () => {

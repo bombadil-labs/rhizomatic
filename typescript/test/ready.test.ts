@@ -10,7 +10,6 @@ import { type ProgramRun } from "../src/program.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { sharedEntryFields } from "./helpers/shared.ts";
 import { contributorsAt, strictMisses } from "./helpers/strict.ts";
-import { calculationProbe, calculationProbeUse, calculationQuestion, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { retain, valueOf } from "./retain-fixture.ts";
@@ -31,6 +30,7 @@ import {
 import { calculationPositions, runPositions, runReportEvidence } from "./ready-paths.ts";
 import { sharedEntry, sharedUses } from "./helpers/shared.ts";
 import { runInstanceInstruction, runProbe, runShared, runStepKind } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const EXAMPLE = {
   answer: [336, "7fe6678810dfcf8d7304219e53867fd238be8b8fbba57019fe1c6ccbcc78287e"],
@@ -152,10 +152,10 @@ describe("§52: the example, the levels and the selections", () => {
       { disposition: "unavailable", qualification: 1, digest: null, issuers: 1 },
     ]);
     // The calculation derives the same dispositions from the three forms, never from rows.
-    const forms2 = [0, 1, 2, 3].map((u) => calculationProbeUse(calc, u).form);
+    const forms2 = [0, 1, 2, 3].map((u) => useOf(calc.uses[u], "probe").form);
     assert.deepEqual(forms2, ["rows", "rows", "commitment", "unavailable"], "probe uses in demand order: L·a, R·a, L·f, R·f");
-    assert.equal(calculationUses(calc), 6);
-    assert.equal(calculationQuestion(calc, 1).qualification, 1);
+    assert.equal(calc.uses.length, 6);
+    assert.equal(calc.entries[1]!.question.qualification, 1);
   });
 
   test("offline: the claim verifies with every original route closed; only L·a and R·a are delivered, in first strict order", () => {
@@ -215,8 +215,8 @@ describe("§52: the example, the levels and the selections", () => {
     assert.equal(sharedEntryFields(shared, e3).demand.mode, "probe");
     // On a calculation: the same probe report 3 leads to use 3 and table entry 3, unavailable.
     const calc = calculated(r.items.basis, GRAPH);
-    assert.equal(calculationProbe(calc, 0).reports, 4);
-    assert.deepEqual([calculationProbeUse(calc, 3).entry, calculationProbeUse(calc, 3).form, calculationProbeUse(calc, 3).report], [3, "unavailable", 3]);
+    assert.equal(calc.probes[0]!.reports.length, 4);
+    assert.deepEqual([calc.uses[3]!.entry, useOf(calc.uses[3], "probe").form, useOf(calc.uses[3], "probe").report], [3, "unavailable", 3]);
   });
 
   test("the level table: each claim verifies only under its own level; another question, binding or selection refuses", () => {

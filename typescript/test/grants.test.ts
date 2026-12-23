@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationContributors, calculationRead, calculationUse, calculationCorrection, calculationCorrections, calculationExists, calculationExistsRow, calculationPair } from "../src/replay.ts";
 
 import { ruleExists, ruleOperand, encodeValuePair, type Value } from "../src/value.ts";
 
@@ -26,6 +25,7 @@ import { judgmentExists, judgmentExistsRow, judgmentSiteKind } from "./helpers/v
 import { correctionJudgment, inspectCorrection } from "./helpers/correct.ts";
 import { sharedEntry } from "./helpers/shared.ts";
 import { runCorrection, runExistsOperand, runInstruction, runOperand, runShared } from "./helpers/program-run.ts";
+import { siteOf, useOf } from "./helpers/calculations.ts";
 
 const PUBLISHED = {
   answer: [60, "d49ca0ad5d81ac3a5d4f8e89dff6cc8419fc37dc3f1a2c5f908659507cef37c6"],
@@ -174,30 +174,27 @@ describe("§20: Permit and the full case", () => {
     const x = full();
     const graph = graphOf(PERMIT, []);
     const calc = calculated(x.basis, graph);
-    assert.equal(calculationCorrections(calc), 1);
-    const k = calculationCorrection(calc, 0);
-    assert.equal(k.pairs, 1);
+    assert.equal(calc.corrections.length, 1);
+    const k = calc.corrections[0]!;
+    assert.equal(k.pairs.length, 1);
     assert.deepEqual(k.operands.slice(2), [{ kind: "parameter", parameter: 3 }, { kind: "instruction", instruction: 0, label: "rows", port: 0 }]);
-    const p = calculationPair(calc, 0, 0);
+    const p = calc.corrections[0]!.pairs[0]!;
     assert.deepEqual([p.tests, p.winner, p.disposition], [[true, false], 0, "suppress"]);
-    const e0 = calculationExists(calc, 0, 0, 0, 0)!;
+    const e0 = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "exists");
     assert.deepEqual([e0.operand, e0.group, e0.hits, hex(encodeValuePair(e0.key).bytes)], [2, [1, 2, 3, 4], [2, 3], ar("06", bs(n))]);
     assert.equal(hex(encodeValuePair(e0.rows).bytes), hex(encodeValuePair(valueOf(grantsHex())).bytes));
-    const e1 = calculationExists(calc, 0, 0, 1, 0)!;
+    const e1 = siteOf(calc.corrections[0]!.pairs[0]!.sites[1]![0], "exists");
     assert.deepEqual([e1.operand, e1.group, e1.hits], [3, [0], [0]]);
-    assert.equal(e1.rows, calculationRead(calc, 0).value);
-    assert.deepEqual(calculationContributors(calc, 0, 0), [{ use: 0, row: 0 }]);
+    assert.equal(e1.rows, calc.reads[0]!.value);
+    assert.deepEqual(calc.reads[0]!.rows[0]!.contributors, [{ use: 0, row: 0 }]);
     assert.deepEqual([0, 1].map((u) => {
-      const use = calculationUse(calc, u);
+      const use = useOf(calc.uses[u], "read");
       return [use.entry, use.rows];
     }), [[3, 1], [0, 0]]);
-    e0.group.pop();
-    e0.hits.shift();
-    const again = calculationExists(calc, 0, 0, 0, 0)!;
-    assert.deepEqual([again.group, again.hits], [[1, 2, 3, 4], [2, 3]]);
-    assert.equal(hex(encodeValuePair(calculationExistsRow(calc, 0, 0, 0, 0, 0).key).bytes), ar("06", bs(a)));
-    assert.throws(() => calculationExistsRow(calc, 0, 0, 1, 0, 1), RangeError);
-    assert.throws(() => calculationExists(calc, 0, 1, 0, 0), RangeError);
+    assert.deepEqual([e0.group, e0.hits], [[1, 2, 3, 4], [2, 3]]);
+    assert.equal(hex(encodeValuePair(e0.operandRows[0]!.key).bytes), ar("06", bs(a)));
+    assert.equal(siteOf(calc.corrections[0]!.pairs[0]!.sites[1]![0], "exists").operandRows[1], undefined);
+    assert.equal(calc.corrections[0]!.pairs[1], undefined);
   });
 
   test("verification with the original routes closed: the claim verifies; every position answered once", () => {

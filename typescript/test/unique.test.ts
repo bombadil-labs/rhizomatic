@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
 
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
@@ -93,12 +93,12 @@ function runPath(run: ProgramRun): Path {
 }
 function calculationPath(calc: BasisCalculation, name = "calculation"): Path {
   const op = (k: number) => {
-    const x = calculationInstruction(calc, 0, k);
+    const x = calc.instances[0]!.instructions[k]!;
     assert.ok(x.executed && "run" in x && x.operation !== "values" && x.operation !== "summarize");
     return x.run as OperationRun;
   };
   const found = op(0);
-  assert.equal(calculationInstruction(calc, 0, 0).executed && (calculationInstruction(calc, 0, 0) as { operation: string }).operation, "attach");
+  assert.equal(calc.instances[0]!.instructions[0]!.executed && (calc.instances[0]!.instructions[0]! as { operation: string }).operation, "attach");
   return { name, found, shown: op(1) };
 }
 

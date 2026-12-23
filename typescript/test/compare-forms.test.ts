@@ -9,7 +9,6 @@ import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal, value as valueOf } from "./restrictions-helpers.ts";
 import { lookupOf, selectionOf } from "./root-fixture.ts";
 import { iface, imp, port, table } from "./calls-fixture.ts";
-import { calculationInstruction } from "../src/replay.ts";
 import { standalone } from "./policy-fixture.ts";
 import { ar, clean, decl, enc, fld, itemsOf, keyP, OFFERS_T, opd, sha, tx, unhex, X } from "./prefer-fixture.ts";
 import {
@@ -200,7 +199,7 @@ describe("§28: expansions of both projections", () => {
     const sites = [
       (k: number) => op(p.r.outcome.ok ? p.r.outcome.run : (null as never), k),
       (k: number) => {
-        const c = calculationInstruction(calc, 0, k);
+        const c = calc.instances[0]!.instructions[k]!;
         assert.ok(c.executed && (c.operation === "project" || c.operation === "expand" || c.operation === "where" || c.operation === "join"));
         return c.run;
       },
@@ -264,7 +263,7 @@ describe("§28: the copy control", () => {
     assert.ok(dl.kind === "project");
     assert.deepEqual(dl.contributors, [[0, 2], [1]]);
     const calc = calculated(x.basis, graphOf(H, []));
-    const c3 = calculationInstruction(calc, 0, 3);
+    const c3 = calc.instances[0]!.instructions[3]!;
     assert.ok(c3.executed && c3.operation === "project");
     for (const proj of [op(run, 3), c3.run]) {
       const at = (pair: number) => {

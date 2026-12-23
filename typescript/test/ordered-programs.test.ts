@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationInstruction, calculationResult } from "../src/replay.ts";
 
 import { runResults, type ProgramGraph } from "../src/program.ts";
 import { calculated } from "./calculation-fixture.ts";
@@ -54,9 +53,9 @@ describe("§24: follow both copies", () => {
     const paths = [
       { board: ex(run, 0).summary!, v: ex(run, 1).operation!, x: ex(run, 2).operation! },
       (() => {
-        const b = calculationInstruction(calc, 0, 0);
-        const v = calculationInstruction(calc, 0, 1);
-        const x = calculationInstruction(calc, 0, 2);
+        const b = calc.instances[0]!.instructions[0]!;
+        const v = calc.instances[0]!.instructions[1]!;
+        const x = calc.instances[0]!.instructions[2]!;
         assert.ok(b.executed && b.operation === "summarize" && v.executed && v.operation === "project" && x.executed && x.operation === "expand");
         return { board: b.run, v: v.run, x: x.run };
       })(),
@@ -88,17 +87,17 @@ describe("§24: follow both copies", () => {
     assert.equal(c.arguments[0], ex(run, 1).value);
     assert.equal(c.ports[0]!.value, c.arguments[0]);
     const calc = calculated(itemsOf(p).basis, graphOf(THROUGH, [ECHO]));
-    const cc = calculationInstruction(calc, 0, 2);
+    const cc = calc.instances[0]!.instructions[2]!;
     assert.ok(cc.executed && cc.operation === "call");
-    const v = calculationInstruction(calc, 0, 1);
+    const v = calc.instances[0]!.instructions[1]!;
     assert.ok(v.executed && v.operation === "project");
     assert.equal(cc.arguments[0], v.value);
-    const childArg = calculationArgument(calc, cc.child, 0);
-    assert.ok(childArg.present);
-    assert.equal(childArg.value, v.value);
-    assert.equal(calculationResult(calc, cc.child, 0).value, cc.ports[0]);
-    const x = calculationInstruction(calc, 0, 3);
-    const b = calculationInstruction(calc, 0, 0);
+    const childArg = calc.instances[cc.child]!.arguments[0];
+    assert.ok(childArg !== undefined);
+    assert.equal(childArg, v.value);
+    assert.equal(calc.instances[cc.child]!.results[0]!.value, cc.ports[0]);
+    const x = calc.instances[0]!.instructions[3]!;
+    const b = calc.instances[0]!.instructions[0]!;
     assert.ok(x.executed && x.operation === "expand" && b.executed && b.operation === "summarize");
     assert.equal(x.run.input, cc.ports[0]);
     const vl = v.run.links();
@@ -173,20 +172,20 @@ describe("a child summary called twice with different preferences", () => {
     // The idle sibling never ran in either call.
     assert.deepEqual([a.child, b.child].map((child) => runInstanceInstruction(run, child, 1).executed), [false, false]);
     const calc = calculated(itemsOf(p).basis, graph);
-    const ca = calculationInstruction(calc, 0, 0);
-    const cb = calculationInstruction(calc, 0, 1);
+    const ca = calc.instances[0]!.instructions[0]!;
+    const cb = calc.instances[0]!.instructions[1]!;
     assert.ok(ca.executed && ca.operation === "call" && cb.executed && cb.operation === "call");
     const cw = [ca.child, cb.child].map((child) => {
-      const s = calculationInstruction(calc, child, 0);
+      const s = calc.instances[child]!.instructions[0]!;
       assert.ok(s.executed && s.operation === "summarize");
       return [s.run.winner(0, 0), s.run.ordering(0, 0)];
     });
     assert.deepEqual(cw, [[0, [0, 2, 1]], [1, [1, 0, 2]]]);
-    assert.deepEqual([ca.child, cb.child].map((child) => calculationInstruction(calc, child, 1).executed), [false, false]);
+    assert.deepEqual([ca.child, cb.child].map((child) => calc.instances[child]!.instructions[1]!.executed), [false, false]);
     for (const child of [ca.child, cb.child]) {
-      const tie = calculationArgument(calc, child, 3);
-      assert.ok(tie.present);
-      assert.equal(enc(tie.value), clean("85" + tx("rhizomatic.value") + "02" + tx("preview.1") + "02" + tx("ship")));
+      const tie = calc.instances[child]!.arguments[3];
+      assert.ok(tie !== undefined);
+      assert.equal(enc(tie), clean("85" + tx("rhizomatic.value") + "02" + tx("preview.1") + "02" + tx("ship")));
     }
     assert.equal(enc(ca.ports[0]!), enc(ca.ports[1]!));
   });

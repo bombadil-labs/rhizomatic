@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDiscovery, calculationDiscoveryContributors, calculationPartsTarget, calculationPartsUse, calculationUses } from "../src/replay.ts";
 import { runCalls, traceBytes, traceDigest, traceEntries } from "../src/program.ts";
 
 import { type Decision, type ProgramRun } from "../src/program.ts";
@@ -26,6 +25,7 @@ import { REF_KEY_T } from "./hand.ts";
 import { discoverOp, incomingResp, inside, RT, tg } from "./inside-fixture.ts";
 import { sharedPartsDemand, sharedPartsTarget, sharedUse, sharedUseCount, sharedUses } from "./helpers/shared.ts";
 import { runCall, runDiscovery, runInstruction, runShared, runSlot } from "./helpers/program-run.ts";
+import { discoveryOf, partsUseOf } from "./helpers/calculations.ts";
 
 const ITEMS = {
   answer: [493, "621c1ca28d22b62b4d9b768931ae37bdf159145029639bde04ec017f0bbf6b5b"],
@@ -226,13 +226,13 @@ describe("§51: a known address in both searches", () => {
     assert.equal(a[1], streamHex(inTable(NARROW, tableOf())));
     // After transport.
     const calc = calculated(X.basis, GRAPH);
-    assert.equal(calculationUses(calc), 26);
-    const [cw, cn] = [calculationDiscovery(calc, 0), calculationDiscovery(calc, 1)];
+    assert.equal(calc.uses.length, 26);
+    const [cw, cn] = [calc.discoveries[0]!, calc.discoveries[1]!];
     assert.deepEqual([cw.instance, cn.instance, cw.first, cn.first, cw.demands, cn.demands], [1, 2, 4, 24, 20, 2]);
     const c = [streamHex(calculationPartsPositions(calc, 0, 1, X.basis)), streamHex(calculationPartsPositions(calc, 1, 1, X.basis))];
     assert.deepEqual(c, a);
-    assert.equal(calculationPartsUse(calc, 11).entry, USES[1][7]);
-    assert.deepEqual(calculationPartsTarget(calc, 0, 0, 2).contributors, [{ use: 4, row: 0 }]);
+    assert.equal(partsUseOf(calc.uses[11]).entry, USES[1][7]);
+    assert.deepEqual(discoveryOf(calc.discoveries[0], "whole-and-parts").visits[0]!.targets[2]!.contributors, [{ use: 4, row: 0 }]);
     assert.equal(verify(claimOfItems(X)).r.ok, true, "verifies offline with the stores closed");
   });
 

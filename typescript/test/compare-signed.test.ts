@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 
@@ -78,7 +78,7 @@ describe("§29: every holding through Replay", () => {
       assert.equal(arrayItems(x.evaluation)[7], arrayItems(itemsOf(chosen).evaluation)[7], `${s} authentications`);
       const calc = calculated(x.basis, GRAPH());
       for (const k of [47, 48]) {
-        const c = calculationInstruction(calc, 0, k);
+        const c = calc.instances[0]!.instructions[k]!;
         const e = runInstruction(r, k);
         assert.ok(c.executed && c.operation === "project" && e.executed);
         assert.equal(enc(c.value), enc(e.operation!.result), `${s} ${k}`);
@@ -130,14 +130,14 @@ const execSites = (r: ProgramRun): Sites => ({
 });
 const calcSites = (calc: BasisCalculation): Sites => ({
   op: (k) => {
-    const c = calculationInstruction(calc, 0, k);
+    const c = calc.instances[0]!.instructions[k]!;
     assert.ok(c.executed && (c.operation === "project" || c.operation === "join" || c.operation === "match" || c.operation === "where"));
     return c.run;
   },
   read: (site, row) => {
-    const c = calculationInstruction(calc, 0, site);
+    const c = calc.instances[0]!.instructions[site]!;
     assert.ok(c.executed && c.operation === "read");
-    return calculationContributors(calc, c.read, row).map((u) => ({ use: u.use, row: u.row, entry: calculationUse(calc, u.use).entry }));
+    return calc.reads[c.read]!.rows[row]!.contributors.map((u) => ({ use: u.use, row: u.row, entry: calc.uses[u.use]!.entry }));
   },
 });
 const kept05 = rowsOf(contributorsHex(["m", "p", "n"]));

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationInstruction } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
 
 import { type ProgramRun } from "../src/program.ts";
@@ -40,7 +39,7 @@ describe("Addresses at mask 255: defaults pass and lowered limits stop", () => {
     for (const lower of [{ steps: 50 }, { runNodes: 30 }] as Limits[]) assert.throws(() => calculateLowered(inputs, lower), ExecutionLimit, JSON.stringify(lower));
     const calc = calculated(addressesItems(addressesRun()).basis, ADDRESSES_GRAPH);
     const nodes = [0, 1, 2, 3].map((k) => {
-      const x = calculationInstruction(calc, 0, k);
+      const x = calc.instances[0]!.instructions[k]!;
       assert.ok(x.executed && "run" in x);
       return (x.run as OperationRun).resultNodes;
     });
@@ -53,7 +52,7 @@ describe("Addresses at mask 255: defaults pass and lowered limits stop", () => {
     assert.ok(formed.executed && formed.operation !== null);
     assert.equal(formed.operation.resultSize, 7);
     const calc = calculated(addressesItems(addressesRun()).basis, ADDRESSES_GRAPH);
-    const c = calculationInstruction(calc, 0, 0);
+    const c = calc.instances[0]!.instructions[0]!;
     assert.ok(c.executed && "run" in c);
     for (const op of [formed.operation, c.run as OperationRun]) {
       for (let i = 0; i < 8; i += 1) inspectItems(op, i);

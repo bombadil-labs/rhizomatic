@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDiscovery, calculationDiscoveryUse, calculationUses } from "../src/replay.ts";
 import { calculateIn } from "../src/internal/calculation.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry } from "../src/program.ts";
@@ -25,6 +24,7 @@ import {
 import { calculationPositions, pairHex, payloadOf, runPositions } from "./echoes-paths.ts";
 import { sharedDiscoveryDemand, sharedStep, sharedUse, sharedUseCount } from "./helpers/shared.ts";
 import { runCall, runDiscovery, runInstruction, runShared, runSlot, runContextIn } from "./helpers/program-run.ts";
+import { wholeUseOf } from "./helpers/calculations.ts";
 
 const ITEMS = {
   answer: [381, "2ed42216d8793feb459739833c6a3845d748817a72a70a44cc7346302dc9b4dd"],
@@ -182,13 +182,13 @@ describe("§49: two searches, one set of replies, two frontiers", () => {
 
   test("after transport: the same two frontiers, both call ports followed from the received Basis", () => {
     const calc = calculated(X.basis, GRAPH);
-    assert.equal(calculationUses(calc), 28);
-    const wide = calculationDiscovery(calc, 0);
-    const narrow = calculationDiscovery(calc, 1);
+    assert.equal(calc.uses.length, 28);
+    const wide = calc.discoveries[0]!;
+    const narrow = calc.discoveries[1]!;
     assert.deepEqual([wide.instance, narrow.instance, wide.first, narrow.first], [1, 2, 2, 22]);
     assert.equal(streamHex(calculationPositions(calc, 0)), streamHex(WIDE.positions));
     assert.equal(streamHex(calculationPositions(calc, 1)), streamHex(inWideTable(NARROW)));
-    assert.deepEqual(Array.from({ length: 6 }, (_, k) => calculationDiscoveryUse(calc, 22 + k).entry), [5, 0, 8, 3, 9, 4]);
+    assert.deepEqual(Array.from({ length: 6 }, (_, k) => wholeUseOf(calc.uses[22 + k]).entry), [5, 0, 8, 3, 9, 4]);
     assert.equal(verifyEcho(claimOfItems(X), {}, scopeRun() as never).r.ok, true, "verifies offline");
   });
 

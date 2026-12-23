@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { calculationArgument, calculationInstruction } from "../src/replay.ts";
 import { runCandidate, runResults, type ProgramGraph } from "../src/program.ts";
 
 import type { OperationLinks, SummaryRun } from "../src/value.ts";
@@ -149,16 +148,16 @@ function checkReport(o: TallyRun, n: number | string): Items6 {
   inspect(bs_.summary, m.sources.rows, `run ${n} bySource`);
   // The calculation of the Basis alone, after the bytes travel.
   const calc = calculated(x.basis, GRAPH());
-  const c0 = calculationInstruction(calc, 0, 0);
-  const c1 = calculationInstruction(calc, 0, 1);
-  const c2 = calculationInstruction(calc, 0, 2);
+  const c0 = calc.instances[0]!.instructions[0]!;
+  const c1 = calc.instances[0]!.instructions[1]!;
+  const c2 = calc.instances[0]!.instructions[2]!;
   assert.ok(c0.executed && c0.operation === "project" && c1.executed && c1.operation === "summarize" && c2.executed && c2.operation === "summarize");
   assert.deepEqual([enc(c0.value), enc(c1.value), enc(c2.value)], [m.distinctHex, m.mappings.hex, m.sources.hex], `Basis ${n}`);
   inspectDistinct(c0.run.links(), m, `Basis ${n}`);
   inspect(c1.run, m.mappings.rows, `Basis ${n} byMapping`);
   inspect(c2.run, m.sources.rows, `Basis ${n} bySource`);
   // Every Basis binds all three arguments, even with no requests or no offers.
-  assert.deepEqual([0, 1, 2].map((k) => calculationArgument(calc, 0, k).present), [true, true, true], `run ${n}`);
+  assert.deepEqual([0, 1, 2].map((k) => (calc.instances[0]!.arguments[k] !== undefined)), [true, true, true], `run ${n}`);
   assert.equal(verifyTally(claimOfItems(x), o).r.ok, true, `run ${n} verifies`);
   return x;
 }
@@ -202,8 +201,8 @@ describe("§26: all 96 reports", () => {
       assert.ok(p.r.outcome.ok);
       const run = p.r.outcome.run;
       const calc = calculated(itemsOf(p).basis, GRAPH());
-      const c0 = calculationInstruction(calc, 0, 0);
-      const c2 = calculationInstruction(calc, 0, 2);
+      const c0 = calc.instances[0]!.instructions[0]!;
+      const c2 = calc.instances[0]!.instructions[2]!;
       assert.ok(c0.executed && c0.operation === "project" && c2.executed && c2.operation === "summarize");
       const r0 = runInstruction(run, 0);
       const r2 = runInstruction(run, 2);

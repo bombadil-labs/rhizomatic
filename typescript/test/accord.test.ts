@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationCorrection, calculationCorrelate, calculationCorrelatePointer, calculationCorrelateRow, calculationExists, calculationPair, calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse } from "../src/replay.ts";
 
 import { checkProgram, programInstruction, runCandidate, runResults, type ProgramRun } from "../src/program.ts";
 
@@ -20,6 +19,7 @@ import { OPT_REF } from "./helpers/claims.ts";
 import { judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentExists, judgmentSite, judgmentSiteKind } from "./helpers/value-runners.ts";
 import { correctionJudgment, correctionSource, correctionSourceContributors, correctionSourceMisses, correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSourceUses, correctionVisit, inspectCorrection } from "./helpers/correct.ts";
 import { runCorrection, runCorrelateOperand, runExistsOperand } from "./helpers/program-run.ts";
+import { siteOf, useOf } from "./helpers/calculations.ts";
 
 const PUBLISHED = {
   uses: {
@@ -227,38 +227,39 @@ describe("§22: the original runs, both roles and both slot orders", () => {
 /** Check a calculated Basis against the hand model: every pair's site, rows, copies and stores. */
 function checkCalculation(basis: string, m: Model, o: AccordRun, program = ACCORD): void {
   const calc = calculated(basis, graphOf(program, []));
-  const k = calculationCorrection(calc, 0);
-  assert.equal(k.pairs, 5);
+  const k = calc.corrections[0]!;
+  assert.equal(k.pairs.length, 5);
   assert.deepEqual(k.operands.slice(2), [{ kind: "parameter", parameter: 2 }]);
   m.pairs.forEach((p, e) => {
-    const pair = calculationPair(calc, 0, e);
+    const pair = calc.corrections[0]!.pairs[e]!;
     assert.deepEqual([letterAt(hex(pair.source)), letterAt(hex(pair.target)), pair.disposition, pair.effective],
       [p.source, p.target, p.disposition, m.effective[e]]);
     assert.equal(pair.decision, decisionRows(m)[e]);
-    assert.equal(calculationExists(calc, 0, e, 0, 0), null);
-    const site = calculationCorrelate(calc, 0, e, 0, 0)!;
-    assert.deepEqual([site.operand, site.link, site.sources, site.size], [2, { kind: "parameter", parameter: 2 }, p.rows.length, (o.grants ?? G_ROWS).length]);
+    assert.notEqual(pair.sites[0]![0]!.kind, "exists");
+    const site = siteOf(pair.sites[0]![0], "correlate");
+    assert.deepEqual([site.operand, site.link, site.sourceRows.length, site.operandRows.length], [2, { kind: "parameter", parameter: 2 }, p.rows.length, (o.grants ?? G_ROWS).length]);
     assert.equal(pairHex(site.rows), grantsHex(o.grants));
     assert.equal(site.read, pair.sourceRead);
     assert.deepEqual(site.combinations, p.combinations);
-    assert.deepEqual(site.pointers, [...new Set(p.combinations.map(([i]) => i))]);
-    const read = calculationSourceRead(calc, 0, site.read);
+    assert.deepEqual(site.hits, [...new Set(p.combinations.map(([i]) => i))]);
+    const read = calc.corrections[0]!.sourceReads[site.read]!;
     assert.equal(letterAt(hex(read.ref)), p.source);
     assert.ok(read.pairs.includes(e));
     p.rows.forEach((x, i) => {
-      const at = calculationCorrelatePointer(calc, 0, e, 0, 0, i);
+      const at = site.sourceRows[i]!;
       assert.deepEqual([pairHex(at.key), at.group, at.hits], [keyPair(x.key), x.group, x.hits]);
-      const copies = calculationSourceRow(calc, 0, site.read, i).contributors;
+      const copies = read.rows[i]!.contributors;
       assert.equal(copies.length, x.copies);
       for (const { use, row } of copies) {
-        assert.deepEqual(calculationSourceContributor(calc, use, row), { correction: 0, read: site.read, unionRow: i });
-        assert.equal(calculationSourceUse(calc, use).read, site.read);
+        const su = useOf(calc.uses[use], "source");
+        assert.deepEqual({ correction: su.correction, read: su.read, unionRow: su.rows[row]! }, { correction: 0, read: site.read, unionRow: i });
+        assert.equal(su.read, site.read);
       }
     });
     (o.grants ?? [0, 1, 2, 3, 4, 5, 6]).forEach((g, jj) => {
-      assert.equal(pairHex(calculationCorrelateRow(calc, 0, e, 0, 0, jj).key), keyPair(letterAt(G_ROWS[g]![2])));
+      assert.equal(pairHex(site.operandRows[jj]!.key), keyPair(letterAt(G_ROWS[g]![2])));
     });
-    assert.throws(() => calculationCorrelatePointer(calc, 0, e, 0, 0, p.rows.length), RangeError);
+    assert.equal(site.sourceRows[p.rows.length], undefined);
   });
 }
 
@@ -310,9 +311,9 @@ describe("§22: what changes when a copy disappears?", () => {
       assert.deepEqual(sized(basis), COPY_EDITS[label].basis, label);
       assert.equal(sha(replay), COPY_EDITS[label].replay, label);
       const calc = calculated(basis, graph);
-      const site = calculationCorrelate(calc, 0, 0, 0, 0)!;
+      const site = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "correlate");
       const read = site.read;
-      const stores = (i: number) => calculationSourceRow(calc, 0, read, i).contributors.map(({ use }) => calculationSourceUse(calc, use).member);
+      const stores = (i: number) => calc.corrections[0]!.sourceReads[read]!.rows[i]!.contributors.map(({ use }) => calc.uses[use]!.member);
       if (ks.length === 1) {
         // L lost position 0: (0,3) and (0,4) lead only to R (slot position 1); row 1's two hits lead to both.
         assert.deepEqual(site.combinations, [[0, 3], [0, 4], [1, 3], [1, 4]]);
@@ -321,7 +322,7 @@ describe("§22: what changes when a copy disappears?", () => {
         // Both lost it: authored position 1 alone witnesses a → f, now at row 0, with both copies.
         assert.deepEqual(site.combinations, [[0, 3], [0, 4]]);
         assert.deepEqual(stores(0), [0, 1]);
-        const pointer = arrayItems(arrayItems(standalone(calculationSourceRow(calc, 0, read, 0).pointer))[4]!);
+        const pointer = arrayItems(arrayItems(standalone(calc.corrections[0]!.sourceReads[read]!.rows[0]!.pointer))[4]!);
         assert.equal(pointer[1], ar("01", "01"), "authored position 1, the Number 1/1");
       }
       // Neither changed report verifies with the original evidence.

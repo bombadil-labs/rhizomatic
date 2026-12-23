@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { calculationCorrelate, calculationCorrection, calculationPair, calculationSourceRow } from "../src/replay.ts";
 
 import { runCandidate, runResults } from "../src/program.ts";
 
@@ -20,6 +19,7 @@ import { checkConcatenations, levelClaims } from "./helpers/claims.ts";
 import { judgmentCorrelate } from "./helpers/value-runners.ts";
 import { correctionJudgment } from "./helpers/correct.ts";
 import { runCorrection } from "./helpers/program-run.ts";
+import { siteOf } from "./helpers/calculations.ts";
 
 const CONCATENATIONS = {
   answer: [2, 4330, "eacb45c89f2299ea84da3174662d5afe4574de820d96cfbb4b7e8efe17691256"],
@@ -84,17 +84,17 @@ describe("§23: which changes leave the finding alone?", () => {
       assert.ok(step.executed);
       const rows = decisionRows(m);
       const calc = calculated(x.basis, graph);
-      assert.equal(calculationCorrection(calc, 0).pairs, 5);
+      assert.equal(calc.corrections[0]!.pairs.length, 5);
       m.pairs.forEach((pair, e) => {
         const site = judgmentCorrelate(correctionJudgment(step.correction, rows[e]!)!, 0, 0)!;
         assert.deepEqual(site.combinations, pair.combinations, `run ${n} pair ${e}`);
-        const c = calculationCorrelate(calc, 0, e, 0, 0)!;
+        const c = siteOf(calc.corrections[0]!.pairs[e]!.sites[0]![0], "correlate");
         assert.deepEqual(c.combinations, pair.combinations, `Basis ${n} pair ${e}`);
-        assert.equal(calculationPair(calc, 0, e).disposition, pair.disposition);
+        assert.equal(calc.corrections[0]!.pairs[e]!.disposition, pair.disposition);
         tested += pair.rows.reduce((t, r) => t + r.group.length, 0);
         hits += c.combinations.length;
         // Each contributing copy once per hit, from the calculation's own source read.
-        for (const [i] of c.combinations) copies += calculationSourceRow(calc, 0, c.read, i).contributors.length;
+        for (const [i] of c.combinations) copies += calc.corrections[0]!.sourceReads[c.read]!.rows[i]!.contributors.length;
       });
       assert.equal(verifyAccord(claimOfItems(x), o).r.ok, true, `run ${n} verifies`);
     }

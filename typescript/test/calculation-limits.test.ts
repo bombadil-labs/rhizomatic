@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { BasisCalculation, calculateBasis, calculationArgument, calculationContributors, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationResult, calculationUse, calculationUses, isBasisCalculation } from "../src/replay.ts";
+import { calculateBasis } from "../src/replay.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { programEvaluator } from "../src/internal/value/evaluator.ts";
 import { ExecutionLimit } from "../src/limits.ts";
@@ -16,6 +16,7 @@ import { A_T, aPair, boolPair, GATE, GATE_PIN, num, numberPair, R_PROGRAM } from
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { COMPARE, H_T } from "./slots-fixture.ts";
 import { checkOperation, runOperation } from "./helpers/value-runners.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const REFS_T = ar("0d", REF_KEY_T);
 const L_C: Component4 = ["L", "53", "01", []];
@@ -47,7 +48,7 @@ const seventeen = (labels: readonly string[], entries: readonly Entry[] = [empty
 describe("calculation limits stop when lowered and pass by default", () => {
   test("reads and keyColumns: 17 reads pass by default; lowered keyColumns and steps stop", () => {
     const fits = calculated(seventeen(["x", "y1", "y2"]), SEVENTEEN_GRAPH());
-    assert.deepEqual([calculationReads(fits), calculationUses(fits), calculationEntryUses(fits, 0).length], [17, 17, 17]);
+    assert.deepEqual([fits.reads.length, fits.uses.length, fits.entries[0]!.uses.length], [17, 17, 17]);
     const two = inputsOf(seventeen(["y1", "y2"]), SEVENTEEN_GRAPH());
     assert.equal(calculateLowered(two, { keyColumns: 16 }).ok, true);
     assert.throws(() => calculateLowered(two, { keyColumns: 15 }), ExecutionLimit);
@@ -65,7 +66,7 @@ describe("calculation limits stop when lowered and pass by default", () => {
       requests: entries ? refs(k).map((r) => entry({ key: pair(REF_KEY_T, refKey(r)), response: pair(H_T, "80") })) : [],
     });
     const c = calculated(claim(10, true), R);
-    assert.equal(calculationUses(c), 10);
+    assert.equal(c.uses.length, 10);
     assert.throws(() => calculateLowered(inputsOf(claim(11, false), R), { keyColumns: 10 }), ExecutionLimit);
   });
   test("outputOctets: key octets across logical uses fit at 6 × 45 and stop one below", () => {
@@ -84,9 +85,9 @@ describe("4.12 regressions carried forward", () => {
   test("212021: the projected component of each use is 0,1,0,1 then 1,2; time 5 and the full schema of each question", () => {
     const spec = compareSpec();
     const c = calculated(item({ ...(spec as object), at: 5 } as never), graphOf(COMPARE, []));
-    assert.deepEqual(Array.from({ length: 6 }, (_, u) => calculationUse(c, u).component), [0, 1, 0, 1, 1, 2]);
-    assert.deepEqual(Array.from({ length: 6 }, (_, u) => calculationUse(c, u).member), [0, 1, 0, 1, 0, 1]);
-    const q = calculationQuestion(c, 0);
+    assert.deepEqual(Array.from({ length: 6 }, (_, u) => c.uses[u]!.component), [0, 1, 0, 1, 1, 2]);
+    assert.deepEqual(Array.from({ length: 6 }, (_, u) => c.uses[u]!.member), [0, 1, 0, 1, 0, 1]);
+    const q = c.entries[0]!.question;
     assert.equal(q.at, 5n);
     assert.deepEqual(q.schema, {
       kind: "set", of: { kind: "record", fields: [["key", { kind: "record", fields: [["ref", { kind: "ref" }]] }], ["value", {
@@ -225,51 +226,34 @@ describe("orders, handles, copies and positions", () => {
     assert.deepEqual(Object.keys(r), ["ok"]);
     assert.ok(Object.isFrozen(r));
   });
-  test("misuse throws TypeError: forged or wrong handles, invalid limits; bad positions throw RangeError", () => {
+  test("misuse throws TypeError: wrong handles and invalid limits; out-of-range positions are undefined", () => {
     const c = calculated(item(S_SPEC), graphOf(R_PROGRAM, []));
-    const inputs = calculationInputs(c);
-    const forged = Object.create(BasisCalculation.prototype) as BasisCalculation;
-    for (const bad of [forged, inputs, {}, null]) {
-      assert.throws(() => calculationReads(bad as never), TypeError);
-      assert.equal(isBasisCalculation(bad), false);
-    }
+    const inputs = c.inputs;
     assert.throws(() => calculateBasis(c as never), TypeError);
     assert.throws(() => calculateBasis(inputs, { keyColumns: 1.5 }), TypeError);
-    assert.equal(isBasisCalculation(c), true);
-    for (const bad of [-1, 1, 0.5, NaN, "0"]) {
-      assert.throws(() => calculationUse(c, bad as number), RangeError);
-      assert.throws(() => calculationRead(c, bad as number), RangeError);
-      assert.throws(() => calculationEntryUses(c, bad as number), RangeError);
-      assert.throws(() => calculationQuestion(c, bad as number), RangeError);
-      assert.throws(() => calculationField(c, "outputs", bad as number), RangeError);
-    }
-    assert.throws(() => calculationRange(c, 0, 1), RangeError);
-    assert.throws(() => calculationContributors(c, 0, 0), RangeError);
-    assert.throws(() => calculationInstruction(c, 0, 2), RangeError);
-    assert.throws(() => calculationInstruction(c, 1, 0), RangeError);
-    assert.throws(() => calculationArgument(c, 0, 1), RangeError);
-    assert.throws(() => calculationResult(c, 0, 1), RangeError);
-    assert.throws(() => calculationField(c, "answer" as never, 0), TypeError);
+    assert.equal(c.uses[1], undefined);
+    assert.equal(c.reads[1], undefined);
+    assert.equal(c.entries[1], undefined);
+    assert.equal(c.outputs[1], undefined);
+    assert.equal(c.reads[0]!.ranges[1], undefined);
+    assert.equal(c.reads[0]!.rows[0], undefined);
+    assert.equal(c.instances[0]!.instructions[2], undefined);
+    assert.equal(c.instances[1], undefined);
+    assert.equal(c.instances[0]!.arguments[1], undefined);
+    assert.equal(c.instances[0]!.results[1], undefined);
   });
-  test("inspection returns fresh copies and shares sealed handles; nothing changes the calculation", () => {
+  test("plain copies never mutate inputs or a later calculation; handles stay sealed", () => {
     const c = calculated(item(S_SPEC), graphOf(R_PROGRAM, []));
-    const q = calculationQuestion(c, 0);
+    const q = c.entries[0]!.question;
     q.source[0] = 0xff;
     q.boundary[0] = 0xff;
     q.issuers[0]!.key[0] = 0xff;
-    q.issuers.pop();
-    const again = calculationQuestion(c, 0);
+    (q.issuers as unknown[]).pop();
+    const again = calculated(c.inputs, null).entries[0]!.question;
     assert.deepEqual([hex(again.source), hex(again.boundary), again.issuers.length, again.issuers[0]!.key[0]], ["53", "50", 2, 0x3d]);
-    const uses = calculationEntryUses(c, 0);
-    uses.push(7);
-    assert.deepEqual(calculationEntryUses(c, 0), [0]);
-    const contributors = calculationContributors(calculated(item({ ...S_SPEC, requests: [entry({ response: pair(H_T, ar(ar(refKey(A_REF), header(A_REF, BODY_A)))) })], outputs: record([["o", ar("0d", rec()), ar("80")]]) }), graphOf(R_PROGRAM, [])), 0, 0);
+    const contributors = (calculated(item({ ...S_SPEC, requests: [entry({ response: pair(H_T, ar(ar(refKey(A_REF), header(A_REF, BODY_A)))) })], outputs: record([["o", ar("0d", rec()), ar("80")]]) }), graphOf(R_PROGRAM, []))).reads[0]!.rows[0]!.contributors;
     assert.deepEqual(contributors, [{ use: 0, row: 0 }]);
-    const u = calculationUse(c, 0) as { entry: number };
-    u.entry = 5;
-    assert.equal(calculationUse(c, 0).entry, 0);
-    assert.equal(calculationField(c, "outputs", 0), calculationField(c, "outputs", 0));
-    assert.ok(Object.isFrozen(calculationField(c, "outputs", 0)));
+    assert.ok(Object.isFrozen(c.outputs[0]!));
   });
   test("no weakened binding check on existing entries: a missing binding still refuses", () => {
     const decls = [["r", "relation", { kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }]] } }], ["lim", "value", { kind: "number" }]] as const;

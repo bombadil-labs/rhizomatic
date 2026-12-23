@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationPairField, calculationUse, calculationUses, calculationVertex, type BasisCalculation } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
 import { decodeValue, setSize } from "../src/value.ts";
 import { projectEndpoints } from "../src/internal/value/endpoint.ts";
 import { ar, bs, header, HEADER_T, hex, J, K, PROOF_T, proofRow, REF_KEY_T, refKey, response, sha, tx, unhex } from "./hand.ts";
@@ -16,7 +16,7 @@ import {
   A, B, BODY_RESP_T, C, CHECK, CHECK_OUTPUTS, HOST, KID, KID_PORTS, KID_SLOTS, CHECK_PARAMS, CHECK_RULE, checkDecide, checkPorts, checkProgram, headerOf, pairHex, worldClaim,
   worldEntries, worldModel, type CheckSlots, type HandFields, type World, type WorldModel,
 } from "./headers-fixture.ts";
-import { trace } from "./helpers/calculations.ts";
+import { trace, useOf } from "./helpers/calculations.ts";
 import { enc } from "./helpers/values.ts";
 
 const s = (source: string, target: string, n: bigint) => ({ source, target, role: "s", n, d: 1n, context: null });
@@ -36,14 +36,14 @@ function checked(w: World, prog: string, actArg = true): { c: BasisCalculation; 
   const m = worldModel(w);
   assert.equal(m.cycle, false);
   const c = calculated(worldClaim(w, prog, { actArg }), graphOf(prog, []));
-  const k = calculationCorrection(c, 0);
-  assert.deepEqual([k.mask, k.pairs, k.endpointReads, k.visits], [w.mask, m.pairs.length, m.reads.length, m.visited.length]);
+  const k = c.corrections[0]!;
+  assert.deepEqual([k.mask, k.pairs.length, k.endpointReads.length, k.visits], [w.mask, m.pairs.length, m.reads.length, m.visited.length]);
   m.reads.forEach(([index, ref], r) => {
-    const x = calculationEndpointRead(c, 0, r);
+    const x = c.corrections[0]!.endpointReads[r]!;
     assert.deepEqual([x.index, hex(x.ref)], [index, ref]);
   });
   m.pairs.forEach((p, i) => {
-    const x = calculationPair(c, 0, i);
+    const x = c.corrections[0]!.pairs[i]!;
     assert.deepEqual([hex(x.source), hex(x.target), x.tests, x.disposition, x.effective], [p.source, p.target, p.tests, p.disposition, p.effective]);
     assert.deepEqual(x.reads, m.fieldReads[i]!.map((r) => (r < 0 ? null : r)));
     assert.equal(enc(x.pair), pairHex(w.mask, p.source, p.target, m.fields[i]!), "the resolved pair has exactly the selected fields");
@@ -64,7 +64,7 @@ describe("all sixteen field subsets on a witnessed pair", () => {
         decide: () => ({ tests: [true], disposition: "dispute" }),
       };
       const { c } = checked(w, prog, false);
-      for (let f = 0; f < 4; f += 1) assert.equal(calculationPairField(c, 0, 0, f).selected, (mask & (1 << f)) !== 0);
+      for (let f = 0; f < 4; f += 1) assert.equal(c.corrections[0]!.pairs[0]!.fields[f]!.selected, (mask & (1 << f)) !== 0);
     }
   });
 
@@ -88,8 +88,8 @@ describe("all sixteen field subsets on a witnessed pair", () => {
         decide: () => (name === "indirect after direct" ? { tests: [true, true], disposition: "ignore" } : { tests: [true], disposition: "dispute" }),
       };
       const { c } = checked(w, ruleProgram(rule), name === "parameter only there");
-      if (name === "parameter only there") assert.deepEqual(calculationCorrection(c, 0).parameters.map(([n]) => n), ["act"]);
-      if (name === "hidden matching") assert.equal(calculationPair(c, 0, 0).members, 1);
+      if (name === "parameter only there") assert.deepEqual(c.corrections[0]!.parameters.map(([n]) => n), ["act"]);
+      if (name === "hidden matching") assert.equal(c.corrections[0]!.pairs[0]!.members.length, 1);
     }
   });
 });
@@ -102,8 +102,8 @@ describe("discovery §§14–16 controls in the calculation", () => {
     const { c, m } = checked(world({}), CHECK);
     assert.deepEqual(m.fields[0]!.sourceSigners, [J, K]);
     // Read 1 is the proof read at B: K from rows 0 and 2, J from row 1; row 0 has both copies.
-    assert.deepEqual([calculationEndpointElement(c, 0, 1, 0), calculationEndpointElement(c, 0, 1, 1)], [[1], [0, 2]]);
-    assert.equal(calculationEndpointRow(c, 0, 1, 0).contributors.length, 2);
+    assert.deepEqual([c.corrections[0]!.endpointReads[1]!.elements[0]!, c.corrections[0]!.endpointReads[1]!.elements[1]!], [[1], [0, 2]]);
+    assert.equal(c.corrections[0]!.endpointReads[1]!.rows[0]!.contributors.length, 2);
     const jOnly = world({ proofs: { z: { [A]: [["01", J]], [B]: [["01", J]] }, aa: {} } });
     const { m: mj } = checked(jOnly, CHECK);
     assert.deepEqual([mj.fields[0]!.sourceSigners, mj.pairs[0]!.disposition], [[J], "ignore"]);
@@ -112,26 +112,26 @@ describe("discovery §§14–16 controls in the calculation", () => {
     const w = world({ bodies: { aa: [A], z: [] }, proofs: { z: { [A]: [["00", K]] }, aa: {} } });
     const { c, m } = checked(w, CHECK);
     assert.deepEqual([m.fields[0]!.sourceHeader, m.fields[0]!.sourceSigners, m.pairs[0]!.disposition], [null, [], "dispute"]);
-    const sh = calculationPairField(c, 0, 0, 0);
+    const sh = c.corrections[0]!.pairs[0]!.fields[0]!;
     assert.ok(sh.selected);
-    assert.equal(setSize(calculationEndpointRead(c, 0, 1).value), 0);
-    assert.deepEqual(calculationEndpointRead(c, 0, 0).misses.length, 2, "both components answered complete misses");
+    assert.equal(setSize(c.corrections[0]!.endpointReads[1]!.value), 0);
+    assert.deepEqual(c.corrections[0]!.endpointReads[0]!.misses.length, 2, "both components answered complete misses");
   });
   test("two sources, one target at one visit: the target reads are shared", () => {
     const w = world({ pointers: { z: [s(B, A, 1n), s(C, A, 3n)] }, ...SEVEN([A, B, C]) });
     const { c, m } = checked(w, CHECK);
     assert.deepEqual(m.fieldReads, [[0, 1, 2, 3], [4, 5, 2, 3]]);
-    assert.deepEqual(calculationEndpointRead(c, 0, 2).answers, [{ pair: 0, field: "targetHeader" }, { pair: 1, field: "targetHeader" }]);
-    assert.deepEqual([calculationPair(c, 0, 0).visit, calculationPair(c, 0, 1).visit], [0, 0]);
+    assert.deepEqual(c.corrections[0]!.endpointReads[2]!.answers, [{ pair: 0, field: "targetHeader" }, { pair: 1, field: "targetHeader" }]);
+    assert.deepEqual([c.corrections[0]!.pairs[0]!.visit, c.corrections[0]!.pairs[1]!.visit], [0, 0]);
   });
   test("unequal H and P slots, reversed: component uses follow each slot's own order", () => {
     for (const slots of [{ u: ["z"], h: ["aa"], p: ["z", "aa"] }, { u: ["z"], h: ["z", "aa"], p: ["aa"] }]) {
       const w = world({ slots, bodies: { aa: [A, B], z: [A, B] } });
       const { c, m } = checked(w, CHECK);
       for (let r = 0; r < m.reads.length; r += 1) {
-        const x = calculationEndpointRead(c, 0, r);
+        const x = c.corrections[0]!.endpointReads[r]!;
         assert.equal(x.width, x.index === "body" ? slots.h.length : slots.p.length);
-        for (let j = 0; j < x.width; j += 1) assert.equal(calculationEndpointUse(c, x.first + j).member, j);
+        for (let j = 0; j < x.width; j += 1) assert.equal(c.uses[x.first + j]!.member, j);
       }
       assert.deepEqual(trace(c).length, m.questions.length);
     }
@@ -141,16 +141,16 @@ describe("discovery §§14–16 controls in the calculation", () => {
     const w = world({ header: odd });
     const { c, m } = checked(w, CHECK);
     assert.equal(m.fields[0]!.sourceHeader, odd(B));
-    assert.equal(enc(calculationEndpointRead(c, 0, 0).value), "85" + tx("rhizomatic.value") + "02" + tx("preview.1") + ar("0b", HEADER_T) + ar(odd(B)));
+    assert.equal(enc(c.corrections[0]!.endpointReads[0]!.value), "85" + tx("rhizomatic.value") + "02" + tx("preview.1") + ar("0b", HEADER_T) + ar(odd(B)));
   });
   test("a self-pair: under ignore both uses of each read are kept; under dispute the reached cycle defeats it after the reads", () => {
     const self = (digit7: boolean): World => world({
       pointers: { z: [s(A, A, 0n)] }, ...(digit7 ? SEVEN([A]) : { bodies: { aa: [], z: [] }, proofs: { z: {}, aa: {} } }),
     });
     const { c } = checked(self(false), CHECK);
-    assert.deepEqual(calculationEndpointRead(c, 0, 0).answers, [{ pair: 0, field: "sourceHeader" }, { pair: 0, field: "targetHeader" }]);
-    assert.deepEqual(calculationEndpointRead(c, 0, 1).answers, [{ pair: 0, field: "sourceSigners" }, { pair: 0, field: "targetSigners" }]);
-    assert.equal(calculationPair(c, 0, 0).disposition, "ignore");
+    assert.deepEqual(c.corrections[0]!.endpointReads[0]!.answers, [{ pair: 0, field: "sourceHeader" }, { pair: 0, field: "targetHeader" }]);
+    assert.deepEqual(c.corrections[0]!.endpointReads[1]!.answers, [{ pair: 0, field: "sourceSigners" }, { pair: 0, field: "targetSigners" }]);
+    assert.equal(c.corrections[0]!.pairs[0]!.disposition, "ignore");
     // Under dispute (act false, A passes): the self-loop is admitted; the reads happen, then the cycle.
     const w = { ...self(true), act: false, decide: checkDecide(false) };
     const m = worldModel(w);
@@ -188,32 +188,28 @@ describe("an ordinary read before the correction on a shared answer", () => {
     });
     const c = calculated(claim, graphOf(prog, []));
     const t = trace(c);
-    assert.throws(() => calculationEndpointContributor(c, 0, 0), TypeError);
-    assert.deepEqual(calculationEndpointContributor(c, 7, 0), { correction: 0, read: 2, unionRow: 0, element: 0 });
+    assert.equal(c.uses[0]!.kind, "read");
+    assert.deepEqual({ correction: useOf(c.uses[7], "endpoint").correction, read: useOf(c.uses[7], "endpoint").read, ...useOf(c.uses[7], "endpoint").rows[0]! }, { correction: 0, read: 2, unionRow: 0, element: 0 });
     assert.deepEqual(t.slice(0, 2).map(([k]) => k), ["read", "read"]);
-    const k = calculationCorrection(c, 0);
+    const k = c.corrections[0]!;
     assert.equal(k.first, 2);
     // targetHeader at A is read 2 of the correction: its two uses are new uses of the ordinary read's entries.
-    const r2 = calculationEndpointRead(c, 0, 2);
+    const r2 = c.corrections[0]!.endpointReads[2]!;
     assert.deepEqual([r2.index, hex(r2.ref)], ["body", A]);
     for (let j = 0; j < 2; j += 1) {
-      const e = calculationEndpointUse(c, r2.first + j).entry;
-      assert.equal(e, calculationUse(c, j).entry);
-      assert.deepEqual(calculationEntryUses(c, e), [j, r2.first + j]);
+      const e = c.uses[r2.first + j]!.entry;
+      assert.equal(e, c.uses[j]!.entry);
+      assert.deepEqual(c.entries[e]!.uses, [j, r2.first + j]);
     }
     // Nonzero offsets: the vertex A's incoming block starts at 2, B's after the endpoint uses.
-    assert.deepEqual([calculationVertex(c, 0, 0).first, calculationVertex(c, 0, 1).first], [2, 2 + 1 + 8]);
+    assert.deepEqual([c.corrections[0]!.vertices[0]!.first, c.corrections[0]!.vertices[1]!.first], [2, 2 + 1 + 8]);
     // A later incoming hit in both directions: B → A's member, its use and row, and back.
-    const member = calculationMember(c, 0, 0, 0);
+    const member = c.corrections[0]!.pairs[0]!.members[0]!;
     assert.deepEqual(member.contributors, [{ use: 2, row: 0 }]);
-    assert.deepEqual(calculationIncomingRow(c, 2, 0), { correction: 0, pair: 0, member: 0 });
-    // A wrong use kind throws TypeError in every direction.
-    assert.throws(() => calculationIncomingUse(c, 0), TypeError);
-    assert.throws(() => calculationEndpointUse(c, 0), TypeError);
-    assert.throws(() => calculationUse(c, r2.first), TypeError);
-    assert.throws(() => calculationIncomingRow(c, r2.first, 0), TypeError);
-    assert.throws(() => calculationIncomingUse(c, r2.first), TypeError);
-    assert.throws(() => calculationEndpointUse(c, 2), TypeError);
+    assert.deepEqual({ correction: useOf(c.uses[2], "incoming").correction, ...useOf(c.uses[2], "incoming").rows[0]! }, { correction: 0, pair: 0, member: 0 });
+    assert.equal(c.uses[0]!.kind, "read");
+    assert.equal(c.uses[r2.first]!.kind, "endpoint");
+    assert.equal(c.uses[2]!.kind, "incoming");
   });
 });
 
@@ -238,25 +234,25 @@ describe("two corrections in two instances, the child narrowed", () => {
       outputs: record([["kid", CAUSES_T, kidCauses], ["root", SEEDS_T, root]]), candidates: record([]),
     });
     const c = calculated(claim, graph);
-    assert.equal(calculationCorrections(c), 2);
-    const [k0, k1] = [calculationCorrection(c, 0), calculationCorrection(c, 1)];
+    assert.equal(c.corrections.length, 2);
+    const [k0, k1] = [c.corrections[0]!, c.corrections[1]!];
     assert.deepEqual([k0.instance, k1.instance, k1.first, k0.first + k0.uses], [0, 1, k0.uses, k0.uses]);
     assert.equal(k1.components.H.length, 1);
-    const r0 = calculationEndpointRead(c, 1, 0);
+    const r0 = c.corrections[1]!.endpointReads[0]!;
     assert.equal(r0.index, "body");
-    const u = calculationEndpointUse(c, r0.first);
+    const u = useOf(c.uses[r0.first], "endpoint");
     assert.deepEqual([u.correction, u.instance, u.member, u.component], [1, 1, 0, k1.components.H[0]]);
     assert.notEqual(u.component, u.member);
     // The same proof in two corrections has two distinct addresses. The narrower H shifts P.
-    assert.deepEqual(calculationEndpointContributor(c, 4, 1), { correction: 0, read: 1, unionRow: 2, element: 1 });
-    assert.deepEqual(calculationEndpointContributor(c, 13, 1), { correction: 1, read: 1, unionRow: 2, element: 1 });
+    assert.deepEqual({ correction: useOf(c.uses[4], "endpoint").correction, read: useOf(c.uses[4], "endpoint").read, ...useOf(c.uses[4], "endpoint").rows[1]! }, { correction: 0, read: 1, unionRow: 2, element: 1 });
+    assert.deepEqual({ correction: useOf(c.uses[13], "endpoint").correction, read: useOf(c.uses[13], "endpoint").read, ...useOf(c.uses[13], "endpoint").rows[1]! }, { correction: 1, read: 1, unionRow: 2, element: 1 });
     // Every entry of the child's reads also served the root's correction: each has uses from both.
-    for (let j = 0; j < calculationEndpointRead(c, 1, 1).width; j += 1) {
-      const e = calculationEndpointUse(c, calculationEndpointRead(c, 1, 1).first + j).entry;
-      const owners = calculationEntryUses(c, e).map((x) => calculationEndpointUse(c, x).correction);
+    for (let j = 0; j < c.corrections[1]!.endpointReads[1]!.width; j += 1) {
+      const e = c.uses[c.corrections[1]!.endpointReads[1]!.first + j]!.entry;
+      const owners = c.entries[e]!.uses.map((x) => useOf(c.uses[x], "endpoint").correction);
       assert.deepEqual(owners, [0, 1]);
     }
-    const ins = calculationInstruction(c, 0, 1);
+    const ins = c.instances[0]!.instructions[1]!;
     assert.ok(ins.executed && ins.operation === "call");
     assert.equal(enc(ins.ports[1]!), enc(k1.ports[1]!));
   });
@@ -285,9 +281,9 @@ describe("two corrections in two instances, the child narrowed", () => {
       outputs: record([["kid", CAUSES_T, kidCauses], ["root", SEEDS_T, ar(ar(bs(A)))]]), candidates: record([]),
     });
     const c = calculated(claim, graphOf(host, [KID]));
-    const k = calculationCorrection(c, 1);
-    assert.deepEqual([k.instance, k.visits, k.pairs, k.endpointReads, k.uses, k.first], [0, 0, 0, 0, 0, calculationUses(c)]);
-    const v = calculationVertex(c, 1, 0);
+    const k = c.corrections[1]!;
+    assert.deepEqual([k.instance, k.visits, k.pairs.length, k.endpointReads.length, k.uses, k.first], [0, 0, 0, 0, 0, c.uses.length]);
+    const v = c.corrections[1]!.vertices[0]!;
     assert.deepEqual([v.visited, v.first, v.uses], [false, k.first, 0]);
   });
 });
@@ -304,7 +300,7 @@ describe("the former source pointer stop, now controls (4.15)", () => {
     for (const rule of [ruleOf([[pointerTest, "dispute"]], "ignore"), ruleOf([[selfEq(field("sourceHeader")), "ignore"], [pointerTest, "dispute"]], "ignore")]) {
       const prog = checkProgram(rule);
       const c = calculated(claimFor(prog, record([["survivors", SEEDS_T, "80"]])), graphOf(prog, []));
-      assert.deepEqual([calculationCorrection(c, 0).pointers, calculationCorrection(c, 0).sourceReads], [true, 0]);
+      assert.deepEqual([c.corrections[0]!.pointers, c.corrections[0]!.sourceReads.length], [true, 0]);
     }
   });
   test("a marked child after an earlier read runs with no seeds; an idle child does not run", () => {
@@ -329,7 +325,7 @@ describe("the former source pointer stop, now controls (4.15)", () => {
     assert.ok(calculateBasis(inputsOf(claimFor(host, record([["kid", SEEDS_T, "80"]]), true), graph)).ok);
     // Selecting only the direct export leaves the call idle: the calculation passes.
     const c = calculated(claimFor(host, record([["direct", SEEDS_T, "80"]]), false, false), graph);
-    assert.equal(calculationInstruction(c, 0, 1).executed, false);
+    assert.equal(c.instances[0]!.instructions[1]!.executed, false);
   });
 });
 
@@ -345,50 +341,32 @@ describe("an idle correction with a pointer test beside a demanded one", () => {
     });
     const w: World = { D: [A], act: true, slots: SLOTS, pointers: { z: [s(B, A, 1n)] }, ...SEVEN([A, B]), mask: 15, decide: checkDecide(true) };
     const c = calculated(worldClaim(w, prog), graphOf(prog, []));
-    assert.deepEqual([calculationInstruction(c, 0, 1).executed, calculationCorrections(c)], [false, 1]);
+    assert.deepEqual([c.instances[0]!.instructions[1]!.executed, c.corrections.length], [false, 1]);
   });
 });
 
-describe("handles, positions, copies and direct imports", () => {
-  test("RangeError for bad positions, TypeError for forged handles, fresh copies, shared sealed Values", () => {
+describe("positions, copies and sealed values", () => {
+  test("out-of-range positions are undefined; mutating plain fields never changes a fresh calculation; Values stay sealed", () => {
     const w: World = { D: [A], act: true, slots: SLOTS, pointers: { z: [s(B, A, 1n)] }, ...SEVEN([A, B]), mask: 15, decide: checkDecide(true) };
     const { c } = checked(w, CHECK);
-    const forged = Object.create(Object.getPrototypeOf(c)) as BasisCalculation;
-    for (const h of [forged, {} as BasisCalculation]) {
-      assert.throws(() => calculationEndpointRead(h, 0, 0), TypeError);
-      assert.throws(() => calculationEndpointUse(h, 0), TypeError);
-      assert.throws(() => calculationEndpointContributor(h, 3, 1), TypeError);
-      assert.throws(() => calculationPairField(h, 0, 0, 0), TypeError);
-      assert.throws(() => calculationEndpointReads(h, 0), TypeError);
-    }
-    for (const bad of [-1, 4, 0.5, NaN]) assert.throws(() => calculationEndpointRead(c, 0, bad), RangeError);
-    assert.throws(() => calculationPairField(c, 0, 0, 4), RangeError);
-    assert.throws(() => calculationPairField(c, 0, 1, 0), RangeError);
-    assert.throws(() => calculationEndpointElement(c, 0, 1, 2), RangeError);
-    assert.throws(() => calculationEndpointRow(c, 0, 1, 3), RangeError);
-    assert.throws(() => calculationEndpointContributor(c, 0, 0), TypeError);
-    assert.throws(() => calculationEndpointContributor(c, 2, 0), RangeError);
-    assert.throws(() => calculationEndpointContributor(c, 3, 2), RangeError);
-    assert.throws(() => calculationEndpointContributor(c, -1, 0), RangeError);
-    calculationEndpointRead(c, 0, 0).misses.pop();
-    assert.deepEqual(calculationEndpointRead(c, 0, 0).misses, [2]);
-    assert.throws(() => calculationEndpointUse(c, calculationUses(c)), RangeError);
-    const r = calculationEndpointRead(c, 0, 1);
+    assert.equal(c.corrections[0]!.endpointReads[4], undefined);
+    assert.equal(c.corrections[0]!.pairs[0]!.fields[4], undefined);
+    assert.equal(c.corrections[0]!.pairs[1], undefined);
+    assert.equal(c.corrections[0]!.endpointReads[1]!.elements[2], undefined);
+    assert.equal(c.corrections[0]!.endpointReads[1]!.rows[3], undefined);
+    assert.equal(c.uses[0]!.kind, "incoming");
+    assert.equal(useOf(c.uses[2], "endpoint").rows[0], undefined);
+    assert.equal(useOf(c.uses[3], "endpoint").rows[2], undefined);
+    assert.deepEqual(c.corrections[0]!.endpointReads[0]!.misses, [2]);
+    assert.equal(c.uses[c.uses.length], undefined);
+    const r = c.corrections[0]!.endpointReads[1]!;
+    assert.deepEqual([hex(r.ref), r.components.length, r.answers.length], [B, 2, 1]);
+    assert.ok(Object.isFrozen(r.value), "sealed Values stay frozen");
+    assert.equal(c.corrections[0]!.pairs[0]!.reads.length, 4);
+    assert.deepEqual(c.corrections[0]!.endpointReads[1]!.elements[1]!, [0, 2]);
+    assert.equal(c.corrections[0]!.endpointReads[1]!.rows[0]!.contributors[0]!.use, 3);
     r.ref.fill(0);
-    r.components.push(9);
-    r.answers.pop();
-    const again = calculationEndpointRead(c, 0, 1);
-    assert.deepEqual([hex(again.ref), again.components.length, again.answers.length], [B, 2, 1]);
-    assert.equal(again.value, r.value, "sealed Values are shared");
-    const pr = calculationPair(c, 0, 0);
-    pr.reads.pop();
-    assert.equal(calculationPair(c, 0, 0).reads.length, 4);
-    const el = calculationEndpointElement(c, 0, 1, 1);
-    el.push(7);
-    assert.deepEqual(calculationEndpointElement(c, 0, 1, 1), [0, 2]);
-    const row = calculationEndpointRow(c, 0, 1, 0);
-    (row.contributors[0] as { use: number }).use = 99;
-    assert.equal(calculationEndpointRow(c, 0, 1, 0).contributors[0]!.use, 3);
+    assert.equal(hex(calculated(c.inputs, null).corrections[0]!.endpointReads[1]!.ref), B);
   });
 });
 

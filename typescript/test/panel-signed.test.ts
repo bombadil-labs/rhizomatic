@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 
@@ -79,7 +79,7 @@ describe("§31: every holding through Replay", () => {
       assert.deepEqual(followLinks(p.r.record!), followLinks(chosen.r.record!), s);
       assert.equal(arrayItems(x.evaluation)[7], arrayItems(itemsOf(chosen).evaluation)[7], `${s} authentications`);
       const calc = calculated(x.basis, GRAPH());
-      const c = calculationInstruction(calc, 0, 48);
+      const c = calc.instances[0]!.instructions[48]!;
       const e = runInstruction(r, 48);
       assert.ok(c.executed && c.operation === "summarize" && e.executed && e.summary !== null);
       assert.equal(enc(c.value), enc(e.summary.result), s);
@@ -132,24 +132,24 @@ const execSites = (r: ProgramRun): Sites => ({
 const calcSites = (calc: BasisCalculation): Sites => ({
   path: "Basis",
   op: (k) => {
-    const c = calculationInstruction(calc, 0, k);
+    const c = calc.instances[0]!.instructions[k]!;
     assert.ok(c.executed && (c.operation === "project" || c.operation === "join" || c.operation === "match" || c.operation === "where"));
     return c.run;
   },
   vals: (k) => {
-    const c = calculationInstruction(calc, 0, k);
+    const c = calc.instances[0]!.instructions[k]!;
     assert.ok(c.executed && c.operation === "values");
     return c.run;
   },
   sum: (k) => {
-    const c = calculationInstruction(calc, 0, k);
+    const c = calc.instances[0]!.instructions[k]!;
     assert.ok(c.executed && c.operation === "summarize");
     return c.run;
   },
   read: (site, row) => {
-    const c = calculationInstruction(calc, 0, site);
+    const c = calc.instances[0]!.instructions[site]!;
     assert.ok(c.executed && c.operation === "read");
-    return calculationContributors(calc, c.read, row).map((u) => ({ use: u.use, row: u.row, entry: calculationUse(calc, u.use).entry }));
+    return calc.reads[c.read]!.rows[row]!.contributors.map((u) => ({ use: u.use, row: u.row, entry: calc.uses[u.use]!.entry }));
   },
 });
 const kept05 = rowsOf(contributorsHex(["m", "p", "n"]));

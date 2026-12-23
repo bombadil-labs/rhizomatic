@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
-import { calculationContributors, calculationInstruction, calculationUse } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { answerOf, bindOf } from "./connect-fixture.ts";
@@ -25,6 +24,7 @@ import {
 import { checkDemands } from "./helpers/signed.ts";
 import { sharedUseCount } from "./helpers/shared.ts";
 import { runInstruction, runShared } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 /** §25's table: Refs at 40 and 41, uses, entries, §24 mask, winner for K. */
 const TABLE: Record<Exclude<Snapshot, "04">, readonly [string, number, number, number, string | null]> = {
@@ -93,7 +93,7 @@ describe("§25: every snapshot through Replay", () => {
       assert.ok(b.executed && b.summary !== null);
       assert.equal(enc(b.value), want.boardHex);
       const calc = calculated(x.basis, GRAPH());
-      const cb = calculationInstruction(calc, 0, 45);
+      const cb = calc.instances[0]!.instructions[45]!;
       assert.ok(cb.executed && cb.operation === "summarize");
       for (const sr of [b.summary, cb.run]) {
         assert.deepEqual([sr.ordering(0, 0), sr.winner(0, 0), sr.ordering(0, 1), sr.ordering(0, 2)],
@@ -154,7 +154,7 @@ describe("§25: every snapshot through Replay", () => {
   test("05 after transport: each ship follows its own mapping back to E’s header and proof of e", () => {
     const basis = basisItem(itemsOf(run("05").p).basis);
     const calc = calculated(basis, GRAPH());
-    const atSite = (i: number) => calculationInstruction(calc, 0, i);
+    const atSite = (i: number) => calc.instances[0]!.instructions[i]!;
     const board = atSite(45), offers = atSite(44), paired = atSite(43), signed = atSite(42), kept = atSite(38);
     assert.ok(board.executed && board.operation === "summarize");
     assert.ok(offers.executed && offers.operation === "project");
@@ -181,8 +181,8 @@ describe("§25: every snapshot through Replay", () => {
     function checkRead(site: number, index: "body" | "proof", row: number, use: number, entry: number) {
       const read = atSite(site);
       assert.ok(read.executed && read.operation === "read");
-      assert.deepEqual(calculationContributors(calc, read.read, row), [{ use, row: 0 }]);
-      const source = calculationUse(calc, use);
+      assert.deepEqual(calc.reads[read.read]!.rows[row]!.contributors, [{ use, row: 0 }]);
+      const source = useOf(calc.uses[use], "read");
       assert.deepEqual([source.read, source.member, source.entry], [read.read, 0, entry]);
       const q = basisRequest(basis, source.entry);
       assert.deepEqual([q.name, q.index], ["E", index]);

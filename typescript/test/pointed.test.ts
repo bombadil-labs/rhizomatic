@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationUse, type BasisCalculation } from "../src/replay.ts";
+import type { BasisCalculation } from "../src/replay.ts";
 import { runArgument, runResults, type ProgramRun } from "../src/program.ts";
 
 import { linkPosition } from "../src/replay.ts";
@@ -77,7 +77,7 @@ function runPath(run: ProgramRun): Path {
 }
 function calculationPath(calc: BasisCalculation): Path {
   const op = (k: number) => {
-    const x = calculationInstruction(calc, 0, k);
+    const x = calc.instances[0]!.instructions[k]!;
     assert.ok(x.executed && "run" in x && x.operation !== "values" && x.operation !== "summarize");
     return x.run as OperationRun;
   };
@@ -226,9 +226,9 @@ describe("§39: the nine questions", () => {
 });
 
 function calculationArgumentOf(calc: BasisCalculation, p: number): Value {
-  const v = calculationArgument(calc, 0, p);
-  assert.ok(v.present);
-  return v.value;
+  const v = calc.instances[0]!.arguments[p];
+  assert.ok(v !== undefined);
+  return v;
 }
 
 describe("§39: witnesses to the seen position, both entries, observations and body evidence", () => {
@@ -281,14 +281,14 @@ describe("§39: witnesses to the seen position, both entries, observations and b
       const seen = KEPT[n];
       const { items: x } = report({ question });
       const calc = calculated(x.basis, GRAPH);
-      const read = calculationRead(calc, 0);
-      assert.deepEqual([read.index, read.rows, read.contributions, read.width], ["pointers", 4, 8, 2]);
+      const read = calc.reads[0]!;
+      assert.deepEqual([read.index, read.rows.length, read.contributions, read.width], ["pointers", 4, 8, 2]);
       for (let i = 0; i < 4; i += 1) {
-        const cs = calculationContributors(calc, 0, i);
+        const cs = calc.reads[0]!.rows[i]!.contributors;
         assert.deepEqual(cs.map((c) => c.row), [i, i]);
-        assert.deepEqual(cs.map((c) => calculationQuestion(calc, calculationUse(calc, c.use).entry).name), ["L", "R"]);
+        assert.deepEqual(cs.map((c) => calc.entries[calc.uses[c.use]!.entry]!.question.name), ["L", "R"]);
         for (const c of cs) {
-          const qn = calculationQuestion(calc, calculationUse(calc, c.use).entry);
+          const qn = calc.entries[calc.uses[c.use]!.entry]!.question;
           assert.equal(qn.index, "pointers");
           assert.equal(pairHex(qn.key), ar(ar("0e", ar(ar(tx("ref"), "06"))), ar(bs(a))));
           assert.deepEqual(qn.issuers.map((k) => [hex(k.key), k.spoke]), [[clean(K), true]]);
@@ -378,7 +378,7 @@ describe("§39: the reversed slot and the conjunction control", () => {
       assert.equal(rl.items.candidates, lr.items.candidates, label(question));
       const calc = calculated(rl.items.basis, GRAPH);
       for (let i = 0; i < 4; i += 1) {
-        assert.deepEqual(calculationContributors(calc, 0, i).map((c) => calculationQuestion(calc, calculationUse(calc, c.use).entry).name), ["R", "L"]);
+        assert.deepEqual(calc.reads[0]!.rows[i]!.contributors.map((c) => calc.entries[calc.uses[c.use]!.entry]!.question.name), ["R", "L"]);
       }
       const read = runInstruction(rl.run, 0);
       assert.ok(read.executed && read.read !== null);

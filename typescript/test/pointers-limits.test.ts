@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationCorrection, calculationSourceRead } from "../src/replay.ts";
+import { calculateBasis } from "../src/replay.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
@@ -51,7 +51,7 @@ describe("growth", () => {
       };
       const c = calculateBasis(inputsOf(pClaim(w, SPLIT, { act: false }), GRAPH()));
       assert.ok(c.ok);
-      assert.deepEqual([calculationCorrection(c.calculation, 0).sourceReads, calculationSourceRead(c.calculation, 0, 0).pairs.length], [1, n]);
+      assert.deepEqual([c.calculation.corrections[0]!.sourceReads.length, c.calculation.corrections[0]!.sourceReads[0]!.pairs.length], [1, n]);
     }
   });
 
@@ -64,8 +64,8 @@ describe("growth", () => {
       };
       const c = calculateBasis(inputsOf(pClaim(w, SPLIT, { act: false }), GRAPH()));
       assert.ok(c.ok);
-      const r = calculationSourceRead(c.calculation, 0, 0);
-      assert.deepEqual([r.rows, r.contributions, r.width], [3, 3 * k, k]);
+      const r = c.calculation.corrections[0]!.sourceReads[0]!;
+      assert.deepEqual([r.rows.length, r.contributions, r.width], [3, 3 * k, k]);
     }
   });
 });

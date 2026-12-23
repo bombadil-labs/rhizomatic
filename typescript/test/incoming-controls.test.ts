@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses, calculationHits, calculationInputs, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, calculationVertex, isBasisCalculation, type BasisCalculation } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
 import { inputsComponent, inputsMember } from "../src/replay.ts";
 import { encodeValue, makeValue, setSize, type Value } from "../src/value.ts";
 import { checkRule } from "../src/internal/value/rule.ts";
@@ -20,6 +20,7 @@ import {
 } from "./incoming-fixture.ts";
 import { enc } from "./helpers/values.ts";
 import { bindRule, judgeRule } from "./helpers/value-runners.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const GRAPH = lazyValue(() => graphOf(REVIEW, []));
 const p = (source: string, target: string, role: string, over: Partial<Ptr> = {}): Ptr => ({ source, target, role, n: 0n, d: 1n, context: null, ...over });
@@ -49,19 +50,19 @@ describe("discovery §10 Fork and Changed, through supplied rows", () => {
     };
     for (const changed of [false, true]) {
       const c = calculated(reviewClaim(forkCase(changed)), GRAPH());
-      const kx = calculationCorrection(c, 0);
+      const kx = c.corrections[0]!;
       assert.deepEqual(kx.ports.map(standaloneDigest), published[String(changed) as "true" | "false"], `changed ${changed}`);
       const rows = byRow[String(changed) as "true" | "false"];
-      assert.deepEqual(rows.decisions.map((_, r) => calculationCause(c, 0, r).decisions), rows.decisions);
+      assert.deepEqual(rows.decisions.map((_, r) => c.corrections[0]!.causes[r]!.decisions), rows.decisions);
       // The source's causes row of each decision, null when never reached (q, and y in Changed).
       const sources = rows.sources.map((_, r) => {
-        const pr = calculationPair(c, 0, calculationDecision(c, 0, r));
-        return pr.sourceVertex === null ? null : calculationVertex(c, 0, pr.sourceVertex).cause;
+        const pr = c.corrections[0]!.pairs[c.corrections[0]!.decisions[r]!]!;
+        return pr.sourceVertex === null ? null : c.corrections[0]!.vertices[pr.sourceVertex]!.cause;
       });
       assert.deepEqual(sources, rows.sources);
       // n → f is ignored even though n is reached elsewhere; w → e is admitted and ineffective.
-      for (let r = 0; r < kx.pairs; r += 1) {
-        const pr = calculationPair(c, 0, r);
+      for (let r = 0; r < kx.pairs.length; r += 1) {
+        const pr = c.corrections[0]!.pairs[r]!;
         if (hex(pr.source) === n && hex(pr.target) === f) assert.deepEqual([pr.disposition, pr.sourceVertex !== null], ["ignore", true]);
         if (hex(pr.source) === w && hex(pr.target) === e) assert.deepEqual([pr.disposition, pr.effective], ["dispute", false]);
       }
@@ -82,8 +83,8 @@ describe("grouping, roles and contexts", () => {
   test("a missed role is never asked: its Pointer is not seen and asks no question", () => {
     const c: ReviewCase = { act: true, D: [A], roles: ["d"], components: [gridPointers("2020")] };
     const calc = calculated(reviewClaim(c), GRAPH());
-    const kx = calculationCorrection(calc, 0);
-    assert.deepEqual([kx.reached, kx.pairs, kx.uses], [1, 0, 1]);
+    const kx = calc.corrections[0]!;
+    assert.deepEqual([kx.vertices.length, kx.pairs.length, kx.uses], [1, 0, 1]);
   });
 
   test("context alone distinguishes members; several matches at one site are all kept", () => {
@@ -94,15 +95,15 @@ describe("grouping, roles and contexts", () => {
     const m = reviewModel(c);
     assert.equal(m.pairs[0]!.members.length, 4);
     const calc = calculated(reviewClaim(c), GRAPH());
-    const pr = calculationPair(calc, 0, 0);
-    assert.equal(pr.members, 4);
+    const pr = calc.corrections[0]!.pairs[0]!;
+    assert.equal(pr.members.length, 4);
     // Pointer order: context None first (s at 0, s at 3), then Some("") d, then Some("c") s.
-    const roles = [0, 1, 2, 3].map((i) => calculationMember(calc, 0, 0, i).pointer);
+    const roles = [0, 1, 2, 3].map((i) => calc.corrections[0]!.pairs[0]!.members[i]!.pointer);
     const want = m.pairs[0]!.members.map((x) => x.role);
     assert.deepEqual(want, ["s", "s", "d", "s"]);
     assert.equal(roles.length, 4);
-    assert.deepEqual(calculationHits(calc, 0, 0, 0, 0), [0, 1, 3]);
-    assert.deepEqual(calculationHits(calc, 0, 0, 1, 0), [2]);
+    assert.deepEqual(calc.corrections[0]!.pairs[0]!.sites[0]![0]!.hits, [0, 1, 3]);
+    assert.deepEqual(calc.corrections[0]!.pairs[0]!.sites[1]![0]!.hits, [2]);
   });
 
   test("a repeated seed reached as a source joins no queue twice; two suppressors both act", () => {
@@ -110,10 +111,10 @@ describe("grouping, roles and contexts", () => {
     const m = reviewModel(c);
     assert.deepEqual(m.reached, [A, B, C]);
     const calc = calculated(reviewClaim(c), GRAPH());
-    const kx = calculationCorrection(calc, 0);
-    assert.deepEqual([kx.reached, kx.seedCount, kx.pairs], [3, 2, 2]);
-    assert.deepEqual([calculationPair(calc, 0, 0).reaches, calculationPair(calc, 0, 1).reaches], [false, true]);
-    const causeA = calculationCause(calc, 0, calculationVertex(calc, 0, 0).cause);
+    const kx = calc.corrections[0]!;
+    assert.deepEqual([kx.vertices.length, kx.seedCount, kx.pairs.length], [3, 2, 2]);
+    assert.deepEqual([calc.corrections[0]!.pairs[0]!.reaches, calc.corrections[0]!.pairs[1]!.reaches], [false, true]);
+    const causeA = calc.corrections[0]!.causes[calc.corrections[0]!.vertices[0]!.cause]!;
     assert.equal(causeA.suppressors.length, 2);
   });
 
@@ -124,10 +125,8 @@ describe("grouping, roles and contexts", () => {
       p(C, A, "s"), p(B, A, "s", { n: 1n }), p(B, C, "d"),
     ]] };
     const calc = calculated(reviewClaim(c), GRAPH());
-    const at = (v: number) => calculationCause(calc, 0, calculationVertex(calc, 0, v).cause);
-    assert.deepEqual([0, 1, 2].map((i) => calculationPair(calc, 0, i).decision), [2, 1, 0]);
-    const first = at(0);
-    first.decisions.fill(-1);
+    const at = (v: number) => calc.corrections[0]!.causes[calc.corrections[0]!.vertices[v]!.cause]!;
+    assert.deepEqual([0, 1, 2].map((i) => calc.corrections[0]!.pairs[i]!.decision), [2, 1, 0]);
     assert.deepEqual([at(0).decisions, at(1).decisions, at(2).decisions], [[1, 2], [0], []]);
   });
 
@@ -152,10 +151,10 @@ describe("grouping, roles and contexts", () => {
       outputs: record([["survivors", SEEDS_T, "80"]]), candidates: record([]),
     });
     const calc = calculated(claim, graph);
-    const kx = calculationCorrection(calc, 0);
+    const kx = calc.corrections[0]!;
     assert.deepEqual(kx.parameters.map(([nm]) => nm), ["act", "alt"]);
     // Two sites in tree order: the taken arm hits s (member 1), the untaken arm hits d (member 0).
-    assert.deepEqual([calculationHits(calc, 0, 0, 0, 0), calculationHits(calc, 0, 0, 0, 1)], [[1], [0]]);
+    assert.deepEqual([calc.corrections[0]!.pairs[0]!.sites[0]![0]!.hits, calc.corrections[0]!.pairs[0]!.sites[0]![1]!.hits], [[1], [0]]);
   });
 
   test("ordinary rule and judgment entries still reject incomplete bindings and invalid groups", () => {
@@ -193,36 +192,36 @@ describe("two corrections share one answer; ordinary reads of the same key befor
     const graph = graphOf(BOTH, []);
     const claim = bothClaim();
     const c = calculated(claim, graph);
-    assert.equal(calculationInstruction(c, 0, 4).executed, false, "the idle sibling");
-    assert.deepEqual([calculationReads(c), calculationCorrections(c), calculationUses(c)], [2, 2, 10]);
-    assert.deepEqual(Array.from({ length: 10 }, (_, u) => calculationUseKind(c, u)),
+    assert.equal(c.instances[0]!.instructions[4]!.executed, false, "the idle sibling");
+    assert.deepEqual([c.reads.length, c.corrections.length, c.uses.length], [2, 2, 10]);
+    assert.deepEqual(Array.from({ length: 10 }, (_, u) => c.uses[u]!.kind),
       ["read", "incoming", "incoming", "incoming", "incoming", "incoming", "incoming", "incoming", "incoming", "read"]);
     // (d, A) is table position 0: asked by r0, each correction's first use, then r1.
-    assert.deepEqual(calculationEntryUses(c, 0), [0, 1, 5, 9]);
+    assert.deepEqual(c.entries[0]!.uses, [0, 1, 5, 9]);
     // Global uses include r0 and r1. Pair and member numbers start over in each correction.
     for (const [correction, first] of [[0, 1], [1, 5]] as const) {
-      const fix = calculationCorrection(c, correction);
+      const fix = c.corrections[correction]!;
       assert.deepEqual([fix.first, fix.uses], [first, 4]);
       const ranges = [0, 1].map((v) => {
-        const vertex = calculationVertex(c, correction, v);
+        const vertex = c.corrections[correction]!.vertices[v]!;
         return [vertex.first, vertex.uses, vertex.pairsStart, vertex.pairsEnd];
       });
       assert.deepEqual(ranges, [[first, 2, 0, 1], [first + 2, 2, 1, 1]]);
-      const member = calculationMember(c, correction, 0, 0);
+      const member = c.corrections[correction]!.pairs[0]!.members[0]!;
       assert.deepEqual(member.contributors, [{ use: first, row: 0 }]);
       const { use, row } = member.contributors[0]!;
-      assert.deepEqual(calculationIncomingRow(c, use, row), { correction, pair: 0, member: 0 });
+      assert.deepEqual({ correction: useOf(c.uses[use], "incoming").correction, ...useOf(c.uses[use], "incoming").rows[row]! }, { correction, pair: 0, member: 0 });
       for (let i = 0; i < 4; i++) {
-        const u = calculationIncomingUse(c, first + i);
-        assert.deepEqual([u.correction, u.visit, u.role, u.rows], [correction, i >> 1, i % 2, i === 0 ? 1 : 0]);
-        assert.throws(() => calculationIncomingRow(c, first + i, u.rows), RangeError);
+        const u = useOf(c.uses[first + i], "incoming");
+        assert.deepEqual([u.correction, u.visit, u.role, u.rows.length], [correction, i >> 1, i % 2, i === 0 ? 1 : 0]);
+        assert.equal(u.rows[u.rows.length], undefined);
       }
     }
-    for (const u of [0, 9]) assert.throws(() => calculationIncomingRow(c, u, 0), TypeError);
-    assert.deepEqual([calculationRead(c, 0).instruction, calculationRead(c, 1).instruction, calculationRead(c, 1).first], [0, 3, 9]);
-    assert.throws(() => calculationUse(c, 1), TypeError);
-    assert.throws(() => calculationIncomingUse(c, 0), TypeError);
-    assert.deepEqual([calculationPair(c, 0, 0).disposition, calculationPair(c, 1, 0).disposition], ["dispute", "suppress"]);
+    for (const u of [0, 9]) assert.equal(c.uses[u]!.kind, "read");
+    assert.deepEqual([c.reads[0]!.instruction, c.reads[1]!.instruction, c.reads[1]!.first], [0, 3, 9]);
+    assert.equal(c.uses[1]!.kind, "incoming");
+    assert.equal(c.uses[0]!.kind, "read");
+    assert.deepEqual([c.corrections[0]!.pairs[0]!.disposition, c.corrections[1]!.pairs[0]!.disposition], ["dispute", "suppress"]);
   });
 });
 
@@ -271,15 +270,15 @@ describe("a correction in a child", () => {
       outputs: record([["cs", CAUSES_T, cs], ["dd", DECISIONS_T, ds], ["down", SEEDS_T, s]]), candidates: record([]),
     });
     const calc = calculated(claim, graph);
-    const kx = calculationCorrection(calc, 0);
-    const inputs = calculationInputs(calc);
+    const kx = calc.corrections[0]!;
+    const inputs = calc.inputs;
     const member = inputsMember(inputs, 1, 0, 0);
     assert.deepEqual(member, { component: 1, parent: 1 });
     assert.equal(member.component, inputsMember(inputs, 0, 0, member.parent).component);
     assert.equal(inputsComponent(inputs, member.component).name, "aa");
     assert.deepEqual([kx.instance, kx.components.S, kx.parameters.map(([nm]) => nm)], [1, [1], ["act"]]);
-    for (let u = 0; u < kx.uses; u += 1) assert.deepEqual([calculationIncomingUse(calc, u).member, calculationIncomingUse(calc, u).component], [0, 1]);
-    const ins = calculationInstruction(calc, 0, 2);
+    for (let u = 0; u < kx.uses; u += 1) assert.deepEqual([calc.uses[u]!.member, calc.uses[u]!.component], [0, 1]);
+    const ins = calc.instances[0]!.instructions[2]!;
     assert.ok(ins.executed && ins.operation === "call");
     assert.deepEqual(ins.ports.map(enc), kx.ports.map(enc));
   });
@@ -304,43 +303,29 @@ describe("a correction in a child", () => {
   });
 });
 
-describe("handles, copies and positions", () => {
-  test("RangeError for bad positions, TypeError for forged handles; copies are fresh", () => {
+describe("positions and plain copies", () => {
+  test("out-of-range positions are undefined; mutating plain fields never changes a fresh calculation", () => {
     const c = calculated(reviewClaim(gridCase(true, "2020")), GRAPH());
-    const forged = Object.create(Object.getPrototypeOf(c)) as BasisCalculation;
-    for (const h of [forged, {} as BasisCalculation]) {
-      assert.throws(() => calculationCorrection(h, 0), TypeError);
-      assert.throws(() => calculationPair(h, 0, 0), TypeError);
-      assert.equal(isBasisCalculation(h), false);
-    }
-    for (const bad of [-1, 1, 0.5, NaN]) assert.throws(() => calculationCorrection(c, bad), RangeError);
-    assert.throws(() => calculationPair(c, 0, 2), RangeError);
-    assert.throws(() => calculationVertex(c, 0, 3), RangeError);
-    assert.throws(() => calculationMember(c, 0, 0, 1), RangeError);
-    assert.throws(() => calculationHits(c, 0, 0, 2, 0), RangeError);
-    assert.throws(() => calculationHits(c, 0, 0, 0, 1), RangeError);
-    assert.throws(() => calculationIncomingRow(c, 1, 1), RangeError);
-    assert.throws(() => calculationCause(c, 0, 3), RangeError);
-    assert.throws(() => calculationDecision(c, 0, 2), RangeError);
-    // Copies: mutating what inspection returned changes nothing.
-    const v = calculationVertex(c, 0, 0);
+    assert.equal(c.corrections[1], undefined);
+    assert.equal(c.corrections[0]!.pairs[2], undefined);
+    assert.equal(c.corrections[0]!.vertices[3], undefined);
+    assert.equal(c.corrections[0]!.pairs[0]!.members[1], undefined);
+    assert.equal(c.corrections[0]!.pairs[0]!.sites[2], undefined);
+    assert.equal(c.corrections[0]!.pairs[0]!.sites[0]![1], undefined);
+    assert.equal(useOf(c.uses[1], "incoming").rows[1], undefined);
+    assert.equal(c.corrections[0]!.causes[3], undefined);
+    assert.equal(c.corrections[0]!.decisions[2], undefined);
+    const v = c.corrections[0]!.vertices[0]!;
+    assert.equal(hex(v.ref), A);
+    const pr = c.corrections[0]!.pairs[0]!;
+    assert.deepEqual([hex(pr.source), pr.tests], [B, [true, false]]);
+    const kx = c.corrections[0]!;
+    assert.deepEqual([kx.ports.length, kx.parameters.length, kx.components.S], [3, 1, [0]]);
+    assert.deepEqual(kx.operands[0], { kind: "parameter", parameter: 1 });
+    assert.deepEqual(pr.members[0]!.contributors, [{ use: 1, row: 0 }]);
     v.ref.fill(0);
-    assert.equal(hex(calculationVertex(c, 0, 0).ref), A);
-    const pr = calculationPair(c, 0, 0);
     pr.source.fill(0);
-    pr.tests.push(true);
-    assert.deepEqual([hex(calculationPair(c, 0, 0).source), calculationPair(c, 0, 0).tests], [B, [true, false]]);
-    const kx = calculationCorrection(c, 0);
-    kx.ports.pop();
-    kx.parameters.pop();
-    kx.components.S.push(9);
-    (kx.operands[0] as { parameter: number }).parameter = 99;
-    assert.deepEqual([calculationCorrection(c, 0).ports.length, calculationCorrection(c, 0).parameters.length, calculationCorrection(c, 0).components.S], [3, 1, [0]]);
-    assert.deepEqual(calculationCorrection(c, 0).operands[0], { kind: "parameter", parameter: 1 });
-    const mem = calculationMember(c, 0, 0, 0);
-    (mem.contributors[0] as { use: number }).use = 99;
-    assert.deepEqual(calculationMember(c, 0, 0, 0).contributors, [{ use: 1, row: 0 }]);
-    assert.ok(Object.isFrozen(c));
+    assert.equal(hex(calculated(c.inputs, null).corrections[0]!.vertices[0]!.ref), A);
     assert.equal(setSize(kx.ports[0]!), 1);
     void K;
     void cmp;
@@ -368,15 +353,15 @@ describe("an idle correction needing endpoints does not stop", () => {
       ],
     });
     const calc = calculated(reviewClaim({ ...gridCase(true, "2020"), program: prog }), graphOf(prog, []));
-    assert.equal(calculationInstruction(calc, 0, 1).executed, false);
-    assert.equal(calculationCorrections(calc), 1);
+    assert.equal(calc.instances[0]!.instructions[1]!.executed, false);
+    assert.equal(calc.corrections.length, 1);
   });
 });
 
 describe("4.12 regressions on an incoming question", () => {
   test("time 5 and every field of the incoming response schema, beside the body schema of 212021", () => {
     const c = calculated(reviewClaim(gridCase(true, "2020")), GRAPH());
-    const q = calculationQuestion(c, 0);
+    const q = c.entries[0]!.question;
     assert.deepEqual([q.at, q.index, q.name, q.component, hex(q.source), hex(q.boundary)], [5n, "incoming", "z", 0, "4d", "01"]);
     const text = { kind: "text" } as const;
     assert.deepEqual(q.schema, {

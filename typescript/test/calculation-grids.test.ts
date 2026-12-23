@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationArgument, calculationContributors, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationRange, calculationRead, calculationReads, calculationResult, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
 import { inputsInstance, inputsInstances } from "../src/replay.ts";
 import { encodeValuePair, setSize } from "../src/value.ts";
 import { inspectedSpec, K, pair, withdrawalMember, type BasisSpec, type Component4, type Entry } from "./basis-fixture.ts";
@@ -12,7 +12,7 @@ import { decl, I_, I_T, opd, program, X } from "./policy-fixture.ts";
 import { COMPARE, H_T } from "./slots-fixture.ts";
 import { WINDOW_GRAPH, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
 import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./calculation-fixture.ts";
-import { windowPasses } from "./helpers/calculations.ts";
+import { useOf, windowPasses } from "./helpers/calculations.ts";
 
 const GATE_GRAPH = lazyValue(() => graphOf(GATE, []));
 const SUBSETS: readonly (readonly number[])[] = [[], [5], [6], [5, 6]];
@@ -67,7 +67,7 @@ describe("§17 did the candidate come from this input?", () => {
     for (const g of gateGrid()) {
       if (!g.pass) continue;
       const c = calculated(gateClaim(g.on, g.a, g.limit, g.kept, g.input), graph);
-      const f = calculationInstruction(c, 0, 0);
+      const f = c.instances[0]!.instructions[0]!;
       assert.ok(f.executed && f.operation === "where");
       const links = f.run.links();
       assert.ok(links.kind === "where");
@@ -79,17 +79,17 @@ describe("§17 did the candidate come from this input?", () => {
       kept += links.kept.length;
       rejected += f.run.inputSize - links.kept.length;
       // The comparison is the then-arm: it runs for a row only when on is true.
-      const on = calculationArgument(c, 0, 0);
-      assert.ok(on.present);
+      const on = c.instances[0]!.arguments[0];
+      assert.ok(on !== undefined);
       // if and on, then either one literal or gt, field, row and limit.
-      const active = hex(encodeValuePair(on.value).bytes) === boolPair(true);
+      const active = hex(encodeValuePair(on).bytes) === boolPair(true);
       if (active) compared += f.run.inputSize;
       // The candidate is the parameter itself; the answer is f's rows.
-      const a = calculationArgument(c, 0, 1);
-      assert.ok(a.present);
-      assert.equal(calculationField(c, "candidates", 0), a.value);
-      assert.equal(calculationField(c, "outputs", 0), f.value);
-      assert.equal(calculationReads(c), 0);
+      const a = c.instances[0]!.arguments[1];
+      assert.ok(a !== undefined);
+      assert.equal(c.candidates[0]!, a);
+      assert.equal(c.outputs[0]!, f.value);
+      assert.equal(c.reads.length, 0);
     }
     assert.deepEqual([inputs, kept, rejected, compared], [16, 10, 6, 8]);
   });
@@ -121,13 +121,13 @@ describe("§17 Gate with idle before and q after: missing value parameters on ei
   });
   test("idle and q stay absent and unbound: no default, no placeholder, and the where binds only what the Basis carries", () => {
     const c = calculated(idleClaim("input"), graphOf(IDLE_GATE, []));
-    assert.deepEqual([0, 1, 2, 3, 4].map((p) => calculationArgument(c, 0, p).present), [false, true, true, true, false]);
-    const f = calculationInstruction(c, 0, 0);
+    assert.deepEqual([0, 1, 2, 3, 4].map((p) => (c.instances[0]!.arguments[p] !== undefined)), [false, true, true, true, false]);
+    const f = c.instances[0]!.instructions[0]!;
     assert.ok(f.executed && f.operation === "where");
     // Bound in name order: the operand a, limit and on; idle is declared but not bound.
     assert.deepEqual(f.run.bindings().map(([name]) => name), ["a", "limit", "on"]);
     assert.ok(f.run.bindings().every(([, v]) => v !== undefined));
-    assert.equal(hex(encodeValuePair(calculationField(c, "outputs", 0)).bytes), aPair([6]));
+    assert.equal(hex(encodeValuePair(c.outputs[0]!).bytes), aPair([6]));
   });
 });
 
@@ -293,20 +293,20 @@ describe("§18 which second questions follow from the first read?", () => {
         if (m.result === "absent at 0" || m.result === "absent at 2") {
         }
         if (r === null) continue;
-        assert.equal(calculationUses(r), m.uses.length);
+        assert.equal(r.uses.length, m.uses.length);
         m.uses.forEach((u, i) => {
-          const f = calculationUse(r, i);
+          const f = useOf(r.uses[i], "read");
           assert.deepEqual([f.entry, f.rows], [positionOf(d, u.name, u.key), u.digit === 2 ? 1 : 0], `${d.join("")} use ${i}`);
         });
-        totals.reads += calculationReads(r);
-        totals.uses += calculationUses(r);
+        totals.reads += r.reads.length;
+        totals.uses += r.uses.length;
         totals.entries += new Set(m.uses.map((u) => `${u.name}${u.key}`)).size;
-        for (let k = 0; k < calculationReads(r); k += 1) {
-          const f = calculationRead(r, k);
-          totals.rows += f.rows;
+        for (let k = 0; k < r.reads.length; k += 1) {
+          const f = r.reads[k]!;
+          totals.rows += f.rows.length;
           totals.contributions += f.contributions;
         }
-        for (let u = 0; u < calculationUses(r); u += 1) if (calculationUse(r, u).rows === 0) totals.misses += 1;
+        for (let u = 0; u < r.uses.length; u += 1) if (useOf(r.uses[u], "read").rows === 0) totals.misses += 1;
       }
     }
     assert.deepEqual(totals, { reads: 98, uses: 364, entries: 280, misses: 154, rows: 154, contributions: 210 });
@@ -314,40 +314,40 @@ describe("§18 which second questions follow from the first read?", () => {
   test("trace 212021 both ways: uses at 0 visit 3,0,4,1; at 2 visit 0,2; position 0 serves two sites", () => {
     const d: Digits = [2, 1, 2, 0, 2, 1];
     const c = calculated(compareClaim(d, [0]), COMPARE_GRAPH());
-    assert.equal(calculationReads(c), 2);
-    const h = calculationRead(c, 0);
-    const v = calculationRead(c, 1);
+    assert.equal(c.reads.length, 2);
+    const h = c.reads[0]!;
+    const v = c.reads[1]!;
     assert.deepEqual([h.instance, h.instruction, h.slot, h.index, h.width, h.first, h.uses], [0, 0, 0, "body", 2, 0, 4]);
     assert.deepEqual([v.instance, v.instruction, v.slot, v.index, v.width, v.first, v.uses], [0, 2, 1, "body", 2, 4, 2]);
-    assert.deepEqual(Array.from({ length: 6 }, (_, u) => calculationUse(c, u).entry), [3, 0, 4, 1, 0, 2]);
+    assert.deepEqual(Array.from({ length: 6 }, (_, u) => c.uses[u]!.entry), [3, 0, 4, 1, 0, 2]);
     // The use's generating key, slot position and component: z then aa for b, then for n.
-    assert.deepEqual(Array.from({ length: 4 }, (_, u) => [calculationUse(c, u).key, calculationUse(c, u).member]), [[0, 0], [0, 1], [1, 0], [1, 1]]);
+    assert.deepEqual(Array.from({ length: 4 }, (_, u) => [useOf(c.uses[u], "read").key, c.uses[u]!.member]), [[0, 0], [0, 1], [1, 0], [1, 1]]);
     // h: one union row for b with two contributors (z, aa), each row 0 of its own response; n has two misses.
-    assert.equal(h.rows, 1);
-    assert.deepEqual(calculationContributors(c, 0, 0), [{ use: 0, row: 0 }, { use: 1, row: 0 }]);
-    assert.deepEqual([calculationRange(c, 0, 0), calculationRange(c, 0, 1)], [{ start: 0, end: 1 }, { start: 1, end: 1 }]);
-    assert.deepEqual([calculationUse(c, 2).rows, calculationUse(c, 3).rows], [0, 0]);
+    assert.equal(h.rows.length, 1);
+    assert.deepEqual(c.reads[0]!.rows[0]!.contributors, [{ use: 0, row: 0 }, { use: 1, row: 0 }]);
+    assert.deepEqual([c.reads[0]!.ranges[0]!, c.reads[0]!.ranges[1]!], [{ start: 0, end: 1 }, { start: 1, end: 1 }]);
+    assert.deepEqual([useOf(c.uses[2], "read").rows, useOf(c.uses[3], "read").rows], [0, 0]);
     // v: both aa and x contribute b.
-    assert.deepEqual(calculationContributors(c, 1, 0), [{ use: 4, row: 0 }, { use: 5, row: 0 }]);
+    assert.deepEqual(c.reads[1]!.rows[0]!.contributors, [{ use: 4, row: 0 }, { use: 5, row: 0 }]);
     // Position 0 (aa at b) has two uses at two sites, in execution order.
-    assert.deepEqual(calculationEntryUses(c, 0), [1, 4]);
-    assert.deepEqual([calculationUse(c, 1).read, calculationUse(c, 4).read], [0, 1]);
-    assert.deepEqual([1, 2, 3, 4].map((e) => calculationEntryUses(c, e)), [[3], [5], [0], [2]]);
+    assert.deepEqual(c.entries[0]!.uses, [1, 4]);
+    assert.deepEqual([useOf(c.uses[1], "read").read, useOf(c.uses[4], "read").read], [0, 1]);
+    assert.deepEqual([1, 2, 3, 4].map((e) => c.entries[e]!.uses), [[3], [5], [0], [2]]);
     // Backwards: v's key b is ids row 0, the projection of h's union row 0.
-    const ids = calculationInstruction(c, 0, 1);
+    const ids = c.instances[0]!.instructions[1]!;
     assert.ok(ids.executed && ids.operation === "project");
     const links = ids.run.links();
     assert.ok(links.kind === "project");
     assert.deepEqual(links.contributors, [[0]]);
     assert.equal(v.keys, ids.value);
     // The selected again and the designated seen are v's and h's rows.
-    assert.equal(calculationField(c, "outputs", 0), v.value);
-    assert.equal(calculationField(c, "candidates", 0), h.value);
+    assert.equal(c.outputs[0]!, v.value);
+    assert.equal(c.candidates[0]!, h.value);
   });
   test("110011: both results empty and the second read still has a typed empty result and no use", () => {
     const c = calculated(compareClaim([1, 1, 0, 0, 1, 1], []), COMPARE_GRAPH());
-    const v = calculationRead(c, 1);
-    assert.deepEqual([setSize(v.keys), v.uses, v.rows, setSize(v.value), calculationUses(c)], [0, 0, 0, 0, 4]);
+    const v = c.reads[1]!;
+    assert.deepEqual([setSize(v.keys), v.uses, v.rows.length, setSize(v.value), c.uses.length], [0, 0, 0, 0, 4]);
     assert.equal(hex(encodeValuePair(v.value).bytes), pair(H_T, "80"));
   });
   test("the empty seen edit of 212021: all six uses follow and only the candidate comparison fails", () => {
@@ -413,10 +413,10 @@ describe("§20 could these rows come from one body?", () => {
   });
   test("1/2 on both sides: one common row with both contributors; only h runs, the check slot asks nothing", () => {
     const c = calculated(oneBodyClaim(generationRow(1, 2), generationRow(1, 2), generationRow(1, 2)), COMPARE_GRAPH());
-    assert.equal(calculationReads(c), 1);
-    assert.deepEqual(calculationContributors(c, 0, 0), [{ use: 0, row: 0 }, { use: 1, row: 0 }]);
-    assert.deepEqual([calculationUse(c, 0).entry, calculationUse(c, 1).entry], [1, 0]);
-    assert.deepEqual([1, 2].map((k) => calculationInstruction(c, 0, k).executed), [false, false]);
+    assert.equal(c.reads.length, 1);
+    assert.deepEqual(c.reads[0]!.rows[0]!.contributors, [{ use: 0, row: 0 }, { use: 1, row: 0 }]);
+    assert.deepEqual([c.uses[0]!.entry, c.uses[1]!.entry], [1, 0]);
+    assert.deepEqual([1, 2].map((k) => c.instances[0]!.instructions[k]!.executed), [false, false]);
   });
   test("the Pointer control: both slot shapes by hand; two distinct rows in h and one row of v with both contributors", () => {
     assert.deepEqual([POINTERS_PROGRAM.length / 2, sha(POINTERS_PROGRAM)], [138, "c96d5b057f4d49f671ca48058bae98556ef2f60e6e348f324d025747a58533e9"]);
@@ -430,10 +430,10 @@ describe("§20 could these rows come from one body?", () => {
       [two, 2, [[{ use: 0, row: 0 }], [{ use: 1, row: 0 }]]],
     ] as const) {
       const c = calculated(claim, graph);
-      const h = calculationRead(c, 0);
-      assert.deepEqual([h.rows, h.contributions, calculationUses(c)], [2, 2, uses]);
-      assert.deepEqual([calculationContributors(c, 0, 0), calculationContributors(c, 0, 1)], contributors);
-      const v = calculationInstruction(c, 0, 1);
+      const h = c.reads[0]!;
+      assert.deepEqual([h.rows.length, h.contributions, c.uses.length], [2, 2, uses]);
+      assert.deepEqual([c.reads[0]!.rows[0]!.contributors, c.reads[0]!.rows[1]!.contributors], contributors);
+      const v = c.instances[0]!.instructions[1]!;
       assert.ok(v.executed && v.operation === "project");
       const links = v.run.links();
       assert.ok(links.kind === "project");
@@ -535,17 +535,17 @@ describe("§19 how many paths really return n?", () => {
         const r = calculatedOrNull(inputs);
         assert.equal(r !== null, model.pass, `${key} ${m}${c}${k}`);
         if (r === null) continue;
-        totals.reads += calculationReads(r);
-        totals.uses += calculationUses(r);
+        totals.reads += r.reads.length;
+        totals.uses += r.uses.length;
         let entries = 0;
-        for (let e = 0; e < model.entries; e += 1) if (calculationEntryUses(r, e).length > 0) entries += 1;
+        for (let e = 0; e < model.entries; e += 1) if (r.entries[e]!.uses.length > 0) entries += 1;
         totals.entries += entries;
-        for (let u = 0; u < calculationUses(r); u += 1) if (calculationUse(r, u).rows === 0) totals.misses += 1;
-        for (let x = 0; x < calculationReads(r); x += 1) totals.rows += calculationRead(r, x).rows;
+        for (let u = 0; u < r.uses.length; u += 1) if (useOf(r.uses[u], "read").rows === 0) totals.misses += 1;
+        for (let x = 0; x < r.reads.length; x += 1) totals.rows += r.reads[x]!.rows.length;
         // Read sites in execution order, by the instance path and instruction.
-        const sites = Array.from({ length: calculationReads(r) }, (_, x) => {
-          const f = calculationRead(r, x);
-          return [...inputsInstance(calculationInputs(r), f.instance).path, f.instruction].join("/");
+        const sites = Array.from({ length: r.reads.length }, (_, x) => {
+          const f = r.reads[x]!;
+          return [...inputsInstance(r.inputs, f.instance).path, f.instruction].join("/");
         });
         assert.deepEqual(sites, model.sites.map((s) => s.site));
       }
@@ -558,30 +558,30 @@ describe("§19 how many paths really return n?", () => {
     for (const { key, item: b } of bases()) {
       if (key === "original") continue;
       const c = calculated(b, WINDOW_GRAPH());
-      const inputs = calculationInputs(c);
+      const inputs = c.inputs;
       assert.equal(inputsInstances(inputs), 4);
-      assert.equal(calculationUses(c), 11);
+      assert.equal(c.uses.length, 11);
       const got: Record<string, number[]> = {};
       for (let u = 0; u < 11; u += 1) {
-        const f = calculationUse(c, u);
-        const read = calculationRead(c, f.read);
+        const f = useOf(c.uses[u], "read");
+        const read = c.reads[f.read]!;
         const site = [...inputsInstance(inputs, read.instance).path, read.instruction].join("/");
         (got[site] ??= []).push(f.entry);
       }
       assert.deepEqual(got, POSITIONS);
-      assert.deepEqual(calculationEntryUses(c, 3).map((u) => calculationUse(c, u).read), [2, 3, 4]);
+      assert.deepEqual(c.entries[3]!.uses.map((u) => useOf(c.uses[u], "read").read), [2, 3, 4]);
       // limited is the second Compare's again, through Parent's back call and Window's ask.
-      const ask = calculationInstruction(c, 0, 2);
+      const ask = c.instances[0]!.instructions[2]!;
       assert.ok(ask.executed && ask.operation === "call");
       assert.equal(ask.child, 1);
-      const back = calculationInstruction(c, 1, 1);
+      const back = c.instances[1]!.instructions[1]!;
       assert.ok(back.executed && back.operation === "call");
-      assert.deepEqual([calculationResult(c, 3, 0).output, calculationResult(c, 3, 1).output], [0, 1]);
-      assert.equal(back.ports[1], calculationResult(c, 3, 1).value);
-      assert.equal(calculationResult(c, 1, 1).value, back.ports[1]);
-      assert.equal(ask.ports[1], calculationResult(c, 1, 1).value);
+      assert.deepEqual([c.instances[3]!.results[0]!.output, c.instances[3]!.results[1]!.output], [0, 1]);
+      assert.equal(back.ports[1], c.instances[3]!.results[1]!.value);
+      assert.equal(c.instances[1]!.results[1]!.value, back.ports[1]);
+      assert.equal(ask.ports[1], c.instances[1]!.results[1]!.value);
       // With limited alone h still runs at 0, because it produces ids.
-      assert.equal(calculationInstruction(c, 0, 0).executed, true);
+      assert.equal(c.instances[0]!.instructions[0]!.executed, true);
     }
   });
 });

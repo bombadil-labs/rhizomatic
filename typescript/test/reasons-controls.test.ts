@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
-import { calculationCorrection, calculationCorrelate, calculationDecision, calculationPair, calculationSiteItems, calculationTestItems } from "../src/replay.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
 
 import { runCandidate, runResults, type ProgramRun } from "../src/program.ts";
@@ -31,6 +30,7 @@ import { FALSE, make } from "./helpers/values.ts";
 import { bindRule, judgeWithSource, judgmentSiteItems, judgmentTestItems } from "./helpers/value-runners.ts";
 import { correctionJudgment } from "./helpers/correct.ts";
 import { runCall, runCorrection } from "./helpers/program-run.ts";
+import { siteOf } from "./helpers/calculations.ts";
 
 const ranOf = (o: AccordRun): ProgramRun => {
   const p = accordRun(o);
@@ -154,8 +154,8 @@ describe("control 2: the other arm of test 1 (§34)", () => {
     const sortD = [...decisionRows].sort((x, y) => Buffer.compare(Buffer.from(x[2]), Buffer.from(y[2])) || Number(x[3]) - Number(y[3]) ||
       Buffer.compare(unhex(x[0]), unhex(y[0])) || Buffer.compare(unhex(x[1]), unhex(y[1])));
     assert.deepEqual(outputs, [survivorsHex([f!]), causesHex([...empties, causeRows[2]!, causeRows[3]!]), decisionsHex(sortD)]);
-    const k = calculationCorrection(calc, 0);
-    assert.deepEqual([k.reached, k.visits, k.pairs], [4, 4, 5]);
+    const k = calc.corrections[0]!;
+    assert.deepEqual([k.vertices.length, k.visits, k.pairs.length], [4, 4, 5]);
     const ev = arrayItems(x.evaluation);
     assert.deepEqual([arrayItems(ev[6]!).length, arrayItems(ev[7]!).length], [24, 48]);
     const atD = [L0, R0].flatMap((h) => ["quotes", "uses"].map((role) => qIn(h, role, d!)));
@@ -163,7 +163,7 @@ describe("control 2: the other arm of test 1 (§34)", () => {
     assert.equal(x.evaluation, evaluationOf(expectedSpec({ invocation: sha(x.invocation), revisions: [["L", "01"], ["R", "01"]], uses })));
     assert.equal(verifyAccord(claimOfItems(x), { program: OTHER_ARM }).r.ok, true);
     // Judging d → c still read pointers(d) in both stores.
-    const pr = calculationPair(calc, 0, calculationDecision(calc, 0, sortD.findIndex((r) => r[0] === d)));
+    const pr = calc.corrections[0]!.pairs[calc.corrections[0]!.decisions[sortD.findIndex((r) => r[0] === d)]!]!;
     assert.deepEqual(pairLetters(pr.pair), ["d", "c"]);
     assert.notEqual(pr.sourceRead, null);
   });
@@ -204,7 +204,7 @@ describe("control 4: an unused earlier value parameter is a hole of the sparse c
     const m = reasonsModel();
     const calc = calculated(x.basis, graphOf(holed, []));
     // The rule declares A, K and role in name order; the calculation binds K and role alone.
-    const k = calculationCorrection(calc, 0);
+    const k = calc.corrections[0]!;
     assert.deepEqual(inspectRule(k.rule).parameters, ["A", "K", "role"]);
     assert.deepEqual(k.parameters.map(([name]) => name), ["K", "role"]);
     const a = checkSide(runRuleSide(p.r.outcome.run), m);
@@ -261,10 +261,10 @@ describe("control 5: one child called with different grants", () => {
       assert.throws(() => cb2.site(0, 0, "predicate", [0, 6]), RangeError, "two has six grants");
       assert.equal(cb1.site(0, 0, "predicate", [0, 5]), null, "grant 5 of one names b: outside a's group");
     }
-    const c0 = calculationCorrection(calc, 0);
-    const c1 = calculationCorrection(calc, 1);
+    const c0 = calc.corrections[0]!;
+    const c1 = calc.corrections[1]!;
     assert.notEqual(c0.instance, c1.instance);
-    const t = calculationTestItems(calc, 1, 3, 0);
+    const t = calc.corrections[1]!.pairs[3]!.testItems(0);
     assert.deepEqual([t.correction, t.pair, t.instance, t.instruction], [1, 3, c1.instance, 0]);
   });
 });
@@ -285,18 +285,18 @@ describe("control 6: an empty source union in the claimed Basis", () => {
     const graph = graphOf(REASONS, []);
     assert.equal(stage(basis, graph), "pass");
     const calc = calculated(basis, graph);
-    const pr = calculationPair(calc, 0, 0);
+    const pr = calc.corrections[0]!.pairs[0]!;
     assert.deepEqual([pairLetters(pr.pair), pr.disposition], [["b", "f"], "dispute"]);
-    const site = calculationCorrelate(calc, 0, 0, 0, 0)!;
-    assert.deepEqual([site.sources, site.size], [0, 7]);
-    assert.throws(() => calculationSiteItems(calc, 0, 0, 0, 0, "E", [0]), RangeError);
-    assert.throws(() => calculationSiteItems(calc, 0, 0, 1, 1, "predicate", [0]), RangeError);
-    for (let g = 0; g < 7; g += 1) assert.equal(calculationSiteItems(calc, 0, 0, 0, 0, "F", [g])!.site(0).elements, 1);
-    const xp = calculationSiteItems(calc, 0, 0, 1, 2, "predicate", [1])!;
+    const site = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "correlate");
+    assert.deepEqual([site.sourceRows.length, site.operandRows.length], [0, 7]);
+    assert.throws(() => calc.corrections[0]!.pairs[0]!.siteItems(0, 0, "E", [0]), RangeError);
+    assert.throws(() => calc.corrections[0]!.pairs[0]!.siteItems(1, 1, "predicate", [0]), RangeError);
+    for (let g = 0; g < 7; g += 1) assert.equal(calc.corrections[0]!.pairs[0]!.siteItems(0, 0, "F", [g])!.site(0).elements, 1);
+    const xp = calc.corrections[0]!.pairs[0]!.siteItems(1, 2, "predicate", [1])!;
     // Grant 1 is (b, {J}, f): targetOK holds, signerOK fails under K.
     assert.deepEqual(xp.elements(0), [1, 0]);
     // The member b → f (quotes) still opens.
-    assert.deepEqual(calculationSiteItems(calc, 0, 0, 1, 0, "predicate", [0])!.elements(0), [0, 1]);
+    assert.deepEqual(calc.corrections[0]!.pairs[0]!.siteItems(1, 0, "predicate", [0])!.elements(0), [0, 1]);
   });
 });
 
@@ -317,7 +317,7 @@ describe("control 7: X reads its own operand appearance", () => {
     const calc = calculated(x.basis, graphOf(program, []));
     const full = reasonsModel();
     const some = reasonsModel({ grants: SOME });
-    const k = calculationCorrection(calc, 0);
+    const k = calc.corrections[0]!;
     assert.deepEqual(k.operands.slice(2), [{ kind: "parameter", parameter: 2 }, { kind: "parameter", parameter: 5 }]);
     for (const side of [runRuleSide(p.r.outcome.run), calculationRuleSide(calc)]) {
       inModelOrder(side, full).forEach((pair, e) => {

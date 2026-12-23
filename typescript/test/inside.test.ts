@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
-import { calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationInstruction, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationUses } from "../src/replay.ts";
 
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { linkPosition } from "../src/replay.ts";
@@ -27,6 +26,7 @@ import { pairHex, payloadOf, refRows } from "./echoes-paths.ts";
 import { retain } from "./retain-fixture.ts";
 import { sharedDiscoveryContributors, sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed, sharedPartsIncoming, sharedPartsPointers, sharedPartsTarget, sharedUseCount, sharedUses } from "./helpers/shared.ts";
 import { runDiscovery, runShared, runStepKind } from "./helpers/program-run.ts";
+import { discoveryOf, partsUseOf } from "./helpers/calculations.ts";
 
 const EXAMPLE = {
   answer: [167, "b1e1d581721db49d15726feb8470c56a67e36d09ae88a7e31d211531a7d0713e"],
@@ -244,7 +244,7 @@ describe("§50: the example, the level table and the 80 runs", () => {
       for (const index of ["pointers", "incoming"] as const) {
         const expected = m.misses.filter((i) => m.demands[i]!.index === index);
         assert.deepEqual(sharedDiscoveryMisses(runShared(r.run), 0, index), expected, label);
-        assert.deepEqual(calculationDiscoveryMisses(calc, 0, index), expected, label);
+        assert.deepEqual(calc.discoveries[0]!.missesByIndex[index], expected, label);
       }
       assert.equal(verifyInside(claimOfItems(r.items), o).r.ok, true, label);
       const d = runDiscovery(r.run, 0, 0);
@@ -323,14 +323,14 @@ describe("§50: from g back to R and to L's inference, on execution and after tr
       }
       // After transport, the same hops by uses.
       const calc = calculated(r.items.basis, GRAPH);
-      const c = calculationDiscovery(calc, 0);
-      assert.deepEqual([c.mode, c.demands, c.visits, c.targets, c.rows, c.contributions], ["whole-and-parts", 26, 4, 9, 3, 3]);
-      assert.deepEqual(calculationDiscoveryContributors(calc, 0, 0), [{ use: swap(13), row: 0 }]);
-      const cu = calculationPartsUse(calc, swap(13));
+      const c = discoveryOf(calc.discoveries[0], "whole-and-parts");
+      assert.deepEqual([c.mode, c.demands, c.visits.length, c.targetCount, c.rows.length, c.contributions], ["whole-and-parts", 26, 4, 9, 3, 3]);
+      assert.deepEqual(calc.discoveries[0]!.rows[0]!.contributors, [{ use: swap(13), row: 0 }]);
+      const cu = partsUseOf(calc.uses[swap(13)]);
       assert.deepEqual([cu.index, cu.visit, cu.target, cu.position, cu.role, cu.member], ["incoming", 1, 2, 1n, 0, R]);
-      assert.deepEqual(calculationPartsIncoming(calc, 0, 1, 2, 0, R), cu);
-      assert.deepEqual(calculationPartsTarget(calc, 0, 1, 2).contributors, [{ use: swap(6), row: 0 }]);
-      assert.deepEqual(calculationPartsPointers(calc, 0, 1, L).rows, 2);
+      assert.deepEqual(partsUseOf(calc.uses[discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!.targets[2]!.first + (0) * calc.discoveries[0]!.components.length + (R)]), cu);
+      assert.deepEqual(discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!.targets[2]!.contributors, [{ use: swap(6), row: 0 }]);
+      assert.deepEqual(partsUseOf(calc.uses[discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!.first + (L)]).rows, 2);
       assert.equal(cu.entry, linkPosition(r.p.r.links!, dm.entry), "the same canonical table position on both paths");
     });
   }
@@ -340,9 +340,9 @@ describe("§50: from g back to R and to L's inference, on execution and after tr
     const m = insideModel(["f"], ["uses"]);
     const calc = calculated(r.items.basis, GRAPH);
     const item = basisItem(r.items.basis);
-    assert.equal(calculationUses(calc), 26);
+    assert.equal(calc.uses.length, 26);
     for (let u = 0; u < 26; u += 1) {
-      const x = calculationPartsUse(calc, u);
+      const x = partsUseOf(calc.uses[u]);
       const dm = m.demands[u]!;
       assert.deepEqual([x.index, x.visit, x.target, x.role, x.member, x.entry, x.rows],
         [dm.index, dm.visit, dm.targetIndex, dm.roleIndex, dm.slot, m.entryOf[u], dm.rows.length], `use ${u}`);
@@ -352,7 +352,7 @@ describe("§50: from g back to R and to L's inference, on execution and after tr
       const resp = dm.index === "pointers" ? pointersResp(W, HOLD[dm.comp], dm.at) : incomingResp(W, HOLD[dm.comp], dm.role!, dm.target!);
       assert.equal(hex(q.response.commitment), sha(resp));
     }
-    assert.deepEqual(calculationDiscoveryMisses(calc, 0), m.misses);
+    assert.deepEqual(calc.discoveries[0]!.misses, m.misses);
     assert.equal(evaluationAuthentications(replayRecordEvaluation(r.p.r.record!)), 52);
   });
 
@@ -497,7 +497,7 @@ describe("§50: Copy and the absent seed body", () => {
       const x = report(o).items;
       assert.equal(verifyInside(claimOfItems(x), o).r.ok, true, "its own premises, independently");
       const calc = calculated(x.basis, GRAPH);
-      assert.equal(pairHex(calculationDiscovery(calc, 0).value), pairHex(calculationDiscovery(calculated(X.basis, GRAPH), 0).value));
+      assert.equal(pairHex(calc.discoveries[0]!.value), pairHex(calculated(X.basis, GRAPH).discoveries[0]!.value));
       const claim = { evaluation: X.evaluation, basis: x.basis, invocation: X.invocation, replay: handReplay(X.evaluation, x.basis) };
       assert.equal(sha(claim.replay) === sha(X.replay), false, "a recomputed Replay at a new address");
       checkBasisDifference(X, x.basis);
@@ -615,10 +615,10 @@ describe("§50: change one premise", () => {
     assert.notEqual(basis, X.basis);
     assert.equal(stage(basis, GRAPH), "pass");
     const calc = calculated(basis, GRAPH);
-    const project = calculationInstruction(calc, 0, 1);
+    const project = calc.instances[0]!.instructions[1]!;
     assert.ok(project.executed && "value" in project);
     assert.equal(pairHex(project.value), pairHex(runResults(report().run)[0]!.value), "the same citing Refs");
-    assert.equal(calculationPartsTarget(calc, 0, 1, 2).position, big, "exact, above binary64's exact range");
+    assert.equal(discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!.targets[2]!.position, big, "exact, above binary64's exact range");
     checkBasisDifference(X, basis);
     // Rounding the new position down by one only in the exposing row: the generated key is absent.
     assert.equal(stage(basisFrom(build(big - 1n), citingPayload(m), citations), GRAPH), "fail");

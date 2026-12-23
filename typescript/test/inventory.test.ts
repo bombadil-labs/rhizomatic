@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest } from "../src/replay.ts";
-import { calculationContributors, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbeUse, calculationQuestion, calculationRead, calculationUse, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 import { runCalls, traceRoot } from "../src/program.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "./helpers/strict.ts";
@@ -36,6 +36,7 @@ import { enc, graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, type Retained } from "./retain-fixture.ts";
 import { sharedEntry, sharedUses } from "./helpers/shared.ts";
 import { runInstanceInstruction, runProbe, runShared } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const LEVELS = ["answer", "candidates", "basis", "replay"] as const;
 type Level = (typeof LEVELS)[number];
@@ -347,38 +348,38 @@ function followRun(p: Retained, links: BasisLinks, run: ProgramRun, which: Set2)
 
 function followCalculation(calc: BasisCalculation, basis: string, which: Set2) {
   const m = MODEL[which];
-  const probe = calculationProbe(calc, 0);
+  const probe = calc.probes[0]!;
   // The recipient's own delivered bodies support each row: a Basis carries none.
   const stores = storesAt("04", unavailableAt("04"), which === "new" ? vary : undefined);
   const delivered = transport([stores.L, stores.R], ["L", "R"], claimAt(which).evaluation);
-  const reports = calculationInstruction(calc, 0, 0);
+  const reports = calc.instances[0]!.instructions[0]!;
   assert.ok(reports.executed && reports.operation === "probe");
   rowsOf(enc(reports.value)).forEach((got, u) => {
-    const l = calculationProbeReport(calc, 0, u);
-    const x = calculationProbeUse(calc, l.use);
+    const l = calc.probes[0]!.reports[u]!;
+    const x = useOf(calc.uses[l.use], "probe");
     const c = COMPS[x.component]!;
     assert.deepEqual([l.use - probe.first, x.probe, x.key, x.report, x.form], [u, 0, 0, u, "rows"]);
     assert.equal(got, reportRow(c, textOf(which, c)));
-    const q = calculationQuestion(calc, x.entry);
+    const q = calc.entries[x.entry]!.question;
     assert.deepEqual([x.entry, q.name, hex(q.source), hex(q.boundary), q.index, q.at], [u, c, HOLD[c].source, "01", "all", null]);
     const listed = basisRequest(basisItem(basis), x.entry);
     assert.deepEqual([listed.name, listed.qualification], [c, which === "new" && c === "R" ? 0 : 1]);
     assert.ok(listed.response.form === "rows");
     assert.equal(hex(listed.response.commitment), sha(allResp(HOLD[c])));
   });
-  const refs = calculationInstruction(calc, 0, 2);
+  const refs = calc.instances[0]!.instructions[2]!;
   assert.ok(refs.executed && refs.operation === "project");
   const pl = refs.run.links();
   assert.ok(pl.kind === "project");
-  const read = calculationRead(calc, 0);
+  const read = calc.reads[0]!;
   const headers = rowsOf(enc(read.value));
   rowsOf(enc(refs.value)).forEach((got, row) => {
     const t = m.catalog[row]!.t;
     assert.equal(got, ar(bs(W.ref[t]!)));
     const [producer] = pl.contributors[row]!;
     assert.equal(headers[producer!], ar(ALL_KEY, headerHex(t)));
-    for (const c of calculationContributors(calc, 0, producer!)) {
-      const use = calculationUse(calc, c.use);
+    for (const c of calc.reads[0]!.rows[producer!]!.contributors) {
+      const use = useOf(calc.uses[c.use], "read");
       const comp = COMPS[use.component]!;
       assert.deepEqual([[c.use - read.first, c.row]], m.headers[producer!]!.copies);
       const listed = basisRequest(basisItem(basis), use.entry);

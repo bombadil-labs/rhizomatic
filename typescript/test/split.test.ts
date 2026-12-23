@@ -11,7 +11,6 @@ import { type ProgramRun } from "../src/program.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { sharedEntryFields } from "./helpers/shared.ts";
 import { contributorsAt, inspectStrict } from "./helpers/strict.ts";
-import { calculationContributors, calculationProbe, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
@@ -27,6 +26,7 @@ import {
 } from "./ready-fixture.ts";
 import { sharedEntry, sharedUse, sharedUseCount, sharedUses } from "./helpers/shared.ts";
 import { runInstanceInstruction, runProbe, runShared, runStepKind } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const EXAMPLE = {
   answer: [721, "7bb6fa18d5ddab369d820cd62a4bb1e1539234b55162a0f2d7b411bf2be59ba2"],
@@ -161,19 +161,19 @@ describe("§53: from local's finding and wide's exclusion back to the stores", (
   test("on a calculation: the same ten uses and table positions; local row 2 from left's read use 1; the forms behind both probes", () => {
     const r = report();
     const calc = calculated(r.items.basis, GRAPH);
-    assert.equal(calculationUses(calc), 10);
+    assert.equal(calc.uses.length, 10);
     const tables: number[] = [];
-    for (let u = 0; u < 10; u += 1) tables.push(calculationUseKind(calc, u) === "probe" ? calculationProbeUse(calc, u).entry : calculationUse(calc, u).entry);
+    for (let u = 0; u < 10; u += 1) tables.push(calc.uses[u]!.kind === "probe" ? calc.uses[u]!.entry : calc.uses[u]!.entry);
     assert.deepEqual(tables, USES);
-    assert.equal(calculationReads(calc), 2);
-    const left = calculationRead(calc, 1);
-    assert.equal(left.rows, 3);
-    const [c] = calculationContributors(calc, 1, 2);
+    assert.equal(calc.reads.length, 2);
+    const left = calc.reads[1]!;
+    assert.equal(left.rows.length, 3);
+    const [c] = calc.reads[1]!.rows[2]!.contributors;
     assert.deepEqual([c!.use - left.first, c!.row], [1, 0]);
-    assert.equal(calculationUse(calc, c!.use).entry, 1);
+    assert.equal(calc.uses[c!.use]!.entry, 1);
     // Both probes see entry 1 as a pair: the form gives complete, never the rows.
-    assert.deepEqual([calculationProbeUse(calc, 2).form, calculationProbeUse(calc, 7).form], ["rows", "rows"]);
-    assert.equal(calculationProbe(calc, 1).reports, 2);
+    assert.deepEqual([useOf(calc.uses[2], "probe").form, useOf(calc.uses[7], "probe").form], ["rows", "rows"]);
+    assert.equal(calc.probes[1]!.reports.length, 2);
   });
 });
 

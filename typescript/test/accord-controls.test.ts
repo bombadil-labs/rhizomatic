@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationCorrection, calculationCorrections, calculationCorrelate, calculationCorrelateRow, calculationExists, calculationPair, calculationSite, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationUse } from "../src/replay.ts";
 
 import { checkProgram, programInstruction, runResults, type ProgramGraph, type ProgramRun, type Restriction } from "../src/program.ts";
 
@@ -26,6 +25,7 @@ import { enc } from "./helpers/values.ts";
 import { judgmentCorrelate, judgmentExists, judgmentSite, judgmentSiteKind } from "./helpers/value-runners.ts";
 import { correctionJudgment, inspectCorrection } from "./helpers/correct.ts";
 import { runCall, runCorrection, runCorrelateOperand, runExistsOperand, runInstance, runInstruction, runProgramContext, runSlot, type RunProgramResult } from "./helpers/program-run.ts";
+import { siteOf, useOf } from "./helpers/calculations.ts";
 
 const standaloneOf = (pairHex: string) => enc(valueOf(pairHex));
 const P_ROWS_T = ar("0d", rec(["key", REF_KEY_T], ["value", POINTER_T]));
@@ -140,43 +140,43 @@ describe("private control 1 and 2: two calls with different grants, a restricted
 
   test("Replay and the calculated Basis trace both judge instances, the restricted slot and the reused source entries", () => {
     const { calc } = offline(TWICE, [ECHO, JUDGE], TWICE_ARGS, SELECT, RESTRICT);
-    assert.equal(calculationCorrections(calc), 3);
-    const [own, one, two] = [0, 1, 2].map((k) => calculationCorrection(calc, k));
+    assert.equal(calc.corrections.length, 3);
+    const [own, one, two] = [0, 1, 2].map((k) => calc.corrections[k]!);
     assert.deepEqual([own!.instance, own!.instruction, one!.instruction, two!.instruction], [0, 2, 0, 0]);
     assert.notEqual(one!.instance, two!.instance);
     assert.deepEqual(own!.operands.slice(2), [
       { kind: "instruction", instruction: 1, label: "right", port: 1 }, { kind: "instruction", instruction: 1, label: "left", port: 0 },
     ]);
     assert.deepEqual([one!.operands[2], two!.operands[2]], [{ kind: "parameter", parameter: 2 }, { kind: "parameter", parameter: 2 }]);
-    assert.deepEqual([two!.components.S, two!.pairs], [[1], 2]);
+    assert.deepEqual([two!.components.S, two!.pairs.length], [[1], 2]);
     const m = model({ role: "uses" });
     m.pairs.forEach((p, e) => {
-      for (const k of [0, 1]) assert.deepEqual(calculationCorrelate(calc, k, e, 0, 0)!.combinations, p.combinations, `correction ${k} pair ${e}`);
-      assert.deepEqual(calculationCorrelate(calc, 0, e, 1, 0)!.combinations, p.combinations, "own's test 1 after a winner");
+      for (const k of [0, 1]) assert.deepEqual(siteOf(calc.corrections[k]!.pairs[e]!.sites[0]![0], "correlate").combinations, p.combinations, `correction ${k} pair ${e}`);
+      assert.deepEqual(siteOf(calc.corrections[0]!.pairs[e]!.sites[1]![0], "correlate").combinations, p.combinations, "own's test 1 after a winner");
     });
     // two: the a → f site reads R's pointers(a) alone; each hit has one copy, at slot position 0 of v, table column 1.
     // In R alone, incoming quotes at f encounters b before a.
     for (let e = 0; e < 2; e += 1) {
-      const site = calculationCorrelate(calc, 2, e, 0, 0)!;
+      const site = siteOf(calc.corrections[2]!.pairs[e]!.sites[0]![0], "correlate");
       assert.equal(enc(site.rows), standaloneOf(SOME));
       assert.deepEqual(site.combinations, e === 0 ? [] : [[0, 3], [1, 3]]);
       for (const [i] of site.combinations) {
-        const copies = calculationSourceRow(calc, 2, site.read, i).contributors;
+        const copies = calc.corrections[2]!.sourceReads[site.read]!.rows[i]!.contributors;
         assert.equal(copies.length, 1);
-        const use = calculationSourceUse(calc, copies[0]!.use);
+        const use = useOf(calc.uses[copies[0]!.use], "source");
         assert.deepEqual([use.member, use.component], [0, 1]);
       }
     }
     // The ordinary read of pointers(a) came first: its two uses are 0 and 1. Every later source use of
     // pointers(a) answers from the same table entries at a nonzero global use number.
-    const headEntries = [0, 1].map((u) => calculationUse(calc, u).entry);
+    const headEntries = [0, 1].map((u) => calc.uses[u]!.entry);
     for (const k of [0, 1, 2]) {
-      const reads = calculationCorrection(calc, k).sourceReads;
-      for (let r = 0; r < reads; r += 1) {
-        const read = calculationSourceRead(calc, k, r);
+      const reads = calc.corrections[k]!.sourceReads;
+      for (let r = 0; r < reads.length; r += 1) {
+        const read = reads[r]!;
         if (hex(read.ref) !== a) continue;
         assert.ok(read.first > 1, "a later contributor has a nonzero offset");
-        for (let w = 0; w < read.width; w += 1) assert.ok(headEntries.includes(calculationSourceUse(calc, read.first + w).entry));
+        for (let w = 0; w < read.width; w += 1) assert.ok(headEntries.includes(calc.uses[read.first + w]!.entry));
       }
     }
   });
@@ -195,9 +195,9 @@ describe("private control 3: an ignored pair keeps its judgment and hits", () =>
     assert.deepEqual(judgmentCorrelate(j, 0, 0)!.combinations, [[0, 6]]);
     assert.deepEqual(judgmentSite(j, 0, 0), { matched: true, witnesses: [0] });
     const { calc } = offline(h, [], args, ["keep", "decisions"]);
-    const p = calculationPair(calc, 0, 0);
+    const p = calc.corrections[0]!.pairs[0]!;
     assert.deepEqual([p.disposition, p.effective, p.admitted], ["ignore", false, false]);
-    assert.deepEqual(calculationCorrelate(calc, 0, 0, 0, 0)!.combinations, [[0, 6]]);
+    assert.deepEqual(siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "correlate").combinations, [[0, 6]]);
   });
 });
 
@@ -235,13 +235,13 @@ describe("private control 4: four forms in one test and a repeated operand", () 
     assert.equal(runExistsOperand(run, 0, 0, 0, 2)!.operand, 2);
     assert.equal(runCorrelateOperand(run, 0, 0, 0, 2), null);
     const { calc } = offline(h, [], ARGS5(), ["keep"]);
-    const k = calculationCorrection(calc, 0);
+    const k = calc.corrections[0]!;
     assert.equal(k.operands.length, 5);
-    assert.deepEqual(calculationSite(calc, 0, 0, 0, 1).hits, [0, 1, 2, 3]);
-    assert.deepEqual(calculationExists(calc, 0, 0, 0, 2)!.hits, [2, 3, 4]);
-    assert.deepEqual(calculationCorrelate(calc, 0, 0, 0, 3)!.pointers, [0, 1]);
-    assert.equal(calculationCorrelate(calc, 0, 0, 0, 2), null);
-    assert.equal(calculationExists(calc, 0, 0, 0, 3), null);
+    assert.deepEqual(calc.corrections[0]!.pairs[0]!.sites[0]![1]!.hits, [0, 1, 2, 3]);
+    assert.deepEqual(siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![2], "exists").hits, [2, 3, 4]);
+    assert.deepEqual(siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![3], "correlate").hits, [0, 1]);
+    assert.notEqual(calc.corrections[0]!.pairs[0]!.sites[0]![2]!.kind, "correlate");
+    assert.notEqual(calc.corrections[0]!.pairs[0]!.sites[0]![3]!.kind, "exists");
   });
 });
 
@@ -325,12 +325,12 @@ describe("demand: hidden reads, sparse parameters, idle instructions and empty i
     const calc = calculated(basis, graphOf(accord(), []));
     void calc;
     for (let e = 0; e < 5; e += 1) {
-      const site = calculationCorrelate(calc, 0, e, 0, 0)!;
-      assert.deepEqual([site.sources, site.size, site.combinations], [0, 7, []]);
+      const site = siteOf(calc.corrections[0]!.pairs[e]!.sites[0]![0], "correlate");
+      assert.deepEqual([site.sourceRows.length, site.operandRows.length, site.combinations], [0, 7, []]);
     }
     // F gives Some(target) in grant order, including keys no pointer ever requested.
     G_ROWS.forEach(([, , target], j) => {
-      const { key } = calculationCorrelateRow(calc, 0, 0, 0, 0, j);
+      const { key } = siteOf(calc.corrections[0]!.pairs[0]!.sites[0]![0], "correlate").operandRows[j]!;
       assert.equal(enc(key), standaloneOf(ar(ar("0b", "06"), ar(bs(target)))));
     });
   });

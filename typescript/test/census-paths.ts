@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { demandAt } from "./helpers/strict.ts";
 import { inspectReports, reportAt } from "./helpers/probe.ts";
-import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
+import { linkEntry, linkPosition, type BasisCalculation, type BasisLinks } from "../src/replay.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 import { sharedEntryFields } from "./helpers/shared.ts";
 import { contributorsAt, inspectStrict, strictDemand } from "./helpers/strict.ts";
-import { calculationContributors, calculationEntryUses, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbeUse, calculationRead, calculationUse, calculationUseKind, calculationUses, type BasisCalculation } from "../src/replay.ts";
 import { sharedDemands, sharedEntry, sharedUse, sharedUseCount, sharedUses } from "./helpers/shared.ts";
 import { runInstanceInstruction, runProbe, runShared, runStepKind } from "./helpers/program-run.ts";
 
@@ -72,42 +71,43 @@ export function runCensusPositions(run: ProgramRun, links: BasisLinks, instance 
 
 /** The same stream from a calculation of the received Basis: probe p, read r and the project at refs. */
 export function calcCensusPositions(calc: BasisCalculation, p = 0, r = 0, instance = 0, k: CensusOrdinals = ORIGINAL): number[] {
-  const probe = calculationProbe(calc, p);
-  const out = [probe.reports];
-  for (let u = 0; u < probe.reports; u += 1) {
-    const l = calculationProbeReport(calc, p, u);
+  const probe = calc.probes[p]!;
+  const out = [probe.reports.length];
+  for (let u = 0; u < probe.reports.length; u += 1) {
+    const l = probe.reports[u]!;
     out.push(l.use - probe.first);
-    const pu = calculationProbeUse(calc, l.use);
+    const pu = calc.uses[l.use]!;
+    assert.ok(pu.kind === "probe");
     assert.equal(pu.report, u);
-    assert.ok(calculationEntryUses(calc, pu.entry).includes(l.use));
+    assert.ok(calc.entries[pu.entry]!.uses.includes(l.use));
   }
-  const fetch = calculationInstruction(calc, instance, k.fetch);
-  const strict = fetch.executed ? calculationRead(calc, r) : null;
+  const fetch = calc.instances[instance]!.instructions[k.fetch]!;
+  const strict = fetch.executed ? calc.reads[r]! : null;
   const span = [[probe.first, probe.first + probe.uses], ...(strict === null ? [] : [[strict.first, strict.first + strict.uses]])];
-  for (let u = 0; u < calculationUses(calc); u += 1) {
+  for (let u = 0; u < calc.uses.length; u += 1) {
     if (!span.some(([a, b]) => u >= a! && u < b!)) continue;
-    const kind = calculationUseKind(calc, u);
-    const entry = kind === "probe" ? calculationProbeUse(calc, u).entry : calculationUse(calc, u).entry;
-    assert.ok(calculationEntryUses(calc, entry).includes(u));
+    const entry = calc.uses[u]!.entry;
+    assert.ok(calc.entries[entry]!.uses.includes(u));
     out.push(entry);
   }
-  const refs = calculationInstruction(calc, instance, k.refs);
+  const refs = calc.instances[instance]!.instructions[k.refs]!;
   if (!refs.executed) {
     out.push(0);
     return out;
   }
-  assert.ok(refs.operation === "project" && strict !== null);
+  if (refs.operation !== "project" || strict === null) assert.fail("expected project and strict read");
+  const read = strict;
   const pl = refs.run.links();
-  assert.ok(pl.kind === "project");
+  if (pl.kind !== "project") assert.fail("expected project links");
   out.push(pl.contributors.length);
   for (const group of pl.contributors) {
     assert.equal(group.length, 1);
     const producer = group[0]!;
-    const cs = calculationContributors(calc, r, producer);
+    const cs = read.rows[producer]!.contributors;
     out.push(producer, cs.length);
     for (const c of cs) {
-      assert.equal(calculationUseKind(calc, c.use), "read");
-      out.push(c.use - strict.first, c.row);
+      assert.equal(calc.uses[c.use]!.kind, "read");
+      out.push(c.use - read.first, c.row);
     }
   }
   return out;

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeAssertion } from "../src/assertion.ts";
 import { basisRequest } from "../src/replay.ts";
-import { calculationContributors, calculationEntryUses, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbes, calculationProbeUse, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "./helpers/strict.ts";
 import { inspectReports, reportAt } from "./helpers/probe.ts";
@@ -29,6 +28,7 @@ import {
 import { rowsOf } from "./helpers/claims.ts";
 import { sharedEntry, sharedUseCount, sharedUses } from "./helpers/shared.ts";
 import { runInstruction, runProbe, runShared, runStepKind } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const BOTH = ["Reports", "Full"] as const;
 const GRAPH = graphOf(ATTRIBUTION, []);
@@ -141,10 +141,10 @@ function checkDelivery(
   assert.equal(hex(body), hex(BODY[want.name]));
   if (header) {
     // Reader's join 4: find this Header's Ref among the actual proof keys, even on a miss.
-    const proofsRead = calculationRead(calc, 3);
+    const proofsRead = calc.reads[3]!;
     const key = rowsOf(enc(proofsRead.keys)).indexOf(refKey(ref));
     assert.ok(key >= 0);
-    const range = calculationRange(calc, 3, key);
+    const range = calc.reads[3]!.ranges[key]!;
     const matches = rowsOf(enc(proofsRead.value)).slice(range.start, range.end);
     assert.equal(matches.length, want.name === "O1" ? 1 : 0);
     if (matches.length) assert.equal(arrayItems(matches[0]!)[0], refKey(ref));
@@ -176,7 +176,7 @@ describe("§57 followed on a calculation after transport", () => {
       const x = itemsBy(o);
       const basis = basisItem(x.basis);
       const calc = calculated(x.basis, GRAPH);
-      assert.deepEqual([calculationProbes(calc), calculationReads(calc), calculationUses(calc)], [8, full ? 8 : 0, full ? 24 : 12]);
+      assert.deepEqual([calc.probes.length, calc.reads.length, calc.uses.length], [8, full ? 8 : 0, full ? 24 : 12]);
       const evaluation = evaluationItem(x.evaluation);
       assert.equal(evaluationRequests(evaluation), 12);
       const received = transport([storeAt(o.at)], ["S"], x.evaluation);
@@ -199,10 +199,10 @@ describe("§57 followed on a calculation after transport", () => {
       };
       es.forEach((e) => {
         const t = at[e.use]!;
-        assert.deepEqual(calculationEntryUses(calc, t), full ? [e.use, e.use + 12] : [e.use]);
+        assert.deepEqual(calc.entries[t]!.uses, full ? [e.use, e.use + 12] : [e.use]);
         // Both response forms: the rows for a strict entry, the digest for a commitment.
         const r = basisRequest(basis, t);
-        const q = calculationQuestion(calc, t);
+        const q = calc.entries[t]!.question;
         assert.deepEqual([r.name, r.index, hex(encodeValuePair(r.key).bytes), q.component, q.name, q.index, q.at, q.qualification], ["S", e.index, e.keyPair, 0, "S", e.index, o.at, 2]);
         assert.deepEqual([hex(encodeValuePair(q.key).bytes), hex(q.source), hex(q.boundary), q.cutoffs, q.profile],
           [e.keyPair, "53", "50", [], "preview.1"]);
@@ -221,30 +221,30 @@ describe("§57 followed on a calculation after transport", () => {
       });
       PASS.forEach((pass, j) => {
         const mine = es.filter((e) => e.pass === j);
-        const i1 = calculationInstruction(calc, 0, j);
+        const i1 = calc.instances[0]!.instructions[j]!;
         assert.ok(i1.executed && i1.operation === "probe" && i1.probe === j);
-        const pr = calculationProbe(calc, j);
-        assert.deepEqual([pr.index, pr.instruction, pr.first, pr.uses, pr.reports, enc(pr.value)], [pass.index, j, mine[0]!.use, mine.length, mine.length, outputHex(P_OUTS[j]!, es)]);
+        const pr = calc.probes[j]!;
+        assert.deepEqual([pr.index, pr.instruction, pr.first, pr.uses, pr.reports.length, enc(pr.value)], [pass.index, j, mine[0]!.use, mine.length, mine.length, outputHex(P_OUTS[j]!, es)]);
         rowsOf(enc(pr.value)).forEach((got, u) => {
-          const l = calculationProbeReport(calc, j, u);
+          const l = calc.probes[j]!.reports[u]!;
           const e = mine[l.key]!;
           assert.deepEqual([l.use, l.member, got], [e.use, 0, reportRow(e)]);
-          assert.equal(calculationUseKind(calc, l.use), "probe");
-          assert.deepEqual(calculationProbeUse(calc, l.use), { probe: j, key: u, member: 0, component: 0, entry: at[e.use], form: full ? "rows" : "commitment", report: u });
+          assert.equal(calc.uses[l.use]!.kind, "probe");
+          assert.deepEqual(useOf(calc.uses[l.use], "probe"), { kind: "probe", probe: j, key: u, member: 0, component: 0, entry: at[e.use], form: full ? "rows" : "commitment", report: u });
         });
-        const i2 = calculationInstruction(calc, 0, 8 + j);
+        const i2 = calc.instances[0]!.instructions[8 + j]!;
         assert.equal(i2.executed, full);
         if (!i2.executed) return;
         assert.ok(i2.operation === "read" && i2.read === j);
-        const rd = calculationRead(calc, j);
+        const rd = calc.reads[j]!;
         assert.deepEqual([rd.index, rd.instruction, rd.first, rd.uses, enc(rd.value)], [pass.index, 8 + j, 12 + mine[0]!.use, mine.length, outputHex(R_OUTS[j]!, es)]);
         const rows = rowsOf(enc(rd.value));
         let start = 0;
         mine.forEach((e, i) => {
-          assert.deepEqual(calculationRange(calc, j, i), { start, end: start + e.rows.length });
-          assert.equal(calculationUseKind(calc, 12 + e.use), "read");
-          const use = calculationUse(calc, 12 + e.use);
-          assert.deepEqual(use, { read: j, key: i, member: 0, component: 0, entry: at[e.use], rows: e.rows.length });
+          assert.deepEqual(calc.reads[j]!.ranges[i]!, { start, end: start + e.rows.length });
+          assert.equal(calc.uses[12 + e.use]!.kind, "read");
+          const use = useOf(calc.uses[12 + e.use], "read");
+          assert.deepEqual(use, { kind: "read", read: j, key: i, member: 0, component: 0, entry: at[e.use], rows: e.rows.length });
           const { entry } = use;
           const form = basisRequest(basis, entry).response;
           assert.ok(form.form === "rows");
@@ -253,7 +253,7 @@ describe("§57 followed on a calculation after transport", () => {
           assert.ok(delivery.response && hex(delivery.response) === e.response);
           assert.equal(own.length, e.rows.length, "a miss is a present, typed empty response");
           e.rows.forEach((want, l) => {
-            const producers = calculationContributors(calc, j, start + l);
+            const producers = calc.reads[j]!.rows[start + l]!.contributors;
             assert.deepEqual(producers, [{ use: 12 + e.use, row: l }]);
             const row = own[producers[0]!.row]!;
             assert.deepEqual([row, rows[start + l]], [ar(keyRow(e), want.value), ar(keyRow(e), want.value)]);
