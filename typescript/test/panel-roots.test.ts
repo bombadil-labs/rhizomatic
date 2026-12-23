@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationInstruction } from "../src/replay.ts";
 
 import { runResults } from "../src/program.ts";
 import { inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer, inspectValues, ItemInspection, makeValue, type OperationRun, type SummaryRun, type Value } from "../src/value.ts";
@@ -117,7 +116,7 @@ describe("§30: a program match, on execution and on its calculated Basis", () =
     const x = itemsOf(p);
     const calc = calculated(x.basis, graphOf(MATCH_P, []));
     const e = runInstruction(p.r.outcome.run, 0);
-    const c = calculationInstruction(calc, 0, 0);
+    const c = calc.instances[0]!.instructions[0]!;
     assert.ok(e.executed && e.operation !== null && c.executed && c.operation === "match");
     for (const r of [e.operation, c.run]) {
       for (const [i, v] of ["ship", "block", "ship"].entries()) {
@@ -308,7 +307,7 @@ describe("sparse bindings: an absent earlier parameter and a later one read only
     const p = retain({ selection: () => selectionOf(P, []), args, answers: ["kept"], candidates: [], table: () => [] });
     assert.ok(p.r.outcome.ok, refusal(p.r.outcome as never));
     const calc = calculated(itemsOf(p).basis, graphOf(P, []));
-    const c = calculationInstruction(calc, 0, 0);
+    const c = calc.instances[0]!.instructions[0]!;
     assert.ok(c.executed && c.operation === "where");
     assert.deepEqual(c.run.bindings().map(([n]) => n), ["offers", "tag"]);
     const e = runInstruction(p.r.outcome.run, 0);
@@ -354,10 +353,10 @@ describe("a child twice on different inputs", () => {
     });
     assert.deepEqual(firstKeys, [[[0, 0], setHex(["a"])], [[0, 1], setHex(["c", "z"])]], "call 1 after call 0");
     for (const k of [0, 1]) {
-      const c = calculationInstruction(calc, 0, k);
+      const c = calc.instances[0]!.instructions[k]!;
       assert.ok(c.executed && c.operation === "call");
       const e = runInstanceInstruction(run, runChild(run, 0, k), 0);
-      const b = calculationInstruction(calc, c.child, 0);
+      const b = calc.instances[c.child]!.instructions[0]!;
       assert.ok(e.executed && e.operation !== null && b.executed && b.operation === "join");
       for (const [label, r] of [["run", e.operation], ["Basis", b.run]] as const) {
         const got = (k === 0 ? [0, 1] : [0]).map((i) => {

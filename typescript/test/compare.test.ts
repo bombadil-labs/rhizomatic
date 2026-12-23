@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 import { runCandidate, runResults, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 
 import { inspectItems, type OperationRun } from "../src/value.ts";
@@ -67,7 +67,7 @@ const execSites = (r: ProgramRun): Sites => ({
 });
 const calcSites = (calc: BasisCalculation): Sites => ({
   op: (k) => {
-    const c = calculationInstruction(calc, 0, k);
+    const c = calc.instances[0]!.instructions[k]!;
     assert.ok(c.executed && (c.operation === "join" || c.operation === "where" || c.operation === "project"));
     return c.run;
   },

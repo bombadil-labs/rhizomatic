@@ -6,9 +6,6 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { Target } from "../src/assertion.ts";
-import {
-  calculationContributors, calculationProbeReport, calculationRange,
-} from "../src/replay.ts";
 import type { ValueInput } from "../src/value.ts";
 import {
   a, A, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, b, B, B_SPEC, bodyHex, bs, C, C1, C2, clean, COVERAGE,
@@ -490,7 +487,7 @@ describe("coverage §§9–11 through public runBasis", () => {
       assert.equal(calls(log, "pins").map((c) => c.arg).join(""), clean(ORDER.map(qSix).join("")));
       assert.equal(calls(log, "answer").length, 0);
       if (order === "MA") {
-        assert.deepEqual(Array.from({ length: 6 }, (_, r) => calculationProbeReport(probe.calculation, 0, r).use), [1, 3, 5, 0, 2, 4]);
+        assert.deepEqual(Array.from({ length: 6 }, (_, r) => probe.calculation.probes[0]!.reports[r]!.use), [1, 3, 5, 0, 2, 4]);
       }
 
       const log2: Call[] = [];
@@ -500,8 +497,8 @@ describe("coverage §§9–11 through public runBasis", () => {
       const read = runPublicSteps(null, cols2, [{ mode: "read", index: "incoming", keyT: RT, keys: KEYS_W(), slot: [0, 1] }]);
       assert.ok(read.ok);
       assert.equal(bytesOf(read.values[0]!), clean(ONLY_N));
-      assert.deepEqual(calculationRange(read.calculation, 0, 0), { start: 0, end: 1 });
-      assert.deepEqual(calculationContributors(read.calculation, 0, 0), [{ use: order === "MA" ? 0 : 1, row: 0 }]);
+      assert.deepEqual(read.calculation.reads[0]!.ranges[0]!, { start: 0, end: 1 });
+      assert.deepEqual(read.calculation.reads[0]!.rows[0]!.contributors, [{ use: order === "MA" ? 0 : 1, row: 0 }]);
     }
   });
 
@@ -538,7 +535,7 @@ describe("coverage §§9–11 through public runBasis", () => {
       assert.ok(r.ok);
       assert.equal(bytesOf(r.values[0]!), clean(FOUR_PROOFS));
       // C appears in both stores (uses 2 and 3, row 0 each) and merges into one union row with two contributors.
-      assert.deepEqual(calculationContributors(r.calculation, 0, 1), [{ use: 2, row: 0 }, { use: 3, row: 0 }]);
+      assert.deepEqual(r.calculation.reads[0]!.rows[1]!.contributors, [{ use: 2, row: 0 }, { use: 3, row: 0 }]);
     }
     // §11: one clock Time(0), authored-time cutoff includeUntimed false vs true
     {

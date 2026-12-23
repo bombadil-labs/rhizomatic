@@ -3,11 +3,8 @@
 import { decodeEvidence, encodeRequest, makeRequest } from "../../src/coverage.ts";
 import { graphProgram, programBytes, programCounts, type ProgramGraph } from "../../src/program.ts";
 import {
-  type BasisCalculation, basisRequest, basisRequests, calculateBasis, calculationContributors, calculationCorrection,
-  calculationCorrections, calculationEndpointRead, calculationEndpointUse, calculationIncomingRow, calculationIncomingUse,
-  calculationInstruction, calculationMember, calculationPair, calculationRead, calculationReads, calculationUse,
-  calculationUseKind, calculationUses, calculationVertex, checkBasisInputs, evaluationAuthentication, evaluationAuthentications,
-  evaluationRequest, projectBasis,
+  type BasisCalculation, basisRequest, basisRequests, calculateBasis, checkBasisInputs,
+  evaluationAuthentication, evaluationAuthentications, evaluationRequest, projectBasis,
 } from "../../src/replay.ts";
 import { resultBytes, resultField, resultFields } from "../../src/result.ts";
 import { encodeValue, inspectValue, type Value, type ValueInput } from "../../src/value.ts";
@@ -112,20 +109,18 @@ const keyOf = (x: ValueInput): Uint8Array => (x as { readonly key: Uint8Array })
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && Buffer.compare(a, b) === 0;
 
 function readAt(c: BasisCalculation, instruction: number): number {
-  for (let r = 0; r < calculationReads(c); r += 1) {
-    const x = calculationRead(c, r);
-    if (x.instance === 0 && x.instruction === instruction) return r;
-  }
-  throw new Error(`One reads at instruction ${instruction}`);
+  const r = c.reads.findIndex((x) => x.instance === 0 && x.instruction === instruction);
+  if (r < 0) throw new Error(`One reads at instruction ${instruction}`);
+  return r;
 }
 
 /** The union rows of read r with their single contributing use. */
 function unionRows(c: BasisCalculation, r: number) {
-  const x = calculationRead(c, r);
+  const x = c.reads[r]!;
   return rows(x.value).map((row, i) => {
-    const from = calculationContributors(c, r, i);
+    const from = x.rows[i]!.contributors;
     if (from.length !== 1) throw new Error("each row of One's reads has one contributor");
-    return { row, use: from[0]!.use, entry: calculationUse(c, from[0]!.use).entry };
+    return { row, use: from[0]!.use, entry: c.uses[from[0]!.use]!.entry };
   });
 }
 
@@ -154,11 +149,7 @@ export function explain(c: Choices, items: Items, graph: ProgramGraph, index: In
   const support = rows(fieldNamed("candidates", "support")).map((r) => refOf(fieldOf(r, "witness")));
 
   // Every use in execution order.
-  const uses = Array.from({ length: calculationUses(k) }, (_, u) => {
-    const kind = calculationUseKind(k, u);
-    const entry = kind === "read" ? calculationUse(k, u).entry : kind === "incoming" ? calculationIncomingUse(k, u).entry : calculationEndpointUse(k, u).entry;
-    return { kind, entry };
-  });
+  const uses = k.uses.map(({ kind, entry }) => ({ kind, entry }));
 
   // Each table entry with its question, response, row bodies and coverage evidence.
   const proofsByRef = new Map<string, number[]>();
@@ -225,20 +216,19 @@ export function explain(c: Choices, items: Items, graph: ProgramGraph, index: In
       claimedAuthor: member.body.author, body: { ref, at: candidates[0]!.at },
     };
   };
-  const over = calculationInstruction(k, 0, 11);
+  const over = k.instances[0]!.instructions[11]!;
   // The mappings behind the incoming keys, their headers and proofs, and their standing.
   const incoming = unionRows(k, readAt(k, 13));
   const headers = unionRows(k, readAt(k, 18));
   const signers = unionRows(k, readAt(k, 19));
-  const correction = calculationCorrection(k, 0);
-  if (calculationCorrections(k) !== 1 || correction.instruction !== 24) throw new Error("One corrects once, at 24");
+  const correction = k.corrections[0]!;
+  if (k.corrections.length !== 1 || correction.instruction !== 24) throw new Error("One corrects once, at 24");
   const standing = new Map<string, boolean>();
-  for (let v = 0; v < correction.reached; v += 1) {
-    const x = calculationVertex(k, 0, v);
+  for (const x of correction.vertices) {
     standing.set(hexOf(x.ref), x.standing);
   }
   const keptSet = (instruction: number): Set<string> => {
-    const x = calculationInstruction(k, 0, instruction);
+    const x = k.instances[0]!.instructions[instruction]!;
     return new Set(x.executed && "value" in x ? rows(x.value).map((r) => hexOf(refOf(fieldOf(r, "ref")))) : []);
   };
   const acts = keptSet(29);
@@ -268,35 +258,39 @@ export function explain(c: Choices, items: Items, graph: ProgramGraph, index: In
   }
 
   // The withdrawal: the one pair of the correction, its incoming row and the endpoint reads.
-  if (correction.pairs !== 1) throw new Error("One judges one pair at Withdraw");
-  const pair = calculationPair(k, 0, 0);
-  const member = calculationMember(k, 0, 0, 0).contributors[0]!;
-  const back = calculationIncomingRow(k, member.use, member.row);
-  if (back.pair !== 0) throw new Error("the incoming row belongs to the pair");
+  if (correction.pairs.length !== 1) throw new Error("One judges one pair at Withdraw");
+  const pair = correction.pairs[0]!;
+  const member = pair.members[0]!.contributors[0]!;
+  const memberUse = k.uses[member.use]!;
+  if (memberUse.kind !== "incoming" || memberUse.rows[member.row]!.pair !== 0) throw new Error("the incoming row belongs to the pair");
   const fieldNames = ["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"];
   const fields = pair.reads.flatMap((read, f) => {
     if (read === null) return [];
-    const x = calculationEndpointRead(k, 0, read);
-    const list = Array.from({ length: x.width }, (_, i) => calculationEndpointUse(k, x.first + i));
-    return [{ field: fieldNames[f]!, index: x.index, ref: x.ref, entries: list.map((u) => u.entry), empty: list.filter((u) => u.rows === 0).map((u) => u.entry) }];
+    const x = correction.endpointReads[read]!;
+    const list = Array.from({ length: x.width }, (_, i) => {
+      const u = k.uses[x.first + i]!;
+      if (u.kind !== "endpoint") throw new Error("expected endpoint use");
+      return u;
+    });
+    return [{ field: fieldNames[f]!, index: x.index, ref: x.ref, entries: list.map((u) => u.entry), empty: list.filter((u) => u.rows.length === 0).map((u) => u.entry) }];
   });
   // Every incoming use at n, the source of the pair.
   const atN: { use: number; entry: number; rows: number }[] = [];
-  for (let v = 0; v < correction.reached; v += 1) {
-    const x = calculationVertex(k, 0, v);
+  for (const x of correction.vertices) {
     if (!same(x.ref, pair.source)) continue;
     for (let u = x.first; u < x.first + x.uses; u += 1) {
-      const i = calculationIncomingUse(k, u);
-      atN.push({ use: u, entry: i.entry, rows: i.rows });
+      const i = k.uses[u]!;
+      if (i.kind !== "incoming") throw new Error("expected incoming use");
+      atN.push({ use: u, entry: i.entry, rows: i.rows.length });
     }
   }
-  const counts = calculationInstruction(k, 0, 27);
-  const enough = calculationInstruction(k, 0, 28);
+  const counts = k.instances[0]!.instructions[27]!;
+  const enough = k.instances[0]!.instructions[28]!;
   const countRows = counts.executed && "value" in counts ? rows(counts.value) : [];
   const root = graphProgram(graph, 0);
   const results: InstructionResult[] = [];
   for (let i = 0; i < programCounts(root).instructions; i += 1) {
-    const x = calculationInstruction(k, 0, i);
+    const x = k.instances[0]!.instructions[i]!;
     const values = !x.executed ? [] : "value" in x ? [x.value] : x.ports;
     results.push({
       instruction: i, executed: x.executed, operation: x.executed ? x.operation : null,
@@ -311,7 +305,7 @@ export function explain(c: Choices, items: Items, graph: ProgramGraph, index: In
     mappings,
     withdrawal: {
       source: pair.source, target: pair.target, disposition: pair.disposition, effective: pair.effective,
-      incoming: { use: member.use, entry: calculationIncomingUse(k, member.use).entry }, fields,
+      incoming: { use: member.use, entry: memberUse.entry }, fields,
     },
     atN,
     count: countRows.length === 1 ? num(fieldOf(countRows[0]!, "total")) : "none",

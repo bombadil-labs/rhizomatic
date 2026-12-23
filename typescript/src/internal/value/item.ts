@@ -44,7 +44,7 @@ interface RulePlace {
   readonly site: number | null;
   readonly form: SiteKind | null;
   readonly coordinates: readonly number[];
-  /** On a calculation, the correction and pair in the numbering of calculationPair; null on a judgment. */
+  /** On a calculation, the correction and pair in the correction's pair order; null on a judgment. */
   readonly correction: number | null;
   readonly pair: number | null;
 }

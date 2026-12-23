@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
-import { calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import type { BasisCalculation } from "../src/replay.ts";
 import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance } from "../src/program.ts";
 import { runInstances } from "../src/internal/program.ts";
 import { runResults, type ProgramRun } from "../src/program.ts";
@@ -31,6 +31,7 @@ import {
 import { pairHex, payloadOf } from "./helpers/claims.ts";
 import { sequenceStep } from "./helpers/sequence.ts";
 import { runCall, runChild, runEntries, runEntry, runInstanceInstruction, runInstruction, runSequence, runStepInstance } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 /** §43's example at (0,1): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -104,14 +105,14 @@ function runPath(run: ProgramRun): Path {
 }
 function calculationPath(calc: BasisCalculation): Path {
   const op = (instance: number, k: number) => {
-    const x = calculationInstruction(calc, instance, k);
+    const x = calc.instances[instance]!.instructions[k]!;
     assert.ok(x.executed && "run" in x && x.operation !== "values" && x.operation !== "summarize");
     return x.run as OperationRun;
   };
   const side = (k: number): Side => {
-    const c = calculationInstruction(calc, 0, k);
+    const c = calc.instances[0]!.instructions[k]!;
     assert.ok(c.executed && c.operation === "call");
-    assert.deepEqual(calculationInstruction(calc, c.child, 2), { executed: false }, "the child's shown is idle");
+    assert.deepEqual(calc.instances[c.child]!.instructions[2]!, { executed: false }, "the child's shown is idle");
     return { instance: c.child, kept: op(c.child, 1), port: c.ports[0]! };
   };
   return { name: "calculation", both: op(0, 2), shown: op(0, 3), sides: [side(0), side(1)] };
@@ -329,18 +330,18 @@ describe("§43: from each claim to the citations, on execution and after transpo
       }
       // Each strict response carries four rows, including those rejected by the child.
       for (const [r, side] of path.sides.entries()) {
-        const read = calculationInstruction(calc, side.instance, 0);
+        const read = calc.instances[side.instance]!.instructions[0]!;
         assert.ok(read.executed && read.operation === "read");
         assert.equal(read.read, r);
         const where = side.kept.links();
         assert.ok(where.kind === "where");
         // On a miss still follow the complete responses in the selected scope.
         const seen = where.kept[0] ?? 0;
-        const copies = calculationContributors(calc, read.read, seen);
-        assert.equal(copies.length, calculationRead(calc, read.read).width);
+        const copies = calc.reads[read.read]!.rows[seen]!.contributors;
+        assert.equal(copies.length, calc.reads[read.read]!.width);
         for (const c of copies) {
           assert.equal(c.row, seen);
-          const use = calculationUse(calc, c.use);
+          const use = useOf(calc.uses[c.use], "read");
           assert.equal(use.read, r);
           const q = basisRequest(basis, use.entry);
           const request = evaluationRequest(ev, use.entry);
@@ -372,15 +373,15 @@ describe("§43: from each claim to the citations, on execution and after transpo
   test("after transport: four uses of the same two entries, L then R per read; the second read reuses both", () => {
     for (const [x, y] of TABLE) {
       const calc = calculated(at(x, y).items.basis, GRAPH);
-      assert.equal(calculationReads(calc), 2);
-      assert.equal(calculationUses(calc), 4);
-      assert.deepEqual([0, 1, 2, 3].map((u) => [calculationUse(calc, u).read, calculationUse(calc, u).entry]), [[0, 0], [0, 1], [1, 0], [1, 1]]);
+      assert.equal(calc.reads.length, 2);
+      assert.equal(calc.uses.length, 4);
+      assert.deepEqual([0, 1, 2, 3].map((u) => [useOf(calc.uses[u], "read").read, calc.uses[u]!.entry]), [[0, 0], [0, 1], [1, 0], [1, 1]]);
       for (let r = 0; r < 2; r += 1) {
-        const read = calculationRead(calc, r);
-        assert.deepEqual([read.instruction, read.index, read.rows, read.contributions, read.width], [0, "pointers", 4, 8, 2]);
+        const read = calc.reads[r]!;
+        assert.deepEqual([read.instruction, read.index, read.rows.length, read.contributions, read.width], [0, "pointers", 4, 8, 2]);
         for (let i = 0; i < 4; i += 1) {
-          const cs = calculationContributors(calc, r, i);
-          assert.deepEqual(cs.map((c) => [c.row, calculationQuestion(calc, calculationUse(calc, c.use).entry).name]), [[i, "L"], [i, "R"]]);
+          const cs = calc.reads[r]!.rows[i]!.contributors;
+          assert.deepEqual(cs.map((c) => [c.row, calc.entries[calc.uses[c.use]!.entry]!.question.name]), [[i, "L"], [i, "R"]]);
         }
       }
     }
@@ -452,9 +453,9 @@ describe("§43: substitution, the changed witness, the restrictions, swapped Bas
     assert.equal(runEntries(run), 2);
     assert.deepEqual([0, 1].map((e) => [runEntry(run, e).name, runEntry(run, e).uses]), [["L", [[0, 0]]], ["R", [[1, 0]]]]);
     const calc = calculated(x.basis, GRAPH);
-    assert.equal(calculationUses(calc), 2);
+    assert.equal(calc.uses.length, 2);
     for (const p of [runPath(run), calculationPath(calc)]) assert.deepEqual(followClaims(p, citeModel(0, 0)), [[[0, 0], [1, 0]]], p.name);
-    assert.deepEqual([0, 1].map((r) => calculationContributors(calc, r, 0).map((c) => calculationQuestion(calc, calculationUse(calc, c.use).entry).name)), [["L"], ["R"]]);
+    assert.deepEqual([0, 1].map((r) => calc.reads[r]!.rows[0]!.contributors.map((c) => calc.entries[calc.uses[c.use]!.entry]!.question.name)), [["L"], ["R"]]);
     assert.equal(verifyCite(claimOfItems(x), { x: 0, y: 0, restrictions: RESTRICTIONS }).r.ok, true);
   });
 
@@ -465,8 +466,8 @@ describe("§43: substitution, the changed witness, the restrictions, swapped Bas
       [plain, narrow.basis, 2, { x: 0, y: 0 }], [narrow, plain.basis, 4, { x: 0, y: 0, restrictions: RESTRICTIONS }],
     ] as const) {
       const calc = calculated(basis, GRAPH);
-      assert.equal(calculationUses(calc), uses);
-      const names = [0, 1].map(r => calculationContributors(calc, r, 0).map(c => calculationQuestion(calc, calculationUse(calc, c.use).entry).name));
+      assert.equal(calc.uses.length, uses);
+      const names = [0, 1].map(r => calc.reads[r]!.rows[0]!.contributors.map(c => calc.entries[calc.uses[c.use]!.entry]!.question.name));
       assert.deepEqual(names, uses === 2 ? [["L"], ["R"]] : [["L", "R"], ["L", "R"]]);
       assert.equal(arrayItems(basis)[9], arrayItems(plain.basis)[9], "the same two request entries");
       const claim = claimOf(base.evaluation, basis, base.invocation);

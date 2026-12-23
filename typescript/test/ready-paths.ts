@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { demandAt } from "./helpers/strict.ts";
 import { inspectReports, reportAt } from "./helpers/probe.ts";
-import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
+import { linkEntry, linkPosition, type BasisCalculation, type BasisLinks } from "../src/replay.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 import { sharedEntryFields } from "./helpers/shared.ts";
 import { type StrictRead } from "../src/internal/strict.ts";
 import { contributorsAt, inspectStrict, strictDemand } from "./helpers/strict.ts";
-import { calculationContributors, calculationEntryUses, calculationProbe, calculationProbeReport, calculationProbeUse, calculationProbes, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, type BasisCalculation } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { sharedDemands, sharedEntry, sharedUse, sharedUseCount, sharedUses } from "./helpers/shared.ts";
 import { runProbe, runShared, runStepKind, runInstanceInstruction } from "./helpers/program-run.ts";
@@ -80,33 +79,33 @@ export function runPositions(run: ProgramRun, links: BasisLinks, instance = 0): 
 
 /** The same stream from a calculation of the received Basis: probe p and read r of the calculation. */
 export function calculationPositions(calc: BasisCalculation, p = 0, r = 0): number[] {
-  const probe = calculationProbe(calc, p);
-  const out = [probe.reports];
-  for (let u = 0; u < probe.reports; u += 1) {
-    const l = calculationProbeReport(calc, p, u);
+  const probe = calc.probes[p]!;
+  const out = [probe.reports.length];
+  for (let u = 0; u < probe.reports.length; u += 1) {
+    const l = probe.reports[u]!;
     out.push(l.use - probe.first);
     // Back the other way: the use names this report, and its entry lists the use.
-    const pu = calculationProbeUse(calc, l.use);
+    const pu = calc.uses[l.use]!;
+    assert.ok(pu.kind === "probe");
     assert.equal(pu.report, u);
-    assert.ok(calculationEntryUses(calc, pu.entry).includes(l.use));
+    assert.ok(calc.entries[pu.entry]!.uses.includes(l.use));
   }
-  const strict = r < calculationReads(calc) ? calculationRead(calc, r) : null;
+  const strict = r < calc.reads.length ? calc.reads[r]! : null;
   out.push(strict === null ? 0 : strict.uses);
   const firstStrict = strict === null ? -1 : strict.first;
   const span = [[probe.first, probe.first + probe.uses], ...(strict === null ? [] : [[strict.first, strict.first + strict.uses]])];
-  for (let u = 0; u < calculationUses(calc); u += 1) {
+  for (let u = 0; u < calc.uses.length; u += 1) {
     if (!span.some(([a, b]) => u >= a! && u < b!)) continue;
-    const kind = calculationUseKind(calc, u);
-    const entry = kind === "probe" ? calculationProbeUse(calc, u).entry : calculationUse(calc, u).entry;
-    assert.ok(calculationEntryUses(calc, entry).includes(u));
+    const entry = calc.uses[u]!.entry;
+    assert.ok(calc.entries[entry]!.uses.includes(u));
     out.push(entry);
   }
-  out.push(strict === null ? 0 : strict.rows);
-  for (let row = 0; strict !== null && row < strict.rows; row += 1) {
-    const cs = calculationContributors(calc, r, row);
+  out.push(strict === null ? 0 : strict.rows.length);
+  for (let row = 0; strict !== null && row < strict.rows.length; row += 1) {
+    const cs = strict.rows[row]!.contributors;
     assert.equal(cs.length, 1);
     out.push(cs[0]!.use - firstStrict, cs[0]!.row);
-    assert.equal(calculationUseKind(calc, cs[0]!.use), "read");
+    assert.equal(calc.uses[cs[0]!.use]!.kind, "read");
   }
   return out;
 }
@@ -124,4 +123,3 @@ export function runReportEvidence(run: ProgramRun, instance = 0): { disposition:
   }
   return out;
 }
-export { calculationProbes };

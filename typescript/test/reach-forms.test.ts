@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { calculationInstruction } from "../src/replay.ts";
 import { resolveProgram, type ProgramRun } from "../src/program.ts";
 
 import { encodeValuePair, inspectItems, inspectKey, inspectPredicate, type OperationRun, type Value } from "../src/value.ts";
@@ -339,9 +338,9 @@ describe("one child called twice with different seeds", () => {
       // On the transported Basis the two instances stay apart too.
       const calc = calculated(itemsOf(p).basis, graphOf(h, [REACH]));
       for (const [k, m] of [[1, m3], [0, m1]] as const) {
-        const c = calculationInstruction(calc, 0, k);
+        const c = calc.instances[0]!.instructions[k]!;
         assert.ok(c.executed && c.operation === "call");
-        const x = calculationInstruction(calc, c.child, 0);
+        const x = calc.instances[c.child]!.instructions[0]!;
         assert.ok(x.executed && "run" in x && x.operation === "walk");
         const u = x.run as OperationRun;
         for (let j = 0; j < m.reached.length; j += 1) assert.deepEqual(u.walkSources(j).edges, m.incoming[j]);

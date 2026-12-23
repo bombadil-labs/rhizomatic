@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
-import { calculationDiscovery, calculationDiscoveryMisses, calculationDiscoveryUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { linkPosition } from "../src/replay.ts";
@@ -24,6 +23,7 @@ import {
 import { calculationPositions, pairHex, payloadOf, refRows, runPositions } from "./echoes-paths.ts";
 import { sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedUseCount, sharedUses } from "./helpers/shared.ts";
 import { runDiscovery, runShared, runStepKind } from "./helpers/program-run.ts";
+import { wholeUseOf } from "./helpers/calculations.ts";
 
 const EXAMPLE = {
   answer: [202, "5f9039152dd70b4e822aa5f7ef962adba257fc9c40ffa7b2a65e7cbd083c1958"],
@@ -276,20 +276,20 @@ describe("§48: from a citation back to the signed answers, on execution and aft
     const m = echoModel(["f"], ["quotes", "uses"]);
     const calc = calculated(r.items.basis, GRAPH);
     const item = basisItem(r.items.basis);
-    assert.equal(calculationUses(calc), 20);
-    const d = calculationDiscovery(calc, 0);
-    assert.deepEqual([d.first, d.demands, d.visits, d.rows, d.contributions], [0, 20, 5, 7, 10]);
+    assert.equal(calc.uses.length, 20);
+    const d = calc.discoveries[0]!;
+    assert.deepEqual([d.first, d.demands, d.visits.length, d.rows.length, d.contributions], [0, 20, 5, 7, 10]);
     for (let u = 0; u < 20; u += 1) {
-      assert.equal(calculationUseKind(calc, u), "discovery");
-      const x = calculationDiscoveryUse(calc, u);
+      assert.equal(calc.uses[u]!.kind, "discovery");
+      const x = wholeUseOf(calc.uses[u]);
       const dm = m.demands[u]!;
-      assert.deepEqual([x.visit, x.role, x.member, x.entry, x.rows], [dm.visit, dm.roleIndex, dm.slot, m.entryOf[u], dm.rows.length], `use ${u}`);
+      assert.deepEqual([x.visit, x.role, x.member, x.entry, x.rowCount], [dm.visit, dm.roleIndex, dm.slot, m.entryOf[u], dm.rows.length], `use ${u}`);
       const q = basisRequest(item, x.entry);
       assert.equal(q.name, dm.comp);
       assert.ok(q.response.form === "rows");
       assert.equal(hex(q.response.commitment), sha(responseHex(HOLD[dm.comp], dm.role, dm.at)));
     }
-    assert.deepEqual(calculationDiscoveryMisses(calc, 0), m.misses);
+    assert.deepEqual(calc.discoveries[0]!.misses, m.misses);
     assert.equal(evaluationAuthentications(replayRecordEvaluation(r.p.r.record!)), 40);
   });
 

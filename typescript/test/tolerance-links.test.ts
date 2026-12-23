@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument } from "../src/replay.ts";
 import type { ProgramGraph } from "../src/program.ts";
 import { inspectItems } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -90,9 +89,9 @@ describe("§56: changed Bases at fresh addresses", () => {
     assert.notEqual(sha(y.basis), sha(x.basis));
     const calc = calculated(y.basis, graph("original"));
     const m = model(CHANGED, "Inclusive");
-    const raw = calculationArgument(calc, 0, 0);
-    assert.ok(raw.present);
-    assert.equal(enc(raw.value), m.raw.hex);
+    const raw = calc.instances[0]!.arguments[0];
+    assert.ok(raw !== undefined);
+    assert.equal(enc(raw), m.raw.hex);
     const p = recalculated(calc);
     checkLinks(p, m);
     const numeric = p.ops[0]!;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 
 import { runResults, type ProgramRun } from "../src/program.ts";
 import type { OperationRun } from "../src/value.ts";
@@ -75,7 +75,7 @@ function runPath(run: ProgramRun): Path {
 }
 function calculationPath(calc: BasisCalculation): Path {
   const op = (k: number) => {
-    const x = calculationInstruction(calc, 0, k);
+    const x = calc.instances[0]!.instructions[k]!;
     assert.ok(x.executed && "run" in x && x.operation !== "values" && x.operation !== "summarize");
     return x.run as OperationRun;
   };

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { calculationArgument, calculationArgumentItems, calculationInputs, calculationInstruction, type BasisCalculation } from "../src/replay.ts";
-import { inputsChild, inputsInstance } from "../src/replay.ts";
+import { inputsChild, inputsInstance, type BasisCalculation } from "../src/replay.ts";
 import { checkProgram, programInstruction, programOutput, type ProgramPlan, type ProgramRun } from "../src/program.ts";
 
 import { inspectValues, setElement, setSize, type ItemInspection, type OperationRun, type SummaryRun, type Value, type ValuesRun } from "../src/value.ts";
@@ -52,9 +51,9 @@ export function runSide(run: ProgramRun): Side {
 }
 
 export function calculationSide(calc: BasisCalculation): Side {
-  const inputs = calculationInputs(calc);
+  const inputs = calc.inputs;
   const ins = (x: number, k: number) => {
-    const c = calculationInstruction(calc, x, k);
+    const c = calc.instances[x]!.instructions[k]!;
     assert.ok(c.executed);
     return c;
   };
@@ -72,12 +71,17 @@ export function calculationSide(calc: BasisCalculation): Side {
       const i = inputsInstance(inputs, x);
       return { parent: i.parent < 0 ? null : i.parent, call: i.call < 0 ? null : i.call, path: i.path };
     },
-    items: (x, k, j) => calculationArgumentItems(calc, x, k, j),
-    call: (x, k) => {
-      const c = calculationInstruction(calc, x, k);
+    items: (x, k, j) => {
+      const c = calc.instances[x]!.instructions[k]!;
       if (!c.executed) return null;
       assert.ok(c.operation === "call");
-      return { child: c.child, arguments: c.arguments, ports: c.ports };
+      return c.argumentItems(j);
+    },
+    call: (x, k) => {
+      const c = calc.instances[x]!.instructions[k]!;
+      if (!c.executed) return null;
+      assert.ok(c.operation === "call");
+      return { child: c.child, arguments: [...c.arguments], ports: [...c.ports] };
     },
     values: (x, k) => {
       const c = ins(x, k);
@@ -94,10 +98,7 @@ export function calculationSide(calc: BasisCalculation): Side {
       assert.ok(c.operation === "summarize");
       return c.run;
     },
-    param: (x, p) => {
-      const a = calculationArgument(calc, x, p);
-      return a.present ? a.value : null;
-    },
+    param: (x, p) => calc.instances[x]!.arguments[p] ?? null,
   };
 }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 import { runCalls, traceEntries } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { programInstruction, programOutput, type ProgramGraph, type ProgramRun } from "../src/program.ts";
@@ -84,10 +84,10 @@ describe("§33: every holding through Replay", () => {
       assert.deepEqual([[A], [A, 0], [B], [B, 0]].map((path) => rs.parent(rs.instance(path)).path), [[A], [A, 0], [B], [B, 0]]);
       assert.equal(rs.call(0, PARK), null);
       const calc = calculated(x.basis, GRAPH());
-      const c = calculationInstruction(calc, 0, BOARD);
+      const c = calc.instances[0]!.instructions[BOARD]!;
       assert.ok(c.executed && c.operation === "summarize");
       assert.equal(enc(c.value), m.panel.boardHex, s);
-      assert.equal(calculationInstruction(calc, 0, PARK).executed, false);
+      assert.equal(calc.instances[0]!.instructions[PARK]!.executed, false);
       assert.equal(verifyOn(x, s).r.ok, true);
     });
   }
@@ -125,9 +125,9 @@ const calcRows = (calc: BasisCalculation): Rows => ({
   op: (k) => calculationSide(calc).operation(0, k),
   sum: (k) => calculationSide(calc).summary(0, k),
   read: (site, row) => {
-    const c = calculationInstruction(calc, 0, site);
+    const c = calc.instances[0]!.instructions[site]!;
     assert.ok(c.executed && c.operation === "read");
-    return calculationContributors(calc, c.read, row).map((u) => ({ use: u.use, row: u.row, entry: calculationUse(calc, u.use).entry }));
+    return calc.reads[c.read]!.rows[row]!.contributors.map((u) => ({ use: u.use, row: u.row, entry: calc.uses[u.use]!.entry }));
   },
 });
 const kept05 = rowsOf(contributorsHex(["m", "p", "n"]));

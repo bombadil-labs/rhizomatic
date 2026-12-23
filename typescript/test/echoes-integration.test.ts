@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationCorrections, calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationDiscoveryUse, calculationDiscoveryVisit, calculationIncomingUse, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
 
 import { type Decision, type ProgramRun } from "../src/program.ts";
@@ -20,6 +19,7 @@ import { pairHex, refRows } from "./echoes-paths.ts";
 import { claimOfItems } from "./accord-fixture.ts";
 import { sharedDemands, sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedDiscoveryVisit, sharedEntry, sharedStep, sharedUse, sharedUseCount } from "./helpers/shared.ts";
 import { runCorrection, runDemandSlot, runDiscovery, runEntry, runInstanceInstruction, runSequence, runShared, runStepColumn, runStepKind, runStepPosition, runStepSlot, runStepSlots } from "./helpers/program-run.ts";
+import { discoveryOf } from "./helpers/calculations.ts";
 
 const runOf = (p: ReturnType<typeof echoRun>): ProgramRun => {
   assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
@@ -85,7 +85,7 @@ describe("K and roles from earlier instructions", () => {
     assert.equal(sharedUseCount(shared), 28);
     for (let d = 0; d < 8; d += 1) assert.equal(sharedDiscoveryDemand(shared, again.step, d).rows, m.demands[d]!.rows.length);
     const calc = calculated(itemsOf(p).basis, graphOf(CHAIN, [ECHOES]));
-    assert.equal(calculationUses(calc), 28);
+    assert.equal(calc.uses.length, 28);
     assert.equal(verifyEcho(claimOfItems(itemsOf(p)), {}, echoInputs({ program: CHAIN, children: [ECHOES], answers: ["again"], candidates: [], args: chainArgs() }) as never)
       .r.ok, true);
   });
@@ -128,15 +128,14 @@ describe("discovery and a correction in both orders", () => {
       assert.ok(c.executed);
       const items = itemsOf(p);
       const calc = calculated(items.basis, graphOf(mixed(order), []));
-      assert.equal(calculationUses(calc), 24);
-      assert.equal(calculationCorrections(calc), 1);
-      const kindsAfter = Array.from({ length: 24 }, (_, u) => calculationUseKind(calc, u));
+      assert.equal(calc.uses.length, 24);
+      assert.equal(calc.corrections.length, 1);
+      const kindsAfter = Array.from({ length: 24 }, (_, u) => calc.uses[u]!.kind);
       assert.deepEqual(kindsAfter, kinds.map((k) => (k === "discovery" ? "discovery" : "incoming")));
       for (let u = 0; u < 24; u += 1) {
-        if (kindsAfter[u] === "incoming") assert.throws(() => calculationDiscoveryUse(calc, u), TypeError);
-        else assert.throws(() => calculationIncomingUse(calc, u), TypeError);
+        assert.equal(calc.uses[u]!.kind, kindsAfter[u]);
       }
-      assert.throws(() => calculationUse(calc, 0), TypeError);
+      assert.notEqual(calc.uses[0]!.kind, "read");
       assert.equal(verifyEcho(claimOfItems(items), {}, echoInputs({ program: mixed(order), answers: ["citations", "keep"], candidates: [] }) as never).r.ok, true);
     });
   }
@@ -279,18 +278,15 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
     assert.deepEqual(st2.S, [0, 1]);
     // The calculation's copies too.
     const calc = calculated(itemsOf(p).basis, graphOf(ECHOES, []));
-    const ref = calculationDiscoveryVisit(calc, 0, 1);
-    ref.fill(0);
-    assert.equal(hex(calculationDiscoveryVisit(calc, 0, 1)), REF.a);
-    assert.throws(() => calculationDiscoveryVisit(calc, 0, 5), RangeError);
-    assert.throws(() => calculationDiscovery(calc, 1), RangeError);
-    assert.throws(() => calculationDiscoveryContributors(calc, 0, 7), RangeError);
-    assert.throws(() => calculationDiscoveryUse(calc, 20), RangeError);
-    assert.throws(() => calculationDiscovery({} as never, 0), TypeError);
-    const ms = calculationDiscoveryMisses(calc, 0);
-    ms.pop();
-    assert.equal(calculationDiscoveryMisses(calc, 0).length, 13);
-    assert.deepEqual(calculationDiscovery(calc, 0).components, [0, 1]);
+    const d0 = discoveryOf(calc.discoveries[0], "whole");
+    assert.equal(hex(d0.visits[1]!), REF.a);
+    assert.equal(d0.visits[5], undefined);
+    assert.equal(calc.discoveries[1], undefined);
+    assert.equal(d0.rows[7], undefined);
+    assert.equal(calc.uses[20], undefined);
+    assert.equal(d0.misses.length, 13);
+    assert.deepEqual(d0.missesByIndex, { pointers: [], incoming: d0.misses });
+    assert.deepEqual(d0.components, [0, 1]);
   });
 
   test("a host exception from an answer callback propagates unchanged, with no result", () => {

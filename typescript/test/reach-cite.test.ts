@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
-import { calculationContributors, calculationInstruction, calculationRead, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 import { runCalls, traceEntries, traceEntry } from "../src/program.ts";
 import { runInstances } from "../src/internal/program.ts";
 import { runResults, type ProgramRun } from "../src/program.ts";
@@ -32,6 +32,7 @@ import { positionsOf as walkPositions } from "./reach-paths.ts";
 import { pairHex, payloadOf } from "./helpers/claims.ts";
 import { sequenceStep } from "./helpers/sequence.ts";
 import { runCall, runEntries, runEntry, runInstanceInstruction, runSequence } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 /** §47's example at (0,1): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -126,19 +127,19 @@ function runPath(run: ProgramRun): Path {
 }
 function calculationPath(calc: BasisCalculation): Path {
   const op = (instance: number, k: number) => {
-    const x = calculationInstruction(calc, instance, k);
+    const x = calc.instances[instance]!.instructions[k]!;
     assert.ok(x.executed && "run" in x && x.operation !== "values" && x.operation !== "summarize", `${instance}:${k}`);
     return x.run as OperationRun;
   };
   const callAt = (instance: number, k: number) => {
-    const c = calculationInstruction(calc, instance, k);
+    const c = calc.instances[instance]!.instructions[k]!;
     assert.ok(c.executed && c.operation === "call");
     return c;
   };
   const picked = callAt(0, 0);
   const one = callAt(picked.child, 0);
   const two = callAt(picked.child, 1);
-  assert.deepEqual(calculationInstruction(calc, picked.child, 3), { executed: false });
+  assert.deepEqual(calc.instances[picked.child]!.instructions[3]!, { executed: false });
   const follow = callAt(0, 3);
   return {
     name: "calculation", arcs: op(0, 1), given: op(0, 2), picked: picked.ports[0]!,
@@ -408,7 +409,7 @@ describe("§47: from d back to the signed positions in a, on execution and after
       const { L, R } = storesOf();
       const received = transport([L, R], ["L", "R"], items.evaluation);
       assert.equal(evaluationAuthentications(ev), 4);
-      assert.equal(calculationUses(calc), 4, "four uses of two entries");
+      assert.equal(calc.uses.length, 4, "four uses of two entries");
       const proofs = new Map<string, string>();
       for (let i = 0; i < 4; i++) {
         const auth = evaluationAuthentication(ev, i);
@@ -416,12 +417,12 @@ describe("§47: from d back to the signed positions in a, on execution and after
       }
       for (const w of behind(path, fToA(m)).witnesses) {
         for (const role of w.roles) {
-          const read = calculationInstruction(calc, path.pointed[role.call]!.instance, 0);
+          const read = calc.instances[path.pointed[role.call]!.instance]!.instructions[0]!;
           assert.ok(read.executed && read.operation === "read");
-          const copies = calculationContributors(calc, read.read, role.seen);
-          assert.equal(copies.length, calculationRead(calc, read.read).width);
+          const copies = calc.reads[read.read]!.rows[role.seen]!.contributors;
+          assert.equal(copies.length, calc.reads[read.read]!.width);
           for (const c of copies) {
-            const use = calculationUse(calc, c.use);
+            const use = useOf(calc.uses[c.use], "read");
             const q = basisRequest(basis, use.entry);
             const request = evaluationRequest(ev, use.entry);
             assert.ok(q.name === "L" || q.name === "R");

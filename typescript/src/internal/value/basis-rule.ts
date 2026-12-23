@@ -5,9 +5,11 @@ import {
   construct, NONE, open, type P, payloadNodes, SCALARS, typeNodes, type Value,
 } from "./rep.ts";
 import { element, typeEqual } from "./order.ts";
-import { at } from "./inspect.ts";
 import { D_REF, POINTER_TY } from "./types.ts";
-import { type Binding, CORRELATE_SITE, EXISTS_SITE, type Node, type SharedBindings } from "./plan.ts";
+import {
+  type Binding, EXISTS_SITE, MATCHING_SITE, type Node, POINTER_SITE,
+  type SharedBindings,
+} from "./plan.ts";
 import { ENDPOINTS } from "./expression.ts";
 import {
   bindSharedValues, isSharedBindings, placeBindings, presentBindings, readBindings,
@@ -30,10 +32,11 @@ import {
 import { BODY_RESPONSE_TY, PROOF_RESPONSE_TY, PROOF_SIGNER } from "./endpoint.ts";
 import { copyEndpointRef } from "./rule-session.ts";
 import { ruleSiteRoot, ruleTestRoot, type RuleView } from "./rule-item.ts";
+import type { CheckedLink } from "../program.ts";
+import type { CalculationSite } from "../calculation/types.ts";
 
 /** What a calculation judgment found at each exists or correlate site, flat in test then tree order,
- * null at a site of another kind. Private to this module; ../calculation.ts reads it through
- * calculationExistsSite, calculationCorrelateSite and their row accessors. */
+ * null at a site of another kind. Private to this module. */
 const calculationFound = new WeakMap<CalculationPair, readonly (ExistsFound | CorrelateFound | null)[]>();
 const calculationJudged = new WeakMap<CalculationPair, { readonly params: readonly P[]; readonly sources: readonly (readonly P[])[] | null }>();
 
@@ -72,95 +75,95 @@ export function calculationRuleSite(
   return ruleSiteRoot(calculationView(plan, pair, place), test, site, root, coordinates, limits);
 }
 
-export function calculationExistsSite(
-  plan: CheckedRule, pair: CalculationPair, test: number, site: number,
-): { readonly operand: number; readonly key: Value; readonly group: number[]; readonly hits: number[] } | null {
-  const p = openRule(plan);
-  const found = calculationFound.get(pair);
-  if (found === undefined) throw new TypeError("expected a calculated pair");
-  const x = at(at(p.sites, test), site);
-  if (x.kind !== EXISTS_SITE) return null;
-  const flat = p.base[test]! + site;
-  const f = found[flat] as ExistsFound;
-  return {
-    operand: x.relation - p.decls.names.length,
-    key: construct(x.left!.ty, f.key),
-    group: f.group < 0 ? [] : f.index.sorted.slice(f.index.starts[f.group]!, f.index.starts[f.group + 1]!),
-    hits: [...pair.hits[flat]!],
-  };
+function copyCheckedLink(l: CheckedLink): CheckedLink {
+  return l.kind === "parameter"
+    ? { kind: "parameter", parameter: l.parameter }
+    : { kind: "instruction", instruction: l.instruction, label: l.label, port: l.port };
 }
 
-/** One row of an exists site's operand by position, hit, miss or never requested: the row and its
- * typed key F as the calculation computed it. A position outside the relation throws RangeError. */
-export function calculationExistsRow(
-  plan: CheckedRule, pair: CalculationPair, test: number, site: number, position: number,
-): { readonly row: Value; readonly key: Value } {
+export function buildCalculationSites(
+  plan: CheckedRule,
+  pair: CalculationPair,
+  operands: readonly CheckedLink[],
+  relations: readonly Value[],
+  sourceRead: number | null,
+): CalculationSite[][] {
   const p = openRule(plan);
-  const found = calculationFound.get(pair);
-  if (found === undefined) throw new TypeError("expected a calculated pair");
-  const x = at(at(p.sites, test), site);
-  if (x.kind !== EXISTS_SITE) throw new TypeError("that site is not an exists site");
-  const index = (found[p.base[test]! + site] as ExistsFound).index;
-  const row = at(index.rows, position);
-  return { row: construct(siteRelation(p, x.relation).row, row), key: construct(x.left!.ty, index.keys[position]!) };
-}
-
-export function calculationCorrelateSite(
-  plan: CheckedRule, pair: CalculationPair, test: number, site: number,
-): { readonly operand: number; readonly sources: number; readonly size: number; readonly combinations: [number, number][]; readonly witnesses: number[] } | null {
-  const p = openRule(plan);
-  const found = calculationFound.get(pair);
-  if (found === undefined) throw new TypeError("expected a calculated pair");
-  const x = at(at(p.sites, test), site);
-  if (x.kind !== CORRELATE_SITE) return null;
-  const flat = p.base[test]! + site;
-  const f = found[flat] as CorrelateFound;
-  const combinations: [number, number][] = [];
-  for (const i of pair.hits[flat]!) {
-    for (let y = f.starts[i]!; y < f.starts[i + 1]!; y += 1) combinations.push([i, f.positions[y]!]);
-  }
-  return {
-    operand: x.relation - p.decls.names.length, sources: f.keys.length, size: f.index.rows.length, combinations,
-    witnesses: [...pair.hits[flat]!],
-  };
-}
-
-/** Source row i of a correlate site of a calculated pair, hit or miss: its typed key E, the complete
- * equal group and the hits among it, as positions in the operand. Copies only this row's lists. A row
- * outside the union throws RangeError; a site of another kind TypeError. */
-export function calculationCorrelatePointer(
-  plan: CheckedRule, pair: CalculationPair, test: number, site: number, index: number,
-): { readonly key: Value; readonly group: number[]; readonly hits: number[] } {
-  const p = openRule(plan);
-  const found = calculationFound.get(pair);
-  if (found === undefined) throw new TypeError("expected a calculated pair");
-  const x = at(at(p.sites, test), site);
-  if (x.kind !== CORRELATE_SITE) throw new TypeError("that site is not a correlate site");
-  const f = found[p.base[test]! + site] as CorrelateFound;
-  const key = at(f.keys, index);
-  const group = f.groups[index]!;
-  const ix = f.index;
-  return {
-    key: construct(x.left!.ty, key),
-    group: group < 0 ? [] : ix.sorted.slice(ix.starts[group]!, ix.starts[group + 1]!),
-    hits: Array.from(f.positions.subarray(f.starts[index]!, f.starts[index + 1]!)),
-  };
-}
-
-/** One row of a correlate site's operand by position, hit, miss or never requested: the row and its
- * typed key F as the calculation computed it. A position outside the relation throws RangeError, a
- * site of another kind TypeError. */
-export function calculationCorrelateRow(
-  plan: CheckedRule, pair: CalculationPair, test: number, site: number, position: number,
-): { readonly row: Value; readonly key: Value } {
-  const p = openRule(plan);
-  const found = calculationFound.get(pair);
-  if (found === undefined) throw new TypeError("expected a calculated pair");
-  const x = at(at(p.sites, test), site);
-  if (x.kind !== CORRELATE_SITE) throw new TypeError("that site is not a correlate site");
-  const index = (found[p.base[test]! + site] as CorrelateFound).index;
-  const row = at(index.rows, position);
-  return { row: construct(siteRelation(p, x.relation).row, row), key: construct(x.left!.ty, index.keys[position]!) };
+  const found = calculationFound.get(pair)!;
+  return p.sites.map((testSites, t) =>
+    testSites.map((x, s): CalculationSite => {
+      const flat = p.base[t]! + s;
+      const rawHits = pair.hits[flat]!;
+      if (x.kind === MATCHING_SITE) {
+        return {
+          kind: "matching",
+          get hits() { return rawHits.slice(); },
+        };
+      }
+      if (x.kind === POINTER_SITE) {
+        return {
+          kind: "pointer",
+          get hits() { return rawHits.slice(); },
+        };
+      }
+      const operand = x.relation - p.decls.names.length;
+      const rowTy = siteRelation(p, x.relation).row;
+      const keyTy = x.left!.ty;
+      if (x.kind === EXISTS_SITE) {
+        const f = found[flat] as ExistsFound;
+        const ix = f.index;
+        return {
+          kind: "exists",
+          get hits() { return rawHits.slice(); },
+          operand: 2 + operand,
+          link: copyCheckedLink(operands[2 + operand]!),
+          rows: relations[operand]!,
+          get key() { return construct(keyTy, f.key); },
+          get group() {
+            return f.group < 0 ? [] : ix.sorted.slice(ix.starts[f.group]!, ix.starts[f.group + 1]!);
+          },
+          operandRowCount: ix.rows.length,
+          operandRow(position: number) {
+            const row = ix.rows[position];
+            return row === undefined ? undefined : { row: construct(rowTy, row), key: construct(keyTy, ix.keys[position]!) };
+          },
+        };
+      }
+      const f = found[flat] as CorrelateFound;
+      const ix = f.index;
+      return {
+        kind: "correlate",
+        get hits() { return rawHits.slice(); },
+        operand: 2 + operand,
+        link: copyCheckedLink(operands[2 + operand]!),
+        rows: relations[operand]!,
+        read: sourceRead!,
+        get combinations() {
+          const out: [number, number][] = [];
+          for (const i of rawHits) {
+            for (let y = f.starts[i]!; y < f.starts[i + 1]!; y += 1) out.push([i, f.positions[y]!]);
+          }
+          return out;
+        },
+        sourceRowCount: f.keys.length,
+        sourceRow(position: number) {
+          const key = f.keys[position];
+          if (key === undefined) return undefined;
+          const g = f.groups[position]!;
+          return {
+            key: construct(keyTy, key),
+            group: g < 0 ? [] : ix.sorted.slice(ix.starts[g]!, ix.starts[g + 1]!),
+            hits: Array.from(f.positions.subarray(f.starts[position]!, f.starts[position + 1]!)),
+          };
+        },
+        operandRowCount: ix.rows.length,
+        operandRow(position: number) {
+          const row = ix.rows[position];
+          return row === undefined ? undefined : { row: construct(rowTy, row), key: construct(keyTy, ix.keys[position]!) };
+        },
+      };
+    }),
+  );
 }
 
 /** The pairs of one visit and the place of every received row. */

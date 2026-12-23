@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { calculationInstruction, type BasisCalculation } from "../src/replay.ts";
+import type { BasisCalculation } from "../src/replay.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 import type { OperationRun, SummaryRun, Value, ValuesRun } from "../src/value.ts";
@@ -303,17 +303,17 @@ export const execSites = (r: ProgramRun, base = 0): Sites => ({
 });
 export const calcSites = (calc: BasisCalculation, base = 0): Sites => ({
   op: (k) => {
-    const c = calculationInstruction(calc, 0, base + k);
+    const c = calc.instances[0]!.instructions[base + k]!;
     assert.ok(c.executed && (c.operation === "join" || c.operation === "where" || c.operation === "project" || c.operation === "match" || c.operation === "expand"));
     return c.run;
   },
   vals: (k) => {
-    const c = calculationInstruction(calc, 0, base + k);
+    const c = calc.instances[0]!.instructions[base + k]!;
     assert.ok(c.executed && c.operation === "values");
     return c.run;
   },
   sum: (k) => {
-    const c = calculationInstruction(calc, 0, base + k);
+    const c = calc.instances[0]!.instructions[base + k]!;
     assert.ok(c.executed && c.operation === "summarize");
     return c.run;
   },

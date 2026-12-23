@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { calculationArgument, calculationArgumentItems, calculationInstruction, calculationSiteItems, calculationDecision, calculationPair } from "../src/replay.ts";
 import { checkProgram, resolveProgram } from "../src/program.ts";
 
 import { decodeValue, encodeValuePair, rulePair, setElement, type ItemInspection, type Value } from "../src/value.ts";
@@ -36,6 +35,7 @@ import { make } from "./helpers/values.ts";
 import { bindRule, checkExpression, checkOperation, inspectJudgment, judgeRule, judgeWithSource, judgmentPair, judgmentSite, judgmentSiteItems, runExpression } from "./helpers/value-runners.ts";
 import { correctionJudgment } from "./helpers/correct.ts";
 import { runArgumentItems, runCorrection, runInstruction } from "./helpers/program-run.ts";
+import { callOf } from "./helpers/calculations.ts";
 
 const occ: Ty = { kind: "occurrence" };
 const R = (h: string): Target => ({ kind: "ref", address: unhex(h) });
@@ -279,12 +279,12 @@ describe("occurrence in a supplied rule and in program rules", () => {
     const calc = calculated(itemsOfRole(p).basis, graphOf(ROLE_OCC_PROGRAM, []));
     let e = -1;
     for (let row = 0; row < 5; row += 1) {
-      const d = calculationDecision(calc, 0, row);
-      if (pairLetters(calculationPair(calc, 0, d).pair).join("") === "af") e = d;
+      const d = calc.corrections[0]!.decisions[row]!;
+      if (pairLetters(calc.corrections[0]!.pairs[d]!.pair).join("") === "af") e = d;
     }
     // P's source rows: 0 and 1 uses Ref(f), 2 the uses Occurrence, 3 quotes.
     for (const [i, reached] of [[0, true], [1, true], [2, true], [3, false]] as const) {
-      for (const ins of [judgmentSiteItems(j, 1, 1, "predicate", [i]), calculationSiteItems(calc, 0, e, 1, 1, "predicate", [i])] as (ItemInspection | null)[]) {
+      for (const ins of [judgmentSiteItems(j, 1, 1, "predicate", [i]), calc.corrections[0]!.pairs[e]!.siteItems(1, 1, "predicate", [i])] as (ItemInspection | null)[]) {
         assert.ok(ins !== null);
         assert.equal(ins.count, 2);
         assert.deepEqual(ins.site(0).path, [1, 2]);
@@ -333,13 +333,13 @@ describe("the constructor as a call argument; its components in a child; a spars
       const x = itemsOf(p);
       assert.equal(arrayItems(x.answer).length > 0, true);
       const calc = calculated(x.basis, graph);
-      const c = calculationInstruction(calc, 0, 0);
+      const c = calc.instances[0]!.instructions[0]!;
       assert.ok(c.executed && c.operation === "call");
       assert.equal(pairHex(c.ports[0]!), rowsHex(keep), `${atN}/${d}`);
-      assert.deepEqual(calculationArgument(calc, 0, 0), { present: false }, "the unused earlier parameter stays unbound");
+      assert.equal(calc.instances[0]!.arguments[0], undefined, "the unused earlier parameter stays unbound");
       assert.deepEqual(argsEntries(x.basis).map((e) => arrayItems(e)[0]), ["01", "02", "03"]);
       for (const [where, inspect] of [["run", () => runArgumentItems(p.r.outcome.ok ? p.r.outcome.run : (undefined as never), 0, 0, 1)],
-        ["calculation", () => calculationArgumentItems(calc, 0, 0, 1)]] as const) {
+        ["calculation", () => callOf(calc.instances[0]!.instructions[0]).argumentItems(1)]] as const) {
         const ins = inspect();
         assert.ok(ins !== null, where);
         assert.equal(ins.count, 0, "no collection site");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationPair, calculationSite, calculationSourceRead, calculationSourceRow, type BasisCalculation } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
 import { checkBasisInputs } from "../src/replay.ts";
 import { makeValue } from "../src/value.ts";
 import { prepareSource } from "../src/internal/value/source.ts";
@@ -87,10 +87,10 @@ function run(w: PWorld, program = P17): { c: BasisCalculation; m: ReturnType<typ
   const c = calculated(pClaim(w, program), graphOf(program, []));
   // Every pair and site against the model.
   m.pairs.forEach((p, i) => {
-    const x = calculationPair(c, 0, i);
+    const x = c.corrections[0]!.pairs[i]!;
     assert.deepEqual([hex(x.source), hex(x.target), x.tests, x.winner, x.disposition, x.sourceRead], [p.source, p.target, p.tests, p.winner, p.disposition, p.sourceRead]);
     const sites = w.kinds.length === 1 ? [[0, 0] as const] : SITES17;
-    sites.forEach(([t, s], k) => assert.deepEqual(calculationSite(c, 0, i, t, s), { kind: w.kinds[k], hits: p.hits[k] }, `pair ${i} site ${k}`));
+    sites.forEach(([t, s], k) => assert.deepEqual(c.corrections[0]!.pairs[i]!.sites[t]![s]!, { kind: w.kinds[k], hits: p.hits[k] }, `pair ${i} site ${k}`));
   });
   return { c, m };
 }
@@ -125,16 +125,16 @@ describe("§17 one index, two witnesses, through a received item", () => {
     assert.deepEqual(m.pairs[p]!.hits, [[], [], [2], [2], [0, 1], [0, 1, 2], [3], [2]]);
     assert.deepEqual([m.pairs[p]!.tests, m.pairs[p]!.winner, m.pairs[p]!.disposition], [[false, false, true, true, true], 2, "dispute"]);
     // The pointer hit at 2 is union row 2 = position 3, from (L, 2) and (R, 2); the matching hit at 2 is member 2 = position 2.
-    const read = calculationSourceRead(c, 0, calculationPair(c, 0, p).sourceRead!);
+    const read = c.corrections[0]!.sourceReads[c.corrections[0]!.pairs[p]!.sourceRead!]!;
     assert.equal(enc(read.union), unionHex(a, [ROW[0]!, ROW[1]!, ROW[3]!, ROW[2]!]));
-    const row2 = calculationSourceRow(c, 0, calculationPair(c, 0, p).sourceRead!, 2);
+    const row2 = c.corrections[0]!.sourceReads[c.corrections[0]!.pairs[p]!.sourceRead!]!.rows[2]!;
     assert.ok(enc(row2.pointer).endsWith(srcHex(a, ROW[3]!)));
     assert.deepEqual(row2.contributors, [{ use: read.first, row: 2 }, { use: read.first + 1, row: 2 }]);
     // Environment at position 3: the pair part is the calculation's own pair.
-    assert.equal(enc(calculationPair(c, 0, p).pair), STANDALONE + rec(["source", "06"], ["target", "06"]) + ar(bs(a), bs(f)));
+    assert.equal(enc(c.corrections[0]!.pairs[p]!.pair), STANDALONE + rec(["source", "06"], ["target", "06"]) + ar(bs(a), bs(f)));
     // b → f: pointers(b) is a second read (L's answer empty); the fallback ignores it.
     const q = m.pairs.findIndex((x) => x.source === b);
-    assert.deepEqual([m.pairs[q]!.disposition, calculationSourceRead(c, 0, 1).misses.length], ["ignore", 1]);
+    assert.deepEqual([m.pairs[q]!.disposition, c.corrections[0]!.sourceReads[1]!.misses.length], ["ignore", 1]);
   });
 
   test("other role selections: only uses, then only quotes", () => {
@@ -188,14 +188,14 @@ describe("§17 one index, two witnesses, through a received item", () => {
     const twin = { ...ROW[2]!, ctx: "e" };
     const both = run(world({ L: [...ROW, twin], R: [...ROW.slice(0, 2), ROW[3]!, twin] }));
     const pb = both.m.pairs[af(both.m)]!;
-    const read = calculationSourceRead(both.c, 0, calculationPair(both.c, 0, af(both.m)).sourceRead!);
-    assert.equal(read.rows, 5);
+    const read = both.c.corrections[0]!.sourceReads[both.c.corrections[0]!.pairs[af(both.m)]!.sourceRead!]!;
+    assert.equal(read.rows.length, 5);
     // Union rows: 0, 1, 3 (None), then Some("c") at 2, Some("e") at 2.
     assert.deepEqual(pb.union!.map((u) => [Number(u.row.pos), u.row.ctx]), [[0, null], [1, null], [3, null], [2, "c"], [2, "e"]]);
-    assert.deepEqual([pb.hits[6], calculationSourceRow(both.c, 0, 0, 3).contributors.length, calculationSourceRow(both.c, 0, 0, 4).contributors.length], [[3], 1, 2]);
+    assert.deepEqual([pb.hits[6], both.c.corrections[0]!.sourceReads[0]!.rows[3]!.contributors.length, both.c.corrections[0]!.sourceReads[0]!.rows[4]!.contributors.length], [[3], 1, 2]);
     // Each of the two rows at position 2 keeps its own Pointer.
-    assert.ok(enc(calculationSourceRow(both.c, 0, 0, 3).pointer).endsWith(srcHex(a, ROW[2]!)));
-    assert.ok(enc(calculationSourceRow(both.c, 0, 0, 4).pointer).endsWith(srcHex(a, twin)));
+    assert.ok(enc(both.c.corrections[0]!.sourceReads[0]!.rows[3]!.pointer).endsWith(srcHex(a, ROW[2]!)));
+    assert.ok(enc(both.c.corrections[0]!.sourceReads[0]!.rows[4]!.pointer).endsWith(srcHex(a, twin)));
     // An empty role and a Some context on a Text target: kept and judged as supplied.
     const odd: SrcRow[] = [{ pos: 4n, role: "", target: tRef(f), ctx: null }, { pos: 5n, role: "uses", target: tText("x"), ctx: "c" }];
     const weird = run(world({ L: [...ROW, ...odd], R: ROW }));
@@ -205,7 +205,7 @@ describe("§17 one index, two witnesses, through a received item", () => {
     assert.deepEqual([pw.union!.length, pw.hits[5], pw.hits[6]], [6, [0, 1, 2, 5], [4, 5]]);
     const ref = makeValue({ kind: "ref" }, { kind: "ref", address: unhex(a) });
     assert.ok(ref.ok);
-    const unionOf = (x: { c: BasisCalculation; m: ReturnType<typeof pModel> }) => calculationSourceRead(x.c, 0, calculationPair(x.c, 0, af(x.m)).sourceRead!).union;
+    const unionOf = (x: { c: BasisCalculation; m: ReturnType<typeof pModel> }) => x.c.corrections[0]!.sourceReads[x.c.corrections[0]!.pairs[af(x.m)]!.sourceRead!]!.union;
     assert.throws(() => prepareSource(ref.value, unionOf(both)), TypeError);
     assert.throws(() => prepareSource(ref.value, unionOf(weird)), TypeError);
     for (const one of odd) {

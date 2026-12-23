@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { calculationArgument, calculationInstruction, calculationResult } from "../src/replay.ts";
 
 import { runResults } from "../src/program.ts";
 import { encodeValue, type OperationLinks, type SummaryRun, type Value } from "../src/value.ts";
@@ -37,12 +36,12 @@ const executed = (run: Parameters<typeof runInstruction>[0], k: number) => {
   return x;
 };
 function calcSummary(calc: ReturnType<typeof calculated>, child: number, k: number): SummaryRun {
-  const c = calculationInstruction(calc, child, k);
+  const c = calc.instances[child]!.instructions[k]!;
   assert.ok(c.executed && c.operation === "summarize");
   return c.run;
 }
 function calcLinks(calc: ReturnType<typeof calculated>, child: number, k: number): OperationLinks {
-  const c = calculationInstruction(calc, child, k);
+  const c = calc.instances[child]!.instructions[k]!;
   assert.ok(c.executed && c.operation === "project");
   return c.run.links();
 }
@@ -271,21 +270,21 @@ describe("a child Tally called twice on different credits; a summary fed by a se
     // The calculation of the Basis alone.
     const x = itemsOf(p);
     const calc = calculated(x.basis, graphOf(TWICE, [TALLY]));
-    const ca = calculationInstruction(calc, 0, 0);
-    const cb = calculationInstruction(calc, 0, 1);
+    const ca = calc.instances[0]!.instructions[0]!;
+    const cb = calc.instances[0]!.instructions[1]!;
     assert.ok(ca.executed && ca.operation === "call" && cb.executed && cb.operation === "call");
     assert.notEqual(ca.child, cb.child);
     for (const [child, m, credit] of [[ca.child, one, q(1)], [cb.child, half, q(1, 2)]] as const) {
       const s = calcSummary(calc, child, 2);
       assert.equal(enc(s.result), m.sources.hex);
-      const c = calculationArgument(calc, child, 2);
-      assert.ok(c.present);
-      assert.equal(enc(c.value), creditHex(credit));
+      const c = calc.instances[child]!.arguments[2];
+      assert.ok(c !== undefined);
+      assert.equal(enc(c), creditHex(credit));
     }
     const cfed = calcSummary(calc, 0, 2);
     assert.equal(cfed.input, ca.ports[1]);
     // The child's selected results are sources then evidence: evidence is selected result 1.
-    assert.equal(calculationResult(calc, ca.child, 1).value, ca.ports[1]);
+    assert.equal(calc.instances[ca.child]!.results[1]!.value, ca.ports[1]);
     const cl = calcLinks(calc, ca.child, 0);
     assert.ok(cl.kind === "project");
     assert.deepEqual(cfed.group(0).map((g) => cl.contributors[g]), [[0, 2], [1]]);

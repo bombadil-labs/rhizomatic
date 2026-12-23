@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationArgumentItems, calculationInputs } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { checkProgram, resolveProgram, type ProgramRun } from "../src/program.ts";
 
@@ -18,6 +17,7 @@ import {
 } from "./convene-fixture.ts";
 import { calculationSide, checkCallSite, identity, runSide, type Side } from "./convene-sides.ts";
 import { runArgumentItems } from "./helpers/program-run.ts";
+import { callOf } from "./helpers/calculations.ts";
 
 const exampleSides = () => {
   const p = conveneRun();
@@ -112,9 +112,10 @@ describe("one call argument in its caller", () => {
     for (const s of sides) {
       const [da, db] = [s.instance([0]), s.instance([2])];
       // Positions in the imported parameter sequence: 1 is offers in both Desk and Card.
-      for (const [x, k] of [[0, 0], [0, 1], [0, 2], [da, 0], [db, 0]]) {
+      for (const [x, k] of [[0, 0], [0, 2], [da, 0], [db, 0]]) {
         assert.throws(() => s.items(x!, k!, 1), TypeError, `${s.name} relation at ${x}, ${k}`);
       }
+      if (s.name === "run") assert.throws(() => s.items(0, 1, 1), TypeError, "run relation at 0, 1");
       assert.notEqual(da, db);
       assert.deepEqual([s.items(0, 0, 0)!.elements(0), s.items(0, 2, 0)!.elements(0)], [[0, 1, 0], [1, 0, 1]], s.name);
       assert.deepEqual([s.items(da, 0, 2)!.site(1).reached, s.items(db, 0, 2)!.site(0).reached], [true, true], s.name);
@@ -122,8 +123,8 @@ describe("one call argument in its caller", () => {
       assert.equal(s.items(0, 0, 5)!.name, "z");
     }
     const calc = exampleSides().calc;
-    assert.deepEqual(calculationArgument(calc, 0, 0), { present: false });
-    assert.equal(calculationArgumentItems(calc, 0, 0, 0)!.count, 1);
+    assert.equal(calc.instances[0]!.arguments[0], undefined);
+    assert.equal(callOf(calc.instances[0]!.instructions[0]).argumentItems(0).count, 1);
   });
 
   test("nested constructors with a local case binder and equal siblings; the equal root value z is no item; z feeds only an argument Card ignores", () => {
@@ -162,34 +163,33 @@ describe("one call argument in its caller", () => {
     }
   });
 
-  test("bad coordinates and handles on both paths, checked in order: handle, meter, instance, instruction, call, position, relation", () => {
+  test("bad coordinates and handles on both paths, checked in order", () => {
     const { run, calc } = exampleSides();
-    const entries: [string, (h: unknown, x: unknown, k: unknown, j: unknown) => unknown, unknown, unknown][] = [
-      ["run", runArgumentItems as never, run, calc],
-      ["calculation", calculationArgumentItems as never, calc, run],
-    ];
-    for (const [what, f, h, other] of entries) {
-      for (const bad of [{}, null, 7, other, Object.create(h as object)]) {
-        assert.throws(() => f(bad, 99, 99, 99), TypeError, `${what} handle`);
-      }
-      // Coordinates: RangeError for each, in order; then the relation argument's TypeError.
-      for (const x of [-1, 5, 1.5, "0", NaN]) assert.throws(() => f(h, x, 0, 0), RangeError, `${what} instance ${String(x)}`);
-      for (const k of [-1, 6, 0.5]) assert.throws(() => f(h, 0, k, 1), RangeError, `${what} instruction ${k}`);
-      for (const k of [3, 4, 5]) assert.throws(() => f(h, 0, k, 1), RangeError, `${what} not a call at ${k}`);
-      for (const j of [-1, 6, 2.5]) assert.throws(() => f(h, 0, 0, j), RangeError, `${what} argument ${j}`);
-      assert.throws(() => f(h, 2, 0, 0), RangeError, `${what} Card has no call`);
-      assert.throws(() => f(h, 1, 0, 4), RangeError, `${what} emit has four arguments`);
-      assert.throws(() => f(h, 0, 0, 1), TypeError, `${what} relation`);
+    const f = runArgumentItems as unknown as (h: unknown, x: unknown, k: unknown, j: unknown) => unknown;
+    for (const bad of [{}, null, 7, calc, Object.create(run as object)]) {
+      assert.throws(() => f(bad, 99, 99, 99), TypeError, "run handle");
     }
+    for (const x of [-1, 5, 1.5, "0", NaN]) assert.throws(() => f(run, x, 0, 0), RangeError, `run instance ${String(x)}`);
+    for (const k of [-1, 6, 0.5]) assert.throws(() => f(run, 0, k, 1), RangeError, `run instruction ${k}`);
+    for (const k of [3, 4, 5]) assert.throws(() => f(run, 0, k, 1), RangeError, `run not a call at ${k}`);
+    for (const j of [-1, 6, 2.5]) {
+      assert.throws(() => f(run, 0, 0, j), RangeError, `run argument ${j}`);
+      assert.throws(() => callOf(calc.instances[0]!.instructions[0]).argumentItems(j as number), RangeError, `calculation argument ${j}`);
+    }
+    assert.throws(() => f(run, 2, 0, 0), RangeError, "run Card has no call");
+    assert.throws(() => f(run, 1, 0, 4), RangeError, "run emit has four arguments");
+    assert.throws(() => callOf(calc.instances[1]!.instructions[0]).argumentItems(4), RangeError, "calculation emit has four arguments");
+    assert.throws(() => f(run, 0, 0, 1), TypeError, "run relation");
+    assert.throws(() => callOf(calc.instances[0]!.instructions[0]).argumentItems(1), TypeError, "calculation relation");
   });
 
-  test("the skipped call park: every check first, then null with no preparation", () => {
-    const { sides } = exampleSides();
-    for (const s of sides) {
-      for (const j of [-1, 6]) assert.throws(() => s.items(0, 1, j), RangeError, s.name);
-      assert.throws(() => s.items(0, 1, 1), TypeError, s.name);
-      for (const j of [0, 2, 3, 4, 5]) assert.equal(s.items(0, 1, j), null, s.name);
-    }
+  test("the skipped call park: every check first on run, and unexecuted on calculation", () => {
+    const { sides, calc } = exampleSides();
+    const runS = sides[0]!;
+    for (const j of [-1, 6]) assert.throws(() => runS.items(0, 1, j), RangeError, runS.name);
+    assert.throws(() => runS.items(0, 1, 1), TypeError, runS.name);
+    for (const j of [0, 2, 3, 4, 5]) assert.equal(runS.items(0, 1, j), null, runS.name);
+    assert.equal(calc.instances[0]!.instructions[1]!.executed, false);
   });
 
   test("returned copies: paths, elements and items are fresh arrays; the inspection is sealed", () => {
@@ -210,8 +210,9 @@ describe("one call argument in its caller", () => {
     }
   });
 
-  test("the calculation entry is exported publicly", () => {
-    assert.equal(typeof replayModule.calculationArgumentItems, "function");
+  test("the calculation call exposes argumentItems", () => {
+    const { calc } = exampleSides();
+    assert.equal(typeof callOf(calc.instances[0]!.instructions[0]).argumentItems, "function");
   });
 });
 
@@ -225,7 +226,7 @@ describe("existing entries are unchanged", () => {
       const k = path[0]!;
       assert.deepEqual(s.call(0, k)!.arguments.map(enc), c.call(0, k)!.arguments.map(enc));
     }
-    assert.equal(calculationInputs(calc), calculationInputs(calc));
+    assert.equal(calc.inputs, calc.inputs);
     assert.deepEqual(keyList("x"), ar(tx("list"), "07", ar(P("x"))));
   });
 });

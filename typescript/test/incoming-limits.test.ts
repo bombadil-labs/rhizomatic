@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationCorrection, calculationPair } from "../src/replay.ts";
+import { calculateBasis } from "../src/replay.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { calculateLowered, calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
@@ -62,14 +62,14 @@ describe("reuse, cycles and growth", () => {
     });
     for (const L of [2, 4, 8]) {
       const c = calculated(reviewClaim(chain(L)), GRAPH());
-      assert.equal(calculationCorrection(c, 0).reached, L);
+      assert.equal(c.corrections[0]!.vertices.length, L);
     }
     const shared: ReviewCase = { act: true, D: [A, B], roles: ["d"], components: [[p("0c".repeat(32), A, "d"), p("0c".repeat(32), B, "d")]] };
     const s = calculated(reviewClaim(shared), GRAPH());
-    assert.deepEqual([calculationCorrection(s, 0).reached, calculationCorrection(s, 0).visits, calculationCorrection(s, 0).pairs], [3, 3, 2]);
+    assert.deepEqual([s.corrections[0]!.vertices.length, s.corrections[0]!.visits, s.corrections[0]!.pairs.length], [3, 3, 2]);
     const comps = ["a", "b", "c", "e"].map((nm): [string, string, string, []] => [nm, "4d", "01", []]);
     const dup: ReviewCase = { act: true, D: [A], roles: ["d"], slot: comps, components: comps.map(() => [p(B, A, "d")]) };
     const dc = calculated(reviewClaim(dup), GRAPH());
-    assert.equal(calculationPair(dc, 0, 0).members, 1);
+    assert.equal(dc.corrections[0]!.pairs[0]!.members.length, 1);
   });
 });

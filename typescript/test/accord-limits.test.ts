@@ -7,7 +7,6 @@ import { ExecutionLimit } from "../src/limits.ts";
 import { ruleOperands, type Value } from "../src/value.ts";
 
 import { bindProgramRule } from "../src/internal/value/rule.ts";
-import { calculationCorrelate, calculationPair } from "../src/replay.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { retain, valueOf } from "./retain-fixture.ts";
@@ -21,6 +20,7 @@ import {
 import { fits } from "./helpers/programs.ts";
 import { bindRule } from "./helpers/value-runners.ts";
 import { runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
+import { siteOf } from "./helpers/calculations.ts";
 
 const ACCORD_GRAPH = (() => {
   let g: ProgramGraph | undefined;
@@ -97,7 +97,7 @@ describe("a later child crosses the shared step allowance", () => {
     const fit = calculateLowered(inputs, {});
     assert.ok(fit.ok);
     // c → a (pair 2) suppresses in one (grant 6) and disputes in two.
-    assert.deepEqual([0, 1].map((c) => [calculationPair(fit.calculation, c, 2).disposition, calculationCorrelate(fit.calculation, c, 2, 0, 0)!.combinations]),
+    assert.deepEqual([0, 1].map((c) => [fit.calculation.corrections[c]!.pairs[2]!.disposition, siteOf(fit.calculation.corrections[c]!.pairs[2]!.sites[0]![0], "correlate").combinations]),
       [["suppress", [[0, 6]]], ["dispute", []]]);
   });
 });

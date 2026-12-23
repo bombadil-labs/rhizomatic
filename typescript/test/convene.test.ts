@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type CallTrace } from "../src/program.ts";
-import { calculationInstruction } from "../src/replay.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { runInstances } from "../src/internal/program.ts";
 import { type ProgramGraph, type ProgramRun } from "../src/program.ts";
@@ -164,7 +163,7 @@ describe("§32: the full example", () => {
     assert.ok(p.r.outcome.ok);
     assert.equal(runCall(p.r.outcome.run, 0, 1).executed, false);
     const calc = calculated(x.basis, graphFor(CONVENE));
-    assert.equal(calculationInstruction(calc, 0, 1).executed, false);
+    assert.equal(calc.instances[0]!.instructions[1]!.executed, false);
   });
 });
 

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest, basisRequests } from "../src/replay.ts";
-import { calculationField, calculationProbeUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { demandAt } from "./helpers/strict.ts";
 import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { linkPosition } from "../src/replay.ts";
@@ -75,15 +74,15 @@ describe("Basis §2: U from bytes, T and V by production and calculation", () =>
     const R = graphOf(R_PROGRAM, []);
     const U = graphOf(U_PROGRAM, []);
     const s = calculated(clean(S_PUBLISHED), R);
-    assert.equal(bytesOf(calculationField(s, "outputs", 0)), O_NONE);
+    assert.equal(bytesOf(s.outputs[0]!), O_NONE);
     for (const published of [T_PUBLISHED, V_PUBLISHED]) {
       const c = calculated(clean(published), U);
-      assert.equal(bytesOf(calculationField(c, "outputs", 0)), O_ONE);
-      assert.equal(calculationUses(c), 1);
-      assert.equal(calculationUseKind(c, 0), "probe");
+      assert.equal(bytesOf(c.outputs[0]!), O_ONE);
+      assert.equal(c.uses.length, 1);
+      assert.equal(c.uses[0]!.kind, "probe");
     }
-    assert.equal(calculationProbeUse(calculated(clean(T_PUBLISHED), U), 0).form, "unavailable");
-    assert.equal(calculationProbeUse(calculated(clean(V_PUBLISHED), U), 0).form, "commitment");
+    assert.equal(useOf((calculated(clean(T_PUBLISHED), U)).uses[0], "probe").form, "unavailable");
+    assert.equal(useOf((calculated(clean(V_PUBLISHED), U)).uses[0], "probe").form, "commitment");
     // §4: S's response field in V is surplus to a probe; V's in S cannot serve a strict use; T and V
     // under R fail too: a demanded strict read admits no digest or null.
     const field = (h: string) => arrayItems(arrayItems(arrayItems(clean(h))[9]!)[0]!)[5]!;
@@ -304,8 +303,8 @@ describe("coverage §12 as one program: fifteen uses of six entries, every resul
     assert.deepEqual(answersOf(v.log), FIRST_STRICT.map((i) => CANONICAL.indexOf(i)));
     // Calculation from the transported Basis: the same fifteen uses, probes as probe uses.
     const c = calculated(itemsOf(p).basis, graphOf(AGAIN, []));
-    assert.equal(calculationUses(c), 15);
-    assert.deepEqual(Array.from({ length: 15 }, (_, u) => calculationUseKind(c, u)), [..."pppp", ..."rrrr", ..."rrrr", ..."pp", "r"].map((x) => (x === "p" ? "probe" : "read")));
+    assert.equal(c.uses.length, 15);
+    assert.deepEqual(Array.from({ length: 15 }, (_, u) => c.uses[u]!.kind), [..."pppp", ..."rrrr", ..."rrrr", ..."pp", "r"].map((x) => (x === "p" ? "probe" : "read")));
   });
   test("withhold the empty response at 17: step 0 keeps its commitment; incomplete at step 2; the proof at 13: refused at step 0", () => {
     assert.equal(refusal(retain(againInputs({ withholdResponse: 17 })).r.outcome), 'incomplete [["instructions",2]]');
@@ -332,6 +331,7 @@ import { neg, ONLY_N, ROW_N, SIX } from "./helpers/strict.ts";
 import { FILE } from "./helpers/withdrawal.ts";
 import { sharedUse, sharedUseCount } from "./helpers/shared.ts";
 import { runInstanceInstruction, runProbe, runShared, runStepKind } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 function transportAgain(evaluation: string) {
   const S = withdrawStores({});
   const t = transport([S.M, S.A], ["M", "A"], evaluation);

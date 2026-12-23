@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationCorrection, calculationEndpointContributor, calculationEndpointElement, calculationIncomingRow, calculationMember, calculationVertex, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationPairField, calculationUseKind, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
 import { checkBasisInputs } from "../src/replay.ts";
 import { setSize } from "../src/value.ts";
 import { ar, bs, CBOR, file, HEADER_T, hex, J, K, ma, mb, n as N_REF, N, proofRow, rec, REF_KEY_T, refKey, response, sha, signBy, SEED_J, PROOF_T, tx } from "./hand.ts";
@@ -13,7 +13,7 @@ import {
   A, B, C, CHECK, CHECK_PIN, checkClaim, checkModel, checkPorts, fifteen, headerOf, OCTAL, positionsIn, PROOF_RESP_T, resultPairs, SIXTEEN_PUBLISHED,
   sixteenEdits, usedEntries, type Question,
 } from "./headers-fixture.ts";
-import { trace } from "./helpers/calculations.ts";
+import { trace, useOf } from "./helpers/calculations.ts";
 import { enc } from "./helpers/values.ts";
 
 const GRAPH = lazyValue(() => graphOf(CHECK, []));
@@ -54,68 +54,69 @@ describe("§26 which proofs support one signer", () => {
     // 3 × 59 octets for the incoming keys {role s, target Ref(t)}, 12 × 45 for {ref Ref}.
     // Reads within the correction in first field order; the two pairs use reads 0,1,2,3 then 4,5,0,1.
     assert.deepEqual(m.fieldReads, [[0, 1, 2, 3], [4, 5, 0, 1]]);
-    assert.equal(calculationEndpointReads(c, 0), 6);
+    assert.equal(c.corrections[0]!.endpointReads.length, 6);
     for (const p of [0, 1]) {
-      assert.deepEqual(calculationPair(c, 0, p).reads, m.fieldReads[p]);
+      assert.deepEqual(c.corrections[0]!.pairs[p]!.reads, m.fieldReads[p]);
       for (let f = 0; f < 4; f += 1) {
-        const x = calculationPairField(c, 0, p, f);
+        const x = c.corrections[0]!.pairs[p]!.fields[f]!;
         assert.ok(x.selected);
+        assert.equal(x.field, ["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"][f]);
         assert.equal(x.read, m.fieldReads[p]![f]);
-        assert.equal(x.value, calculationEndpointRead(c, 0, x.read).value, "the read's own Value, shared");
+        assert.equal(x.value, c.corrections[0]!.endpointReads[x.read]!.value, "the read's own Value, shared");
       }
     }
     assert.deepEqual(m.reads, [["body", B], ["proof", B], ["body", A], ["proof", A], ["body", C], ["proof", C]]);
     m.reads.forEach(([index, ref], r) => {
-      const x = calculationEndpointRead(c, 0, r);
+      const x = c.corrections[0]!.endpointReads[r]!;
       assert.deepEqual([x.index, hex(x.ref), x.width], [index, ref, 2]);
     });
     // Use 9 asks incoming at B even though both fields about B are known; use 14 is the leaf miss.
-    assert.deepEqual([calculationUseKind(c, 9), calculationIncomingUse(c, 9).visit, calculationIncomingUse(c, 14).rows], ["incoming", 1, 0]);
+    assert.deepEqual([c.uses[9]!.kind, useOf(c.uses[9], "incoming").visit, useOf(c.uses[14], "incoming").rows.length], ["incoming", 1, 0]);
     // A later incoming hit after eight endpoint uses, in both directions: C → B's member is row 0 of use 9.
-    assert.deepEqual(calculationMember(c, 0, 1, 0).contributors, [{ use: 9, row: 0 }]);
-    assert.deepEqual(calculationIncomingRow(c, 9, 0), { correction: 0, pair: 1, member: 0 });
-    assert.deepEqual([calculationVertex(c, 0, 0).first, calculationVertex(c, 0, 1).first, calculationVertex(c, 0, 2).first], [0, 9, 14]);
+    assert.deepEqual(c.corrections[0]!.pairs[1]!.members[0]!.contributors, [{ use: 9, row: 0 }]);
+    assert.deepEqual({ correction: useOf(c.uses[9], "incoming").correction, ...useOf(c.uses[9], "incoming").rows[0]! }, { correction: 0, pair: 1, member: 0 });
+    assert.deepEqual([c.corrections[0]!.vertices[0]!.first, c.corrections[0]!.vertices[1]!.first, c.corrections[0]!.vertices[2]!.first], [0, 9, 14]);
     // Both pairs give true,true with the single member a hit; suppress wins twice; A survives.
     for (const p of [0, 1]) {
-      const x = calculationPair(c, 0, p);
-      assert.deepEqual([x.tests, x.winner, x.disposition, x.members], [[true, true], 0, "suppress", 1]);
+      const x = c.corrections[0]!.pairs[p]!;
+      assert.deepEqual([x.tests, x.winner, x.disposition, x.members.length], [[true, true], 0, "suppress", 1]);
     }
-    assert.deepEqual(calculationCorrection(c, 0).ports.map(enc), checkPorts(m).map((p, i) => STANDALONE + [
+    assert.deepEqual(c.corrections[0]!.ports.map(enc), checkPorts(m).map((p, i) => STANDALONE + [
       ar("0d", ar("0e", ar(ar(tx("ref"), "06")))),
       ar("0d", ar("0e", ar(ar(tx("disputes"), ar("0d", "06")), ar(tx("suppressors"), ar("0d", "06")), ar(tx("target"), "06")))),
       ar("0d", ar("0e", ar(ar(tx("disposition"), "02"), ar(tx("effective"), "00"), ar(tx("source"), "06"), ar(tx("target"), "06")))),
     ][i] + p));
-    assert.equal(setSize(calculationCorrection(c, 0).ports[0]!), 1);
+    assert.equal(setSize(c.corrections[0]!.ports[0]!), 1);
   });
 
   test("read 1: union rows 00, 01, 02; signers K,J,K give the Set J then K; every row link in both directions", () => {
     const c = calculated(H777(), GRAPH());
-    const r1 = calculationEndpointRead(c, 0, 1);
-    assert.deepEqual([r1.index, hex(r1.ref), r1.rows, r1.contributions, r1.elements, r1.first, r1.misses], ["proof", B, 3, 4, 2, 3, []]);
+    const r1 = c.corrections[0]!.endpointReads[1]!;
+    assert.deepEqual([r1.index, hex(r1.ref), r1.rows.length, r1.contributions, r1.elements.length, r1.first, r1.misses], ["proof", B, 3, 4, 2, 3, []]);
     // Element 0 (J) from union row 1; element 1 (K) from rows 0 and 2.
-    assert.deepEqual([calculationEndpointElement(c, 0, 1, 0), calculationEndpointElement(c, 0, 1, 1)], [[1], [0, 2]]);
-    assert.deepEqual([0, 1, 2].map((row) => calculationEndpointRow(c, 0, 1, row)), [
+    assert.deepEqual([c.corrections[0]!.endpointReads[1]!.elements[0]!, c.corrections[0]!.endpointReads[1]!.elements[1]!], [[1], [0, 2]]);
+    assert.deepEqual([0, 1, 2].map((row) => c.corrections[0]!.endpointReads[1]!.rows[row]!), [
       { element: 1, contributors: [{ use: 3, row: 0 }, { use: 4, row: 0 }] },
       { element: 0, contributors: [{ use: 3, row: 1 }] },
       { element: 1, contributors: [{ use: 4, row: 1 }] },
     ]);
     for (const [use, row, unionRow, element] of [[3, 0, 0, 1], [4, 0, 0, 1], [3, 1, 1, 0], [4, 1, 2, 1]] as const) {
-      assert.deepEqual(calculationEndpointContributor(c, use, row), { correction: 0, read: 1, unionRow, element });
+      assert.deepEqual({ correction: useOf(c.uses[use], "endpoint").correction, read: useOf(c.uses[use], "endpoint").read, ...useOf(c.uses[use], "endpoint").rows[row]! }, { correction: 0, read: 1, unionRow, element });
     }
     // Both pairs lead to these same positions: read 1 answers B → A's sourceSigners and C → B's targetSigners.
     assert.deepEqual(r1.answers, [{ pair: 0, field: "sourceSigners" }, { pair: 1, field: "targetSigners" }]);
     // Uses 3 and 4 are its components z and aa (p = (z, aa)), at table positions 13 and 4.
     assert.deepEqual([3, 4].map((u) => {
-      const x = calculationEndpointUse(c, u);
-      return [x.read, x.index, x.member, x.component, x.entry, x.rows];
+      const x = useOf(c.uses[u], "endpoint");
+      return [x.read, x.index, x.member, x.component, x.entry, x.rows.length];
     }), [[1, "proof", 0, 0, 13, 2], [1, "proof", 1, 1, 4, 2]]);
     // Read 0 (body B): both components return the same Header, one union row with two contributors.
-    const r0 = calculationEndpointRead(c, 0, 0);
-    assert.deepEqual([r0.rows, r0.elements, calculationEndpointElement(c, 0, 0, 0), calculationEndpointRow(c, 0, 0, 0)],
+    const r0 = c.corrections[0]!.endpointReads[0]!;
+    assert.deepEqual([r0.rows.length, r0.elements.length, r0.elements[0]!, r0.rows[0]!],
       [1, 1, [0], { element: 0, contributors: [{ use: 1, row: 0 }, { use: 2, row: 0 }] }]);
     assert.deepEqual(r0.answers, [{ pair: 0, field: "sourceHeader" }, { pair: 1, field: "targetHeader" }]);
     // The reverse use list of every entry: exactly one use each here.
-    for (let e = 0; e < 15; e += 1) assert.equal(calculationEntryUses(c, e).length, 1);
+    for (let e = 0; e < 15; e += 1) assert.equal(c.entries[e]!.uses.length, 1);
   });
 
   test("the three standalone values by hand: read 1's union, its signer Set and the resolved pair B → A", () => {
@@ -130,9 +131,9 @@ describe("§26 which proofs support one signer", () => {
     const resolved = STANDALONE + PAIR_T + ar(bs(B), ar(headerOf(B)), ar(bs(J), bs(K)), bs(A), ar(headerOf(A)), ar(bs(J), bs(K)));
     assert.deepEqual(digestOf(resolved), [645, "3f31678783a6f0d23d6396538ae453b4ad78141247ce3d163b2f55371a20b6f8"]);
     // Now the witness, compared with the hand bytes.
-    assert.equal(enc(calculationEndpointRead(c, 0, 1).union), union);
-    assert.equal(enc(calculationEndpointRead(c, 0, 1).value), signerSet);
-    assert.equal(enc(calculationPair(c, 0, 0).pair), resolved);
+    assert.equal(enc(c.corrections[0]!.endpointReads[1]!.union), union);
+    assert.equal(enc(c.corrections[0]!.endpointReads[1]!.value), signerSet);
+    assert.equal(enc(c.corrections[0]!.pairs[0]!.pair), resolved);
     void PROOF_RESP_T;
   });
 
@@ -188,17 +189,17 @@ describe("§27 which tables ask too much", () => {
         passing.push(h);
         const c = v.calculation!;
         assert.deepEqual(trace(c), m.questions.map((q, i) => [kindOf(q), order[i]!]), `${act} ${digits}`);
-        const k = calculationCorrection(c, 0);
-        for (let p = 0; p < k.pairs; p += 1) {
-          const x = calculationPair(c, 0, p);
+        const k = c.corrections[0]!;
+        for (let p = 0; p < k.pairs.length; p += 1) {
+          const x = c.corrections[0]!.pairs[p]!;
           assert.deepEqual([hex(x.source), hex(x.target), x.tests, x.disposition, x.effective, x.reads],
             [m.pairs[p]!.source, m.pairs[p]!.target, m.pairs[p]!.tests, m.pairs[p]!.disposition, m.pairs[p]!.effective, m.fieldReads[p]]);
         }
         const key = m.pairs.map((p) => p.disposition).join(" then ");
         patterns[key] = (patterns[key] ?? 0) + 1;
         if (setSize(k.ports[0]!) === 1) survives += 1;
-        for (let u = 0; u < calculationUses(c); u += 1) {
-          const size = calculationUseKind(c, u) === "incoming" ? calculationIncomingUse(c, u).rows : calculationEndpointUse(c, u).rows;
+        for (let u = 0; u < c.uses.length; u += 1) {
+          const size = c.uses[u]!.kind === "incoming" ? useOf(c.uses[u], "incoming").rows.length : useOf(c.uses[u], "endpoint").rows.length;
           rows += size;
           if (size === 0) misses += 1;
         }
@@ -229,22 +230,22 @@ describe("§27 which tables ask too much", () => {
     const m7 = checkModel(true, "007");
     assert.equal(usedEntries("007", m7).length, 9);
     const c7 = calculated(checkClaim({ act: true, digits: "007", entries: usedEntries("007", m7) }), GRAPH());
-    assert.deepEqual([calculationCorrection(c7, 0).uses, calculationEndpointReads(c7, 0), calculationPair(c7, 0, 0).disposition], [9, 4, "ignore"]);
+    assert.deepEqual([c7.corrections[0]!.uses, c7.corrections[0]!.endpointReads.length, c7.corrections[0]!.pairs[0]!.disposition], [9, 4, "ignore"]);
     assert.deepEqual(trace(c7).map(([k]) => k), ["incoming", ...Array(8).fill("endpoint")]);
     // True 700 with fourteen: B disputes A, C → B is ignored on C's body and proof misses; no incoming question at C.
     const m70 = checkModel(true, "700");
     const used = usedEntries("700", m70);
     assert.equal(used.length, 14);
     const c70 = calculated(checkClaim({ act: true, digits: "700", entries: used }), GRAPH());
-    assert.deepEqual([0, 1].map((p) => calculationPair(c70, 0, p).disposition), ["dispute", "ignore"]);
-    const rc = calculationEndpointRead(c70, 0, 4);
-    const pc = calculationEndpointRead(c70, 0, 5);
+    assert.deepEqual([0, 1].map((p) => c70.corrections[0]!.pairs[p]!.disposition), ["dispute", "ignore"]);
+    const rc = c70.corrections[0]!.endpointReads[4]!;
+    const pc = c70.corrections[0]!.endpointReads[5]!;
     assert.deepEqual([hex(rc.ref), rc.index, enc(rc.value), rc.misses.length, hex(pc.ref), pc.index, setSize(pc.value), pc.misses.length],
       [C, "body", STANDALONE + ar("0b", HEADER_T) + "80", 2, C, "proof", 0, 2]);
-    assert.deepEqual([calculationCorrection(c70, 0).visits, trace(c70).filter(([k]) => k === "incoming").length], [2, 2]);
+    assert.deepEqual([c70.corrections[0]!.visits, trace(c70).filter(([k]) => k === "incoming").length], [2, 2]);
     // A miss has no element.
-    assert.equal(rc.elements, 0);
-    assert.throws(() => calculationEndpointElement(c70, 0, 4, 0), RangeError);
+    assert.equal(rc.elements.length, 0);
+    assert.equal(c70.corrections[0]!.endpointReads[4]!.elements[0], undefined);
   });
 });
 
@@ -313,17 +314,19 @@ describe("§25 which change makes the archive question disappear", () => {
     const t = trace(c);
     assert.deepEqual([t.length, t.slice(0, 10).every(([k]) => k === "read")], [22, true]);
     assert.deepEqual(t.slice(10), expected);
-    assert.deepEqual(calculationEntryUses(c, 7), [6, 16]);
-    assert.deepEqual([calculationUseKind(c, 6), calculationUseKind(c, 16)], ["read", "endpoint"]);
-    assert.deepEqual(calculationEntryUses(c, 4), [21]);
-    const k = calculationCorrection(c, 0);
-    assert.deepEqual([k.instruction, k.mask, k.endpointReads, k.first, k.uses, k.pairs], [24, 7, 3, 10, 12, 1]);
+    assert.deepEqual(c.entries[7]!.uses, [6, 16]);
+    assert.deepEqual([c.uses[6]!.kind, c.uses[16]!.kind], ["read", "endpoint"]);
+    assert.deepEqual(c.entries[4]!.uses, [21]);
+    const k = c.corrections[0]!;
+    assert.deepEqual([k.instruction, k.selectedFields, k.endpointReads.length, k.first, k.uses, k.pairs.length], [
+      24, { sourceHeader: true, sourceSigners: true, targetHeader: true, targetSigners: false }, 3, 10, 12, 1,
+    ]);
     // targetHeader at b is a new read inside this correction, though the ordinary read of b at 18 used entry 7 first.
-    assert.deepEqual(calculationPair(c, 0, 0).reads, [0, 1, 2, null]);
-    assert.deepEqual(calculationPairField(c, 0, 0, 3), { selected: false, field: "targetSigners" });
+    assert.deepEqual(c.corrections[0]!.pairs[0]!.reads, [0, 1, 2, null]);
+    assert.deepEqual(c.corrections[0]!.pairs[0]!.fields[3]!, { selected: false, field: "targetSigners" });
     // The vertex b's incoming block is uses 10–11; a's 18–19 after the endpoint reads; n's 20–21.
     assert.deepEqual([0, 1, 2].map((v) => {
-      const x = calculationEndpointRead(c, 0, v);
+      const x = c.corrections[0]!.endpointReads[v]!;
       return [x.first, x.misses];
     }), [[12, [13]], [14, [15]], [16, [17]]]);
   });
@@ -357,37 +360,37 @@ describe("§25 which change makes the archive question disappear", () => {
   test("moving, copying and adding proofs: contributors, elements and the Basis alone changing", () => {
     const e = edits25();
     const original = calculated(e.original, ONE_GRAPH());
-    const read1 = (c: BasisCalculation) => calculationEndpointRead(c, 0, 1);
+    const read1 = (c: BasisCalculation) => c.corrections[0]!.endpointReads[1]!;
     // Original: M's row at use 14, A's empty answer at 15.
-    assert.deepEqual([read1(original).first, read1(original).misses, calculationEndpointRow(original, 0, 1, 0).contributors], [14, [15], [{ use: 14, row: 0 }]]);
+    assert.deepEqual([read1(original).first, read1(original).misses, original.corrections[0]!.endpointReads[1]!.rows[0]!.contributors], [14, [15], [{ use: 14, row: 0 }]]);
     // Moved: the contributor is use 15; A's body miss at n remains.
     const moved = calculated(e.move, ONE_GRAPH());
-    assert.deepEqual([read1(moved).misses, calculationEndpointRow(moved, 0, 1, 0).contributors], [[14], [{ use: 15, row: 0 }]]);
-    assert.deepEqual(calculationEndpointRead(moved, 0, 0).misses, [13]);
+    assert.deepEqual([read1(moved).misses, moved.corrections[0]!.endpointReads[1]!.rows[0]!.contributors], [[14], [{ use: 15, row: 0 }]]);
+    assert.deepEqual(moved.corrections[0]!.endpointReads[0]!.misses, [13]);
     // Copied: one union row with both contributors.
     const copied = calculated(e.copy, ONE_GRAPH());
-    assert.deepEqual([read1(copied).rows, calculationEndpointRow(copied, 0, 1, 0).contributors], [1, [{ use: 14, row: 0 }, { use: 15, row: 0 }]]);
+    assert.deepEqual([read1(copied).rows.length, copied.corrections[0]!.endpointReads[1]!.rows[0]!.contributors], [1, [{ use: 14, row: 0 }, { use: 15, row: 0 }]]);
     // Added K with ff: two union rows, signers {J, K}, J from M and K from A.
     const added = calculated(e.addK, ONE_GRAPH());
-    assert.deepEqual([read1(added).rows, read1(added).elements, setSize(read1(added).value)], [2, 2, 2]);
+    assert.deepEqual([read1(added).rows.length, read1(added).elements.length, setSize(read1(added).value)], [2, 2, 2]);
     // Every passing edit keeps the decision and both results; only the Basis bytes change.
-    const portsOf = (c: BasisCalculation) => calculationCorrection(c, 0).ports.map(enc);
+    const portsOf = (c: BasisCalculation) => c.corrections[0]!.ports.map(enc);
     for (const c of [moved, copied, added, calculated(e.ff17, ONE_GRAPH())]) {
       assert.deepEqual(portsOf(c), portsOf(original));
-      assert.equal(calculationPair(c, 0, 0).disposition, "suppress");
+      assert.equal(c.corrections[0]!.pairs[0]!.disposition, "suppress");
     }
     assert.notEqual(sha(e.addK), sha(e.original));
     // These bytes establish no valid proof in A: the calculation checks none, and Header and proof are read apart.
-    assert.equal(enc(calculationEndpointRead(added, 0, 0).value), enc(calculationEndpointRead(original, 0, 0).value));
+    assert.equal(enc(added.corrections[0]!.endpointReads[0]!.value), enc(original.corrections[0]!.endpointReads[0]!.value));
   });
 
   test("signer K with Start's results: both tests pass and ignore wins; n's header and proof questions stay", () => {
     const c = calculated(edits25().signerKStart, ONE_GRAPH());
-    const p = calculationPair(c, 0, 0);
+    const p = c.corrections[0]!.pairs[0]!;
     assert.deepEqual([hex(p.source), hex(p.target), p.tests, p.winner, p.disposition], [N_REF, mb, [true, true], 0, "ignore"]);
-    assert.deepEqual(calculationCorrection(c, 0).visits, 2);
+    assert.deepEqual(c.corrections[0]!.visits, 2);
     assert.deepEqual(trace(c).slice(10).map(([k]) => k), ["incoming", "incoming", ...Array(6).fill("endpoint"), "incoming", "incoming"]);
-    assert.equal(enc(calculationEndpointRead(c, 0, 1).value), STANDALONE + ar("0d", "07") + ar(bs(K)));
+    assert.equal(enc(c.corrections[0]!.endpointReads[1]!.value), STANDALONE + ar("0d", "07") + ar(bs(K)));
     void CBOR;
   });
 });

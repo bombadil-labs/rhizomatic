@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDiscovery, calculationDiscoveryContributors, calculationUses } from "../src/replay.ts";
 import { resolveProgram, type ProgramRun } from "../src/program.ts";
 
 import { sharedEntryFields } from "./helpers/shared.ts";
@@ -82,7 +81,7 @@ describe("§48: change the support", () => {
     const second = itemsOf(ok(echoRun({ vary: withoutA })));
     assert.equal(verifyEcho(claimOfItems(second), { vary: withoutA }).r.ok, true, "the second holding first, independently");
     const calc = calculated(second.basis, GRAPH);
-    const d = calculationDiscovery(calc, 0);
+    const d = calc.discoveries[0]!;
     const od = runDiscovery(runOf(ORIGINAL), 0, 0);
     assert.ok(od.executed);
     assert.equal(pairHex(d.value), pairHex(od.value), "the same citations");
@@ -174,11 +173,11 @@ describe("§48: a conditional cycle", () => {
   test("the changed Basis calculates: f first in citing, the new Pointer first in citations, one row and one copy, no new use", () => {
     assert.equal(stage(changed, GRAPH), "pass");
     const calc = calculated(changed, GRAPH);
-    assert.equal(calculationUses(calc), 20, "the same twenty uses: f was already reached");
-    const d = calculationDiscovery(calc, 0);
-    assert.deepEqual([d.rows, d.contributions, d.visits], [8, 11, 5]);
+    assert.equal(calc.uses.length, 20, "the same twenty uses: f was already reached");
+    const d = calc.discoveries[0]!;
+    assert.deepEqual([d.rows.length, d.contributions, d.visits.length], [8, 11, 5]);
     // Entry 2 answers demand 18: visit d (4), role uses (1), component L (0).
-    assert.deepEqual(calculationDiscoveryContributors(calc, 0, 0), [{ use: 18, row: 0 }], "the changed miss's one row");
+    assert.deepEqual(calc.discoveries[0]!.rows[0]!.contributors, [{ use: 18, row: 0 }], "the changed miss's one row");
     assert.equal(pairHex(d.value).includes(clean(pointerNew)), true);
   });
 

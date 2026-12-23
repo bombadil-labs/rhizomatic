@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
-import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 
@@ -29,6 +29,7 @@ import { standalone } from "./policy-fixture.ts";
 import { maskOf, sha, WEIGH, WEIGH_BYTES, WEIGH_FILE, WEIGH_OCTETS, WEIGH_PIN, weighArgs, weighInputs } from "./weigh-fixture.ts";
 import { checkDemands } from "./helpers/signed.ts";
 import { runInstruction } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 /** §27's table: mask, mean per mapping, mean per source, with credit 1. */
 const TABLE: Record<Snapshot, readonly [number, string, string]> = {
@@ -89,7 +90,7 @@ describe("§27: every snapshot through Replay", () => {
         const e = runInstruction(r, k);
         assert.ok(e.executed && e.summary !== null);
         inspect(e.summary, rows, `${s} run ${k}`);
-        const c = calculationInstruction(calc, 0, k);
+        const c = calc.instances[0]!.instructions[k]!;
         assert.ok(c.executed && c.operation === "summarize");
         inspect(c.run, rows, `${s} Basis ${k}`);
       }
@@ -208,20 +209,20 @@ const execSites = (r: ProgramRun): Sites => ({
 });
 const calcSites = (calc: BasisCalculation): Sites => ({
   summary: (k) => {
-    const c = calculationInstruction(calc, 0, k);
+    const c = calc.instances[0]!.instructions[k]!;
     assert.ok(c.executed && c.operation === "summarize");
     return c.run;
   },
   op: (k) => {
-    const c = calculationInstruction(calc, 0, k);
+    const c = calc.instances[0]!.instructions[k]!;
     assert.ok(c.executed && (c.operation === "project" || c.operation === "join" || c.operation === "match" || c.operation === "where"));
     return c.run;
   },
   read: (site, row) => {
-    const c = calculationInstruction(calc, 0, site);
+    const c = calc.instances[0]!.instructions[site]!;
     assert.ok(c.executed && c.operation === "read");
-    return calculationContributors(calc, c.read, row).map((u) => {
-      const source = calculationUse(calc, u.use);
+    return calc.reads[c.read]!.rows[row]!.contributors.map((u) => {
+      const source = useOf(calc.uses[u.use], "read");
       return { use: u.use, row: u.row, entry: source.entry };
     });
   },

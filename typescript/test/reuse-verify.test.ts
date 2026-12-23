@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisField, basisFields, basisRequest, basisRestriction, decodeBasis, projectBasis } from "../src/replay.ts";
-import { calculateBasis, calculationField, calculationContributors, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
+import { calculateBasis } from "../src/replay.ts";
 import { decodeEvidence } from "../src/coverage.ts";
 import { encodeFile } from "../src/file.ts";
 import { checkBasisInputs, inputsChild } from "../src/replay.ts";
@@ -25,6 +25,7 @@ import { CASES, choiceOf, exportWith, FILES, handTable, ITEMS, rowLetters, succe
 import { type Attempt, receive, type Received, ReuseWork, verifyReceived, type Verified } from "./reuse-recipient.ts";
 import { sharedEntry, sharedUse, sharedUseCount } from "./helpers/shared.ts";
 import { runInstanceInstruction, runShared, runStepInstance, runStepInstruction } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 /** The generated export of a case, from a closed run with every member granted. */
 const exported = new Map<Case, Uint8Array>();
@@ -123,11 +124,11 @@ describe("evidence 2: each export verifies offline from its own file and T's cho
     const a = verifyCase("survey");
     const v = a.verified!;
     const calc = calculated(v);
-    const uses = Array.from({ length: calculationUses(calc) }, (_, u) => calculationUseKind(calc, u) === "probe" ? calculationProbeUse(calc, u).entry : calculationUse(calc, u).entry);
+    const uses = Array.from({ length: calc.uses.length }, (_, u) => calc.uses[u]!.kind === "probe" ? calc.uses[u]!.entry : calc.uses[u]!.entry);
     assert.equal(uses.join(" "), "0 6 0 6 1 7 2 8 3 9 4 10 5 11 1 7 2 8 4 10 5 11");
     const firsts = (kind: "probe" | "read") => {
       const out: number[] = [];
-      uses.forEach((e, u) => { if (calculationUseKind(calc, u) === kind && !out.includes(e)) out.push(e); });
+      uses.forEach((e, u) => { if (calc.uses[u]!.kind === kind && !out.includes(e)) out.push(e); });
       return out;
     };
     assert.deepEqual(firsts("probe"), [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11]);
@@ -150,8 +151,8 @@ function calculated(v: Verified) {
 }
 /** From read r's union row: each contributor's use, entry, component row, body member, observation and receipt. */
 function trace(v: Verified, r: number, row: number, calc = calculated(v)) {
-  return calculationContributors(calc, r, row).map((c) => {
-    const use = calculationUse(calc, c.use);
+  return calc.reads[r]!.rows[row]!.contributors.map((c) => {
+    const use = useOf(calc.uses[c.use], "read");
     const e = basisRequest(v.items.basis, use.entry);
     assert.equal(e.response.form, "rows");
     const ref = rowRefs((e.response as { readonly rows: Parameters<typeof rowRefs>[0] }).rows)[c.row]!;
@@ -180,36 +181,36 @@ describe("evidence 2: from outputs through actual contributors to the members", 
       const calc = calculated(v);
       const walk = walkOf(x);
       assert.equal(sharedUseCount(shared), FILES[x].uses);
-      assert.equal(calculationUses(calc), FILES[x].uses);
+      assert.equal(calc.uses.length, FILES[x].uses);
       const entries: number[] = [];
       for (let u = 0; u < FILES[x].uses; u++) {
         const use = sharedUse(shared, u);
-        const got = calculationUseKind(calc, u) === "probe" ? calculationProbeUse(calc, u) : calculationUse(calc, u);
+        const got = calc.uses[u]!.kind === "probe" ? useOf(calc.uses[u], "probe") : useOf(calc.uses[u], "read");
         entries.push(got.entry);
-        assert.deepEqual([use.kind, linkPosition(r.links, use.entry)], [calculationUseKind(calc, u), got.entry]);
+        assert.deepEqual([use.kind, linkPosition(r.links, use.entry)], [calc.uses[u]!.kind, got.entry]);
       }
       assert.equal(entries.join(" "), USE_SEQUENCES[x]);
       // Each child probes then reads. Survey exports scan's headers as a
       // candidate and detail's pointers as found. Split exports both reads.
       const survey = x === "survey" || x === "local" || x === "later";
       const labels = survey ? ["headers", "found"] : x === "split" ? ["wide", "local"] : [x === "wide" ? "wide" : "found"];
-      assert.equal(calculationReads(calc), labels.length);
+      assert.equal(calc.reads.length, labels.length);
       for (const [i, label] of labels.entries()) {
         const step = 2 * i + 1;
         const instance = runStepInstance(run, step);
         const instruction = runStepInstruction(run, step);
         const fetch = runInstanceInstruction(run, instance, instruction);
         assert.ok(fetch.executed && fetch.read !== null);
-        const read = calculationRead(calc, i);
+        const read = calc.reads[i]!;
         assert.deepEqual([read.instance, read.instruction], [instance, instruction]);
         const output = label === "headers" ? runCandidate(run, 2) : runResult(run, survey ? 0 : i);
         assert.equal(output.label, label);
         assert.equal(output.value, fetch.read.value);
         const kind = label === "headers" ? "candidates" : "outputs";
         const field = Array.from({ length: basisFields(v.items.basis, kind) }, (_, k) => basisField(v.items.basis, kind, k).label).indexOf(label);
-        assert.equal(calculationField(calc, kind, field), read.value);
+        assert.equal(calc[kind][field]!, read.value);
         assert.deepEqual(encodeValue(output.value).bytes, encodeValue(read.value).bytes);
-        for (let row = 0; row < read.rows; row++) {
+        for (let row = 0; row < read.rows.length; row++) {
           const reached: (string | number)[][] = contributorsAt(fetch.read, row).map((c) => {
             const entry = sharedEntry(shared, step, "read", c.demand);
             const e = sharedEntryFields(shared, entry);
@@ -228,9 +229,9 @@ describe("evidence 2: from outputs through actual contributors to the members", 
   test("Wide: no contributor at f; entry 1 is L's commitment for pointers(f)", () => {
     const v = verifyCase("wide").verified!;
     const calc = calculated(v);
-    assert.equal(calculationReads(calc), 1);
-    const read = calculationRead(calc, 0);
-    const refs = Array.from({ length: read.rows }, (_, i) => trace(v, 0, i).map((t) => t.ref)).flat();
+    assert.equal(calc.reads.length, 1);
+    const read = calc.reads[0]!;
+    const refs = Array.from({ length: read.rows.length }, (_, i) => trace(v, 0, i).map((t) => t.ref)).flat();
     assert.ok(refs.every((r) => r === A));
     assert.equal(basisRequest(v.items.basis, 1).response.form, "commitment");
     assert.equal(evaluationRequest(v.items.evaluation, 1).strict, false);
@@ -241,16 +242,16 @@ describe("evidence 2: from outputs through actual contributors to the members", 
     const a = verifyCase("split");
     const v = a.verified!;
     const calc = calculated(v);
-    assert.equal(calculationReads(calc), 2);
-    const left = calculationRead(calc, 1);
-    assert.equal(left.rows, 3);
+    assert.equal(calc.reads.length, 2);
+    const left = calc.reads[1]!;
+    assert.equal(left.rows.length, 3);
     const t = trace(v, 1, 2);
     assert.deepEqual(t.map((c) => [c.entry, c.row, c.body, c.observation, c.receipt, c.ref]), [[1, 0, [7], [4], [10], F]]);
     // f is in no row of both's read.
-    const both = calculationRead(calc, 0);
-    for (let i = 0; i < both.rows; i += 1) assert.ok(trace(v, 0, i).every((c) => c.ref !== F));
-    const uses = Array.from({ length: calculationUses(calc) }, (_, u) => [calculationUseKind(calc, u),
-      calculationUseKind(calc, u) === "probe" ? calculationProbeUse(calc, u).entry : calculationUse(calc, u).entry] as const);
+    const both = calc.reads[0]!;
+    for (let i = 0; i < both.rows.length; i += 1) assert.ok(trace(v, 0, i).every((c) => c.ref !== F));
+    const uses = Array.from({ length: calc.uses.length }, (_, u) => [calc.uses[u]!.kind,
+      calc.uses[u]!.kind === "probe" ? calc.uses[u]!.entry : calc.uses[u]!.entry] as const);
     assert.deepEqual(uses.flatMap(([k, e], u) => (e === 1 ? [[u, k]] : [])), [[2, "probe"], [7, "probe"], [9, "read"]]);
     assert.deepEqual(a.answers.map((y) => y.position), [0, 2, 1]);
   });
@@ -264,8 +265,8 @@ describe("evidence 2: from outputs through actual contributors to the members", 
     assert.ok(!a.answers.some((y) => y.position === 3));
     // The finding is not an output: detail's union has no f row.
     const calc = calculated(v);
-    const detail = calculationRead(calc, 1);
-    for (let i = 0; i < detail.rows; i += 1) assert.ok(trace(v, 1, i).every((c) => c.ref !== F));
+    const detail = calc.reads[1]!;
+    for (let i = 0; i < detail.rows.length; i += 1) assert.ok(trace(v, 1, i).every((c) => c.ref !== F));
   });
 
   test("Local: member 14 in both roles, the header at all and the finding at pointers(f); a's citation and the new finding", () => {
@@ -274,8 +275,8 @@ describe("evidence 2: from outputs through actual contributors to the members", 
     assert.deepEqual(positionsOf(v.received, F), [14]);
     assert.deepEqual(a.answers.flatMap((y) => y.rows.filter((r) => r.ref === F).map((r) => [y.position, y.index, r.at[0]!.position])), [[0, "all", 14], [3, "pointers", 14]]);
     const calc = calculated(v);
-    const detail = calculationRead(calc, 1);
-    assert.equal(detail.rows, 4);
+    const detail = calc.reads[1]!;
+    assert.equal(detail.rows.length, 4);
     // At authored position 0, a's uses pointer names the Ref of the next row's finding.
     const pointer = (i: number) => fieldOf(inspectValue(setElement(detail.value, i)).value, "value");
     assert.deepEqual(fieldOf(pointer(1), "target"), fieldOf(pointer(2), "ref"));
@@ -294,8 +295,8 @@ describe("evidence 2: from outputs through actual contributors to the members", 
     assert.equal(FILES.later.positions.filter((p) => p === 32).length, 6);
     // detail's union keeps both stores as contributors of each of a's two rows.
     const calc = calculated(v);
-    const detail = calculationRead(calc, 1);
-    const aRows = Array.from({ length: detail.rows }, (_, i) => trace(v, 1, i)).filter((t) => t[0]!.ref === A);
+    const detail = calc.reads[1]!;
+    const aRows = Array.from({ length: detail.rows.length }, (_, i) => trace(v, 1, i)).filter((t) => t[0]!.ref === A);
     assert.equal(aRows.length, 2);
     for (const t of aRows) assert.deepEqual(t.map((c) => [c.entry, c.body[0]]), [[2, 32], [8, 32]]);
   });

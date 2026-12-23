@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/replay.ts";
 import { checkProgram, resolveProgram, runCandidate } from "../src/program.ts";
 
 import { encodeValuePair, inspectOrder, inspectPredicate, makeValue, rulePair, type Value } from "../src/value.ts";
@@ -132,7 +131,7 @@ describe("prefix on scalars", () => {
       });
       assert.ok(p.r.outcome.ok);
       const step = runInstruction(p.r.outcome.run, 1);
-      const received = calculationInstruction(calculated(itemsOf(p).basis, graph), 0, 1);
+      const received = (calculated(itemsOf(p).basis, graph)).instances[0]!.instructions[1]!;
       assert.ok(step.executed && step.operation !== null);
       assert.ok(received.executed && received.operation === "where");
       for (const op of [step.operation, received.run]) {
@@ -302,7 +301,7 @@ describe("prefix in an order term and as a call argument", () => {
       const fromRun = runInstruction(p.r.outcome.run, 0);
       assert.ok(fromRun.executed && fromRun.summary !== null);
       const calc = calculated(preferItems(p).basis, graphOf(edited, []));
-      const c = calculationInstruction(calc, 0, 0);
+      const c = calc.instances[0]!.instructions[0]!;
       assert.ok(c.executed && c.operation === "summarize");
       for (const [where, run] of [["run", fromRun.summary], ["calculation", c.run]] as const) {
         let opened = 0;
@@ -343,14 +342,14 @@ describe("prefix in an order term and as a call argument", () => {
       assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
       const x = itemsOf(p);
       const calc = calculated(x.basis, graph);
-      for (const [where, ins] of [["run", runArgumentItems(p.r.outcome.run, 0, 1, 1)], ["calculation", calculationArgumentItems(calc, 0, 1, 1)]] as const) {
+      for (const [where, ins] of [["run", runArgumentItems(p.r.outcome.run, 0, 1, 1)], ["calculation", callOf(calc.instances[0]!.instructions[1]).argumentItems(1)]] as const) {
         assert.ok(ins !== null, where);
         assert.deepEqual(ins.site(0), { path: [], kind: "list", items: 1, reached: true, elements: 1 }, where);
         assert.equal(shown(ins.collection(0)!), ar(BOOL(keep)), `${where} ${stem}`);
       }
       // The child keeps every distinct locator, or none.
       const rows = refsAt(3).map(([, l]) => l).filter((l, i, all) => all.indexOf(l) === i).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
-      const c = calculationInstruction(calc, 0, 1);
+      const c = calc.instances[0]!.instructions[1]!;
       assert.ok(c.executed && c.operation === "call");
       assert.equal(pairHex(c.ports[0]!), ar(ROWS_T, ar(...(keep ? rows : []).map((l) => ar(tx(l))))), `${stem}`);
     }
@@ -370,6 +369,7 @@ import { bool, num, record, set, T, target, text, type Ty } from "./helpers/type
 import { make } from "./helpers/values.ts";
 import { bindRule, checkExpression, checkOperation, checkSummary, runSummary, inspectJudgment, judgeRule, runExpression } from "./helpers/value-runners.ts";
 import { runArgumentItems, runInstruction } from "./helpers/program-run.ts";
+import { callOf } from "./helpers/calculations.ts";
 
 describe("demand: no rows, a skipped arm and a sparse root", () => {
   const argsEntries = (basis: string) => arrayItems(arrayItems(basis)[6]!);
@@ -395,11 +395,11 @@ describe("demand: no rows, a skipped arm and a sparse root", () => {
     const x = itemsOf(p);
     assert.deepEqual(argsEntries(x.basis), [ar("00", refsHex(refsAt(3))), ar("02", stemHex(`${E_ACUTE}/A`))]);
     const calc = calculated(x.basis, graphOf(sparse, []));
-    assert.deepEqual(calculationArgument(calc, 0, 1), { present: false });
-    const stem = calculationArgument(calc, 0, 2);
-    assert.ok(stem.present);
-    assert.equal(pairHex(stem.value), stemHex(`${E_ACUTE}/A`));
-    const kept = calculationInstruction(calc, 0, 1);
+    assert.equal(calc.instances[0]!.arguments[1], undefined);
+    const stem = calc.instances[0]!.arguments[2];
+    assert.ok(stem !== undefined);
+    assert.equal(pairHex(stem), stemHex(`${E_ACUTE}/A`));
+    const kept = calc.instances[0]!.instructions[1]!;
     assert.ok(kept.executed && kept.operation === "where");
     assert.deepEqual(kept.run.links(), { kind: "where", decisions: seriesModel(3, `${E_ACUTE}/A`).decisions, kept: [3, 4] });
     // The same items as Series apart from the pin, the spare argument (Invocation) and its ordinal.

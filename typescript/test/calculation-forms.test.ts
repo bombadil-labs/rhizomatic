@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationField, calculationInstruction, calculationResult } from "../src/replay.ts";
 import { ar, int, rec, sha, tx } from "./hand.ts";
 import { item, record } from "./inputs-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
@@ -93,12 +92,12 @@ const EVERYTHING = ["groups", "kept", "pairs", "rejected", "self", "vals"];
 describe("pure operations through the calculation", () => {
   test("every supported operation at once: the hand results pass, spare stays absent, the skipped sibling never runs", () => {
     const c = calculated(claim({ a: [5, 6, 7], lim: 5, answers: [...EVERYTHING, "others"] }), GRAPH());
-    assert.deepEqual([0, 1, 2, 3].map((p) => calculationArgument(c, 0, p).present), [true, true, false, true]);
-    assert.deepEqual(Array.from({ length: 10 }, (_, k) => calculationInstruction(c, 0, k).executed), [true, true, true, true, true, false, true, true, true, true]);
-    const w = calculationInstruction(c, 0, 0);
-    const m = calculationInstruction(c, 0, 1);
-    const s = calculationInstruction(c, 0, 2);
-    const j = calculationInstruction(c, 0, 3);
+    assert.deepEqual([0, 1, 2, 3].map((p) => (c.instances[0]!.arguments[p] !== undefined)), [true, true, false, true]);
+    assert.deepEqual(Array.from({ length: 10 }, (_, k) => c.instances[0]!.instructions[k]!.executed), [true, true, true, true, true, false, true, true, true, true]);
+    const w = c.instances[0]!.instructions[0]!;
+    const m = c.instances[0]!.instructions[1]!;
+    const s = c.instances[0]!.instructions[2]!;
+    const j = c.instances[0]!.instructions[3]!;
     assert.ok(w.executed && w.operation === "where" && m.executed && m.operation === "match" && s.executed && s.operation === "match");
     assert.ok(j.executed && j.operation === "join");
     // The rejected row of w is the one m keeps: decisions and alternatives stay linked.
@@ -114,65 +113,65 @@ describe("pure operations through the calculation", () => {
   });
   test("several selected ports of one call, an ignored value argument, values in the child", () => {
     const c = calculated(claim({ a: [5, 6, 7], lim: 5, answers: ["groups", "vals"] }), GRAPH());
-    const c1 = calculationInstruction(c, 0, 4);
+    const c1 = c.instances[0]!.instructions[4]!;
     assert.ok(c1.executed && c1.operation === "call");
     // Every argument once in the imported order: x from w, y = lim though the child ignores it, z = true.
     assert.deepEqual(c1.arguments.map(pairHex), [ar(A_T, aRows([6, 7])), ar("01", num(5)), ar("00", "f5")]);
-    const w = calculationInstruction(c, 0, 0);
+    const w = c.instances[0]!.instructions[0]!;
     assert.ok(w.executed && w.operation === "where");
     assert.equal(c1.arguments[0], w.value);
     // Both selected ports, each linked to its own child output: vals (0) and opened (1).
-    assert.deepEqual([calculationResult(c, 1, 0).output, calculationResult(c, 1, 1).output], [0, 1]);
-    assert.deepEqual(c1.ports, [calculationResult(c, 1, 0).value, calculationResult(c, 1, 1).value]);
+    assert.deepEqual([c.instances[1]!.results[0]!.output, c.instances[1]!.results[1]!.output], [0, 1]);
+    assert.deepEqual(c1.ports, [c.instances[1]!.results[0]!.value, c.instances[1]!.results[1]!.value]);
     // The child's values: two equal expressions, one row with both contributors.
-    const v = calculationInstruction(c, 1, 0);
+    const v = c.instances[1]!.instructions[0]!;
     assert.ok(v.executed && v.operation === "values");
     assert.deepEqual(v.run.contributors(0), [0, 1]);
     // The child binds all three arguments, the ignored ones included.
-    assert.deepEqual([0, 1, 2].map((p) => calculationArgument(c, 1, p).present), [true, true, true]);
+    assert.deepEqual([0, 1, 2].map((p) => (c.instances[1]!.arguments[p] !== undefined)), [true, true, true]);
   });
   test("trace a collect through the call, the projection and the expand back to w and a, beside an equal collection from b", () => {
     const c = calculated(claim({ a: [5, 6, 7], lim: 5, answers: ["groups", "others"], designated: ["kept"] }), GRAPH());
-    const g = calculationInstruction(c, 0, 8);
-    const g2 = calculationInstruction(c, 0, 9);
+    const g = c.instances[0]!.instructions[8]!;
+    const g2 = c.instances[0]!.instructions[9]!;
     assert.ok(g.executed && g.operation === "summarize" && g2.executed && g2.operation === "summarize");
     // Equal rows, unrelated producers: equality alone supplies no edge.
     assert.equal(pairHex(g.value), pairHex(g2.value));
     assert.notEqual(g.run.input, g2.run.input);
-    const b = calculationArgument(c, 0, 3);
-    assert.ok(b.present);
-    assert.equal(g2.run.input, b.value);
+    const b = c.instances[0]!.arguments[3];
+    assert.ok(b !== undefined);
+    assert.equal(g2.run.input, b);
     // Element 6 (Set position 0) of collect "all" (reducer 0) in result row 0: produced by p's row 0.
     assert.deepEqual([g.run.producers(0, 0, 0), g.run.producers(0, 0, 1)], [[0], [1]]);
-    const p = calculationInstruction(c, 0, 6);
+    const p = c.instances[0]!.instructions[6]!;
     assert.ok(p.executed && p.operation === "project");
     assert.equal(g.run.input, p.value);
     const pl = p.run.links();
     assert.ok(pl.kind === "project");
     assert.deepEqual(pl.contributors, [[0], [1]]);
     // p's input is c1's port opened, the child's expand e; its rows come from x's rows 0 and 1.
-    const c1 = calculationInstruction(c, 0, 4);
+    const c1 = c.instances[0]!.instructions[4]!;
     assert.ok(c1.executed && c1.operation === "call");
     assert.equal(p.run.input, c1.ports[1]);
-    const e = calculationInstruction(c, c1.child, 1);
+    const e = c.instances[c1.child]!.instructions[1]!;
     assert.ok(e.executed && e.operation === "expand");
     assert.equal(e.value, c1.ports[1]);
     assert.deepEqual([e.run.expansionSource(0), e.run.expansionSource(1)], [[0, null], [1, null]]);
     // x is c1's first argument, w's rows; w kept a's rows 1 and 2.
-    const x = calculationArgument(c, c1.child, 0);
-    assert.ok(x.present);
-    assert.equal(x.value, c1.arguments[0]);
-    const w = calculationInstruction(c, 0, 0);
+    const x = c.instances[c1.child]!.arguments[0];
+    assert.ok(x !== undefined);
+    assert.equal(x, c1.arguments[0]);
+    const w = c.instances[0]!.instructions[0]!;
     assert.ok(w.executed && w.operation === "where");
     const wl = w.run.links();
     assert.ok(wl.kind === "where");
     assert.deepEqual(wl.kept, [1, 2]);
     // The selected fields in Text order are g's and g2's rows; the designated kept is w's.
-    assert.deepEqual([calculationField(c, "outputs", 0), calculationField(c, "outputs", 1), calculationField(c, "candidates", 0)], [g.value, g2.value, w.value]);
+    assert.deepEqual([c.outputs[0]!, c.outputs[1]!, c.candidates[0]!], [g.value, g2.value, w.value]);
   });
   test("empty input: every relation is empty and typed; the child still runs and its values item still yields 7", () => {
     const c = calculated(claim({ a: [], lim: 5, answers: EVERYTHING }), GRAPH());
-    const g = calculationInstruction(c, 0, 8);
+    const g = c.instances[0]!.instructions[8]!;
     assert.ok(g.executed && g.operation === "summarize");
     // The requested group exists with an empty collection and a zero count.
     assert.equal(pairHex(g.value), ar(G_T, gRows([])));
@@ -182,7 +181,7 @@ describe("pure operations through the calculation", () => {
     assert.equal(stage(claim({ a: [5, 6, 7], lim: 5, answers: ["groups"], designated: ["kept"], override: { kept: aRows([6, 8]) } }), GRAPH()), "fail");
     // The candidate never stands in for an operand: designating it changes no instruction.
     const ok = calculated(claim({ a: [5, 6, 7], lim: 5, answers: ["groups"], designated: ["kept"] }), GRAPH());
-    assert.deepEqual([0, 1, 2, 3].map((k) => calculationInstruction(ok, 0, k).executed), [true, false, false, false]);
+    assert.deepEqual([0, 1, 2, 3].map((k) => ok.instances[0]!.instructions[k]!.executed), [true, false, false, false]);
   });
   test("numbers compare exactly, whatever their width: lim at 2^70 + 1/3 against rows on either side", () => {
     const big = (1n << 70n) * 3n + 1n;
@@ -218,14 +217,14 @@ describe("a collected element keeps every producer", () => {
       outputs: record([["groups", ar("0d", rec(["all", ar("0d", "01")], ["key", "00"])), ar(ar(ar(num(1)), "f5"))]]), candidates: record([]),
     });
     const c = calculated(h, graphOf(ONE_ROOT, [ONE_CHILD]));
-    const call_ = calculationInstruction(c, 0, 0);
+    const call_ = c.instances[0]!.instructions[0]!;
     assert.ok(call_.executed && call_.operation === "call");
-    const g = calculationInstruction(c, call_.child, 1);
+    const g = c.instances[call_.child]!.instructions[1]!;
     assert.ok(g.executed && g.operation === "summarize");
     assert.deepEqual(g.run.producers(0, 0, 0), [0, 1, 2]);
-    const a = calculationArgument(c, 0, 0);
-    assert.ok(a.present);
-    assert.equal(g.run.input, a.value);
-    assert.equal(call_.arguments[0], a.value);
+    const a = c.instances[0]!.arguments[0];
+    assert.ok(a !== undefined);
+    assert.equal(g.run.input, a);
+    assert.equal(call_.arguments[0], a);
   });
 });

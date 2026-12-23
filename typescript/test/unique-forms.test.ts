@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationInstruction } from "../src/replay.ts";
 import { checkProgram, programInstruction, runResults, type ProgramRun } from "../src/program.ts";
 
 import { encodeValue, inspectKey, OperationRun, type Value, type ValueType } from "../src/value.ts";
@@ -268,7 +267,7 @@ describe("operand roles: one declaration twice, two declarations, two ports of o
       // Mask 25 supplies a, d and e. Each side costs three rows and five key occurrences per row.
       const r = calculateLowered(inputs, { steps: 500 });
       assert.ok(r.ok);
-      assert.equal(calculationArgument(r.calculation, 0, 1).present, right === "again");
+      assert.equal((r.calculation.instances[0]!.arguments[1] !== undefined), right === "again");
 
       assert.throws(() => calculateLowered(inputs, { steps: 5 }), ExecutionLimit);
     }
@@ -320,7 +319,7 @@ describe("constructors in keys, a parameter used only in F, an empty right side 
       const run = p.r.outcome.run;
       const graph = graphOf(CTOR, []);
       const calc = calculated(itemsOf(p).basis, graph);
-      const cx = calculationInstruction(calc, 0, 0);
+      const cx = calc.instances[0]!.instructions[0]!;
       assert.ok(cx.executed && "run" in cx);
       for (const found of [opOf(run, 0), cx.run as OperationRun]) {
         for (let i = 0; i < found.inputSize; i += 1) {
@@ -363,9 +362,9 @@ describe("constructors in keys, a parameter used only in F, an empty right side 
       const basis = arrayItems(itemsOf(p).basis);
       assert.deepEqual(arrayItems(basis[6]!).map((g) => arrayItems(g)[0]), ["00", "01", "03"], "r is demanded over zero rows; unused is not");
       const calc = calculated(itemsOf(p).basis, graphOf(P, []));
-      assert.deepEqual(calculationArgument(calc, 0, 2), { present: false });
-      assert.equal(calculationArgument(calc, 0, 3).present, true);
-      const x = calculationInstruction(calc, 0, 0);
+      assert.equal(calc.instances[0]!.arguments[2], undefined);
+      assert.equal((calc.instances[0]!.arguments[3] !== undefined), true);
+      const x = calc.instances[0]!.instructions[0]!;
       assert.ok(x.executed && "run" in x);
       assert.deepEqual((x.run as OperationRun).bindings().map(([n]) => n), ["asked", "available", "r"], "sparse: unused stays a hole");
     }

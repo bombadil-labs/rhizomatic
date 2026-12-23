@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Column } from "../src/internal/acquire.ts";
-import { calculateBasis, calculationDiscoveryMisses, calculationPartsExposed, calculationPartsUse } from "../src/replay.ts";
+import { calculateBasis } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
 
 import { encodeRequest, isRequest } from "../src/coverage.ts";
@@ -24,6 +24,7 @@ import { column as keyedColumn, offer, stipulated, type Call, type Store } from 
 import { declared } from "./threshold-fixture.ts";
 import { sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed } from "./helpers/shared.ts";
 import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "./helpers/program-run.ts";
+import { partsUseOf } from "./helpers/calculations.ts";
 
 const GRAPH = graphOf(INSIDE, []);
 const ACROSS_GRAPH = graphOf(ACROSS, [INSIDE]);
@@ -237,12 +238,12 @@ test("parts queries agree between execution and calculation", () => {
   assert.ok(c.ok);
   for (const d of [25, 13, 6, 25, 13]) {
     const a = sharedPartsDemand(shared, 0, d);
-    const b = calculationPartsUse(c.calculation, d);
-    assert.equal(a.rows, b.rows);
+    const b = partsUseOf(c.calculation.uses[d]);
+    assert.equal(a.rows, b.rowCount);
   }
   assert.equal(sharedPartsExposed(shared, 0, 6, 0).position, 1n);
-  assert.equal(calculationPartsExposed(c.calculation, 6, 0).position, 1n);
+  assert.equal(partsUseOf(c.calculation.uses[6]).exposed![0]!.position, 1n);
   for (const index of ["pointers", "incoming"] as const) {
-    assert.deepEqual(sharedDiscoveryMisses(shared, 0, index), calculationDiscoveryMisses(c.calculation, 0, index));
+    assert.deepEqual(sharedDiscoveryMisses(shared, 0, index), c.calculation.discoveries[0]!.missesByIndex[index]);
   }
 });

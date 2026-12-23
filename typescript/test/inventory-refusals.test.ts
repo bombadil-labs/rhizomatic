@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest } from "../src/replay.ts";
-import { calculationProbe, calculationProbes, calculationProbeUse } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { linkCount, runBasis } from "../src/replay.ts";
 import { runResults, type Decision } from "../src/program.ts";
@@ -22,6 +21,7 @@ import { arrayItems, retain } from "./retain-fixture.ts";
 import { refusalItem } from "./result-fixture.ts";
 import { READY } from "./ready-fixture.ts";
 import { offer, stipulated, type Vary } from "./rows-fixture.ts";
+import { useOf } from "./helpers/calculations.ts";
 import {
   DETAIL_L, SURVEY, surveyAnswerHex, surveyBasisOf, surveyCandidatesHex, surveyEvaluationOf, surveyInputs, surveyInvocationHex, surveyModel, surveyRun,
   type SurveyModel, type SurveyRun,
@@ -148,10 +148,10 @@ describe("§58: the two conditional claims", () => {
       const rows = arrayItems(arrayItems(candidates[1]!)[names.indexOf(label)]!);
       const row = c === "all" ? ar(tx("R"), tx("complete"), ALL_KEY, tx(OTHER_TEXT)) : ar(tx("R"), tx("unavailable"), ar(bs(W.ref.f!)), tx(OTHER_TEXT));
       assert.deepEqual(rows.filter((r) => r.includes(tx(OTHER_TEXT))), [row]);
-      assert.equal(calculationProbes(calc), 2);
-      const probe = calculationProbe(calc, c === "all" ? 0 : 1);
+      assert.equal(calc.probes.length, 2);
+      const probe = calc.probes[c === "all" ? 0 : 1]!;
       assert.deepEqual(rowsOf(enc(probe.value)), rows);
-      const uses = Array.from({ length: probe.uses }, (_, u) => calculationProbeUse(calc, probe.first + u)).filter((u) => u.entry === ENTRY[c]);
+      const uses = Array.from({ length: probe.uses }, (_, u) => useOf(calc.uses[probe.first + u], "probe")).filter((u) => u.entry === ENTRY[c]);
       assert.deepEqual(uses.map((u) => rowsOf(enc(probe.value))[u.report]), [row]);
       const listed = basisRequest(basisItem(claim.basis), ENTRY[c]);
       assert.deepEqual([listed.name, listed.index, listed.qualification, listed.response.form], c === "all" ? ["R", "all", 0, "rows"] : ["R", "pointers", 0, "unavailable"]);
@@ -225,7 +225,7 @@ describe("§58: detail restricted to L", () => {
   });
   test("calculation and offline verification: the reports differ and both succeed; the inventories are different", () => {
     const calc = calculated(claim.basis, GRAPH);
-    assert.deepEqual(rowsOf(enc(calculationProbe(calc, 0).value)),
+    assert.deepEqual(rowsOf(enc(calc.probes[0]!.value)),
       [ar(tx("L"), tx("complete"), ALL_KEY, tx("none-observed")), ar(tx("R"), tx("complete"), ALL_KEY, tx(OTHER_TEXT))]);
     const entries = Array.from({ length: 7 }, (_, i) => basisRequest(basisItem(claim.basis), i));
     assert.deepEqual(entries.map((e) => e.qualification), [1, 1, 1, 1, 1, 1, 0]);

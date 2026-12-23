@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes as basisBytesOf, basisRequests } from "../src/replay.ts";
-import { calculateBasis, calculationArgument, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
 import { inputsBasis, inputsInstance, inputsInstances } from "../src/replay.ts";
 import { linkEntry } from "../src/replay.ts";
 
@@ -25,14 +25,15 @@ import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./ca
 import { pairHex } from "./helpers/claims.ts";
 import { TRUE_ROW } from "./invocation-fixture.ts";
 import { runCall, runEntry, runInstance, runInstanceAt, runInstanceInstruction, runStepInstance, runStepInstruction } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 function againstRun(c: BasisCalculation, run: ProgramRun, links: Parameters<typeof linkEntry>[0]): void {
-  const inputs = calculationInputs(c);
+  const inputs = c.inputs;
   for (let x = 0; x < inputsInstances(inputs); x += 1) {
     const mine = inputsInstance(inputs, x);
     const id = runInstanceAt(run, mine.path);
     for (const k of mine.marked) {
-      const f = calculationInstruction(c, x, k);
+      const f = c.instances[x]!.instructions[k]!;
       assert.ok(f.executed);
       if (f.operation === "call") {
         const theirs = runCall(run, id, k);
@@ -53,9 +54,9 @@ function againstRun(c: BasisCalculation, run: ProgramRun, links: Parameters<type
       const path = runInstance(run, runStepInstance(run, t)).path;
       return `${path.join("/")}|${runStepInstruction(run, t)}|${d}`;
     });
-    const mine = calculationEntryUses(c, p).map((u) => {
-      const f = calculationUse(c, u);
-      const r = calculationRead(c, f.read);
+    const mine = c.entries[p]!.uses.map((u) => {
+      const f = useOf(c.uses[u], "read");
+      const r = c.reads[f.read]!;
       return `${inputsInstance(inputs, r.instance).path.join("/")}|${r.instruction}|${f.key * r.width + f.member}`;
     });
     assert.deepEqual(mine, theirs, `uses of table position ${p}`);
@@ -84,17 +85,17 @@ describe("§§1–5: published controls", () => {
       const h = item(s);
       assert.equal(sha(h), digest);
       const c = calculated(h, P_GRAPH());
-      const f = calculationInstruction(c, 0, 0);
+      const f = c.instances[0]!.instructions[0]!;
       assert.ok(f.executed && f.operation === "where");
       const links = f.run.links();
       assert.ok(links.kind === "where");
       // Both input rows linked from parameter 0, in Boolean order false then true.
-      const r = calculationArgument(c, 0, 0);
-      assert.ok(r.present);
-      assert.equal(f.run.input, r.value);
+      const r = c.instances[0]!.arguments[0];
+      assert.ok(r !== undefined);
+      assert.equal(f.run.input, r);
       assert.deepEqual([links.decisions, links.kept], [[false, true], [1]]);
       assert.deepEqual([pairHex(f.run.inputRow(0)), pairHex(f.run.inputRow(1))], [pair(R_T.slice(4), ar("f4")), pair(R_T.slice(4), ar("f5"))]);
-      assert.equal(calculationField(c, "outputs", 0), f.value);
+      assert.equal(c.outputs[0]!, f.value);
     }
     // Removing the rejected row keeps the Answer: the item changes and still calculates.
     const one = item({ ...P_SPEC, args: [[0, pair(R_T, ar(ar("f5")))]] });
@@ -104,17 +105,17 @@ describe("§§1–5: published controls", () => {
   test("the direct export: both rows survive from parameter 0; without r it fails before calculation", () => {
     assert.equal(sha(item(DIRECT_SPEC)), PUBLISHED.direct.digest);
     const c = calculated(item(DIRECT_SPEC), DIRECT_GRAPH());
-    const r = calculationArgument(c, 0, 0);
-    assert.ok(r.present);
-    assert.equal(calculationField(c, "outputs", 0), r.value);
-    assert.equal(pairHex(r.value), KEEP_BOTH.slice(0, 0) + pair(R_T, ar(ar("f4"), ar("f5"))));
+    const r = c.instances[0]!.arguments[0];
+    assert.ok(r !== undefined);
+    assert.equal(c.outputs[0]!, r);
+    assert.equal(pairHex(r), KEEP_BOTH.slice(0, 0) + pair(R_T, ar(ar("f4"), ar("f5"))));
     assert.equal(stage(item({ ...DIRECT_SPEC, args: [] }), DIRECT_GRAPH()), "inputs");
   });
   test("S and K alone pass with one use and a completed miss; the covered hit and its generation-3 Header pass", () => {
     for (const s of [S_SPEC, S_K_SPEC]) {
       const c = calculated(item(s), R_GRAPH());
-      assert.deepEqual([calculationReads(c), calculationUses(c), calculationUse(c, 0)], [1, 1, { read: 0, key: 0, member: 0, component: 0, entry: 0, rows: 0 }]);
-      const q = calculationQuestion(c, 0);
+      assert.deepEqual([c.reads.length, c.uses.length, useOf(c.uses[0], "read")], [1, 1, { kind: "read", read: 0, key: 0, member: 0, component: 0, entry: 0, rowCount: 0 }]);
+      const q = c.entries[0]!.question;
       // L at 53, boundary 50, history; qualification 2 ("unknown", §2); every accepted issuer kept.
       assert.equal(q.issuers.length, s === S_SPEC ? 2 : 1);
       assert.deepEqual([q.name, hex(q.source), hex(q.boundary), q.at, q.profile, q.index, q.qualification], ["L", "53", "50", null, "preview.1", "body", 2]);
@@ -122,7 +123,7 @@ describe("§§1–5: published controls", () => {
     const hit = item(HIT_SPEC);
     assert.deepEqual([unhex(hit).length, sha(hit)], [462, "062022e75b272295da0855fc2ad59269c2bddf32ca2b8b784f4fec6312af2701"]);
     const c = calculated(hit, R_GRAPH());
-    assert.deepEqual([calculationUse(c, 0).rows, calculationRead(c, 0).rows], [1, 1]);
+    assert.deepEqual([useOf(c.uses[0], "read").rowCount, c.reads[0]!.rows.length], [1, 1]);
     const gen3 = item({ ...HIT_SPEC, requests: [entry({ issuers: [[K, true]], response: pair(BODY_T, ar(ar(refKey(A_REF), header(A_REF, BODY_A, { generation: ar("03", "01") })))) })] });
     assert.deepEqual([unhex(gen3).length, sha(gen3)], [462, "47baf2189a6a75f418a01bacc6aaedb0de77558187cceaa32cf8079aacebab83"]);
     assert.equal(stage(gen3, R_GRAPH()), "pass");
@@ -183,15 +184,15 @@ describe("§13 Relay: every item that passed the prerequisites calculates", () =
       passing.push(h);
       const c = calculated(h, graph);
       const active = d[2] === 1 || d[3] === 1;
-      assert.equal(inputsInstances(calculationInputs(c)), active ? 2 : 1);
-      assert.equal(calculationReads(c), 0);
+      assert.equal(inputsInstances(c.inputs), active ? 2 : 1);
+      assert.equal(c.reads.length, 0);
       if (!active) continue;
       entered += 1;
-      const call = calculationInstruction(c, 0, 1);
+      const call = c.instances[0]!.instructions[1]!;
       assert.ok(call.executed && call.operation === "call");
             // The argument is Relay's own filter at 0, which keeps the true row; Filter keeps it again.
       assert.deepEqual([call.child, call.arguments.map(pairHex), call.ports.map(pairHex)], [1, [pair(R_T, TRUE_ROW)], [pair(R_T, TRUE_ROW)]]);
-      const f = calculationInstruction(c, 0, 0);
+      const f = c.instances[0]!.instructions[0]!;
       assert.ok(f.executed && f.operation === "where");
       assert.equal(call.arguments[0], f.value);
     }
@@ -243,7 +244,7 @@ describe("§15 under the calculation", () => {
       }
       const c = calculated(headerClaim(l, m), R_GRAPH());
       // One read of key A over (L, M): two uses, L's entry then M's, each its own response.
-      assert.deepEqual([0, 1].map((u) => [calculationUse(c, u).entry, calculationUse(c, u).rows]), [[0, l === 0 ? 0 : 1], [1, m === 0 ? 0 : 1]]);
+      assert.deepEqual([0, 1].map((u) => [c.uses[u]!.entry, useOf(c.uses[u], "read").rowCount]), [[0, l === 0 ? 0 : 1], [1, m === 0 ? 0 : 1]]);
       n += 1;
     }
     assert.equal(n, 7);
@@ -277,21 +278,21 @@ describe("§10 Pair: did both calls need an answer?", () => {
       items.push(hex(basisBytesOf(b)));
       n += 1;
       entries += basisRequests(b);
-      uses += calculationUses(c);
-      const inputs = calculationInputs(c);
+      uses += c.uses.length;
+      const inputs = c.inputs;
       for (let x = 0; x < inputsInstances(inputs); x += 1) {
         const inst = inputsInstance(inputs, x);
         if (inst.path.length !== 1) continue;
         // Scan at [0] or [1]: its call of Echo at 2 passes keys and seen's rows, and Echo returns first.
-        const echo = calculationInstruction(c, x, 2);
+        const echo = c.instances[x]!.instructions[2]!;
         if (!echo.executed) continue;
         assert.ok(echo.operation === "call");
-        const seen = calculationInstruction(c, x, 1);
+        const seen = c.instances[x]!.instructions[1]!;
         assert.ok(seen.executed && seen.operation === "project");
         assert.equal(echo.arguments[1], seen.value);
-        const keys = calculationArgument(c, x, 0);
-        assert.ok(keys.present);
-        assert.deepEqual([echo.arguments[0], echo.ports[0]], [keys.value, keys.value]);
+        const keys = c.instances[x]!.arguments[0];
+        assert.ok(keys !== undefined);
+        assert.deepEqual([echo.arguments[0], echo.ports[0]], [keys, keys]);
         echoes += 1;
       }
     }
@@ -308,8 +309,8 @@ describe("§10 Pair: did both calls need an answer?", () => {
       for (const [issuers, qualification] of [[[[K, true]], "00"], [[[K, true]], "02"], [[[J, false], [K, true]], "01"], [[[J, true], [K, true]], "01"]] as const) {
         const varied = item({ ...spec, requests: spec.requests.map((q) => ({ ...q, issuers, qualification })) });
         const c = calculated(varied, graph);
-        assert.equal(calculationUses(c), calculationUses(base));
-        for (let u = 0; u < calculationUses(c); u += 1) assert.deepEqual(calculationUse(c, u), calculationUse(base, u));
+        assert.equal(c.uses.length, base.uses.length);
+        for (let u = 0; u < c.uses.length; u += 1) assert.deepEqual(useOf(c.uses[u], "read"), useOf(base.uses[u], "read"));
       }
     }
   });
@@ -355,7 +356,7 @@ describe("a demanded correction with endpoint fields now runs (4.14); these were
   test("an idle correction does not stop a passing calculation of the direct export beside it", () => {
     const graph = graphOf(FIX, []);
     const c = calculated(fixClaim(sha(FIX), record([["direct", I_T, "80"]]), [[0, pair(I_T, "80")]]), graph);
-    assert.equal(calculationInstruction(c, 0, 0).executed, false);
+    assert.equal(c.instances[0]!.instructions[0]!.executed, false);
   });
   test("in a child, after an earlier read of the parent: the child's correction runs on empty seeds", () => {
     const graph = graphOf(FIX_PARENT, [FIX]);
@@ -375,7 +376,7 @@ describe("§9 Window: the produced items after transport", () => {
     for (const key of ["both", "limited", "original"] as const) {
       const w = WINDOW_ITEMS[key];
       const { c } = producedAndCalculated(windowInputs(w.answers), w.octets, w.digest);
-      assert.equal(calculationReads(c), key === "original" ? 1 : 5);
+      assert.equal(c.reads.length, key === "original" ? 1 : 5);
     }
   });
 });

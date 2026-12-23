@@ -9,7 +9,6 @@ import { bindProgramRule } from "../src/internal/value/rule.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { labOf, tableOf } from "./handoff-fixture.ts";
-import { calculationExists, calculationPair } from "../src/replay.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { retain, valueOf } from "./retain-fixture.ts";
 import { HEADER_T as HEADER_T_HEX, tx } from "./hand.ts";
@@ -20,6 +19,7 @@ import {
 import { fits, stops } from "./helpers/programs.ts";
 import { bindRule } from "./helpers/value-runners.ts";
 import { runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
+import { siteOf } from "./helpers/calculations.ts";
 
 const PERMIT_GRAPH = (() => {
   let g: ProgramGraph | undefined;
@@ -63,8 +63,8 @@ describe("full Permit: defaults pass and lowered limits stop", () => {
     const fit = calculateLowered(inputs, {});
     assert.ok(fit.ok);
     assert.deepEqual([0, 1].map((c) => {
-      const e = calculationExists(fit.calculation, c, 0, 0, 0)!;
-      return [calculationPair(fit.calculation, c, 0).disposition, e.group, e.hits];
+      const e = siteOf(fit.calculation.corrections[c]!.pairs[0]!.sites[0]![0], "exists");
+      return [fit.calculation.corrections[c]!.pairs[0]!.disposition, e.group, e.hits];
     }), [["suppress", [1, 2, 3, 4], [2, 3]], ["ignore", [0, 1], []]]);
   });
 });

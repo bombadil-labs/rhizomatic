@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { type BasisItem, basisRequest, basisRequests, projectBasis } from "../src/replay.ts";
-import { calculateBasis, calculationContributors, calculationCorrection, calculationIncomingUse, calculationInstruction, calculationUse, calculationVertex } from "../src/replay.ts";
+import { calculateBasis } from "../src/replay.ts";
 import { correctionStanding } from "./helpers/correct.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { decodeEvidence } from "../src/coverage.ts";
@@ -39,6 +39,7 @@ import { selectionOf } from "./root-fixture.ts";
 import { correctionDemand, correctionVisit } from "./helpers/correct.ts";
 import { sharedEntry } from "./helpers/shared.ts";
 import { runCorrection, runInstanceInstruction, runShared, runStepInstruction } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const BOTH: readonly Which[] = ["connect", "loose"];
 const fileOf = (record: ReplayRecord): Uint8Array => {
@@ -128,7 +129,7 @@ function transported(v: Verified): Side {
   assert.ok(r.ok);
   const calc = r.calculation;
   const op = (k: number) => {
-    const x = calculationInstruction(calc, 0, k);
+    const x = calc.instances[0]!.instructions[k]!;
     assert.ok(x.executed);
     return x;
   };
@@ -138,8 +139,8 @@ function transported(v: Verified): Side {
     hits: (k, row) => {
       const x = op(k);
       assert.ok(x.operation === "read");
-      return calculationContributors(calc, x.read, row).map((c) => {
-        const u = calculationUse(calc, c.use);
+      return calc.reads[x.read]!.rows[row]!.contributors.map((c) => {
+        const u = useOf(calc.uses[c.use], "read");
         assert.equal(u.read, x.read);
         return { entry: u.entry, row: c.row, key: u.key };
       });
@@ -148,10 +149,10 @@ function transported(v: Verified): Side {
       const x = op(k);
       assert.ok(x.operation === "correct");
       const { correction } = x;
-      return Array.from({ length: calculationCorrection(calc, correction).reached }, (_, n) => {
-        const y = calculationVertex(calc, correction, n);
+      return Array.from({ length: calc.corrections[correction]!.vertices.length }, (_, n) => {
+        const y = calc.corrections[correction]!.vertices[n]!;
         assert.ok(y.visited && y.seed);
-        return { ref: hex(y.ref), standing: y.standing, entries: Array.from({ length: y.uses }, (_, u) => calculationIncomingUse(calc, y.first + u).entry) };
+        return { ref: hex(y.ref), standing: y.standing, entries: Array.from({ length: y.uses }, (_, u) => calc.uses[y.first + u]!.entry) };
       });
     },
   };

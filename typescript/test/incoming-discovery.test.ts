@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationCause, calculationCorrection, calculationDecision, calculationHits, calculationIncomingRow, calculationIncomingUse, calculationMember, calculationPair, calculationQuestion, calculationVertex, type BasisCalculation } from "../src/replay.ts";
+import { type BasisCalculation } from "../src/replay.ts";
 import { encodeValue, inspectRule, type Value } from "../src/value.ts";
 import { ar, bs, hex, m, ma, mb, n, POINTER_T, rec, sha, tx } from "./hand.ts";
 import { decl, HEAD, opd, program, standalone, X } from "./policy-fixture.ts";
@@ -10,6 +10,7 @@ import { item, record } from "./inputs-fixture.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { split } from "./result-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
+import { useOf } from "./helpers/calculations.ts";
 
 const f = "21062aaee092a24b81ec054a41d2819704810201e0ed72af0cd34f602555cbe5";
 const a = "6f42211d68b5711fbcf8baf97047eae2af0f1addc6fc2bca647b89c26cbe7a65";
@@ -104,38 +105,38 @@ function check(data: typeof paths, reverse: boolean, rule: string, wanted: strin
     requests, outputs: record([["survivors", SEEDS_T, s]]), candidates: record([["causes", CAUSES_T, cs], ["decisions", DECISIONS_T, ds]]),
   });
   const calc = calculated(claim, graphOf(prog, []));
-  const fix = calculationCorrection(calc, 0);
+  const fix = calc.corrections[0]!;
   assert.deepEqual(fix.ports.map(encoded), results);
   assert.deepEqual(fix.parameters.map(([name, v]) => [name, encoded(v)]),
     wanted === null ? [] : [["wanted", standalone("02", tx(wanted))]]);
   assert.equal(fix.uses, demands.length);
-  const visits = Array.from({ length: fix.visits }, (_, i) => hex(calculationVertex(calc, 0, i).ref));
-  const causes = visits.map((_, i) => hex(calculationCause(calc, 0, i).target));
+  const visits = Array.from({ length: fix.visits }, (_, i) => hex(calc.corrections[0]!.vertices[i]!.ref));
+  const causes = visits.map((_, i) => hex(calc.corrections[0]!.causes[i]!.target));
   const uses = demands.map((demand, i) => {
-    const u = calculationIncomingUse(calc, i);
-    const q = calculationQuestion(calc, u.entry);
+    const u = useOf(calc.uses[i], "incoming");
+    const q = calc.entries[u.entry]!.question;
     const key = Math.floor(i / stores.length);
     assert.deepEqual([u.visit, u.role, u.member], [Math.floor(key / roles.length), key % roles.length, i % stores.length]);
     assert.deepEqual([u.entry, q.name, encoded(q.key)], [requests.indexOf(demand), demand.name,
       standalone(rec(["role", "02"], ["target", "0a"]), keyHex(roles[u.role]!, visits[u.visit]!))]);
     return u;
   });
-  const misses = uses.filter((u) => u.rows === 0).length;
-  const pairs = Array.from({ length: fix.pairs }, (_, i) => calculationPair(calc, 0, i));
+  const misses = uses.filter((u) => u.rows.length === 0).length;
+  const pairs = fix.pairs;
   const pairAt = (source: string, target: string) => {
     const i = pairs.findIndex((p) => hex(p.source) === source && hex(p.target) === target);
     assert.notEqual(i, -1);
-    assert.equal(calculationDecision(calc, 0, pairs[i]!.decision), i);
+    assert.equal(calc.corrections[0]!.decisions[pairs[i]!.decision]!, i);
     return i;
   };
   return { calc, visits, causes, uses, misses, pairs, pairAt, demands };
 }
 
 function links(calc: BasisCalculation, pair: number, member: number, expected: number[][]) {
-  const actual = calculationMember(calc, 0, pair, member);
+  const actual = calc.corrections[0]!.pairs[pair]!.members[member]!;
   assert.deepEqual(actual.contributors.map(({ use, row }) => [use, row]), expected);
   for (const { use, row } of actual.contributors) {
-    assert.deepEqual(calculationIncomingRow(calc, use, row), { correction: 0, pair, member });
+    assert.deepEqual({ correction: useOf(calc.uses[use], "incoming").correction, ...useOf(calc.uses[use], "incoming").rows[row]! }, { correction: 0, pair, member });
   }
 }
 
@@ -146,7 +147,7 @@ function checkPaths(run: ReturnType<typeof check>, reverse: boolean, visits: str
   // Four questions even at d, which has no pairs. Both a and b cite f.
   let start = 0;
   for (const [v, target] of visits.entries()) {
-    const vertex = calculationVertex(calc, 0, v);
+    const vertex = calc.corrections[0]!.vertices[v]!;
     const end = start + (target === f ? 2 : target === d ? 0 : 1);
     assert.deepEqual([vertex.first, vertex.uses, vertex.pairsStart, vertex.pairsEnd], [4 * v, 4, start, end]);
     for (let i = start; i < end; i++) assert.equal(pairs[i]!.visit, v);
@@ -158,7 +159,7 @@ function checkPaths(run: ReturnType<typeof check>, reverse: boolean, visits: str
   const use = (target: string, role: number, store: number) => visits.indexOf(target) * 4 + role * 2 + (reverse ? 1 - store : store);
   const af = pairAt(a, f);
   const bf = pairAt(b, f);
-  assert.equal(pairs[af]!.members, 3);
+  assert.equal(pairs[af]!.members.length, 3);
   for (const j of [0, 1]) links(calc, af, j, [[2, j], [3, j]]);
   links(calc, af, 2, reverse ? [[0, 1], [1, 0]] : [[0, 0], [1, 1]]);
   links(calc, bf, 0, [[use(f, 0, 1), 0]]);
@@ -187,7 +188,7 @@ describe("discovery §11 through a Basis with no rule tests", () => {
       for (const reverse of [false, true]) {
         const run = check(paths, reverse, ruleOf([], fallback), null, () => fallback, published[fallback]);
         const visits = fallback === "ignore" ? [f] : reverse ? [f, b, a, c, d] : [f, a, b, c, d];
-        assert.deepEqual(inspectRule(calculationCorrection(run.calc, 0).rule).sites, []);
+        assert.deepEqual(inspectRule(run.calc.corrections[0]!.rule).sites, []);
         const decisions = { suppress: [4, 2, 1, 0, 3], dispute: [2, 0, 4, 3, 1], ignore: [1, 0] };
         checkPaths(run, reverse, visits, decisions[fallback]);
         assert.deepEqual(run.causes, { suppress: [b, d, a, f, c], dispute: [d, f, c, b, a], ignore: [f] }[fallback]);
@@ -217,7 +218,7 @@ describe("discovery §11 through a Basis with no rule tests", () => {
       // With n itself seeded, even ignore visits n and records m → n, without reaching m.
       const seeded = check({ ...data, seeds: [mb, ma, n] }, reverse, ruleOf([], "ignore"), null, () => "ignore");
       assert.deepEqual(seeded.visits, [mb, ma, n]);
-      const sources = [0, 1].map((r) => seeded.pairs[calculationDecision(seeded.calc, 0, r)]!.sourceVertex);
+      const sources = [0, 1].map((r) => seeded.pairs[seeded.calc.corrections[0]!.decisions[r]!]!.sourceVertex);
       assert.deepEqual(sources, [null, 2]);
       links(seeded.calc, seeded.pairAt(m, n), 0, [[reverse ? 4 : 5, 0]]);
     }
@@ -241,7 +242,7 @@ const tests = [
 ] as const;
 const sites = [[0, 0], [1, 0], [1, 1], [2, 0], [3, 0], [4, 0], [4, 1]] as const;
 function hits(calc: BasisCalculation, pair: number) {
-  return sites.map(([test, site]) => calculationHits(calc, 0, pair, test, site));
+  return sites.map(([test, site]) => calc.corrections[0]!.pairs[pair]!.sites[test]![site]!.hits);
 }
 
 describe("discovery §§12–13 through the same five tests at every visit", () => {
@@ -255,7 +256,7 @@ describe("discovery §§12–13 through the same five tests at every visit", () 
         const visits = wanted === "quotes" ? [f, b, c, d] : reverse ? [f, b, a, c, d] : [f, a, b, c, d];
         checkPaths(run, reverse, visits, { uses: [0, 3, 2, 1, 4], quotes: [0, 2, 1, 3], absent: [4, 2, 1, 0, 3] }[wanted]);
         assert.deepEqual(run.causes, { uses: [b, d, a, c, f], quotes: [b, d, f, c], absent: [b, d, a, f, c] }[wanted]);
-        assert.deepEqual(inspectRule(calculationCorrection(calc, 0).rule).sites, [1, 2, 1, 1, 2]);
+        assert.deepEqual(inspectRule(calc.corrections[0]!.rule).sites, [1, 2, 1, 1, 2]);
         const af = pairAt(a, f);
         assert.deepEqual(digest(encoded(pairs[af]!.pair)), [119, "97afa0702d359d84ae53c8ff62f285b70d43ddff6fc2f15516a954c40d291662"]);
         assert.deepEqual(pairs[af]!.tests, [wanted === "quotes", wanted !== "absent", true, true, wanted !== "absent"]);
@@ -265,7 +266,7 @@ describe("discovery §§12–13 through the same five tests at every visit", () 
         // Reassemble the three §12 predicate environments from the inspected Pointers and pair.
         const [pairType, pairPayload] = split(encoded(pairs[af]!.pair));
         const environments = shared.map((p, j) => {
-          const pointer = encoded(calculationMember(calc, 0, af, j).pointer);
+          const pointer = encoded(calc.corrections[0]!.pairs[af]!.members[j]!.pointer);
           assert.equal(pointer, standalone(POINTER_T, ptrHex(p)));
           const [type, payload] = split(pointer);
           return digest(standalone(rec(["p", type], ["pair", pairType]), ar(payload, pairPayload)));
@@ -290,7 +291,7 @@ describe("discovery §§12–13 through the same five tests at every visit", () 
   test("one losing test takes the dispute fallback with no winning position", () => {
     const run = check(paths, false, ruleOf([tests[0]], "dispute"), "uses", () => "dispute", published.dispute);
     const i = run.pairAt(a, f);
-    assert.deepEqual([run.pairs[i]!.winner, run.pairs[i]!.tests, calculationHits(run.calc, 0, i, 0, 0)], [null, [false], []]);
+    assert.deepEqual([run.pairs[i]!.winner, run.pairs[i]!.tests, run.calc.corrections[0]!.pairs[i]!.sites[0]![0]!.hits], [null, [false], []]);
   });
 
   test("c → a ignored and c → b effective lead to the same source in either encounter order", () => {
@@ -303,7 +304,7 @@ describe("discovery §§12–13 through the same five tests at every visit", () 
       const left = run.pairs[ca]!;
       const right = run.pairs[cb]!;
       assert.deepEqual([left.sourceVertex, right.sourceVertex, left.effective, right.effective], [3, 3, false, true]);
-      assert.equal(hex(calculationVertex(run.calc, 0, 3).ref), c);
+      assert.equal(hex(run.calc.corrections[0]!.vertices[3]!.ref), c);
     }
   });
 });

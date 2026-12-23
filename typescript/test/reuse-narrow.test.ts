@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisField, basisRequest, decodeBasis } from "../src/replay.ts";
-import { calculateBasis, calculationProbeUse, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
+import { calculateBasis } from "../src/replay.ts";
 import { runCalls, traceDigest, traceEntries } from "../src/program.ts";
 import { checkBasisInputs } from "../src/replay.ts";
 import { selectionGraph } from "../src/program.ts";
@@ -209,7 +209,7 @@ describe("evidence 4: Split's entry 1 under T's grant", () => {
     const c = calculateBasis(i.inputs);
     assert.ok(c.ok);
     const k = c.calculation;
-    const uses = Array.from({ length: calculationUses(k) }, (_, u) => (calculationUseKind(k, u) === "probe" ? calculationProbeUse(k, u).entry : calculationUse(k, u).entry));
+    const uses = Array.from({ length: k.uses.length }, (_, u) => (k.uses[u]!.kind === "probe" ? k.uses[u]!.entry : k.uses[u]!.entry));
     assert.equal(uses.join(" "), "0 6 0 6 1 2 3 4 5 1 2 3 4 5");
     const found = basisField(basis, "outputs", 0);
     assert.equal(found.label, "found");

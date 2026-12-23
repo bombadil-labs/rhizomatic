@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { calculationCorrection, calculationCorrelate, calculationCorrelatePointer, calculationDecision, calculationExists, calculationMember, calculationPair, calculationSite, calculationSiteItems, calculationSourceRow, calculationTestItems, type BasisCalculation } from "../src/replay.ts";
+import type { BasisCalculation } from "../src/replay.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 import { setElement, type ItemInspection, type RuleRoot, type SiteKind, type Value } from "../src/value.ts";
@@ -100,24 +100,26 @@ export function judgmentSide(j: RuleJudgment, row: number): PairSide {
 
 /** The calculation side: each decisions row's pair of correction c. */
 export function calculationRuleSide(calc: BasisCalculation, c = 0): RuleSide {
-  const n = calculationCorrection(calc, c).pairs;
+  const corr = calc.corrections[c]!;
   return {
     name: "calculation",
-    pairs: Array.from({ length: n }, (_, row): PairSide => {
-      const e = calculationDecision(calc, c, row);
-      const p = calculationPair(calc, c, e);
+    pairs: corr.decisions.map((e, row): PairSide => {
+      const p = corr.pairs[e]!;
       const [source, target] = pairLetters(p.pair);
-      const site = calculationCorrelate(calc, c, e, 0, 0)!;
-      const kinds = [0, 1].flatMap((t) => Array.from({ length: t === 0 ? 1 : 3 }, (_, s) => calculationSite(calc, c, e, t, s).kind));
+      const site = p.sites[0]![0]!;
+      assert.ok(site.kind === "correlate");
+      const ex = p.sites[1]![2]!;
+      assert.ok(ex.kind === "exists");
+      const kinds = p.sites.flatMap((ts) => ts.map((s) => s.kind));
       return {
-        decision: row, source, target, tests: p.tests, winner: p.winner, kinds,
-        sources: site.sources, members: p.members, grants: site.size,
-        sourcePosition: (i) => authoredPosition(calculationSourceRow(calc, c, site.read, i).pointer),
-        memberPosition: (m) => authoredPosition(calculationMember(calc, c, e, m).pointer),
-        groupC: (i) => calculationCorrelatePointer(calc, c, e, 0, 0, i).group,
-        groupX: () => calculationExists(calc, c, e, 1, 2)!.group,
-        test: (t) => calculationTestItems(calc, c, e, t),
-        site: (t, s, root, at) => calculationSiteItems(calc, c, e, t, s, root, at),
+        decision: row, source, target, tests: [...p.tests], winner: p.winner, kinds,
+        sources: site.sourceRowCount, members: p.members.length, grants: site.operandRowCount,
+        sourcePosition: (i) => authoredPosition(corr.sourceReads[site.read]!.rows[i]!.pointer),
+        memberPosition: (m) => authoredPosition(p.members[m]!.pointer),
+        groupC: (i) => [...site.sourceRow(i)!.group],
+        groupX: () => [...ex.group],
+        test: (t) => p.testItems(t),
+        site: (t, s, root, at) => p.siteItems(t, s, root, at),
       };
     }),
   };

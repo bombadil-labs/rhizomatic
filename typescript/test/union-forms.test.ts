@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/limits.ts";
-import { calculationArgument, calculationInstruction } from "../src/replay.ts";
 import { checkProgram } from "../src/program.ts";
 
 import { inspectItems, inspectKey, inspectPredicate, type OperationRun, type Value, type ValuesRun } from "../src/value.ts";
@@ -174,8 +173,8 @@ describe("§42: designations and the demand of a self union", () => {
     const g = graphOf(h, []);
     assert.equal(stage(items.basis, g), "pass");
     const calc = calculated(items.basis, g);
-    assert.deepEqual(calculationArgument(calc, 0, 0), { present: false });
-    const x = calculationInstruction(calc, 0, 0);
+    assert.equal(calc.instances[0]!.arguments[0], undefined);
+    const x = calc.instances[0]!.instructions[0]!;
     assert.ok(x.executed && x.operation === "union");
     assert.deepEqual(x.run.bindings().map(([n]) => n), ["east", "west"], "no value parameter is bound for the union");
     assert.equal(x.run.resultSize, 5);
@@ -266,7 +265,7 @@ describe("supplied rows: relations §2's final self union and its program form",
     };
     const viaRun = follow(runInstruction(run, 0).executed ? (runInstruction(run, 0) as { values: ValuesRun }).values : assert.fail(),
       (runInstruction(run, 1) as { operation: OperationRun }).operation, (runInstruction(run, 2) as { operation: OperationRun }).operation);
-    const c = (k: number) => calculationInstruction(calc, 0, k) as unknown as { run: never };
+    const c = (k: number) => calc.instances[0]!.instructions[k] as unknown as { run: never };
     const viaCalc = follow(c(0).run as ValuesRun, c(1).run as OperationRun, c(2).run as OperationRun);
     assert.deepEqual(viaRun, [[[0, 1], [2]], [[0, 1], [2]]], "each role reaches value rows 0 and 1, written at 0, 1 and 2");
     assert.deepEqual(viaCalc, viaRun);

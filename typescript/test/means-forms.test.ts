@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { checkProgram, programInstruction, resolveProgram, runResults } from "../src/program.ts";
 
@@ -226,7 +225,7 @@ describe("the plan of a numeric summary", () => {
     // Mask 2 has only n's block: the then-arm never runs, yet credit is in the plan and the Basis.
     const p = tallyRun({ mask: 2, credit: CREDITS[2]! });
     const calc = calculated(itemsOf(p).basis, graphOf(TALLY, []));
-    assert.ok(calculationArgument(calc, 0, 2).present);
+    assert.ok((calc.instances[0]!.arguments[2] !== undefined));
     assert.equal(itemsOf(p).answer, model({ mask: 2 }).answer);
   });
 });
@@ -243,7 +242,7 @@ test("sparse calculation checks both numeric terms in each summary when spare is
     const spare = preferArgs({ pref: "K" })[2]![1];
     const basis = itemsOf(retain({ ...inputs, args: () => [...inputs.args(), ["spare", spare]] })).basis;
     const c = calculated(basis, graphOf(h, []));
-    assert.deepEqual([calculationArgument(c, 0, 2).present, calculationArgument(c, 0, 3).present], [true, false]);
+    assert.deepEqual([(c.instances[0]!.arguments[2] !== undefined), (c.instances[0]!.arguments[3] !== undefined)], [true, false]);
   };
   lookups(credit, credit);
   lookups(V, credit);
@@ -267,7 +266,7 @@ describe("#362: a Basis that omits an undemanded root value parameter", () => {
       const inputs = inputsOf(basisOf(h), graphOf(h, []));
       const c = calculated(inputs, null);
       // spare (position 3) is not bound; preferred (2) is.
-      assert.deepEqual([calculationArgument(c, 0, 2).present, calculationArgument(c, 0, 3).present], [true, false]);
+      assert.deepEqual([(c.instances[0]!.arguments[2] !== undefined), (c.instances[0]!.arguments[3] !== undefined)], [true, false]);
     }
   });
 });

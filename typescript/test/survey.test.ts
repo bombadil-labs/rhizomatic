@@ -11,7 +11,6 @@ import { graphProgram, programImport, programInterface, type ProgramRun } from "
 import { rowEvidence } from "../src/coverage.ts";
 import { sharedEntryFields } from "./helpers/shared.ts";
 import { contributorsAt } from "./helpers/strict.ts";
-import { calculationContributors, calculationInstruction, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
@@ -222,22 +221,22 @@ describe("§55: from found back to the stores, and why f is excluded", () => {
   test("on a calculation: 22 uses at the same table positions; found's contributors and both reads", () => {
     const r = report();
     const calc = calculated(r.items.basis, GRAPH);
-    assert.equal(calculationUses(calc), 22);
+    assert.equal(calc.uses.length, 22);
     const tables: number[] = [];
-    for (let u = 0; u < 22; u += 1) tables.push(calculationUseKind(calc, u) === "probe" ? calculationProbeUse(calc, u).entry : calculationUse(calc, u).entry);
+    for (let u = 0; u < 22; u += 1) tables.push(calc.uses[u]!.kind === "probe" ? calc.uses[u]!.entry : calc.uses[u]!.entry);
     assert.equal(tables.join(" "), USES);
-    assert.equal(calculationReads(calc), 2);
-    const detail = calculationRead(calc, 1);
-    assert.equal(detail.rows, 5);
+    assert.equal(calc.reads.length, 2);
+    const detail = calc.reads[1]!;
+    assert.equal(detail.rows.length, 5);
     const pairs = [0, 1, 2, 3, 4].map((row) => {
-      const [c] = calculationContributors(calc, 1, row);
+      const [c] = calc.reads[1]!.rows[row]!.contributors;
       return [c!.use - detail.first, c!.row];
     });
     assert.deepEqual(pairs, [[1, 0], [2, 0], [2, 1], [5, 0], [6, 0]]);
     // Entry 3 (L pointers f) is a commitment both on execution and on calculation.
-    assert.equal(calculationProbeUse(calc, 8).form, "commitment");
-    assert.equal(calculationProbeUse(calc, 9).form, "unavailable");
-    const scanArg = calculationInstruction(calc, 0, 1);
+    assert.equal(useOf(calc.uses[8], "probe").form, "commitment");
+    assert.equal(useOf(calc.uses[9], "probe").form, "unavailable");
+    const scanArg = calc.instances[0]!.instructions[1]!;
     assert.ok(scanArg.executed && scanArg.operation === "call");
   });
 
@@ -435,3 +434,4 @@ describe("§55: R also holds a (08)", () => {
 import { basisItem as basisItemOf } from "./question-fixture.ts";
 import { sharedEntry, sharedUse, sharedUseCount } from "./helpers/shared.ts";
 import { runCall, runInstanceInstruction, runProbe, runShared, runSlot, runStepKind } from "./helpers/program-run.ts";
+import { useOf } from "./helpers/calculations.ts";

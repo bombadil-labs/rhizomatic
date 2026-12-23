@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationPartsExposed, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationPartsVisit, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
 
 import { type ProgramRun } from "../src/program.ts";
@@ -25,6 +24,7 @@ import { calculationPartsPositions, runPartsPositions } from "./inside-paths.ts"
 import { closure, standalone } from "./helpers/programs.ts";
 import { sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed, sharedPartsIncoming, sharedPartsPointers, sharedPartsTarget, sharedPartsVisit, sharedStep, sharedUse, sharedUseCount } from "./helpers/shared.ts";
 import { runDemandSlot, runDiscovery, runShared, runStepKind } from "./helpers/program-run.ts";
+import { discoveryOf, partsUseOf, wholeUseOf } from "./helpers/calculations.ts";
 
 const GRAPH = graphOf(INSIDE, []);
 const runOf = (p: ReturnType<typeof insideRun>): ProgramRun => {
@@ -193,10 +193,10 @@ describe("h cites Occurrence(g,0): positions at consecutive visits, on execution
       const dm = sharedPartsDemand(shared, d.step, copy!.demand);
       assert.deepEqual([dm.visit, dm.target], [visit, target], letter);
       assert.deepEqual(sharedPartsTarget(shared, d.step, visit, target).contributors, [{ demand: exposer, row: 0 }], letter);
-      const [cc] = calculationDiscoveryContributors(calc, 0, u);
-      const cu = calculationPartsUse(calc, cc!.use);
+      const [cc] = calc.discoveries[0]!.rows[u]!.contributors;
+      const cu = partsUseOf(calc.uses[cc!.use]);
       assert.deepEqual([cu.visit, cu.target], [visit, target]);
-      assert.deepEqual(calculationPartsTarget(calc, 0, visit, target).contributors, [{ use: exposer, row: 0 }]);
+      assert.deepEqual(discoveryOf(calc.discoveries[0], "whole-and-parts").visits[visit]!.targets[target]!.contributors, [{ use: exposer, row: 0 }]);
     }
   });
 });
@@ -271,12 +271,12 @@ describe("an ordinary read of pointers(a) and the discovery share both replies",
     assert.equal((p.log as Log).filter((c) => c.kind === "answer").length, 26, "no second answer");
     const x = itemsOf(p);
     const calc = calculated(x.basis, graphOf(program, []));
-    assert.equal(calculationUses(calc), 30);
-    assert.deepEqual([calculationDiscovery(calc, 0).mode, calculationDiscovery(calc, 1).mode], ["whole-and-parts", "whole"]);
-    for (let u = 26; u < 30; u += 1) assert.equal(calculationUseKind(calc, u), "discovery");
-    assert.equal(calculationDiscoveryUse(calc, 26).entry, calculationPartsIncoming(calc, 0, 0, 0, 0, 0).entry);
-    assert.throws(() => calculationDiscoveryUse(calc, 0), TypeError, "a parts use");
-    assert.throws(() => calculationPartsUse(calc, 26), TypeError, "a whole use");
+    assert.equal(calc.uses.length, 30);
+    assert.deepEqual([calc.discoveries[0]!.mode, calc.discoveries[1]!.mode], ["whole-and-parts", "whole"]);
+    for (let u = 26; u < 30; u += 1) assert.equal(calc.uses[u]!.kind, "discovery");
+    assert.equal(wholeUseOf(calc.uses[26]).entry, partsUseOf(calc.uses[discoveryOf(calc.discoveries[0], "whole-and-parts").visits[0]!.targets[0]!.first + (0) * calc.discoveries[0]!.components.length + (0)]).entry);
+    assert.equal(partsUseOf(calc.uses[0]).mode, "whole-and-parts");
+    assert.equal(wholeUseOf(calc.uses[26]).mode, "whole");
   });
 
   test("a computed seed operand from an earlier port reserves at the instruction and runs the same search", () => {
@@ -356,10 +356,10 @@ describe("claimed positions after transport", () => {
     const basis = addRow(X.basis, isLPtrA, row(refKey(REF.a!), pointer(null, 1, REF.a!, "quotes", tg.text("narrow"))), 1);
     assert.equal(stage(basis, GRAPH), "pass");
     const calc = calculated(basis, GRAPH);
-    assert.deepEqual(calculationPartsTarget(calc, 0, 1, 2).contributors, [{ use: 6, row: 0 }, { use: 6, row: 1 }], "two links, one response");
-    assert.deepEqual(calculationPartsTarget(calc, 0, 1, 1).contributors, [{ use: 6, row: 2 }]);
-    assert.equal(calculationPartsExposed(calc, 6, 1).target, 2);
-    assert.equal(calculationDiscovery(calc, 0).demands, 26, "no extra question");
+    assert.deepEqual(discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!.targets[2]!.contributors, [{ use: 6, row: 0 }, { use: 6, row: 1 }], "two links, one response");
+    assert.deepEqual(discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!.targets[1]!.contributors, [{ use: 6, row: 2 }]);
+    assert.equal(partsUseOf(calc.uses[6]).exposed![1]!.target, 2);
+    assert.equal(calc.discoveries[0]!.demands, 26, "no extra question");
   });
 
   test("positions 2^53 and 2^53 + 1 together, then above 2^64, with matching claimed keys and results: exact bigint targets", () => {
@@ -367,11 +367,11 @@ describe("claimed positions after transport", () => {
       const basis = addMisses(withPositions(X.basis, ps.map((p) => [p, "inference"] as const)), ps);
       assert.equal(stage(basis, GRAPH), "pass", ps.join(","));
       const calc = calculated(basis, GRAPH);
-      const v = calculationPartsVisit(calc, 0, 1);
-      assert.equal(v.targets, 3 + ps.length);
-      const got = Array.from({ length: v.targets }, (_, t) => calculationPartsTarget(calc, 0, 1, t).position);
+      const v = discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!;
+      assert.equal(v.targets.length, 3 + ps.length);
+      const got = v.targets.map((t) => t.position);
       assert.deepEqual(got, [null, 0n, 1n, ...ps], "exact and in increasing order; adjacent values stay distinct");
-      assert.equal(calculationDiscovery(calc, 0).demands, 26 + 2 * ps.length);
+      assert.equal(calc.discoveries[0]!.demands, 26 + 2 * ps.length);
     }
   });
 
@@ -448,7 +448,6 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
   test("bad positions throw RangeError, −0 included; forged handles and wrong step kinds throw TypeError", () => {
     for (const bad of [-1, -0, 0.5, 4, NaN, "0"] as unknown[]) {
       assert.throws(() => sharedPartsVisit(shared, d.step, bad as number), RangeError, `visit ${String(bad)}`);
-      assert.throws(() => calculationPartsVisit(calc, 0, bad as number), RangeError, `calc visit ${String(bad)}`);
     }
     assert.throws(() => sharedPartsVisit(shared, -0, 0), RangeError, "a −0 step");
     assert.throws(() => sharedPartsTarget(shared, d.step, 0, 2), RangeError, "f has two targets");
@@ -459,14 +458,12 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
     assert.throws(() => sharedPartsDemand(shared, d.step, 26), RangeError);
     assert.throws(() => sharedPartsExposed(shared, d.step, 2, 0), RangeError, "an incoming demand exposes nothing");
     assert.throws(() => sharedPartsExposed(shared, d.step, 6, 2), RangeError, "two pointers rows");
-    assert.throws(() => calculationPartsExposed(calc, 2, 0), RangeError);
-    assert.throws(() => calculationPartsTarget(calc, 0, 1, -0), RangeError);
-    assert.throws(() => calculationPartsIncoming(calc, 0, 1, 0, 0, -0), RangeError);
-    assert.throws(() => calculationPartsPointers(calc, 1, 0, 0), RangeError, "one discovery");
+    assert.equal(partsUseOf(calc.uses[2]).exposed, null);
+    assert.equal(calc.discoveries[1], undefined);
     assert.throws(() => sharedPartsVisit({} as SharedRun, 0, 0), TypeError);
     assert.throws(() => sharedDiscoveryAt(shared, d.step, 0, 0, 0), TypeError, "a whole accessor on a parts step");
     assert.throws(() => sharedDiscoveryDemand(shared, d.step, 0), TypeError);
-    assert.throws(() => calculationDiscoveryUse(calc, 0), TypeError);
+    assert.equal(partsUseOf(calc.uses[0]).mode, "whole-and-parts");
     assert.throws(() => sharedDiscoveryMisses(shared, d.step, "body" as never), TypeError);
     assert.throws(() => runDemandSlot(run, d.step, "read", 0), RangeError);
     assert.deepEqual(runDemandSlot(run, d.step, "discovery", 7), { slot: 0, position: 1, column: 1, name: "R" }, "pointers demand 7 is R's");
@@ -488,9 +485,10 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
     misses.length = 0;
     assert.deepEqual(sharedDiscoveryMisses(shared, d.step, "pointers"), [1, 7, 14, 21]);
     assert.deepEqual(sharedDiscoveryMisses(shared, d.step, "incoming").length, 15);
-    const cv = calculationPartsVisit(calc, 0, 1);
+    const cv = discoveryOf(calc.discoveries[0], "whole-and-parts").visits[1]!;
+    assert.equal(hex(cv.ref), REF.a);
     cv.ref.fill(0);
-    assert.equal(hex(calculationPartsVisit(calc, 0, 1).ref), REF.a);
+    assert.equal(hex(discoveryOf(calculated(calc.inputs, null).discoveries[0], "whole-and-parts").visits[1]!.ref), REF.a);
     const st = sharedStep(shared, d.step);
     assert.ok(st.kind === "discover");
     assert.deepEqual([st.mode, st.demands, st.targets], ["whole-and-parts", 26, 9]);

@@ -30,10 +30,11 @@ import { type BasisInputs, type InputsState, inputsState } from "../inputs.ts";
 import type { CheckedLink } from "../program.ts";
 import { compareOctets } from "../octets.ts";
 import {
-  type BasisCalculation, type CalculationState, constructCalculation, type CorrectionRun,
-  type DiscoveryRun, type EndpointReadRun, type InstanceRun, type PairRun, type ProbeRun, type Ran,
-  type ReadRun, type SourceReadRun,
-} from "./state.ts";
+  buildCalculation, type CalculationState, type CorrectionRun, type DiscoveryRun,
+  type EndpointReadRun, type InstanceRun, type PairRun, type ProbeRun, type Ran, type ReadRun,
+  type SourceReadRun,
+} from "./build.ts";
+import type { BasisCalculation } from "./types.ts";
 
 // For both endpoint and source reads, invert each contributor once. A local row belongs to
 // one union row. A component with no rows still has a global use number.
@@ -81,7 +82,7 @@ export function calculateIn(inputs: unknown, budget: Budget = new Budget()): Cal
   const state = inputsState(inputs);
   try {
     const calculated = calculate(inputs as BasisInputs, state, budget);
-    return { ok: true, calculation: constructCalculation(calculated) };
+    return { ok: true, calculation: buildCalculation(calculated) };
   } catch (e) {
     if (!(e instanceof Negative)) throw e;
     return NEGATIVE;

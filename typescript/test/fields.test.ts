@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationPair, checkBasisInputs, decodeBasis } from "../src/replay.ts";
+import { calculateBasis, checkBasisInputs, decodeBasis } from "../src/replay.ts";
 import { resolveProgram } from "../src/program.ts";
 import { decodeValue, encodeValue } from "../src/value.ts";
 import { freshBudget } from "../src/internal/budget.ts";
@@ -182,7 +182,7 @@ describe("discovery §15 endpoint projection", () => {
       assert.ok(inputs.ok, "checkBasisInputs");
       const calc = calculateBasis(inputs.inputs);
       assert.ok(calc.ok, "calculateBasis");
-      return hex(encodeValue(calculationPair(calc.calculation, 0, 0).pair).bytes);
+      return hex(encodeValue(calc.calculation.corrections[0]!.pairs[0]!.pair).bytes);
     }
 
     const A_PROOFS = [PR(a, C, J), PR(a, P, K), PR(a, P2, K)];
@@ -213,6 +213,6 @@ describe("discovery §15 endpoint projection", () => {
     const nfCalc = calculateBasis(nfIn.inputs);
     assert.ok(nfCalc.ok);
     const PAIR0_T = rec(["source", "06"], ["target", "06"]);
-    assert.equal(hex(encodeValue(calculationPair(nfCalc.calculation, 0, 0).pair).bytes), clean(HEAD + PAIR0_T + ar(bs(a), bs(b))));
+    assert.equal(hex(encodeValue(nfCalc.calculation.corrections[0]!.pairs[0]!.pair).bytes), clean(HEAD + PAIR0_T + ar(bs(a), bs(b))));
   });
 });

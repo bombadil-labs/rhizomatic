@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationCorrection, calculationEntryUses, calculationIncomingRow, calculationMember, calculationPair, calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationVertex, calculationDecision, type BasisCalculation } from "../src/replay.ts";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
 import { checkBasisInputs } from "../src/replay.ts";
 import { hex, sha, tx } from "./hand.ts";
 import { CAUSES_T, DECISIONS_T, SEEDS_T } from "./handoff-fixture.ts";
@@ -10,7 +10,7 @@ import {
   A, atC, B, C, C_ROWS, PAIRS8, pModel, pPorts, pPositions, splitAll, splitClaim, splitPairHex, splitWorld, SPLIT, SPLIT_PIN, srcHex, unionHex,
   type PModel, type Question,
 } from "./pointers-fixture.ts";
-import { trace } from "./helpers/calculations.ts";
+import { trace, useOf } from "./helpers/calculations.ts";
 import { enc } from "./helpers/values.ts";
 export { trace } from "./helpers/calculations.ts";
 
@@ -33,41 +33,41 @@ function verdictOf(h: string) {
 /** Compare one successful calculation with its hand model: uses, pairs, sites, reads, unions, links both ways. */
 function matches(c: BasisCalculation, m: PModel, positions: readonly number[]) {
   assert.deepEqual(trace(c), m.questions.map((q, i) => [q[0], positions[i]!]));
-  const k = calculationCorrection(c, 0);
-  assert.deepEqual([k.pointers, k.sourceReads, k.pairs, k.visits, k.reached, k.uses], [true, m.sourceReads.length, m.pairs.length, m.visited.length,
+  const k = c.corrections[0]!;
+  assert.deepEqual([k.pointers, k.sourceReads.length, k.pairs.length, k.visits, k.vertices.length, k.uses], [true, m.sourceReads.length, m.pairs.length, m.visited.length,
     m.reached.length, m.questions.length]);
   m.visited.forEach((t, v) => {
-    const x = calculationVertex(c, 0, v);
+    const x = c.corrections[0]!.vertices[v]!;
     assert.deepEqual([hex(x.ref), x.first, x.standing], [t, m.visitFirst[v], m.standing.get(t)]);
   });
   m.pairs.forEach((p, i) => {
-    const x = calculationPair(c, 0, i);
-    assert.deepEqual([hex(x.source), hex(x.target), x.tests, x.winner, x.disposition, x.effective, x.sourceRead, x.members],
+    const x = c.corrections[0]!.pairs[i]!;
+    assert.deepEqual([hex(x.source), hex(x.target), x.tests, x.winner, x.disposition, x.effective, x.sourceRead, x.members.length],
       [p.source, p.target, p.tests, p.winner, p.disposition, p.effective, p.sourceRead, p.members.length]);
-    assert.equal(calculationDecision(c, 0, x.decision), i, "decision row back to its pair");
+    assert.equal(c.corrections[0]!.decisions[x.decision]!, i, "decision row back to its pair");
     p.hits.forEach((h, s) => {
       const [test, site] = s === 0 ? [0, 0] : s === 1 ? [1, 0] : s === 2 ? [1, 1] : [2, 0];
-      assert.deepEqual(calculationSite(c, 0, i, test, site), { kind: s === 1 ? "matching" : "pointer", hits: h });
+      assert.deepEqual(c.corrections[0]!.pairs[i]!.sites[test]![site]!, { kind: s === 1 ? "matching" : "pointer", hits: h });
     });
     // Each matching member's contributors.
-    p.members.forEach((mm, j) => assert.deepEqual(calculationMember(c, 0, i, j).contributors, mm.from.map(([use, row]) => ({ use, row }))));
+    p.members.forEach((mm, j) => assert.deepEqual(c.corrections[0]!.pairs[i]!.members[j]!.contributors, mm.from.map(([use, row]) => ({ use, row }))));
   });
   m.sourceReads.forEach((r, i) => {
-    const x = calculationSourceRead(c, 0, i);
+    const x = c.corrections[0]!.sourceReads[i]!;
     const misses = r.responses.flatMap((rows, j) => (rows.length === 0 ? [r.first + j] : []));
-    assert.deepEqual([hex(x.ref), x.first, x.width, x.misses, x.rows, x.pairs], [r.ref, r.first, 2, misses, r.union.length, r.pairs]);
+    assert.deepEqual([hex(x.ref), x.first, x.width, x.misses, x.rows.length, x.pairs], [r.ref, r.first, 2, misses, r.union.length, r.pairs]);
     assert.equal(enc(x.union), unionHex(r.ref, r.union.map((u) => u.row)));
     r.union.forEach((u, row) => {
-      const back = calculationSourceRow(c, 0, i, row);
+      const back = c.corrections[0]!.sourceReads[i]!.rows[row]!;
       assert.equal(enc(back.pointer).slice(-srcHex(r.ref, u.row).length), srcHex(r.ref, u.row));
       assert.deepEqual(back.contributors, u.from.map(([use, rr]) => ({ use, row: rr })));
       // Each copy's address leads back to this read and union row.
-      for (const [use, rr] of u.from) assert.deepEqual(calculationSourceContributor(c, use, rr), { correction: 0, read: i, unionRow: row });
+      for (const [use, rr] of u.from) assert.deepEqual({ correction: useOf(c.uses[use], "source").correction, read: useOf(c.uses[use], "source").read, unionRow: useOf(c.uses[use], "source").rows[rr]! }, { correction: 0, read: i, unionRow: row });
     });
     for (let j = 0; j < 2; j += 1) {
-      const su = calculationSourceUse(c, r.first + j);
-      assert.deepEqual([su.read, su.member, su.rows, su.correction, su.slot], [i, j, r.responses[j]!.length, 0, 0]);
-      assert.ok(calculationEntryUses(c, su.entry).includes(r.first + j));
+      const su = useOf(c.uses[r.first + j], "source");
+      assert.deepEqual([su.read, su.member, su.rows.length, su.correction, su.slot], [i, j, r.responses[j]!.length, 0, 0]);
+      assert.ok(c.entries[su.entry]!.uses.includes(r.first + j));
     }
   });
 }
@@ -122,38 +122,38 @@ describe("§28 which pointer counted for each target?", () => {
     // 12 × 59 octets for {role, target}, 3 × 45 for {ref Ref}.
     // Pointer sites 0, 2 and 3 run on three rows for each of two pairs; hits 1 + 1 + 3 per pair.
     // The published hit table.
-    const hits = [0, 1].map((p) => [[0, 0], [1, 0], [1, 1], [2, 0]].map(([t, s]) => calculationSite(c, 0, p, t!, s!).hits));
+    const hits = [0, 1].map((p) => [[0, 0], [1, 0], [1, 1], [2, 0]].map(([t, s]) => c.corrections[0]!.pairs[p]!.sites[t!]![s!]!.hits));
     assert.deepEqual(hits, [[[2], [0], [1], [0, 1, 2]], [[0], [], [1], [0, 1, 2]]]);
-    assert.deepEqual([calculationPair(c, 0, 0).tests, calculationPair(c, 0, 1).tests], [[true, true, true], [true, false, true]]);
+    assert.deepEqual([c.corrections[0]!.pairs[0]!.tests, c.corrections[0]!.pairs[1]!.tests], [[true, true, true], [true, false, true]]);
     // Both suppress; C stands; neither seed survives.
     assert.deepEqual(m.pairs.map((p) => p.disposition), ["suppress", "suppress"]);
     assert.deepEqual([m.survivors, m.standing.get(C)], [[], true]);
-    assert.deepEqual(calculationCorrection(c, 0).ports.map(enc), portsHex(m));
+    assert.deepEqual(c.corrections[0]!.ports.map(enc), portsHex(m));
   });
 
   test("true 35: each hit to its union row and every copy, each copy back to its read and row, matching hits to their incoming copies", () => {
     const c = calculated(splitClaim(true, "35"), GRAPH());
     // C → A: test 0 hit at union row 2 = position 0, from (5,1) and (6,1).
-    const r2 = calculationSourceRow(c, 0, 0, 2);
+    const r2 = c.corrections[0]!.sourceReads[0]!.rows[2]!;
     assert.deepEqual(r2.contributors, [{ use: 5, row: 1 }, { use: 6, row: 1 }]);
     assert.equal(enc(r2.pointer).endsWith(srcHex(C, C_ROWS[0]!)), true);
-    for (const [use, row] of [[5, 1], [6, 1]] as const) assert.deepEqual(calculationSourceContributor(c, use, row), { correction: 0, read: 0, unionRow: 2 });
+    for (const [use, row] of [[5, 1], [6, 1]] as const) assert.deepEqual({ correction: useOf(c.uses[use], "source").correction, read: useOf(c.uses[use], "source").read, unionRow: useOf(c.uses[use], "source").rows[row]! }, { correction: 0, read: 0, unionRow: 2 });
     // The matching hit at 0 comes from (2, 0); that incoming row belongs to pair 0's member 0.
-    assert.deepEqual(calculationMember(c, 0, 0, 0).contributors, [{ use: 2, row: 0 }]);
-    assert.deepEqual(calculationIncomingRow(c, 2, 0), { correction: 0, pair: 0, member: 0 });
+    assert.deepEqual(c.corrections[0]!.pairs[0]!.members[0]!.contributors, [{ use: 2, row: 0 }]);
+    assert.deepEqual({ correction: useOf(c.uses[2], "incoming").correction, ...useOf(c.uses[2], "incoming").rows[0]! }, { correction: 0, pair: 0, member: 0 });
     // C → B: test 0 hit at union row 0 = position 1, from (5,0) alone.
-    assert.deepEqual(calculationSourceRow(c, 0, 0, 0).contributors, [{ use: 5, row: 0 }]);
+    assert.deepEqual(c.corrections[0]!.sourceReads[0]!.rows[0]!.contributors, [{ use: 5, row: 0 }]);
     // Both Occurrence hits (test 1 P at row 1) use (6,0).
-    assert.deepEqual(calculationSourceRow(c, 0, 0, 1).contributors, [{ use: 6, row: 0 }]);
-    assert.deepEqual(calculationSourceContributor(c, 6, 0), { correction: 0, read: 0, unionRow: 1 });
+    assert.deepEqual(c.corrections[0]!.sourceReads[0]!.rows[1]!.contributors, [{ use: 6, row: 0 }]);
+    assert.deepEqual({ correction: useOf(c.uses[6], "source").correction, read: useOf(c.uses[6], "source").read, unionRow: useOf(c.uses[6], "source").rows[0]! }, { correction: 0, read: 0, unionRow: 1 });
     // From each pair and each decision to the one read, and from the read to both pairs in encounter order.
-    assert.deepEqual([calculationPair(c, 0, 0).sourceRead, calculationPair(c, 0, 1).sourceRead, calculationSourceRead(c, 0, 0).pairs], [0, 0, [0, 1]]);
-    for (const p of [0, 1]) assert.equal(calculationPair(c, 0, calculationDecision(c, 0, calculationPair(c, 0, p).decision)).sourceRead, 0);
+    assert.deepEqual([c.corrections[0]!.pairs[0]!.sourceRead, c.corrections[0]!.pairs[1]!.sourceRead, c.corrections[0]!.sourceReads[0]!.pairs], [0, 0, [0, 1]]);
+    for (const p of [0, 1]) assert.equal(c.corrections[0]!.pairs[c.corrections[0]!.decisions[c.corrections[0]!.pairs[p]!.decision]!]!.sourceRead, 0);
     // The keyed union and the resolved pair C → A, by hand bytes.
-    assert.equal(enc(calculationSourceRead(c, 0, 0).union), unionHex(C, [C_ROWS[1]!, C_ROWS[2]!, C_ROWS[0]!]));
-    assert.equal(enc(calculationPair(c, 0, 0).pair), splitPairHex(C, [], A));
+    assert.equal(enc(c.corrections[0]!.sourceReads[0]!.union), unionHex(C, [C_ROWS[1]!, C_ROWS[2]!, C_ROWS[0]!]));
+    assert.equal(enc(c.corrections[0]!.pairs[0]!.pair), splitPairHex(C, [], A));
     // Position 2's role x lies outside the incoming selection; it is still a source row.
-    assert.equal(calculationSourceReads(c, 0), 1);
+    assert.equal(c.corrections[0]!.sourceReads.length, 1);
   });
 
   test("false 35, false 04, true 00 and true 77 against the model; empty answers in true 00 are requested, not absent", () => {
@@ -170,16 +170,16 @@ describe("§28 which pointer counted for each target?", () => {
     const f04 = pModel(splitWorld(false, "04"));
     assert.deepEqual([f04.pairs.map((p) => p.disposition), f04.sourceReads[0]!.union.map((u) => Number(u.row.pos))], [["dispute", "ignore"], [2]]);
     const c04 = calculated(splitClaim(false, "04"), GRAPH());
-    assert.deepEqual([calculationSite(c04, 0, 0, 1, 0), calculationSite(c04, 0, 0, 1, 1)], [{ kind: "matching", hits: [0] }, { kind: "pointer", hits: [0] }]);
-    assert.deepEqual(calculationMember(c04, 0, 0, 0).contributors, [{ use: 2, row: 0 }]);
-    assert.deepEqual(calculationSourceRow(c04, 0, 0, 0).contributors, [{ use: 6, row: 0 }]);
+    assert.deepEqual([c04.corrections[0]!.pairs[0]!.sites[1]![0]!, c04.corrections[0]!.pairs[0]!.sites[1]![1]!], [{ kind: "matching", hits: [0] }, { kind: "pointer", hits: [0] }]);
+    assert.deepEqual(c04.corrections[0]!.pairs[0]!.members[0]!.contributors, [{ use: 2, row: 0 }]);
+    assert.deepEqual(c04.corrections[0]!.sourceReads[0]!.rows[0]!.contributors, [{ use: 6, row: 0 }]);
     // true 00: both ignored, C never visited, eleven uses, and both pointers answers are completed misses.
     const t00 = pModel(splitWorld(true, "00"));
     assert.deepEqual([t00.pairs.map((p) => p.disposition), t00.visited, t00.questions.length], [["ignore", "ignore"], [A, B], 11]);
     const c00 = calculated(splitClaim(true, "00"), GRAPH());
-    const read = calculationSourceRead(c00, 0, 0);
-    assert.deepEqual([read.rows, read.misses, read.pairs, calculationPair(c00, 0, 0).sourceRead], [0, [5, 6], [0, 1], 0]);
-    assert.deepEqual([0, 1].map((p) => [0, 2, 3].map((s) => calculationSite(c00, 0, p, s === 0 ? 0 : s === 2 ? 1 : 2, s === 2 ? 1 : 0).hits)), [[[], [], []], [[], [], []]]);
+    const read = c00.corrections[0]!.sourceReads[0]!;
+    assert.deepEqual([read.rows.length, read.misses, read.pairs, c00.corrections[0]!.pairs[0]!.sourceRead], [0, [5, 6], [0, 1], 0]);
+    assert.deepEqual([0, 1].map((p) => [0, 2, 3].map((s) => c00.corrections[0]!.pairs[p]!.sites[s === 0 ? 0 : s === 2 ? 1 : 2]![s === 2 ? 1 : 0]!.hits)), [[[], [], []], [[], [], []]]);
   });
 
   test("the edits of true 35: positions −1/2 pass with the same results; each omission fails at its use", () => {
@@ -187,7 +187,7 @@ describe("§28 which pointer counted for each target?", () => {
     assert.equal(half.stage, "pass");
     const hc = half.calculation!;
     matches(hc, pModel(splitWorld(true, "35", true)), pPositions(splitAll("35", true), pModel(splitWorld(true, "35", true)).questions));
-    assert.deepEqual(calculationCorrection(hc, 0).ports.map(enc), calculationCorrection(calculated(splitClaim(true, "35"), GRAPH()), 0).ports.map(enc));
+    assert.deepEqual(hc.corrections[0]!.ports.map(enc), (calculated(splitClaim(true, "35"), GRAPH())).corrections[0]!.ports.map(enc));
     const all = splitAll("35");
     for (const [drop, use] of [[14, 4], [13, 5], [6, 6]] as const) {
       const v = verdictOf(splitClaim(true, "35", { entries: all.filter((_, i) => i !== drop) }));

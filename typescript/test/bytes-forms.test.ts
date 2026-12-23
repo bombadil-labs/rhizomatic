@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/replay.ts";
 import { checkProgram, resolveProgram } from "../src/program.ts";
 
 import { encodeValuePair, inspectItems, inspectValue, makeValue, type Value } from "../src/value.ts";
@@ -23,6 +22,7 @@ import { bool, list, num, record, target, text, type Ty } from "./helpers/types.
 import { make } from "./helpers/values.ts";
 import { checkExpression, expressionType, checkOperation, runExpression, runOperation } from "./helpers/value-runners.ts";
 import { runArgumentItems, runInstruction } from "./helpers/program-run.ts";
+import { callOf } from "./helpers/calculations.ts";
 
 const bytes: Ty = { kind: "bytes" };
 const B = (media: string, contents: Uint8Array | number[]): Target => ({ kind: "bytes", media, contents: Uint8Array.from(contents) });
@@ -226,14 +226,14 @@ describe("octets as a call argument; a sparse caller; demand on a skipped arm an
       assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
       const x = itemsOf(p);
       const calc = calculated(x.basis, graph);
-      const c = calculationInstruction(calc, 0, 0);
+      const c = calc.instances[0]!.instructions[0]!;
       assert.ok(c.executed && c.operation === "call");
       assert.equal(pairHex(c.ports[0]!), rowsHex(keep), contents);
       // Declarations in name order: a (0), b (1), rows (2). Only b and rows travel; a stays a hole.
-      assert.deepEqual(calculationArgument(calc, 0, 0), { present: false }, "the unused earlier parameter stays unbound: a hole");
+      assert.equal(calc.instances[0]!.arguments[0], undefined, "the unused earlier parameter stays unbound: a hole");
       assert.deepEqual(argsEntries(x.basis).map((e) => arrayItems(e)[0]), ["01", "02"]);
       for (const [where, inspect] of [["run", () => runArgumentItems(p.r.outcome.ok ? p.r.outcome.run : (undefined as never), 0, 0, 1)],
-        ["calculation", () => calculationArgumentItems(calc, 0, 0, 1)]] as const) {
+        ["calculation", () => callOf(calc.instances[0]!.instructions[0]).argumentItems(1)]] as const) {
         const ins = inspect();
         assert.ok(ins !== null, where);
         assert.equal(ins.count, 0, "a component selection is no constructor site");
@@ -249,7 +249,7 @@ describe("octets as a call argument; a sparse caller; demand on a skipped arm an
       const run = p.r.outcome.run;
       const calc = calculated(itemsOf(p).basis, graphOf(prog, [CHILD]));
       for (let i = 0; i < 33; i++) {
-        const inspection = path === "execution" ? runArgumentItems(run, 0, 0, 1) : calculationArgumentItems(calc, 0, 0, 1);
+        const inspection = path === "execution" ? runArgumentItems(run, 0, 0, 1) : callOf(calc.instances[0]!.instructions[0]).argumentItems(1);
         assert.equal(inspection?.count, 0);
       }
       // Each preparation evaluates field and param and builds a List of 32,768 + 3 nodes.
