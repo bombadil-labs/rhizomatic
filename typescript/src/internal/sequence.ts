@@ -113,8 +113,8 @@ export interface StepRun {
   readonly uses: readonly Use[];
 }
 
-/** What a passed sequence holds. */
-interface SequenceState {
+/** A passed sequence: each step's checked demands and the shared entry at each use. */
+export interface Sequence {
   readonly entries: number;
   readonly steps: readonly {
     readonly mode: "probe" | "strict";
@@ -124,27 +124,4 @@ interface SequenceState {
     readonly demands: Demands;
     readonly entries: readonly number[];
   }[];
-}
-
-const sealed = Symbol("acquired sequence");
-export let sealSequence: (state: SequenceState) => Sequence;
-export let openSequence: (sequence: unknown) => SequenceState;
-
-/** A passed sequence: each step's checked demands and the shared entry at each use. */
-export class Sequence {
-  readonly #state: SequenceState;
-  private constructor(token: typeof sealed, state: SequenceState) {
-    if (token !== sealed) throw new TypeError("only acquireSequence produces a Sequence");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    sealSequence = (state) => new Sequence(sealed, state);
-    openSequence = (sequence) => {
-      if (typeof sequence !== "object" || sequence === null || !(#state in sequence)) {
-        throw new TypeError("expected a Sequence from acquireSequence");
-      }
-      return (sequence as Sequence).#state;
-    };
-  }
 }

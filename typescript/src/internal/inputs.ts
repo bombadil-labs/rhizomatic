@@ -2,6 +2,7 @@
 
 import { setElement, setSize, type Value } from "../value.ts";
 import { Budget } from "./budget.ts";
+import { programTypeMatches } from "./value/plan.ts";
 import { hasField, matchesLocation, recordField, sameCanonical, scalarOctets } from "./value/row-match.ts";
 import type { IndexName } from "./request.ts";
 import {
@@ -172,7 +173,7 @@ export function checkInputsIn(basis: unknown, graph: unknown, budget: Budget = n
   const bodies = graphBodies(graph);
   try {
     const state = recover(basis, graph as ProgramGraph, bodies, budget);
-    return Object.freeze({ ok: true, inputs: constructInputs(state) });
+    return { ok: true, inputs: constructInputs(state) };
   } catch (e) {
     if (!(e instanceof Negative)) throw e;
     return NEGATIVE;
@@ -229,7 +230,7 @@ function recover(
       const f = basisField(basis, record, k);
       const o = indexLabel(f.label, false)?.value;
       if (o === undefined) no();
-      if (!root.outputs[o]!.checked.matches(f.value)) no();
+      if (!programTypeMatches(root.outputs[o]!.checked, f.value)) no();
       out.push(o);
     }
     return out;
@@ -270,11 +271,11 @@ function recover(
     for (let k = 0; k < marked.length; k += 1) {
       const ins = st.instructions[k]!;
       if (marked[k] !== 1 || ins.call === null) continue;
-      children[k] = expand(bodies[body]!.targets[ins.call.import]!, id, k, Object.freeze([...path, k]), ins.call.selected);
+      children[k] = expand(bodies[body]!.targets[ins.call.import]!, id, k, [...path, k], ins.call.selected);
     }
     return id;
   };
-  expand(0, -1, -1, Object.freeze([]), Object.freeze(requestedRoot));
+  expand(0, -1, -1, [], requestedRoot);
   const top = instances[0]!;
   for (const o of candidates) {
     const link = root.outputs[o]!.operand;
@@ -292,7 +293,7 @@ function recover(
       const p = Number(a.ordinal);
       while (next < p && top.uses[next] !== 1) next += 1;
       if (next !== p || top.uses[p] !== 1) no();
-      if (!root.parameters[p]!.checked.matches(a.value)) no();
+      if (!programTypeMatches(root.parameters[p]!.checked, a.value)) no();
       args.push(p);
       next = p + 1;
     }
@@ -322,14 +323,14 @@ function recover(
         const at = sources.locate(x.source, true)!;
         if (at.value === undefined) at.value = sourceCount++;
         node.value = components.length;
-        components.push(Object.freeze({
+        components.push({
           name: x.name, nameBytes, source: x.source, sourceId: at.value, boundary: x.boundary, cutoffs: x.cutoffs,
-          origin: Object.freeze({ kind: "slot", slot: j, position: p }),
-        }));
+          origin: { kind: "slot", slot: j, position: p },
+        });
       }
       list.push(node.value);
     }
-    top.slots.push(Object.freeze({ list: Object.freeze({ components: Object.freeze(list), parents: null }), caller: -1, restriction: -1 }));
+    top.slots.push({ list: { components: list, parents: null }, caller: -1, restriction: -1 });
   }
 
   // Place each restriction: its call path through demanded calls only, then a child slot in range.
@@ -382,10 +383,10 @@ function recover(
         if (sameOctets(e.boundary, f.boundary) && sameCutoffs(e.cutoffs, f.cutoffs)) no();
         if (node.value === undefined) {
           node.value = components.length;
-          components.push(Object.freeze({
+          components.push({
             name: e.name, nameBytes: bytes, source: f.source, sourceId: f.sourceId, boundary: e.boundary, cutoffs: e.cutoffs,
-            origin: Object.freeze({ kind: "restriction", restriction: r, retained: i }),
-          }));
+            origin: { kind: "restriction", restriction: r, retained: i },
+          });
         } else {
           // Every occurrence of a name agrees on source, boundary and cutoffs.
           const rep = components[node.value]!;
@@ -400,7 +401,7 @@ function recover(
       parents.push(p);
     }
     if (unchanged && retained.length === n) no();
-    return Object.freeze({ components: Object.freeze(list), parents: Object.freeze(parents) });
+    return { components: list, parents: parents };
   };
 
   for (let x = 1; x < instances.length; x += 1) {
@@ -413,13 +414,12 @@ function recover(
       const from = up.slots[caller]!;
       const r = at === undefined ? -1 : at[j]!;
       if (r < 0) {
-        inst.slots.push(Object.freeze({ list: from.list, caller, restriction: -1 }));
+        inst.slots.push({ list: from.list, caller, restriction: -1 });
       } else {
-        inst.slots.push(Object.freeze({ list: narrow(from.list, r), caller, restriction: r }));
+        inst.slots.push({ list: narrow(from.list, r), caller, restriction: r });
       }
     }
   }
-  for (const inst of instances) Object.freeze(inst.slots);
 
   // 6. The table in order: each name among the components, rows for every entry (or, with a
   // demanded probe, any of the three forms), each row's attached key and its index match, and one
@@ -478,17 +478,16 @@ function recover(
     }
   }
 
-  for (const inst of instances) Object.freeze(inst);
-  return Object.freeze({
+  return {
     basis, graph, bodies,
-    publications: Object.freeze(publications),
-    outputs: Object.freeze(outputs),
-    candidates: Object.freeze(candidates),
-    args: Object.freeze(args),
-    instances: Object.freeze(instances),
-    components: Object.freeze(components),
-    entries: Object.freeze(entries),
-  });
+    publications: publications,
+    outputs: outputs,
+    candidates: candidates,
+    args: args,
+    instances: instances,
+    components: components,
+    entries: entries,
+  };
 }
 
 export function inputsState(x: unknown): InputsState {

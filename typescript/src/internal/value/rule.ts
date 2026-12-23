@@ -9,12 +9,12 @@ import { at, showType } from "./inspect.ts";
 import { BOOL, HEADER_TY, optionOf, PAIR_TY, POINTER_TY, recordTy, REF } from "./types.ts";
 import {
   type Binding, CORRELATE_SITE, type Declarations, EXISTS_SITE, MATCHING_SITE, type Node,
-  openContext, openProgramType, type ParameterDeclaration, POINTER_SITE, type ProgramContext,
+  type ParameterDeclaration, POINTER_SITE, type ProgramContext,
   type ProgramDeclaration, type ProgramState, type ProgramType, type SharedBindings, type Site,
   SITE_KINDS, type SiteKind,
 } from "./plan.ts";
 import {
-  CheckedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, isRowType,
+  checkedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, isRowType,
   operandPair, parametersRead, relationName, type Snap, SyntaxReader,
 } from "./expression.ts";
 import { bindParameters, bindSharedValues, isSharedBindings } from "./evaluate.ts";
@@ -159,7 +159,7 @@ export function checkProgramRule(
   budget: Budget = new Budget(),
 ): CheckRuleResult {
   if (operand !== undefined && typeof operand !== "function") throw new TypeError("the operand resolver must be a function");
-  return checkRuleIn(rule, parameters, openContext(context), operand, budget);
+  return checkRuleIn(rule, parameters, context, operand, budget);
 }
 
 function checkRuleIn(
@@ -201,7 +201,7 @@ function checkRuleIn(
       c.sites = [];
       const root = compile(c, snapshots[i], 1);
       if (root.ty.k !== BOOL.k) throw new Invalid();
-      const own = Object.freeze(c.sites);
+      const own = c.sites;
       c.sites = undefined;
       roots.push(root);
       sites.push(own);
@@ -211,20 +211,20 @@ function checkRuleIn(
     const flat = Uint8Array.from(c.kinds);
     return {
       ok: true,
-      plan: makeRule(Object.freeze({
+      plan: makeRule({
         decls,
-        roots: Object.freeze(roots),
-        dispositions: Object.freeze(dispositions),
-        sites: Object.freeze(sites),
-        base: Object.freeze(base),
+        roots: roots,
+        dispositions: dispositions,
+        sites: sites,
+        base: base,
         kinds: flat,
         matching: flat.includes(MATCHING_SITE),
         // A correlate site needs pointers(source) too, even with an empty relation, and never the group.
         pointers: flat.includes(POINTER_SITE) || flat.includes(CORRELATE_SITE),
         fallback,
         shape,
-        operands: Object.freeze(r.operands.slice()),
-      })),
+        operands: r.operands.slice(),
+      }),
     };
   }, budget);
 }
@@ -288,17 +288,17 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
       break;
     case "record":
       arity(2);
-      out = [tag, Object.freeze(r.items(form[1], (field) => {
+      out = [tag, r.items(form[1], (field) => {
         const pair = operandPair(field);
         const name = primitive(pair[0]);
-        return Object.freeze([name, next(pair[1])]);
-      }))];
+        return [name, next(pair[1])];
+      })];
       break;
     case "tuple": {
       arity(2);
       const items = r.items(form[1], next);
       if (items.length === 0) throw new Invalid();
-      out = [tag, Object.freeze(items)];
+      out = [tag, items];
       break;
     }
     case "field": {
@@ -349,12 +349,12 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
       break;
     case "none":
       arity(2);
-      out = [tag, new CheckedTypeInput(r.type(form[1]))];
+      out = [tag, checkedTypeInput(r.type(form[1]))];
       break;
     case "list":
     case "set":
       arity(3);
-      out = [tag, new CheckedTypeInput(r.type(form[1])), Object.freeze(r.items(form[2], next))];
+      out = [tag, checkedTypeInput(r.type(form[1])), r.items(form[2], next)];
       break;
     case "case":
       arity(5);
@@ -388,19 +388,19 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
       throw new Invalid();
   }
   r.path.delete(form);
-  return Object.freeze(out);
+  return out;
 }
 
 function relationSnap(r: Resolve, operand: unknown): Snap {
-  if (r.context === undefined) return Object.freeze([primitive(relationName(r.b, operand))]);
+  if (r.context === undefined) return [primitive(relationName(r.b, operand))];
   const checked = r.operand!(operand);
   if (checked === null) throw new Invalid();
-  const ty = openProgramType(checked);
+  const ty = checked.type;
   if (!(ty.k === SET && isRowType((ty as { of: Ty }).of))) throw new Invalid();
   const size = typeNodes(ty);
   r.b.consumeNodes(size);
   r.operands.push(ty);
-  return Object.freeze([r.operands.length - 1]);
+  return [r.operands.length - 1];
 }
 
 /** The resolved pair of a checked rule: its exact record type and the selected endpoint names in
@@ -499,9 +499,11 @@ export function ruleTest(plan: CheckedRule, test: number): { readonly dispositio
   return { disposition, sites: p.sites[test]!.length };
 }
 
-export interface Bound {
-  readonly plan: RulePlan;
-  readonly handle: CheckedRule;
+/** A checked rule bound to checked Values. Immutable and reusable across judgments. */
+export interface BoundRule {
+  readonly rulePlan: RulePlan;
+  /** The checked plan this binding used. */
+  readonly plan: CheckedRule;
   /** The declarations' payloads in name order. */
   readonly params: readonly P[];
   /** The caller's immutable Values in declaration (name) order. */
@@ -510,31 +512,6 @@ export interface Bound {
   readonly relations: readonly Value[];
   /** A program rule's relation operand payloads in appearance order; empty otherwise. */
   readonly relationPayloads: readonly P[];
-}
-
-const boundRule = Symbol("bound rule");
-let makeBound: (bound: Bound) => BoundRule;
-export let openBound: (value: unknown) => Bound;
-
-/** A checked rule bound to checked Values. Immutable and reusable across judgments. */
-export class BoundRule {
-  readonly #bound: Bound;
-  private constructor(token: typeof boundRule, bound: Bound) {
-    if (token !== boundRule) throw new TypeError("use bindRule to construct a BoundRule");
-    this.#bound = bound;
-    Object.freeze(this);
-  }
-  static {
-    makeBound = (bound) => new BoundRule(boundRule, bound);
-    openBound = (value) => {
-      if (typeof value !== "object" || value === null || !(#bound in value)) {
-        throw new TypeError("expected a BoundRule from bindRule");
-      }
-      return (value as BoundRule).#bound;
-    };
-  }
-  /** The checked plan this binding used. */
-  get plan(): CheckedRule { return this.#bound.handle; }
 }
 
 export function bindProgramRule(
@@ -556,10 +533,10 @@ function bindRuleTo(
   if (own === undefined || operands === undefined) return { ok: false, reason: "invalid-binding" };
   return {
     ok: true,
-    rule: makeBound(Object.freeze({
-      plan: p, handle: plan, params: own.params, values: own.values,
+    rule: {
+      rulePlan: p, plan, params: own.params, values: own.values,
       relations: operands.values, relationPayloads: operands.payloads,
-    })),
+    },
   };
 }
 
@@ -578,7 +555,7 @@ export function relationPayloads(
     values.push(x as Value);
     payloads.push(opened.payload);
   }
-  return { values: Object.freeze(values), payloads: Object.freeze(payloads) };
+  return { values: values, payloads: payloads };
 }
 
 /** The declared name and row type of a site's relation. A program rule's relation operand has the

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { calculationDiscovery, calculationDiscoveryContributors, calculationUses } from "../src/replay.ts";
 import { resolveProgram, type ProgramRun } from "../src/program.ts";
 
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";

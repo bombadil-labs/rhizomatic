@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/replay.ts";
 import { calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationUseKind, calculationUses, calculationVertex } from "../src/replay.ts";
-import { correctionStanding } from "../src/internal/correct-api.ts";
+import { correctionStanding } from "./helpers/correct.ts";
 import { inspectStanding, standingTarget } from "../src/internal/standing-handle.ts";
 import { checkBasisInputs } from "../src/replay.ts";
 

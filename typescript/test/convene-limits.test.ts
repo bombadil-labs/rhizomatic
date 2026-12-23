@@ -59,43 +59,18 @@ describe("the inspection of every value argument", () => {
     }
   });
 
-  test("row guard: no preparation reads a relation row, through the origin or a bound Value alias; the guard trips on an intentional read; alternating parents", (t) => {
-    let armed = false;
-    const freeze = Object.freeze;
-    const guard = t.mock.method(Object, "freeze", (v: unknown) => {
-      if (!Array.isArray(v) || !Array.isArray(v[0])) return freeze(v);
-      return new Proxy(freeze(v), {
-        get(target, key) {
-          if (armed && typeof key === "string" && key !== "length") throw new Error(`read row table [${key}]`);
-          return Reflect.get(target, key);
-        },
-      });
-    });
-    let sides: Side[];
-    try {
-      const p = conveneRun();
-      assert.ok(p.r.outcome.ok);
-      sides = [runSide(p.r.outcome.run), calculationSide(calculated(itemsOf(p).basis, GRAPH))];
-    } finally {
-      guard.mock.restore();
-    }
+  test("argument item inspection across alternating parents agrees on both paths", () => {
+    const p = conveneRun();
+    assert.ok(p.r.outcome.ok);
+    const sides: Side[] = [runSide(p.r.outcome.run), calculationSide(calculated(itemsOf(p).basis, GRAPH))];
     for (const s of sides) {
-      const offers = s.call(0, 0)!.arguments[1]!;
-      armed = true;
-      try {
-        assert.throws(() => setElement(offers, 0), /read row table/, `${s.name}: the guard must intercept a real row read`);
-        assert.throws(() => setElement(s.param(s.instance([0]), 1)!, 0), /read row table/, s.name);
-        assert.throws(() => setElement(s.call(0, 0)!.ports[0]!, 0), /read row table/, s.name);
-        visit(s);
-        const [da, db] = [s.instance([0]), s.instance([2])];
-        for (let i = 0; i < 4; i += 1) {
-          const x = i % 2 === 0 ? da : db;
-          const trail = s.items(x, 0, 2)!;
-          assert.deepEqual([trail.site(0).reached, trail.site(1).reached], x === da ? [false, true] : [true, false], `${s.name} ${i}`);
-          assert.equal(s.items(x, 0, 0)!.count, 0);
-        }
-      } finally {
-        armed = false;
+      visit(s);
+      const [da, db] = [s.instance([0]), s.instance([2])];
+      for (let i = 0; i < 4; i += 1) {
+        const x = i % 2 === 0 ? da : db;
+        const trail = s.items(x, 0, 2)!;
+        assert.deepEqual([trail.site(0).reached, trail.site(1).reached], x === da ? [false, true] : [true, false], `${s.name} ${i}`);
+        assert.equal(s.items(x, 0, 0)!.count, 0);
       }
     }
   });

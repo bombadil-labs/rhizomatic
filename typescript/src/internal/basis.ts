@@ -200,7 +200,7 @@ export function decodeBasisIn(
   const digest = checkedDigest(owned);
   if (digest === null) return { ok: false, reason: "address-mismatch" };
   const commitments = read.fields.requests.map((q) => (q.response.form === "rows" ? commitment(item, q.response.span) : null));
-  return { ok: true, basis: constructBasis(Object.freeze({ ...read.fields, bytes: item, digest, commitments: Object.freeze(commitments) })) };
+  return { ok: true, basis: constructBasis({ ...read.fields, bytes: item, digest, commitments: commitments }) };
 }
 
 /** 05 §3: SHA-256 of the standalone value, its prefix then the pair's unchanged type and payload. */
@@ -256,10 +256,10 @@ class BasisReader {
       if (i > 0 && !this.#shape.less(out[i - 1]!.ordinal, ordinal)) fault();
       const pair = readPair(this.#item, this.#r, this.#budget);
       this.#budget.spendRunNodes(pair.nodes, "Basis arguments");
-      out.push(Object.freeze({ ordinal, value: pair.value }));
+      out.push({ ordinal, value: pair.value });
       this.#r.seek(pair.end);
     }
-    return Object.freeze(out);
+    return out;
   }
 
   /** Strict order by name, then index (Text order), then the complete encoded key pair (unsigned octets). */
@@ -295,11 +295,11 @@ class BasisReader {
       const qualification = this.#r.smallUint();
       if (qualification === null || qualification > 2) fault();
       const response = this.#response(type!);
-      out.push(Object.freeze({
+      out.push({
         name: name.text, index: index.text as IndexName, key: key.value, issuers, qualification: qualification as Qualification, response,
-      }));
+      });
     }
-    return Object.freeze(out);
+    return out;
   }
 
   /** Strictly increasing 32-octet keys with Boolean spokes, at least one true; every false kept. */
@@ -315,20 +315,20 @@ class BasisReader {
       const flag = this.#r.bool();
       if (flag === null) fault();
       spoke ||= flag!;
-      out.push(Object.freeze({ key: key!, spoke: flag! }));
+      out.push({ key: key!, spoke: flag! });
     }
     if (!spoke) fault();
-    return Object.freeze(out);
+    return out;
   }
 
   /** null, a 32-octet commitment, or the pair of the exact response type for the index and key schema. */
   #response(type: NonNullable<ReturnType<typeof keyResponseType>>): ResponseState {
-    if (this.#r.peekNull()) return Object.freeze({ form: "unavailable" });
+    if (this.#r.peekNull()) return { form: "unavailable" };
     const head = this.#item[this.#r.position]! >> 5;
     if (head === 2) {
       const d = this.#r.bstrView();
       if (d === null || d.length !== 32) fault();
-      return Object.freeze({ form: "commitment", commitment: d! });
+      return { form: "commitment", commitment: d! };
     }
     if (head !== 4) fault();
     const start = this.#r.position;
@@ -336,7 +336,7 @@ class BasisReader {
     if (!hasType(pair.value, type)) fault();
     this.#budget.spendRunNodes(pair.nodes, "Basis request responses");
     this.#r.seek(pair.end);
-    return Object.freeze({ form: "rows", rows: pair.value, span: Object.freeze([start, pair.end] as const) });
+    return { form: "rows", rows: pair.value, span: [start, pair.end] as const };
   }
 
   /** The outputs and candidates record pairs under the result reader's rules, with disjoint labels. */

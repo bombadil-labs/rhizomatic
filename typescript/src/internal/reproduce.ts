@@ -3,8 +3,8 @@
 import { encodeRequest, type Request } from "./request.ts";
 import { registerGate } from "./acquire.ts";
 import type { Candidates } from "./coverage.ts";
-import { listedEvidence } from "./listed.ts";
-import { questionEvaluation, questionRequest, type ReplayQuestion } from "./question.ts";
+import type { ListedCoverage } from "./listed.ts";
+import { questionRequest, type ReplayQuestion } from "./question.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests } from "./replay.ts";
 import { latin1 } from "./octets.ts";
 
@@ -20,10 +20,9 @@ export interface Supply {
 /** Indexes listed entries by (column, q) and distributes each body's k author proofs across d occurrences:
  * max(1, k - d + 1) on first lookup, then one unused proof per later lookup. */
 export function prepareSupply(
-  description: ReplayQuestion, listed: unknown, width: number, answer: Answer, stop: object,
+  description: ReplayQuestion, evidence: ListedCoverage, width: number, answer: Answer, stop: object,
 ): Supply {
-  const evidence = listedEvidence(listed);
-  const ev = questionEvaluation(description);
+  const ev = description.evaluation;
   const m = evaluationRequests(ev);
 
   // The listed entries, keyed by recipient column and complete q bytes. One q per (column, q).
@@ -63,9 +62,9 @@ export function prepareSupply(
     const out: { readonly issuer: Uint8Array; readonly pin: { readonly observer: Uint8Array; readonly observation: Uint8Array } }[] = [];
     for (let i = 0; i < e.count; i += 1) {
       const x = evidence.issuers[e.first + i]!;
-      out.push(Object.freeze({ issuer: x.issuer, pin: Object.freeze({ observer: x.observer, observation: evidence.bodies[x.observation]!.ref }) }));
+      out.push({ issuer: x.issuer, pin: { observer: x.observer, observation: evidence.bodies[x.observation]!.ref } });
     }
-    return Object.freeze(out);
+    return out;
   };
 
   const lookup = (ref: Uint8Array): Candidates | null => {
@@ -86,7 +85,7 @@ export function prepareSupply(
       out.push(proofs[body.authentications[0]!]!);
     }
     lookedUp[b] = lookedUp[b]! + 1;
-    return Object.freeze({ bodies: Object.freeze([body.bytes]), proofs: Object.freeze(out) });
+    return { bodies: [body.bytes], proofs: out };
   };
 
   const objects: object[] = [];
@@ -119,7 +118,7 @@ export function prepareSupply(
       const f = answer;
       return f(p);
     };
-    const object = Object.freeze({ pins, lookup, answer: ask });
+    const object = { pins, lookup, answer: ask };
     registerGate(object, gate);
     objects.push(object);
   }
@@ -131,5 +130,5 @@ export function prepareSupply(
     }
     return true;
   };
-  return Object.freeze({ objects: Object.freeze(objects), complete });
+  return { objects: objects, complete };
 }

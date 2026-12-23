@@ -7,7 +7,7 @@ import { typeEqual } from "./order.ts";
 import { checkType, Invalid, typeFits } from "./construct.ts";
 import { at } from "./inspect.ts";
 import {
-  type Binding, type CheckedValues, type Declarations, makeValues, openContext, openValues,
+  type Binding, type CheckedValues, type Declarations, makeValues, openValues,
   type ProgramContext, type ProgramDeclaration, type ProgramState,
   type SharedBindings, type Vals,
 } from "./plan.ts";
@@ -46,7 +46,7 @@ export function checkProgramValues(
   context: ProgramContext,
   budget: Budget = new Budget(),
 ): CheckValuesResult {
-  return checkValuesIn(item, parameters, openContext(context), budget);
+  return checkValuesIn(item, parameters, context, budget);
 }
 
 function checkValuesIn(
@@ -73,7 +73,7 @@ function checkValuesIn(
     }
     const row = checkType(b, rowInput, 1);
     if (!isRowType(row)) throw new Invalid();
-    const result: Ty = Object.freeze({ k: SET, of: row });
+    const result: Ty = { k: SET, of: row };
     typeFits(result, b.budget);
     const c = new Compile(b, undefined, decls, context);
     const roots = c.items(item[2], (x) => {
@@ -81,7 +81,7 @@ function checkValuesIn(
       if (!typeEqual(row, root.ty, c.b.budget)) throw new Invalid();
       return root;
     });
-    return { ok: true, values: makeValues(Object.freeze({ decls, row, result, roots: Object.freeze(roots) })) };
+    return { ok: true, values: makeValues({ decls, row, result, roots: roots }) };
   }, budget);
 }
 
@@ -168,7 +168,7 @@ export function runProgramValues(
   const { payload, result } = resultSet(vals.result, output, total);
   return {
     ok: true,
-    run: makeValuesRun(Object.freeze({
+    run: makeValuesRun({
       vals,
       values,
       bound: bound.values,
@@ -176,6 +176,6 @@ export function runProgramValues(
       output: payload,
       contributors,
       resultNodes: total,
-    })),
+    }),
   };
 }

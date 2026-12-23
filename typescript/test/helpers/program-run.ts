@@ -13,7 +13,7 @@ import type { ProbeReports } from "../../src/internal/probe.ts";
 import { type ColumnPrefix, type Cutoff, type IndexName, prefixItems, prefixRevision } from "../../src/internal/request.ts";
 import { Reader } from "../../src/internal/restricted.ts";
 import type { Sequence } from "../../src/internal/sequence.ts";
-import { sharedEntries, type SharedRun } from "../../src/internal/shared-api.ts";
+import { sharedEntries, type SharedRun } from "./shared.ts";
 import type { StrictRead } from "../../src/internal/strict.ts";
 import { prepareArgumentItems } from "../../src/internal/value/item.ts";
 import { type ContextColumn, runObservedIn } from "../../src/internal/program.ts";

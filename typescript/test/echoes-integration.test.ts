@@ -4,7 +4,7 @@ import { calculationCorrections, calculationDiscovery, calculationDiscoveryContr
 import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
 
 import { type Decision, type ProgramRun } from "../src/program.ts";
-import { sharedEntries, type SharedRun } from "../src/internal/shared-api.ts";
+import { sharedEntries, type SharedRun } from "./helpers/shared.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
@@ -36,7 +36,6 @@ describe("decisions: one discovery decision per declared discover, before any da
     runOf(echoRun({ decide: (d) => (seen.push(d), true) }));
     assert.deepEqual(seen.map((d) => d.kind), ["execution", "slot", "discovery"]);
     assert.deepEqual(seen[2], { kind: "discovery", path: [], ordinal: 0, slot: 0, columns: [0, 1] });
-    assert.ok(Object.isFrozen(seen[2]) && Object.isFrozen((seen[2] as { columns: readonly number[] }).columns));
     for (const reply of [false, undefined]) {
       const p = echoRun({ decide: (d) => (d.kind === "discovery" ? (reply as never) : true) });
       assert.equal(refusal(p.r.outcome), 'invalid-binding [["instructions",0]]', String(reply));

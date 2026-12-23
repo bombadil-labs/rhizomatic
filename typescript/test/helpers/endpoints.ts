@@ -1,7 +1,7 @@
 // Checks shared by the endpoint, pointer and correlate corrections.
 
 import assert from "node:assert/strict";
-import { demandAt } from "../../src/internal/demands-api.ts";
+import { demandAt } from "./strict.ts";
 import { type Demands } from "../../src/internal/demands.ts";
 import { inspectValue, type Value } from "../../src/value.ts";
 import { author, clean, qHex, unhex } from "../hand.ts";

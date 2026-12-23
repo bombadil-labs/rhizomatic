@@ -10,27 +10,9 @@ export type DemandEntry =
   | { readonly mode: "probe"; readonly request: Request; readonly coverage: Coverage }
   | { readonly mode: "strict"; readonly request: Request; readonly coverage: Coverage; readonly response: IndividualResponse };
 
-const sealed = Symbol("compared demands");
-export let constructDemands: (entries: readonly DemandEntry[]) => Demands;
-export let openDemands: (demands: unknown) => readonly DemandEntry[];
-
 /** The individual results of a passed comparison, by position. */
-export class Demands {
-  readonly #entries: readonly DemandEntry[];
-  private constructor(token: typeof sealed, entries: readonly DemandEntry[]) {
-    if (token !== sealed) throw new TypeError("only a comparison produces Demands");
-    this.#entries = entries;
-    Object.freeze(this);
-  }
-  static {
-    constructDemands = (entries) => new Demands(sealed, entries);
-    openDemands = (demands) => {
-      if (typeof demands !== "object" || demands === null || !(#entries in demands)) {
-        throw new TypeError("expected Demands");
-      }
-      return (demands as Demands).#entries;
-    };
-  }
+export interface Demands {
+  readonly entries: readonly DemandEntry[];
 }
 
 export interface Snap {

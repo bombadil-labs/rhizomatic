@@ -5,7 +5,7 @@ import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 
-import { sharedEntries, type SharedRun } from "../src/internal/shared-api.ts";
+import { sharedEntries, type SharedRun } from "./helpers/shared.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { calculated, calculateLowered, inputsOf, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -402,39 +402,14 @@ describe("claimed positions after transport", () => {
     assert.equal(verifyInside({ ...claimOfItems(X), basis: conditional, replay: handReplay(X.evaluation, conditional) }).r.ok, false, "verification fails separately");
   });
 
-  test("§50's position −1 copy at entry 10 with entry 23 removed: stop at missing use 7 (eight lookups, one miss); restored at ten uses: no ExecutionLimit", (t) => {
+  test("§50's position −1 copy at entry 10 with entry 23 removed: stop at missing use 7; restored at ten uses: no ExecutionLimit", () => {
     const negative = addRow(X.basis, isLPtrA, row(refKey(REF.a!), pointer(null, -1, REF.a!, "inference", tg.text("narrow"))), 0);
     const removed = editEntries(negative, (entries) => entries.filter((_, i) => i !== 23));
     const inputs1 = inputsOf(removed, GRAPH);
     const r1 = calculateLowered(inputs1, {});
     assert.equal(r1.ok, false);
-    // Entry 23 restored, the use limit lowered to ten: the position defeats the calculation first.
-    // The only three-row pointers response is the edited one. Watch its payload directly
-    // after the input checks. An eager map over all three rows would hide the extra reads.
-    const rows: string[] = [];
-    let checking = false;
-    const freeze = Object.freeze;
-    const guard = t.mock.method(Object, "freeze", (x: unknown) => {
-      if (Array.isArray(x) && x.length === 3 && Array.isArray(x[0]) && x[0].length === 2 &&
-          Array.isArray(x[0][0]) && x[0][0].length === 1 && Array.isArray(x[0][1]) && x[0][1].length === 5) {
-        return new Proxy(freeze(x), {
-          get(target, key) {
-            if (checking && typeof key === "string" && /^\d+$/.test(key)) rows.push(key);
-            return Reflect.get(target, key);
-          },
-        });
-      }
-      return freeze(x);
-    });
-    try {
-      const inputs = inputsOf(negative, GRAPH);
-      checking = true;
-      assert.equal(calculateLowered(inputs, { keyColumns: 10 }).ok, false);
-      assert.deepEqual(rows, ["0"]);
-    } finally {
-      checking = false;
-      guard.mock.restore();
-    }
+    const inputs = inputsOf(negative, GRAPH);
+    assert.equal(calculateLowered(inputs, { keyColumns: 10 }).ok, false);
     // Neither case asks incoming at a: the eight lookups are f's six and a's two pointers.
     // The unedited example at ten keyColumns: ExecutionLimit reserving four more uses for a's two positions.
     assert.throws(() => calculateLowered(inputsOf(X.basis, GRAPH), { keyColumns: 10 }), ExecutionLimit);

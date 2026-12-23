@@ -1,8 +1,8 @@
-// Test inspection helpers over live ProbeReports handles via openReports.
+// Test inspection helpers over plain ProbeReports records.
 
 import type { Value } from "../../src/value.ts";
 import type { Demands } from "../../src/internal/demands.ts";
-import { openReports, type ProbeReports } from "../../src/internal/probe.ts";
+import type { ProbeReports } from "../../src/internal/probe.ts";
 import type { IndexName } from "../../src/internal/request.ts";
 
 export interface ReportsFields {
@@ -20,8 +20,7 @@ export interface ReportLinks {
   readonly demand: number;
 }
 
-export function inspectReports(reports: ProbeReports): ReportsFields {
-  const s = openReports(reports);
+export function inspectReports(s: ProbeReports): ReportsFields {
   return {
     index: s.index,
     keys: s.keys,
@@ -32,8 +31,7 @@ export function inspectReports(reports: ProbeReports): ReportsFields {
   };
 }
 
-export function reportAt(reports: ProbeReports, position: number): ReportLinks {
-  const s = openReports(reports);
+export function reportAt(s: ProbeReports, position: number): ReportLinks {
   if (typeof position !== "number" || !Number.isInteger(position) || position < 0 || position >= s.links.length) {
     throw new RangeError("a report position must be an integer within the result");
   }

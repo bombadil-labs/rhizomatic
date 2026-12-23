@@ -158,11 +158,11 @@ export function assembleBasis(parts: BasisParts, budget: Budget): {
       name = utf8.encode(parts.columns[column]!.name);
       names.set(column, name);
     }
-    prepared.push(Object.freeze({
+    prepared.push({
       entry: e, name, index: utf8.encode(q.index), keyBytes, key: q.key,
       issuers: cov.issuers, qualification: cov.qualification, digest: cov.digest,
       response: demand.mode === "strict" ? responseValue(demand.response).value : null,
-    }));
+    });
   }
   const ordered = order(prepared);
 
@@ -271,6 +271,6 @@ export function assembleBasis(parts: BasisParts, budget: Budget): {
     entryAt[i] = q.entry;
     positionOf[q.entry] = i;
   });
-  return Object.freeze({ basis: read.basis, links: constructLinks(Object.freeze({ entryAt, positionOf })), order: Object.freeze(ordered) });
+  return { basis: read.basis, links: constructLinks({ entryAt, positionOf }), order: ordered };
 }
 

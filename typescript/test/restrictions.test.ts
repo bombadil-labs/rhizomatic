@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { encodeRequest } from "../src/coverage.ts";
 
 import { contributorsAt } from "./helpers/strict.ts";
@@ -69,11 +69,6 @@ describe("program bytes §11: both outputs", () => {
       const o = oracle(ORACLE(labels));
       const run = ran(go({ labels, decide: o.decide }));
       assert.equal(o.seen.length, 20, labels.join());
-      // Every input is deeply frozen.
-      for (const x of o.seen) {
-        assert.ok(Object.isFrozen(x));
-        for (const v of Object.values(x as object)) if (typeof v === "object" && v !== null) assert.ok(Object.isFrozen(v));
-      }
       // The checked decisions remain recoverable on success, as fresh copies.
       assert.equal(runDecisions(run), 20);
       assert.deepEqual(Array.from({ length: 20 }, (_, i) => runDecision(run, i)), ORACLE(labels));

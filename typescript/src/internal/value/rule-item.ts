@@ -38,9 +38,9 @@ export function ruleTestRoot(v: RuleView, test: unknown, limits: ResolvedLimits)
   const budget = new Budget(limits);
   const trace = new Map<Node, Traced>();
   evaluate({ row: v.pair, params: v.params, locals: [], budget, matches, trace }, root);
-  return inspectionOf("rule", "test", test, null, null, placeOf(v), root, trace, Object.freeze({
-    test, site: null, form: null, coordinates: Object.freeze([]), correction: v.correction, pair: v.pairPosition,
-  }));
+  return inspectionOf("rule", "test", test, null, null, placeOf(v), root, trace, {
+    test, site: null, form: null, coordinates: [], correction: v.correction, pair: v.pairPosition,
+  });
 }
 
 const placeOf = (v: RuleView) => (v.instance === null ? null : { instance: v.instance, instruction: v.instruction!, name: null });
@@ -86,12 +86,12 @@ export function ruleSiteRoot(
     const m = c[0];
     if (!isPosition(m) || m >= v.members) throw new RangeError("no incoming member at that position");
     coords = [m];
-    row = Object.freeze<P[]>([v.member(m), v.pair]);
+    row = [v.member(m), v.pair] as P[];
     node = x.predicate;
   } else if (x.kind === POINTER_SITE) {
     const i = sourceRow(c[0]);
     coords = [i];
-    row = Object.freeze<P[]>([v.sources![i]!, v.pair]);
+    row = [v.sources![i]!, v.pair] as P[];
     node = x.predicate;
   } else if (root === "F") {
     const j = grant(c[0]);
@@ -108,13 +108,13 @@ export function ruleSiteRoot(
       const g = (found as ExistsFound).group;
       if (g < 0 || found!.index.groupOf[j] !== g) return null;
       coords = [j];
-      row = Object.freeze<P[]>([found!.index.rows[j]!, v.pair]);
+      row = [found!.index.rows[j]!, v.pair] as P[];
       node = x.predicate;
     }
   } else if (root === "E") {
     const i = sourceRow(c[0]);
     coords = [i];
-    row = Object.freeze<P[]>([v.sources![i]!, v.pair]);
+    row = [v.sources![i]!, v.pair] as P[];
     node = x.left!;
   } else {
     const i = sourceRow(c[0]);
@@ -122,13 +122,13 @@ export function ruleSiteRoot(
     const g = (found as CorrelateFound).groups[i]!;
     if (g < 0 || found!.index.groupOf[j] !== g) return null;
     coords = [i, j];
-    row = Object.freeze<P[]>([found!.index.rows[j]!, v.sources![i]!, v.pair]);
+    row = [found!.index.rows[j]!, v.sources![i]!, v.pair] as P[];
     node = x.predicate;
   }
   const budget = new Budget(limits);
   const trace = new Map<Node, Traced>();
   evaluate({ row, params: v.params, locals: [], budget, trace }, node);
-  return inspectionOf("rule", root, test, null, null, placeOf(v), node, trace, Object.freeze({
-    test, site, form: SITE_KINDS[x.kind]!, coordinates: Object.freeze(coords), correction: v.correction, pair: v.pairPosition,
-  }));
+  return inspectionOf("rule", root, test, null, null, placeOf(v), node, trace, {
+    test, site, form: SITE_KINDS[x.kind]!, coordinates: coords, correction: v.correction, pair: v.pairPosition,
+  });
 }

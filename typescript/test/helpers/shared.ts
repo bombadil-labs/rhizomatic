@@ -1,4 +1,4 @@
-// Test inspection helpers over live SharedRun handles via openSharedRun.
+// Test inspection helpers over plain SharedRun records.
 
 import type { Value } from "../../src/value.ts";
 import type { Correction } from "../../src/internal/correct.ts";
@@ -6,9 +6,11 @@ import type { DemandEntry, Demands } from "../../src/internal/demands.ts";
 import type { ProbeReports } from "../../src/internal/probe.ts";
 import type { IndexName, Request } from "../../src/internal/request.ts";
 import type { StrictRead } from "../../src/internal/strict.ts";
-import { openSharedRun, type SharedRun } from "../../src/internal/shared.ts";
+import type { SharedRun } from "../../src/internal/shared.ts";
 import { namedPosition } from "../../src/internal/host.ts";
 import type { Contribution } from "./correct.ts";
+
+export type { SharedRun };
 
 export type SharedKind = "read" | "incoming" | "endpoint" | "source" | "discovery" | "probe";
 const KINDS: readonly SharedKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"]);
@@ -78,16 +80,24 @@ function strict(x: unknown, length: number, what: string): number {
   return x;
 }
 
-export function sharedSteps(run: SharedRun): number {
-  return openSharedRun(run).steps.length;
+export function sharedEntries(s: SharedRun): number {
+  return s.entries.length;
 }
 
-export function sharedUseCount(run: SharedRun): number {
-  return openSharedRun(run).useEntry.length;
+export function sharedEntryFields(s: SharedRun, entry: number): SharedEntryFields {
+  const e = s.entries[position(entry, s.entries.length, "an entry")]!;
+  return { column: e.column, name: s.names[e.column]!, request: e.entry.request, demand: e.entry };
 }
 
-export function sharedStep(run: SharedRun, step: number): SharedStepFields {
-  const s = openSharedRun(run);
+export function sharedSteps(s: SharedRun): number {
+  return s.steps.length;
+}
+
+export function sharedUseCount(s: SharedRun): number {
+  return s.useEntry.length;
+}
+
+export function sharedStep(s: SharedRun, step: number): SharedStepFields {
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   if (x.kind === "read") {
     return { kind: "read", index: x.index, keys: x.keys, slot: x.slot.slice(), names: x.names.slice(), demands: x.demands, read: x.read };
@@ -105,8 +115,7 @@ export function sharedStep(run: SharedRun, step: number): SharedStepFields {
   return { kind: "correct", correction: x.correction, S: x.S.slice(), H: x.H.slice(), P: x.P.slice() };
 }
 
-export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, demand: number): number {
-  const s = openSharedRun(run);
+export function sharedEntry(s: SharedRun, step: number, kind: SharedKind, demand: number): number {
   if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source, discovery or probe");
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   let entries: Uint32Array;
@@ -127,8 +136,7 @@ export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, dema
   return entries[position(demand, entries.length, "a demand")]!;
 }
 
-export function sharedDemands(run: SharedRun, step: number, kind: SharedKind): number {
-  const s = openSharedRun(run);
+export function sharedDemands(s: SharedRun, step: number, kind: SharedKind): number {
   if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source, discovery or probe");
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   if (x.kind === "read") return kind === "read" ? x.entries.length : 0;
@@ -137,8 +145,7 @@ export function sharedDemands(run: SharedRun, step: number, kind: SharedKind): n
   return kind === "read" || kind === "discovery" || kind === "probe" ? 0 : x[kind].length;
 }
 
-export function sharedUses(run: SharedRun, entry: number): SharedUse[] {
-  const s = openSharedRun(run);
+export function sharedUses(s: SharedRun, entry: number): SharedUse[] {
   const e = position(entry, s.entries.length, "an entry");
   const out: SharedUse[] = [];
   for (let x = s.entryStart[e]!; x < s.entryStart[e + 1]!; x += 1) {
@@ -148,14 +155,12 @@ export function sharedUses(run: SharedRun, entry: number): SharedUse[] {
   return out;
 }
 
-export function sharedUse(run: SharedRun, use: number): SharedUse & { readonly entry: number } {
-  const s = openSharedRun(run);
+export function sharedUse(s: SharedRun, use: number): SharedUse & { readonly entry: number } {
   const u = position(use, s.useEntry.length, "a use");
   return { step: s.useStep[u]!, kind: KINDS[s.useKind[u]!]!, demand: s.useDemand[u]!, entry: s.useEntry[u]! };
 }
 
-function discoveryOf(run: SharedRun, step: number) {
-  const s = openSharedRun(run);
+function discoveryOf(s: SharedRun, step: number) {
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   if (x.kind !== "discover") throw new TypeError("the step is not a discovery");
   return x;
@@ -223,8 +228,7 @@ export function sharedDiscoveryContributors(run: SharedRun, step: number, row: n
   return out;
 }
 
-function partsOf(run: SharedRun, step: number) {
-  const s = openSharedRun(run);
+function partsOf(s: SharedRun, step: number) {
   const x = s.steps[strict(step, s.steps.length, "a step")]!;
   if (x.kind !== "discover") throw new TypeError("the step is not a discovery");
   if (x.parts === null) throw new TypeError("a whole discovery: use the sharedDiscovery accessors");

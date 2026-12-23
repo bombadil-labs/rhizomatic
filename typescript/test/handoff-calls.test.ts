@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { encodeRequest } from "../src/coverage.ts";
-import { sharedEntries, sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntries, sharedEntryFields } from "./helpers/shared.ts";
 import type { Value } from "../src/value.ts";
 
 import { runResults, type Decision, type ProgramGraph, type ProgramRun, type Restriction } from "../src/program.ts";

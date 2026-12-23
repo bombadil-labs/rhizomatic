@@ -178,7 +178,7 @@ export function decodeReplayIn(
   if (read.ok === false) return read;
   const digest = checkedDigest(owned);
   if (digest === null) return { ok: false, reason: "address-mismatch" };
-  return { ok: true, item: constructItem(Object.freeze({ kind: domain, bytes: item, digest, ...read.fields })) };
+  return { ok: true, item: constructItem({ kind: domain, bytes: item, digest, ...read.fields }) };
 }
 
 type Fields = Pick<ItemState, "evaluation" | "replay">;
@@ -210,7 +210,7 @@ class ShapeReader {
     if (count !== 5) fault();
     const evaluation = this.#digest();
     const basis = this.#digest();
-    return Object.freeze({ evaluation, basis });
+    return { evaluation, basis };
   }
 
   evaluation(count: number): EvaluationFields {
@@ -220,7 +220,7 @@ class ShapeReader {
     const context = this.#context();
     const requests = this.#requests(revisions);
     const authentications = this.#authentications();
-    return Object.freeze({ invocation, revisions, context, requests, authentications });
+    return { invocation, revisions, context, requests, authentications };
   }
 
   /** A 32-octet byte string. */
@@ -248,9 +248,9 @@ class ShapeReader {
       const revision = this.#r.bstrView();
       if (revision === null || revision.length === 0) fault();
       if (i > 0 && compareSpans(this.#item, out[i - 1]!.span, name.span) >= 0) fault();
-      out.push(Object.freeze({ name: name.text, span: name.span, revision: revision! }));
+      out.push({ name: name.text, span: name.span, revision: revision! });
     }
-    return Object.freeze(out);
+    return out;
   }
 
   /** Canonical embedded pair whose type must be a named record (head 82 0e after the pair head). */
@@ -324,11 +324,11 @@ class ShapeReader {
       const strict = this.#r.bool();
       if (strict === null) fault();
       const authorities = this.#authorityList();
-      out.push(Object.freeze({
+      out.push({
         name: name.text, revision, index: index.text as IndexName, key: key.value, strict: strict!, authorities,
-      }));
+      });
     }
-    return Object.freeze(out);
+    return out;
   }
 
   /** A nonempty list of [issuer, observer, observation Ref], issuers strictly increasing by unsigned octets. */
@@ -342,9 +342,9 @@ class ShapeReader {
       const observer = this.#digest();
       const observation = this.#digest();
       if (j > 0 && compareOctets(out[j - 1]!.issuer, issuer) >= 0) fault();
-      out.push(Object.freeze({ issuer, observer, observation }));
+      out.push({ issuer, observer, observation });
     }
-    return Object.freeze(out);
+    return out;
   }
 
   /** Bstrs of exactly 167 octets, each one complete proof shape, in strict unsigned order of all 167 octets. */
@@ -358,8 +358,8 @@ class ShapeReader {
       const shape = proofShape(proof!);
       if (shape === null) fault();
       if (i > 0 && compareOctets(out[i - 1]!.proof, proof!) >= 0) fault();
-      out.push(Object.freeze({ proof: proof!, ...shape! }));
+      out.push({ proof: proof!, ...shape! });
     }
-    return Object.freeze(out);
+    return out;
   }
 }

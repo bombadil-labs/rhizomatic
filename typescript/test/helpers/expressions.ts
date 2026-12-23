@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { decodeValue, Value } from "../../src/value.ts";
-import { CheckedExpression, type Binding, type ParameterDeclaration } from "../../src/internal/value/plan.ts";
+import { type CheckedExpression, type Binding, type ParameterDeclaration } from "../../src/internal/value/plan.ts";
 
 import { unhex } from "../hand.ts";
 import { option, record, set, text, type Ty } from "./types.ts";

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
-import { reportsValue } from "../src/internal/probe.ts";
 
 import { runReplay } from "../src/replay.ts";
 import { ExecutionLimit } from "../src/limits.ts";
@@ -48,7 +47,7 @@ describe("limits of Census (§54)", () => {
   test("execution: 17-node report Set and callbacks", () => {
     const { r, log } = execute(censusInputs());
     assert.ok(r.outcome.ok, refusal(r.outcome));
-    assert.equal(valueNodeCount(reportsValue(runProbe(r.outcome.run, 0).reports)), 17);
+    assert.equal(valueNodeCount(runProbe(r.outcome.run, 0).reports.value), 17);
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [2, 2]);
   });
 

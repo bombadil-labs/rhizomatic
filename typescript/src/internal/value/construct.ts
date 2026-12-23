@@ -143,7 +143,7 @@ export function checkType(b: Build, input: unknown, level: number): Ty {
   } else if (kind === "option" || kind === "list" || kind === "set") {
     const { of } = shape(input, ["kind", "of"]);
     const k = kind === "option" ? OPTION : kind === "list" ? LIST : SET;
-    ty = Object.freeze({ k, of: checkType(b, of, level + 1) });
+    ty = { k, of: checkType(b, of, level + 1) };
   } else if (kind === "tuple") {
     const { items } = shape(input, ["items", "kind"]);
     const { items: list, count } = sequence(b, items);
@@ -154,7 +154,7 @@ export function checkType(b: Build, input: unknown, level: number): Ty {
       const types: Ty[] = [];
       for (let i = 0; i < count; i += 1) types.push(checkType(b, list[i], level + 1));
       b.leave(list);
-      ty = Object.freeze({ k: TUPLE, types: Object.freeze(types) });
+      ty = { k: TUPLE, types: types };
     }
   } else if (kind === "record") {
     const { fields } = shape(input, ["fields", "kind"]);
@@ -170,7 +170,7 @@ export function checkType(b: Build, input: unknown, level: number): Ty {
 }
 
 export function emptyRecord(): Ty {
-  return Object.freeze({ k: RECORD, names: [], types: [] });
+  return { k: RECORD, names: [], types: [] };
 }
 
 function checkRecordType(b: Build, fields: unknown, level: number): Ty {
@@ -192,11 +192,11 @@ function checkRecordType(b: Build, fields: unknown, level: number): Ty {
   for (let i = 1; i < entries.length; i += 1) {
     if (compareText(entries[i - 1]!.name, entries[i]!.name, b.budget) === 0) throw new Invalid();
   }
-  return Object.freeze({
+  return {
     k: RECORD,
-    names: Object.freeze(entries.map((e) => e.name)),
-    types: Object.freeze(entries.map((e) => e.type)),
-  });
+    names: entries.map((e) => e.name),
+    types: entries.map((e) => e.type),
+  };
 }
 
 function checkValue(b: Build, ty: Ty, input: unknown): P {
@@ -211,7 +211,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
     if (!isObject(input)) throw new Invalid();
     const v = KINDS.indexOf((input as { kind?: unknown }).kind as ScalarKind);
     if (v < 0) throw new Invalid();
-    return Object.freeze({ v, p: scalar(b, v, input) });
+    return { v, p: scalar(b, v, input) };
   }
   if (typeof input !== "object" || input === null) throw new Invalid();
   b.enter(input);
@@ -226,7 +226,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
         payload = NONE;
       } else if (kind === "some") {
         const { value } = shape(input, ["kind", "value"]);
-        payload = Object.freeze({ some: checkValue(b, of, value) });
+        payload = { some: checkValue(b, of, value) };
       } else {
         throw new Invalid();
       }
@@ -238,7 +238,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
       const { items, count } = sequence(b, input);
       const out: P[] = [];
       for (let i = 0; i < count; i += 1) out.push(checkValue(b, of, items[i]));
-      payload = Object.freeze(k === SET ? canonicalSet(of, out, b.budget) : out);
+      payload = k === SET ? canonicalSet(of, out, b.budget) : out;
       break;
     }
     case TUPLE: {
@@ -247,7 +247,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
       if (count !== types.length) throw new Invalid();
       const out: P[] = [];
       for (let i = 0; i < count; i += 1) out.push(checkValue(b, types[i]!, items[i]));
-      payload = Object.freeze(out);
+      payload = out;
       break;
     }
     case RECORD: {
@@ -267,7 +267,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
         out[at] = checkValue(b, r.types[at]!, pair[1]);
         b.leave(pair);
       }
-      payload = Object.freeze(out as P[]);
+      payload = out as P[];
       break;
     }
     default:
@@ -306,17 +306,17 @@ function scalar(b: Build, k: number, input: unknown): P {
       const wn = width(n);
       const wd = width(d);
       if (!reducedWithWidths(n, d, wn, wd, b.budget)) throw new Invalid();
-      return Object.freeze({ n, d, wn, wd });
+      return { n, d, wn, wd };
     }
     case "text":
       return b.text(f.value);
     case "bytes": {
       const media = b.text(f.media);
       if (media === "") throw new Invalid();
-      return Object.freeze({ media, contents: b.bytes(f.contents) });
+      return { media, contents: b.bytes(f.contents) };
     }
     case "time":
-      return Object.freeze(b.int(f.microseconds));
+      return b.int(f.microseconds);
     case "entity": {
       const name = b.bytes(f.name);
       if (name.length === 0) throw new Invalid();
@@ -327,12 +327,12 @@ function scalar(b: Build, k: number, input: unknown): P {
     case "key":
       return b.bytes(f.key, 32);
     case "external":
-      return Object.freeze([b.text(f.scheme), b.text(f.locator), b.text(f.version)]);
+      return [b.text(f.scheme), b.text(f.locator), b.text(f.version)];
     case "occurrence": {
       const address = b.bytes(f.address, 32);
       const position = b.int(f.position);
       if (position.z < 0n) throw new Invalid();
-      return Object.freeze({ address, position: Object.freeze(position) });
+      return { address, position: position };
     }
     default:
       throw new Error("unreachable scalar code");

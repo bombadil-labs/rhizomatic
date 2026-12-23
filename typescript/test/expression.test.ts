@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { inspectValue, makeValue, sameType, Value } from "../src/value.ts";
-import { CheckedExpression, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
+import { type CheckedExpression, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
 
 import {
   bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, not, param, PREFIX, rec, row, run, type X,
@@ -438,9 +438,6 @@ describe("declarations and bindings", () => {
 
   test("forged handles are TypeError", () => {
     const e = checked(lit(TRUE), undefined, [["x", "value", bool]]);
-    const forgedExpression = Object.create(CheckedExpression.prototype) as CheckedExpression;
-    assert.throws(() => runExpression(forgedExpression, undefined, []), TypeError);
-    assert.throws(() => expressionType(forgedExpression), TypeError);
     const forgedValue = Object.create(Value.prototype) as Value;
     assert.throws(() => checkExpression(lit(forgedValue), undefined, []), TypeError);
     assert.throws(() => runExpression(e, undefined, [["x", forgedValue]]), TypeError);

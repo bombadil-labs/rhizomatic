@@ -251,6 +251,13 @@ describe("result bytes §§3–4: the synthetic label example sent from a progra
     // The digests are commitments only; the contents differ.
     assert.notEqual(itemOf(before), itemOf(after));
   });
+  test("a write to a returned refusal cannot change a later refusal", () => {
+    const first = decodeResult(Uint8Array.of(0)) as { ok: boolean; reason: string };
+    assert.throws(() => { first.reason = "changed"; }, TypeError);
+    assert.throws(() => { first.ok = true; }, TypeError);
+    assert.deepEqual(decodeResult(Uint8Array.of(0)), { ok: false, reason: "invalid-encoding" });
+  });
+
   test("the support comparison is not a result: the result reader refuses both published reports as invalid-encoding", () => {
     assert.deepEqual(decodeResult(unhex(P("support"))), { ok: false, reason: "invalid-encoding" });
     const zeroReport = P("support")

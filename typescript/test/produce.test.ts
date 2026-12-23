@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { basisBytes, basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/replay.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { encodeValuePair } from "../src/value.ts";
 import { linkEntry, linkPosition } from "../src/replay.ts";

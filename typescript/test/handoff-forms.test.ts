@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { encodeRequest } from "../src/coverage.ts";
 import { Unimplemented } from "../src/limits.ts";
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { rulePair, type Value } from "../src/value.ts";
 
 import { checkProgram, programInstruction, runResults, type Decision, type ProgramRun } from "../src/program.ts";
@@ -407,14 +407,13 @@ describe("binding, host inputs and inspection", () => {
     // Undefined denies too.
     assert.deepEqual(go((d) => (d.kind === "correction" ? undefined : true)), { ok: false, reason: "invalid-binding", site: [["instructions", 1]] });
   });
-  test("hostile decision replies and the frozen input", () => {
+  test("hostile decision replies and the correction decision input", () => {
     assert.throws(() => go((d) => (d.kind === "correction" ? 1 : true)), TypeError);
     const boom = new Error("host");
     assert.throws(() => go((d) => { if (d.kind === "correction") throw boom; return true; }), (e: unknown) => e === boom);
     let seen: Decision | null = null;
     ran(go((d) => { if (d.kind === "correction") seen = d; return true; }));
     const x = seen! as Extract<Decision, { kind: "correction" }>;
-    assert.ok(Object.isFrozen(x) && Object.isFrozen(x.slots) && x.slots.every((b) => Object.isFrozen(b) && Object.isFrozen(b.columns)));
     assert.deepEqual(x.slots, [{ slot: 0, columns: [0, 1] }, { slot: 1, columns: [0] }, { slot: 2, columns: [1] }]);
   });
   test("fresh copies, forged handles and bad positions", () => {

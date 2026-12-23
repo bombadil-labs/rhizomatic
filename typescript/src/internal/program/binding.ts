@@ -161,7 +161,7 @@ export function snapshotAssignments(assignments: unknown, width: number, budget:
       active.delete(array);
     };
     walk(union, 1);
-    out.push({ name, invalid, columns: Object.freeze(flat) });
+    out.push({ name, invalid, columns: flat });
   }
   return out;
 }
@@ -222,10 +222,10 @@ export function snapshotRestrictions(input: unknown, budget: Budget): Restricted
       if (w !== 1 && w !== 2) throw new TypeError("a retained member is [i] or [i, j]");
       const p = safePosition(x[0], "a parent position");
       const j = w === 2 ? safePosition(x[1], "a table position") : 0;
-      kept.push(Object.freeze([p, j, w === 2] as const));
+      kept.push([p, j, w === 2] as const);
     }
     if (length === 4 && override !== null && typeof override !== "bigint") throw new TypeError("an override is null or a bigint Time");
-    out.push(Object.freeze({ index: r, path: Object.freeze(steps), slot: child, retained: Object.freeze(kept), override: length === 4 }));
+    out.push({ index: r, path: steps, slot: child, retained: kept, override: length === 4 });
   }
   return out;
 }
@@ -257,11 +257,11 @@ export function snapshotContextColumns(
     const fields = pair as Record<string, unknown>;
     const authority = trustBytes(fields.authority, "authority");
     const choice = trustBytes(fields.choice, "choice");
-    const owned = Object.freeze({ authority, choice });
+    const owned = { authority, choice };
     const prefix = makePrefixIn(column, clock, budget);
-    out.push(Object.freeze({ name, generation, profile, trust: owned, prefix }));
+    out.push({ name, generation, profile, trust: owned, prefix });
     objects.push(raw);
   }
   distinctNames(out.map((x) => x.name));
-  return { columns: Object.freeze(out), objects: Object.freeze(objects) };
+  return { columns: out, objects: objects };
 }

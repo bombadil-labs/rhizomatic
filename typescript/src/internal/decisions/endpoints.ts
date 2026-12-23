@@ -118,7 +118,7 @@ export function traverseEndpoints(
     const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, acq.x.budget));
     if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
     const incoming = acq.ask([{ kind: "incoming", first: base, binding, keys: r, slot: S }]);
-    visits.push(Object.freeze({ ref: t, positions: Object.freeze(incoming) }));
+    visits.push({ ref: t, positions: incoming });
     if (comparison.outcome(incoming) === "identity-conflict") return { outcome: "identity-conflict" };
     // Only an individual failure blocks: an inventory disagreement so far is a later inconsistency.
     const incomingFailed = incoming.some(failedAt);
@@ -261,13 +261,13 @@ export function traverseEndpoints(
   if (failed || comparison.disagreement) return { outcome: "incomplete" };
 
   return {
-    outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: Object.freeze(S.map((j) => plan.names[j]!)), visits: Object.freeze(visits),
-    pairs: Object.freeze(decided), fallback: session.fallback, rule: session.rule, judgments: Object.freeze(judgments),
-    dispositions: Object.freeze(dispositions),
-    endpoints: Object.freeze({
-      slots: Object.freeze({ S, H, P }), positions: Object.freeze(endpointPositions), reads: Object.freeze(reads), fields: Int32Array.from(decidedReads),
+    outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: S.map((j) => plan.names[j]!), visits: visits,
+    pairs: decided, fallback: session.fallback, rule: session.rule, judgments: judgments,
+    dispositions: dispositions,
+    endpoints: {
+      slots: { S, H, P }, positions: endpointPositions, reads: reads, fields: Int32Array.from(decidedReads),
       names: plan.names,
-      sources: Object.freeze({ positions: Object.freeze(sourcePositions), reads: Object.freeze(sources), uses: Int32Array.from(decidedSources) }),
-    }),
+      sources: { positions: sourcePositions, reads: sources, uses: Int32Array.from(decidedSources) },
+    },
   };
 }

@@ -317,7 +317,7 @@ import { ENDPOINT20, INCOMING20, SOURCE8, a as A_W, dOf, f as F_W, lab as pointe
 import { PX } from "./pointers-fixture.ts";
 import { rec } from "./hand.ts";
 
-import { sharedEntries } from "../src/internal/shared-api.ts";
+import { sharedEntries } from "./helpers/shared.ts";
 import { linkCount, linkEntry } from "../src/replay.ts";
 import { ONE, TWO } from "./helpers/snapshots.ts";
 import { PAIR15_T, PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";

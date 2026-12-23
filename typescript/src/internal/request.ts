@@ -345,7 +345,7 @@ function readScope(
     if (typeof op !== "number" || !Number.isInteger(op) || op < 0 || op > 4) return null;
     if (typeof time !== "bigint" || typeof untimed !== "boolean") return null;
     size.add(3 + integerSize(time));
-    const cut = Object.freeze({ op: op === 0 ? 0 : op, time, untimed });
+    const cut = { op: op === 0 ? 0 : op, time, untimed };
     if (i > 0 && compareCuts(cuts[i - 1]!, cut) >= 0) return null;
     cuts.push(cut);
   }
@@ -408,19 +408,19 @@ export function makeRequest(input: RequestInput, limits?: Limits): MakeRequestRe
   return {
     ok: true,
     request: construct(
-      Object.freeze({
+      {
         bytes: out.bytes,
         source: spans[0],
         revision: spans[1],
         boundary: spans[2],
-        cutoffs: Object.freeze(cuts),
+        cutoffs: cuts,
         at,
         scope,
         index: index as IndexName,
         key,
         schema,
         row: INDEXES.get(index)!.row,
-      }),
+      },
     ),
   };
 }
@@ -467,7 +467,7 @@ export function decodeRequestIn(bytes: Uint8Array, budget: Budget): DecodeReques
     if (time === null) return INVALID;
     const untimed = r.bool();
     if (untimed === null) return INVALID;
-    const cut = Object.freeze({ op, time, untimed });
+    const cut = { op, time, untimed };
     if (i > 0 && compareCuts(cuts[i - 1]!, cut) >= 0) return INVALID;
     cuts.push(cut);
   }
@@ -490,24 +490,25 @@ export function decodeRequestIn(bytes: Uint8Array, budget: Budget): DecodeReques
   return {
     ok: true,
     request: construct(
-      Object.freeze({
+      {
         bytes: input,
         source,
         revision,
         boundary,
-        cutoffs: Object.freeze(cuts),
+        cutoffs: cuts,
         at,
         scope,
         index: index as IndexName,
         key: decoded.value,
         schema,
         row: INDEXES.get(index)!.row,
-      }),
+      },
     ),
   };
 }
 
-interface PrefixState {
+/** One checked column prefix. */
+export interface ColumnPrefix {
   readonly bytes: Uint8Array;
   readonly source: Span;
   readonly revision: Span;
@@ -516,61 +517,36 @@ interface PrefixState {
   readonly at: bigint | null;
 }
 
-const prefixToken = Symbol("column prefix");
-let constructPrefix: (state: PrefixState) => ColumnPrefix;
-let openPrefix: (prefix: unknown) => PrefixState;
-
-/** One checked column prefix. Immutable from outside this module. */
-export class ColumnPrefix {
-  readonly #state: PrefixState;
-  private constructor(token: typeof prefixToken, state: PrefixState) {
-    if (token !== prefixToken) throw new TypeError("use makePrefix to obtain a ColumnPrefix");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    constructPrefix = (state) => new ColumnPrefix(prefixToken, state);
-    openPrefix = (prefix) => {
-      if (typeof prefix !== "object" || prefix === null || !(#state in prefix)) throw new TypeError("expected a ColumnPrefix");
-      return (prefix as ColumnPrefix).#state;
-    };
-  }
-}
-
 /** The octet length of a checked column prefix. */
 export function prefixOctets(prefix: ColumnPrefix): number {
-  return openPrefix(prefix).bytes.length;
+  return prefix.bytes.length;
 }
 
 /** Exact canonical-byte field equality under a shared clock; since the trailing clock item matches by construction, scope compares from the boundary head to the end. */
 export function comparePrefixes(a: ColumnPrefix, b: ColumnPrefix): {
   readonly source: boolean; readonly revision: boolean; readonly scope: boolean;
 } {
-  const x = openPrefix(a);
-  const y = openPrefix(b);
   const same = (p: Uint8Array, q: Uint8Array) => compareBytes(p, q) === 0;
   return {
-    source: same(x.bytes.subarray(x.source.start, x.source.end), y.bytes.subarray(y.source.start, y.source.end)),
-    revision: same(x.bytes.subarray(x.revision.start, x.revision.end), y.bytes.subarray(y.revision.start, y.revision.end)),
-    scope: same(x.bytes.subarray(x.revision.end), y.bytes.subarray(y.revision.end)),
+    source: same(a.bytes.subarray(a.source.start, a.source.end), b.bytes.subarray(b.source.start, b.source.end)),
+    revision: same(a.bytes.subarray(a.revision.start, a.revision.end), b.bytes.subarray(b.revision.start, b.revision.end)),
+    scope: same(a.bytes.subarray(a.revision.end), b.bytes.subarray(b.revision.end)),
   };
 }
 
 export function prefixItems(prefix: ColumnPrefix): { readonly source: Uint8Array; readonly scope: Uint8Array; readonly cutoffs: number } {
-  const p = openPrefix(prefix);
-  const clock = p.at === null ? 1 : integerSize(p.at);
-  const sourceStart = p.source.start - headSize(p.source.end - p.source.start);
-  const scopeStart = p.boundary.start - headSize(p.boundary.end - p.boundary.start);
+  const clock = prefix.at === null ? 1 : integerSize(prefix.at);
+  const sourceStart = prefix.source.start - headSize(prefix.source.end - prefix.source.start);
+  const scopeStart = prefix.boundary.start - headSize(prefix.boundary.end - prefix.boundary.start);
   return {
-    source: p.bytes.slice(sourceStart, p.source.end),
-    scope: p.bytes.slice(scopeStart, p.bytes.length - clock),
-    cutoffs: p.cutoffs.length,
+    source: prefix.bytes.slice(sourceStart, prefix.source.end),
+    scope: prefix.bytes.slice(scopeStart, prefix.bytes.length - clock),
+    cutoffs: prefix.cutoffs.length,
   };
 }
 
 export function prefixRevision(prefix: ColumnPrefix): Uint8Array {
-  const p = openPrefix(prefix);
-  return p.bytes.slice(p.revision.start, p.revision.end);
+  return prefix.bytes.slice(prefix.revision.start, prefix.revision.end);
 }
 
 export function makePrefixIn(column: Record<string, unknown>, at: bigint | null, budget: Budget): ColumnPrefix {
@@ -581,12 +557,13 @@ export function makePrefixIn(column: Record<string, unknown>, at: bigint | null,
   const out = new ItemWriter(new Uint8Array(size.total));
   const spans = writeScope(out, fields);
   if (out.at !== out.bytes.length) throw new Error("prefix size disagrees with its encoding");
-  return constructPrefix(Object.freeze({
-    bytes: out.bytes, source: spans[0], revision: spans[1], boundary: spans[2], cutoffs: Object.freeze(fields.cuts), at,
-  }));
+  return {
+    bytes: out.bytes, source: spans[0], revision: spans[1], boundary: spans[2], cutoffs: fields.cuts, at,
+  };
 }
 
-interface BindingState {
+/** The index and the exact key schema of one checked key Set. */
+export interface KeyBinding {
   readonly index: IndexName;
   readonly keys: Value;
   /** The private frozen key schema the element type matched. */
@@ -594,27 +571,6 @@ interface BindingState {
   readonly row: Row;
   /** Acquisition visits all columns for one key before advancing to the next. */
   current: { position: number; key: Value; pair: Uint8Array } | null;
-}
-
-const bindingToken = Symbol("key binding");
-let constructBinding: (state: BindingState) => KeyBinding;
-let openBinding: (binding: unknown) => BindingState;
-
-/** The index and the exact key schema of one checked key Set. Immutable from outside this module. */
-export class KeyBinding {
-  readonly #state: BindingState;
-  private constructor(token: typeof bindingToken, state: BindingState) {
-    if (token !== bindingToken) throw new TypeError("use bindKeys to obtain a KeyBinding");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    constructBinding = (state) => new KeyBinding(bindingToken, state);
-    openBinding = (binding) => {
-      if (typeof binding !== "object" || binding === null || !(#state in binding)) throw new TypeError("expected a KeyBinding");
-      return (binding as KeyBinding).#state;
-    };
-  }
 }
 
 /** Check the index before asking a caller for the key Set. */
@@ -628,14 +584,14 @@ export function bindKeys(index: unknown, keys: Value): KeyBinding | null {
   const { keys: schemas, row } = INDEXES.get(index)!;
   for (const schema of schemas) {
     if (hasType(keys, { kind: "set", of: schema })) {
-      return constructBinding({ index: index as IndexName, keys, schema, row, current: null });
+      return { index: index as IndexName, keys, schema, row, current: null };
     }
   }
   return null;
 }
 
 /** Cache only the current checked element and its encoding, independent of the size of K. */
-function keyAt(s: BindingState, i: number, budget?: Budget) {
+function keyAt(s: KeyBinding, i: number, budget?: Budget) {
   if (s.current?.position === i) return s.current;
   const key = setElement(s.keys, i);
   const pair = encodeValuePairIn(key, budget ?? new Budget()).bytes;
@@ -644,20 +600,16 @@ function keyAt(s: BindingState, i: number, budget?: Budget) {
 
 /** The exact length of q for key i under a column prefix, before it is built. */
 export function questionOctets(prefix: ColumnPrefix, binding: KeyBinding, i: number, budget?: Budget): number {
-  const p = openPrefix(prefix);
-  const s = openBinding(binding);
-  return p.bytes.length + 1 + s.index.length + keyAt(s, i, budget).pair.length;
+  return prefix.bytes.length + 1 + binding.index.length + keyAt(binding, i, budget).pair.length;
 }
 
 export function buildQuestion(prefix: ColumnPrefix, binding: KeyBinding, i: number, budget: Budget = new Budget()): Request {
-  const p = openPrefix(prefix);
-  const s = openBinding(binding);
-  const { key, pair } = keyAt(s, i, budget);
-  return writeQuestion(p, s.index, s.schema, s.row, key, pair, budget);
+  const { key, pair } = keyAt(binding, i, budget);
+  return writeQuestion(prefix, binding.index, binding.schema, binding.row, key, pair, budget);
 }
 
 function writeQuestion(
-  p: PrefixState, index: IndexName, schema: ValueType, row: Row, key: Value, pair: Uint8Array, budget: Budget,
+  p: ColumnPrefix, index: IndexName, schema: ValueType, row: Row, key: Value, pair: Uint8Array, budget: Budget,
 ): Request {
   const total = p.bytes.length + 1 + index.length + pair.length;
   budget.checkItemOctets(total, "request");
@@ -667,7 +619,7 @@ function writeQuestion(
   out.text(index, index.length);
   out.raw(pair);
   if (out.at !== out.bytes.length) throw new Error("request size disagrees with its encoding");
-  return construct(Object.freeze({
+  return construct({
     bytes: out.bytes,
     source: p.source,
     revision: p.revision,
@@ -679,7 +631,7 @@ function writeQuestion(
     key,
     schema,
     row,
-  }));
+  });
 }
 
 interface KeyQuestion {
@@ -690,20 +642,19 @@ interface KeyQuestion {
 }
 
 export function sizeKeyQuestion(prefix: ColumnPrefix, index: unknown, key: Value, budget: Budget = new Budget()): KeyQuestion | null {
-  const p = openPrefix(prefix);
   if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   if (!isValue(key)) throw new TypeError("the key must be a checked Value");
   const schema = keySchema(index, key);
   if (schema === null) return null;
   const pair = encodeValuePairIn(key, budget).bytes;
-  const octets = p.bytes.length + 1 + index.length + pair.length;
+  const octets = prefix.bytes.length + 1 + index.length + pair.length;
   let built = false;
-  return Object.freeze({
+  return {
     octets,
     build: () => {
       if (built) throw new Error("a sized q is written once");
       built = true;
-      return writeQuestion(p, index, schema, INDEXES.get(index)!.row, key, pair, budget);
+      return writeQuestion(prefix, index, schema, INDEXES.get(index)!.row, key, pair, budget);
     },
-  });
+  };
 }

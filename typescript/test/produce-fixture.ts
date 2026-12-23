@@ -25,11 +25,11 @@ import { basisBytes, basisDigest, basisLength, basisRequest, basisRequests, deco
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
 
 import { runProgramObserved, runResults, type Assignment, type ContextColumn, type Decision, type ObservedResult, type ProgramRun, type Restriction } from "../src/program.ts";
-import { sharedEntries, sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntries, sharedEntryFields } from "./helpers/shared.ts";
 import { selectionGraph, type Selection } from "../src/program.ts";
 import { encodeRequest, type Request } from "../src/coverage.ts";
 import { requestQuestion } from "../src/internal/request.ts";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 
 import { encodeValuePair, type Value } from "../src/value.ts";
 import { linkCount, linkEntry, linkPosition, runBasis, type RunBasisResult } from "../src/replay.ts";

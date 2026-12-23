@@ -9,8 +9,7 @@ import { linkPosition } from "../src/replay.ts";
 import { runCandidate, runResult } from "../src/program.ts";
 
 import { rowEvidence } from "../src/coverage.ts";
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
-import { strictValue } from "../src/internal/strict.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { contributorsAt } from "./helpers/strict.ts";
 import { encodeValue, inspectValue, setElement } from "../src/value.ts";
 import { selectionGraph } from "../src/program.ts";
@@ -205,7 +204,7 @@ describe("evidence 2: from outputs through actual contributors to the members", 
         assert.deepEqual([read.instance, read.instruction], [instance, instruction]);
         const output = label === "headers" ? runCandidate(run, 2) : runResult(run, survey ? 0 : i);
         assert.equal(output.label, label);
-        assert.equal(output.value, strictValue(fetch.read));
+        assert.equal(output.value, fetch.read.value);
         const kind = label === "headers" ? "candidates" : "outputs";
         const field = Array.from({ length: basisFields(v.items.basis, kind) }, (_, k) => basisField(v.items.basis, kind, k).label).indexOf(label);
         assert.equal(calculationField(calc, kind, field), read.value);

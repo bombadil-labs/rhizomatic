@@ -94,7 +94,7 @@ function resolve(
     if (!Array.isArray(top) || top.length === 0 || top[0] !== DOMAIN) throw new EncodingFault();
     entry.tree = tree;
     if (top.length < 3 || top[1] !== GENERATION || top[2] !== PROFILE) {
-      if (profileSite === null) profileSite = Object.freeze(trail.map((i) => Object.freeze(["imports", i] as const)));
+      if (profileSite === null) profileSite = trail.map((i) => ["imports", i] as const);
       return;
     }
     const section: unknown = top[5];
@@ -162,7 +162,7 @@ function resolve(
     const { state, targets } = checkTree(tree.root as unknown[], entry.bytes!, tree.spans, entry.pin, budget, hook);
     entry.active = false;
     const plan = constructPlan(state);
-    bodies[entry.body] = { plan, state, targets: Object.freeze(targets.map((t) => resolvedChildren[t]!.body)) };
+    bodies[entry.body] = { plan, state, targets: targets.map((t) => resolvedChildren[t]!.body) };
   };
   try {
     const top = fetch(root);
@@ -172,8 +172,8 @@ function resolve(
     if (error instanceof Fault) return { ok: false, reason: "invalid-program", site: error.site };
     throw error;
   }
-  const sealedBodies = bodies.map((b) => Object.freeze(b!));
-  return { ok: true, graph: constructGraph(Object.freeze({ bodies: Object.freeze(sealedBodies) })) };
+  const sealedBodies = bodies.map((b) => b!);
+  return { ok: true, graph: constructGraph({ bodies: sealedBodies }) };
 }
 
 function childInterface(entry: Resolved): readonly Uint8Array[] | null {
@@ -218,7 +218,7 @@ function childInterface(entry: Resolved): readonly Uint8Array[] | null {
     ports.set(p, o);
     o += p.length;
   }
-  entry.iface = Object.freeze([section(ps), section(ss), ports]);
+  entry.iface = [section(ps), section(ss), ports];
   return entry.iface;
 }
 

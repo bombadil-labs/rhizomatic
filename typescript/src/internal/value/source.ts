@@ -12,7 +12,8 @@ export const POINTERS_RESPONSE_TY: Ty = Object.freeze({ k: SET, of: POINTERS_ROW
 /** Target variants that may carry a Some context (01 §2): Entity, Ref and Occurrence. */
 const CONTEXT_VARIANTS: readonly number[] = Object.freeze([5, REF_VARIANT, OCCURRENCE_VARIANT]);
 
-export interface SourceState {
+/** One checked pointers(n) answer, reusable by every judgment of a pair with source n. */
+export interface SourcePointers {
   /** The caller's checked Ref n. */
   readonly ref: Value;
   /** n's borrowed payload. */
@@ -23,29 +24,6 @@ export interface SourceState {
   readonly payloads: readonly (readonly P[])[];
   /** Each row's borrowed Pointer payload, in the same order. */
   readonly pointers: readonly (readonly P[])[];
-}
-
-const sourceToken = Symbol("prepared source input");
-let makeSource: (state: SourceState) => SourcePointers;
-export let openSource: (x: unknown) => SourceState;
-
-/** One checked pointers(n) answer, reusable by every judgment of a pair with source n. */
-export class SourcePointers {
-  readonly #state: SourceState;
-  private constructor(token: typeof sourceToken, state: SourceState) {
-    if (token !== sourceToken) throw new TypeError("use prepareSource to construct a SourcePointers");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    makeSource = (state) => new SourcePointers(sourceToken, state);
-    openSource = (x) => {
-      if (typeof x !== "object" || x === null || !(#state in x)) {
-        throw new TypeError("expected a SourcePointers from prepareSource");
-      }
-      return (x as SourcePointers).#state;
-    };
-  }
 }
 
 export function prepareSource(ref: Value, rows: Value): SourcePointers {
@@ -80,7 +58,7 @@ export function prepareSource(ref: Value, rows: Value): SourcePointers {
     }
     pointers.push(value);
   }
-  return makeSource(Object.freeze({ ref, address, rows, payloads, pointers: Object.freeze(pointers) }));
+  return { ref, address, rows, payloads, pointers };
 }
 
 export interface CalculationSource {

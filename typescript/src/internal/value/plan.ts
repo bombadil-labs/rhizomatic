@@ -80,9 +80,11 @@ export interface Node {
   readonly size: number;
 }
 
-const checkedExpression = Symbol("checked expression");
-export let makeExpression: (root: Node, row: Ty | undefined, decls: Declarations) => CheckedExpression;
-export let openExpression: (value: unknown) => { root: Node; row: Ty | undefined; decls: Declarations };
+export interface CheckedExpression {
+  readonly root: Node;
+  readonly row: Ty | undefined;
+  readonly decls: Declarations;
+}
 
 /** Parameter declarations in ascending unsigned UTF-8 name order. A program instruction may
  * share the program's value declarations and attach its 1–2 local relation operands in `relations`. */
@@ -121,13 +123,13 @@ export function makeValueDeclarations(
   entries: readonly (readonly [name: string, type: ProgramType, index: number])[],
 ): { readonly decls: Declarations; readonly order: readonly number[] } {
   const sorted = entries.slice().sort((x, y) => compareText(x[0], y[0]));
-  const names = Object.freeze(sorted.map((e) => e[0]));
-  const kinds = Object.freeze(sorted.map((): ParameterKind => "value"));
-  const types = Object.freeze(sorted.map((e) => openProgramType(e[1])));
+  const names = sorted.map((e) => e[0]);
+  const kinds = sorted.map((): ParameterKind => "value");
+  const types = sorted.map((e) => e[1].type);
   let valueTypeNodes = 0;
   for (const ty of types) valueTypeNodes += typeNodes(ty);
-  const order = Object.freeze(sorted.map((e) => e[2]));
-  return { decls: Object.freeze({ names, kinds, types, valueTypeNodes }), order };
+  const order = sorted.map((e) => e[2]);
+  return { decls: { names, kinds, types, valueTypeNodes }, order };
 }
 
 /** Shares a program's value declarations with 1–2 local relation operands without copying value entries. */
@@ -140,46 +142,22 @@ export function withRelations(
   const types: Ty[] = new Array(count);
   if (count === 2 && compareText(relations[0]![0], relations[1]![0]) > 0) {
     names[0] = relations[1]![0];
-    types[0] = openProgramType(relations[1]![1]);
+    types[0] = relations[1]![1].type;
     names[1] = relations[0]![0];
-    types[1] = openProgramType(relations[0]![1]);
+    types[1] = relations[0]![1].type;
   } else {
     for (let i = 0; i < count; i += 1) {
       names[i] = relations[i]![0];
-      types[i] = openProgramType(relations[i]![1]);
+      types[i] = relations[i]![1].type;
     }
   }
-  return Object.freeze({
+  return {
     names: base.names,
     kinds: base.kinds,
     types: base.types,
     ...(base.valueTypeNodes === undefined ? {} : { valueTypeNodes: base.valueTypeNodes }),
-    relations: Object.freeze({ names: Object.freeze(names), types: Object.freeze(types) }),
-  });
-}
-
-/** One checked expression with its current record type and declarations. Immutable. */
-export class CheckedExpression {
-  readonly #root: Node;
-  readonly #row: Ty | undefined;
-  readonly #decls: Declarations;
-  private constructor(token: typeof checkedExpression, root: Node, row: Ty | undefined, decls: Declarations) {
-    if (token !== checkedExpression) throw new TypeError("use checkExpression to construct a CheckedExpression");
-    this.#root = root;
-    this.#row = row;
-    this.#decls = decls;
-    Object.freeze(this);
-  }
-  static {
-    makeExpression = (root, row, decls) => new CheckedExpression(checkedExpression, root, row, decls);
-    openExpression = (value) => {
-      if (typeof value !== "object" || value === null || !(#root in value)) {
-        throw new TypeError("expected a CheckedExpression from checkExpression");
-      }
-      const e = value as CheckedExpression;
-      return { root: e.#root, row: e.#row, decls: e.#decls };
-    };
-  }
+    relations: { names: names, types: types },
+  };
 }
 
 export type OperationKind = "where" | "project" | "match" | "join" | "attach" | "expand" | "union" | "walk";
@@ -273,26 +251,8 @@ export interface ProgramState {
   readonly names: readonly string[];
 }
 
-const programContext = Symbol("program context");
-export let openContext: (value: unknown) => ProgramState;
-let makeContext: (state: ProgramState) => ProgramContext;
-
 /** The program state that checkProgramOperation passes to the shared expression compiler. */
-export class ProgramContext {
-  readonly #state: ProgramState;
-  private constructor(token: typeof programContext, state: ProgramState) {
-    if (token !== programContext) throw new TypeError("use makeProgramContext");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    openContext = (value) => {
-      if (typeof value !== "object" || value === null || !(#state in value)) throw new TypeError("expected a ProgramContext");
-      return (value as ProgramContext).#state;
-    };
-    makeContext = (state) => new ProgramContext(programContext, state);
-  }
-}
+export type ProgramContext = ProgramState;
 
 export function makeProgramContext(
   names: readonly string[],
@@ -300,69 +260,55 @@ export function makeProgramContext(
   type: (item: unknown) => ValueType | null,
 ): ProgramContext {
   const sorted = names.slice().sort((x, y) => compareText(x, y));
-  return makeContext(Object.freeze({ literal, type, names: Object.freeze(sorted) }));
+  return { literal, type, names: sorted };
 }
 
 // A projection can double the expanded size of a type with just two row expressions.
 // Keep the checked tree shared between instructions. Only inspection expands an inferred
 // result into a caller-owned ValueType. Ordinary operation inputs still go through checkType.
-const programTypeToken = Symbol("ProgramType");
-export let openProgramType: (value: unknown) => Ty;
+export interface ProgramType {
+  readonly type: Ty;
+}
 
-export class ProgramType {
-  readonly #type: Ty;
+export function programTypeFrom(type: ValueType, budget?: Budget): ProgramType {
+  const checked = expectedType(type, budget);
+  if (checked === undefined) throw new TypeError("expected a ValueType");
+  return { type: checked };
+}
 
-  private constructor(token: typeof programTypeToken, type: Ty) {
-    if (token !== programTypeToken) throw new TypeError("expected a checked program type");
-    this.#type = type;
-    Object.freeze(this);
-  }
+export function programTypeOfValue(value: Value): ProgramType {
+  return { type: open(value).type };
+}
 
-  static {
-    openProgramType = (value) => {
-      if (typeof value !== "object" || value === null || !(#type in value)) throw new TypeError("expected a ProgramType");
-      return value.#type;
-    };
-  }
+export function programTypeOfValues(values: CheckedValues): ProgramType {
+  return { type: openValues(values).result };
+}
 
-  static fromType(type: ValueType, budget?: Budget): ProgramType {
-    const checked = expectedType(type, budget);
-    if (checked === undefined) throw new TypeError("expected a ValueType");
-    return new ProgramType(programTypeToken, checked);
-  }
+export function programTypeOfSummary(summary: CheckedSummary, budget: Budget = new Budget()): ProgramType {
+  const type = openSummary(summary).result;
+  budget.checkValueNodes(typeNodes(type) + 1, "result set"); // Even the empty result needs its Set node.
+  return { type };
+}
 
-  static ofValue(value: Value): ProgramType {
-    return new ProgramType(programTypeToken, open(value).type);
-  }
+export function programTypeOfOperation(operation: CheckedOperation, budget: Budget = new Budget()): ProgramType {
+  const type = openOperation(operation).result;
+  budget.checkValueNodes(typeNodes(type) + 1, "result set"); // Even the empty result needs its Set node.
+  return { type };
+}
 
-  static ofValues(values: CheckedValues): ProgramType {
-    return new ProgramType(programTypeToken, openValues(values).result);
-  }
+export function programTypeMatches(pt: ProgramType, value: Value): boolean {
+  return typeEqual(pt.type, open(value).type);
+}
 
-  static ofSummary(summary: CheckedSummary, budget: Budget = new Budget()): ProgramType {
-    const type = openSummary(summary).result;
-    budget.checkValueNodes(typeNodes(type) + 1, "result set"); // Even the empty result needs its Set node.
-    return new ProgramType(programTypeToken, type);
-  }
+/** Empty Set sharing the checked type tree without expansion; null for non-Set types. */
+export function programTypeEmptySet(pt: ProgramType, budget: Budget = new Budget()): Value | null {
+  if (pt.type.k !== SET) return null;
+  budget.checkValueNodes(typeNodes(pt.type) + 1, "result set"); // Include the payload even for a zero-row values item.
+  return construct(pt.type, EMPTY_SET);
+}
 
-  static ofOperation(operation: CheckedOperation, budget: Budget = new Budget()): ProgramType {
-    const type = openOperation(operation).result;
-    budget.checkValueNodes(typeNodes(type) + 1, "result set"); // Even the empty result needs its Set node.
-    return new ProgramType(programTypeToken, type);
-  }
-
-  matches(value: Value): boolean {
-    return typeEqual(this.#type, open(value).type);
-  }
-
-  /** Empty Set sharing the checked type tree without expansion; null for non-Set types. */
-  emptySet(budget: Budget = new Budget()): Value | null {
-    if (this.#type.k !== SET) return null;
-    budget.checkValueNodes(typeNodes(this.#type) + 1, "result set"); // Include the payload even for a zero-row values item.
-    return construct(this.#type, EMPTY_SET);
-  }
-
-  inspect(): ValueType { return showType(this.#type); }
+export function programTypeInspect(pt: ProgramType): ValueType {
+  return showType(pt.type);
 }
 
 export type ProgramDeclaration = readonly [name: string, kind: ParameterKind, type: ProgramType];

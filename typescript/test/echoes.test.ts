@@ -8,7 +8,7 @@ import { linkPosition } from "../src/replay.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";

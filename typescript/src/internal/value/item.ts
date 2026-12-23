@@ -4,7 +4,7 @@ import { construct, NONE, open, type P, RECORD, type Value } from "./rep.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { at, isPosition, position } from "./inspect.ts";
 import {
-  type CheckedExpression, type Node, openExpression, rootOf, type SiteKind, X_CASE, X_EXTRACT,
+  type CheckedExpression, type Node, rootOf, type SiteKind, X_CASE, X_EXTRACT,
   X_INJECT, X_IS, X_LIST, X_RECORD, X_SET,
 } from "./plan.ts";
 import { evaluate, type Traced } from "./evaluate.ts";
@@ -199,15 +199,15 @@ export function inspectionOf<K extends InspectedKind>(
   const stack: { node: Node; at: PathStep }[] = [{ node: root, at: { up: null, steps: [] } }];
   while (stack.length > 0) {
     const { node, at: step } = stack.pop()!;
-    if (node.op === X_LIST || node.op === X_SET) sites.push(Object.freeze({ node, at: step, traced: trace.get(node) }));
+    if (node.op === X_LIST || node.op === X_SET) sites.push({ node, at: step, traced: trace.get(node) });
     const steps = operandSteps(node);
     for (let i = node.kids.length - 1; i >= 0; i -= 1) stack.push({ node: node.kids[i]!, at: { up: step, steps: steps[i]! } });
   }
-  return makeInspection(Object.freeze({
+  return makeInspection({
     kind, root: rootKind, position, reducer, term,
     instance: call === null ? null : call.instance, instruction: call === null ? null : call.instruction, name: call === null ? null : call.name,
-    rule, sites: Object.freeze(sites),
-  }));
+    rule, sites: sites,
+  });
 }
 
 export function prepareArgumentItems(
@@ -215,7 +215,7 @@ export function prepareArgumentItems(
   call: { readonly instance: number; readonly instruction: number; readonly argument: number; readonly name: string },
   limits?: Limits,
 ): ItemInspection<"call"> {
-  const { root, decls } = openExpression(expression);
+  const { root, decls } = expression;
   // The checked declarations are the caller's value parameters in name order.
   const params: P[] = new Array(decls.names.length);
   for (let i = 0; i < params.length; i += 1) {

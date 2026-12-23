@@ -3,9 +3,9 @@ import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { CheckedRule, encodeValue, inspectRule, rulePair, ruleTest, Value, type RuleDisposition } from "../src/value.ts";
-import { BoundRule, checkRule } from "../src/internal/value/rule.ts";
+import { type BoundRule, checkRule } from "../src/internal/value/rule.ts";
 
-import { RuleJudgment } from "../src/internal/value/judgment.ts";
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
 import { type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { ar, bs, int, opt, rec, sha, tg, tx } from "./hand.ts";
 import { caseOf, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
@@ -508,10 +508,8 @@ describe("the supplied group", () => {
     misuse([ptr(A, 0, "uses", F), , ptr(A, 2, "uses", F)]);
     misuse([Object.create(Value.prototype)]);
     assert.throws(() => judgeRule(r, Object.create(Value.prototype), groupAF), TypeError);
-    assert.throws(() => judgeRule(Object.create(BoundRule.prototype), AF, groupAF), TypeError);
     assert.throws(() => bindRule(Object.create(CheckedRule.prototype), []), TypeError);
     assert.throws(() => inspectRule(Object.create(CheckedRule.prototype)), TypeError);
-    assert.throws(() => inspectJudgment(Object.create(RuleJudgment.prototype)), TypeError);
   });
   test("a constant checks the entire group and rejects a mismatched record schema", () => {
     const constant = bindTo(rulePlan([[], "dispute"]));

@@ -2,20 +2,18 @@
 
 import { comparePrefixes, prefixOctets } from "./request.ts";
 import { compareBytes } from "./restricted.ts";
-import { type StrictRead, strictValue } from "./strict.ts";
+import { type StrictRead } from "./strict.ts";
 import { isValue, setSize, type Value } from "../value.ts";
 import { Budget, INSTRUCTION_RUN_NODES } from "./budget.ts";
 import { assembleStrictIn } from "./strict.ts";
 import { buildSharedBindings } from "./value/evaluate.ts";
+import { programTypeMatches } from "./value/plan.ts";
 import { programEvaluator } from "./value/evaluator.ts";
 import { bindProgramRule } from "./value/rule.ts";
-import { correctionStanding } from "./correct-api.ts";
-import { demandAt } from "./demands-api.ts";
 import { inspectStanding } from "./standing-handle.ts";
 import type { Column } from "./acquire.ts";
 import { beginSequence } from "./session.ts";
-import { beginProgramShared, sealSharedRun } from "./shared.ts";
-import { reportsValue } from "./probe.ts";
+import { beginProgramShared } from "./shared.ts";
 import { demandsPerRef } from "./discover.ts";
 import {
   checkedLevel, type Observation, type ObservationLevel, sealRefusal, sealSuccess,
@@ -86,7 +84,7 @@ export function runObservedIn(
 }
 
 function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown }): ObservedResult {
-  if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(r.reason, r.site) });
+  if (!r.ok) return { ok: false, reason: r.reason, site: r.site, observation: sealRefusal(r.reason, r.site) };
   if (r.run === null) throw new Error("an executed run returns its run");
   const local = openRun(r.run);
   const o = local.observed!;
@@ -95,7 +93,7 @@ function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run
   const designated = o.level === "candidates"
     ? o.candidates.map((c, i) => ({ label: top.state.outputs[c]!.name, value: o.values[i]! }))
     : null;
-  return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(answer, designated) });
+  return { ok: true, run: r.run, observation: sealSuccess(answer, designated) };
 }
 
 export function bindRootIn(
@@ -117,10 +115,10 @@ export function bindRootIn(
     budget);
   if (!r.ok) {
     if (r.reason !== "invalid-binding") throw new Error("a binding refuses only invalid-binding");
-    return Object.freeze({ ok: false, reason: r.reason, site: r.site });
+    return { ok: false, reason: r.reason, site: r.site };
   }
   if (!("bound" in r)) throw new Error("an authorized root stops after binding");
-  return Object.freeze({ ok: true, bound: r.bound });
+  return { ok: true, bound: r.bound };
 }
 
 export function runRootIn(
@@ -278,7 +276,7 @@ function execute(
   }
   const parameterFault = (): Site | null => {
     for (let i = 0; i < s.parameters.length; i += 1) {
-      if (counts[i] !== 1 || !s.parameters[i]!.checked.matches(bound[i]!)) return at("parameters", i);
+      if (counts[i] !== 1 || !programTypeMatches(s.parameters[i]!.checked, bound[i]!)) return at("parameters", i);
     }
     return null;
   };
@@ -362,20 +360,20 @@ function execute(
         const b = rec.slots[j]!;
         if (b.restriction < 0) continue;
         const r = restricted[b.restriction]!;
-        changed.push(Object.freeze({ path: rec.path, slot: j, retained: r.retained }));
+        changed.push({ path: rec.path, slot: j, retained: r.retained });
       }
     }
-    return Object.freeze({
+    return {
       pin: s.pin.slice(),
-      args: Object.freeze(rootArgs.slice()),
-      outputs: Object.freeze(requestedRoot.slice()),
-      candidates: Object.freeze(candidates),
+      args: rootArgs.slice(),
+      outputs: requestedRoot.slice(),
+      candidates: candidates,
       level,
       at: at0,
       columns: meta,
-      slots: Object.freeze(records[0]!.slots.map((b) => b.columns)),
-      changed: Object.freeze(changed),
-    });
+      slots: records[0]!.slots.map((b) => b.columns),
+      changed: changed,
+    };
   }
 
   /** One declared instance under construction; its slots are filled by the binding walk. */
@@ -404,11 +402,11 @@ function execute(
       records.push({ body: b, parent, call, path, children, bySlot: null, missing: false, slots: new Array(st.slots.length), executed: -1 });
       for (let k = 0; k < st.instructions.length; k += 1) {
         const c = st.instructions[k]!.call;
-        if (c !== null) children[k] = build(bodies[b]!.targets[c.import]!, id, k, Object.freeze([...path, k]));
+        if (c !== null) children[k] = build(bodies[b]!.targets[c.import]!, id, k, [...path, k]);
       }
       return id;
     };
-    build(0, -1, -1, Object.freeze([]));
+    build(0, -1, -1, []);
     // Every path against the graph first; host order chooses nothing.
     let unknownPath = false;
     for (const r of restricted) {
@@ -438,8 +436,32 @@ function execute(
       else list.push(r.index);
     }
 
+    const cloneDecision = (d: Decision): Decision => {
+      switch (d.kind) {
+        case "execution":
+          return {
+            ...d,
+            path: d.path.slice(),
+            selection: d.selection.slice(),
+            ...(d.candidates === undefined ? {} : { candidates: d.candidates.slice() }),
+            ...(d.publications === undefined ? {} : { publications: d.publications.map((p) => ({ path: [...p.path], ref: p.ref })) }),
+          };
+        case "slot":
+          return { ...d, path: d.path.slice(), columns: d.columns.slice(), parents: d.parents === null ? null : d.parents.slice() };
+        case "key":
+        case "probe":
+        case "discovery":
+        case "parts":
+          return { ...d, path: d.path.slice(), columns: d.columns.slice() };
+        case "correction":
+          return { ...d, path: d.path.slice(), slots: d.slots.map((s) => ({ slot: s.slot, columns: s.columns.slice() })) };
+        case "argument":
+          return { ...d, path: d.path.slice() };
+      }
+    };
+
     const ask = (input: Decision): boolean => {
-      const reply: unknown = decide!(input);
+      const reply: unknown = decide!(cloneDecision(input));
       if (reply === true) {
         decisions.push(input);
         return true;
@@ -449,19 +471,19 @@ function execute(
     };
 
     const execution: Decision = root === null
-      ? Object.freeze({
-        kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
-        candidates: Object.freeze(designations.slice()),
-      })
+      ? {
+        kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: labels.slice(), level,
+        candidates: designations.slice(),
+      }
       : calls === null
-      ? Object.freeze({
-        kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
-        candidates: Object.freeze(designations.slice()), batch: root.batch, publications: root.publications,
-      })
-      : Object.freeze({
-        kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()), level,
-        candidates: Object.freeze(designations.slice()), batch: root.batch, publications: root.publications, recordCalls: true,
-      });
+      ? {
+        kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: labels.slice(), level,
+        candidates: designations.slice(), batch: root.batch, publications: root.publications,
+      }
+      : {
+        kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: labels.slice(), level,
+        candidates: designations.slice(), batch: root.batch, publications: root.publications, recordCalls: true,
+      };
     if (!ask(execution) || clock === "missing" || unknownPath || rootFault) return ROOT;
     // An observed run checks its designations with the other root faults, by the one root walk.
     if (designationFault()) return ROOT;
@@ -503,7 +525,7 @@ function execute(
         parents.push(i);
       }
       if (unchanged && ret.length === parent.length) return null;
-      return { columns: Object.freeze(cols), parents: Object.freeze(parents) };
+      return { columns: cols, parents: parents };
     };
 
     const walk = (d: number): Site | null => {
@@ -519,24 +541,24 @@ function execute(
           for (const c of flat) if (meta[c]!.generation !== GENERATION || meta[c]!.profile !== PROFILE) return at("slots", j);
           // A batch root slot requires an explicit batch grant, checked before its slot decision even if unused.
           if (st.slots[j]!.mode === "batch" && root?.batch !== true) return at("slots", j);
-          b = Object.freeze({ caller: -1, root: j, columns: flat, parents: null, restriction: -1 });
+          b = { caller: -1, root: j, columns: flat, parents: null, restriction: -1 };
         } else {
           const up = records[rec.parent]!;
           const caller = bodies[up.body]!.state.instructions[rec.call]!.call!.sources[j]!.caller;
           const from = up.slots[caller]!;
           const mine = rec.bySlot?.get(j);
           if (mine === undefined) {
-            b = Object.freeze({ caller, root: from.root, columns: from.columns, parents: null, restriction: -1 });
+            b = { caller, root: from.root, columns: from.columns, parents: null, restriction: -1 };
           } else {
             if (mine.length !== 1) return at("slots", j);
             const r = restricted[mine[0]!]!;
             if (r.override) return at("slots", j);
             const result = narrow(from.columns, r);
             if (result === null) return at("slots", j);
-            b = Object.freeze({ caller, root: from.root, columns: result.columns, parents: result.parents, restriction: r.index });
+            b = { caller, root: from.root, columns: result.columns, parents: result.parents, restriction: r.index };
           }
         }
-        if (!ask(Object.freeze({ kind: "slot", path, ordinal: j, columns: b.columns, parents: b.parents }))) return at("slots", j);
+        if (!ask({ kind: "slot", path, ordinal: j, columns: b.columns, parents: b.parents })) return at("slots", j);
         rec.slots[j] = b;
       }
       for (let k = 0; k < st.instructions.length; k += 1) {
@@ -544,20 +566,20 @@ function execute(
         if (ins.operation === "read" || ins.operation === "probe") {
           const local = ins.slot!;
           const kind = ins.operation === "read" ? "key" as const : "probe" as const;
-          if (!ask(Object.freeze({ kind, path, ordinal: k, slot: local, columns: rec.slots[local]!.columns }))) return at("instructions", k);
+          if (!ask({ kind, path, ordinal: k, slot: local, columns: rec.slots[local]!.columns })) return at("instructions", k);
         } else if (ins.correct !== null) {
           const c = ins.correct;
-          const binding = (j: number) => Object.freeze({ slot: j, columns: rec.slots[j]!.columns });
-          const slots = Object.freeze([binding(c.S), binding(c.H), binding(c.P)]);
-          if (!ask(Object.freeze({ kind: "correction", path, ordinal: k, slots }))) return at("instructions", k);
+          const binding = (j: number) => ({ slot: j, columns: rec.slots[j]!.columns });
+          const slots = [binding(c.S), binding(c.H), binding(c.P)];
+          if (!ask({ kind: "correction", path, ordinal: k, slots })) return at("instructions", k);
         } else if (ins.discover !== null) {
           const local = ins.discover.S;
           const kind = ins.discover.mode === "whole" ? "discovery" as const : "parts" as const;
-          if (!ask(Object.freeze({ kind, path, ordinal: k, slot: local, columns: rec.slots[local]!.columns }))) {
+          if (!ask({ kind, path, ordinal: k, slot: local, columns: rec.slots[local]!.columns })) {
             return at("instructions", k);
           }
         } else if (ins.call !== null) {
-          if (!ask(Object.freeze({ kind: "argument", path, ordinal: k }))) return at("instructions", k);
+          if (!ask({ kind: "argument", path, ordinal: k })) return at("instructions", k);
           const child = rec.children[k]!;
           if (records[child]!.missing) return at("instructions", k);
           const fault = walk(child);
@@ -601,8 +623,7 @@ function execute(
   s.parameters.forEach((p, i) => {
     if (p.kind === "relation") rootOrigins[i] = i;
   });
-  for (const r of records) Object.freeze(r.slots);
-  instantiate(0, -1, -1, records[0]!.path, Object.freeze(requestedRoot), rootOrigins, records[0]!.slots, 0, rootMarks);
+  instantiate(0, -1, -1, records[0]!.path, requestedRoot, rootOrigins, records[0]!.slots, 0, rootMarks);
 
   let demandedReads = 0;
   let widths = 0;
@@ -714,7 +735,7 @@ function execute(
         if (session !== null) {
           const stepped = session.step(ins.index!, keys, forwarded, slot);
           if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
-          steps.push(Object.freeze([id, k] as const));
+          steps.push([id, k] as const);
           stepKeys.push(setSize(keys));
           const f = stepped.step;
           const c = slot.length;
@@ -723,22 +744,22 @@ function execute(
             if (e === entryUses.length) {
               entryUses.push([]);
               entryColumns.push(slot[d % c]!);
-              if (produce !== null) produce.demands.push(demandAt(f.demands, d));
+              if (produce !== null) produce.demands.push(f.demands.entries[d]!);
             }
-            entryUses[e]!.push(Object.freeze([t, d] as const));
+            entryUses[e]!.push([t, d] as const);
           }
           read = assembleStrictIn(f.index, f.keys, f.names, f.demands, budget);
         } else {
           const stepped = mixed!.read(ins.index!, keys, forwarded, slot);
           if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
-          steps.push(Object.freeze([id, k] as const));
+          steps.push([id, k] as const);
           stepKeys.push(setSize(keys));
           read = stepped.value.read;
         }
-        runs[k] = Object.freeze({
-          value: strictValue(read), read, correction: null, discovery: null, step: t, operation: null, values: null, summary: null,
+        runs[k] = {
+          value: read.value, read, correction: null, discovery: null, step: t, operation: null, values: null, summary: null,
           child: -1, arguments: null, ports: null,
-        });
+        };
         continue;
       }
       if (ins.operation === "probe") {
@@ -750,12 +771,12 @@ function execute(
         const stepped = mixed!.probe(ins.index!, keys, forwarded, slot);
         if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
         const t = steps.length;
-        steps.push(Object.freeze([id, k] as const));
+        steps.push([id, k] as const);
         stepKeys.push(setSize(keys));
-        runs[k] = Object.freeze({
-          value: reportsValue(stepped.value.reports), read: null, correction: null, discovery: null, probe: stepped.value, step: t, operation: null,
+        runs[k] = {
+          value: stepped.value.reports.value, read: null, correction: null, discovery: null, probe: stepped.value, step: t, operation: null,
           values: null, summary: null, child: -1, arguments: null, ports: null,
-        });
+        };
         continue;
       }
       if (ins.operation === "discover") {
@@ -767,13 +788,13 @@ function execute(
         if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
         if (stepped.value === null) throw new Error("a program discovery must produce a result");
         const t = steps.length;
-        steps.push(Object.freeze([id, k] as const));
+        steps.push([id, k] as const);
         stepKeys.push(-1);
         const discovery = stepped.value;
-        runs[k] = Object.freeze({
+        runs[k] = {
           value: discovery.value, read: null, correction: null, discovery, step: t, operation: null, values: null, summary: null, child: -1,
           arguments: null, ports: null,
-        });
+        };
         continue;
       }
       if (ins.operation === "correct") {
@@ -796,14 +817,14 @@ function execute(
         });
         if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
         const t = steps.length;
-        steps.push(Object.freeze([id, k] as const));
+        steps.push([id, k] as const);
         stepKeys.push(-1);
         const correction = stepped.value.correction;
-        const fields = inspectStanding(correctionStanding(correction));
-        runs[k] = Object.freeze({
+        const fields = inspectStanding(correction.standing);
+        runs[k] = {
           value: null, read: null, correction, discovery: null, step: t, operation: null, values: null, summary: null, child: -1, arguments: null,
-          ports: Object.freeze([fields.survivors, fields.causes, fields.decisions]),
-        });
+          ports: [fields.survivors, fields.causes, fields.decisions],
+        };
         continue;
       }
       if (ins.operation === "call") {
@@ -827,18 +848,18 @@ function execute(
         const failed = run(child, bound);
         if (failed !== null) return { reason: failed.reason, site: prefixed("instructions", k, failed.site) };
         const results = instances[child]!.results;
-        runs[k] = Object.freeze({
+        runs[k] = {
           value: null, read: null, correction: null, discovery: null, step: null, operation: null, values: null, summary: null,
-          child, arguments: Object.freeze(bound), ports: Object.freeze(results.map((x) => x.value)),
-        });
+          child, arguments: bound, ports: results.map((x) => x.value),
+        };
         continue;
       }
       if (ins.operation === "values") {
         const ran = evaluator.values(ins.checkedValues!, sharedValues);
         if (!ran.ok) throw new Error("a checked values item refused its checked bindings");
-        runs[k] = Object.freeze({
+        runs[k] = {
           value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: null, values: ran.run, summary: null, child: -1, arguments: null, ports: null,
-        });
+        };
         continue;
       }
       // Every operand position, both roles even when one operand fills both, before the operation.
@@ -852,57 +873,57 @@ function execute(
       if (ins.checkedSummary !== null) {
         const ran = evaluator.summary(ins.checkedSummary, sharedValues, relBindings);
         if (!ran.ok) throw new Error("a checked summary refused its checked bindings");
-        runs[k] = Object.freeze({
+        runs[k] = {
           value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: null, values: null, summary: ran.run, child: -1, arguments: null, ports: null,
-        });
+        };
         continue;
       }
       const ran = evaluator.operation(ins.checkedOperation!, sharedValues, relBindings);
       if (!ran.ok && ran.reason === "ambiguous") return { reason: "ambiguous", site: at("instructions", k) };
       if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
-      runs[k] = Object.freeze({
+      runs[k] = {
         value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: ran.run, values: null, summary: null, child: -1, arguments: null, ports: null,
-      });
+      };
     }
-    const results = p.requested.map((o) => Object.freeze({ label: st.outputs[o]!.name, output: o, value: valueOf(st.outputs[o]!.operand) }));
-    instances[id] = Object.freeze({
+    const results = p.requested.map((o) => ({ label: st.outputs[o]!.name, output: o, value: valueOf(st.outputs[o]!.operand) }));
+    instances[id] = {
       body: p.body, plan: body.plan, state: st, parent: p.parent, call: p.call, path: p.path,
-      arguments: Object.freeze(values.slice()), requested: p.requested, instructions: Object.freeze(runs),
-      children: Object.freeze(p.children.slice()), results: Object.freeze(results), slots: p.slots,
-    });
+      arguments: values.slice(), requested: p.requested, instructions: runs,
+      children: p.children.slice(), results: results, slots: p.slots,
+    };
     return null;
   };
   const failed = run(0, rootArgs);
   if (failed !== null) return refuse(failed.reason, failed.site);
   const sequence = session !== null ? session.seal() : null;
-  const shared = mixed !== null ? sealSharedRun(mixed.seal()) : null;
+  const shared = mixed !== null ? mixed.seal() : null;
 
   const sealed = instances as InstanceState[];
   return {
     ok: true,
-    run: constructRun(Object.freeze({
+    run: constructRun({
       plan: bodies[0]!.plan,
       graph: graph === null ? null : (plan as ProgramGraph),
-      instances: Object.freeze(sealed),
+      instances: sealed,
       sequence,
       shared,
-      steps: Object.freeze(steps),
-      stepKeys: Object.freeze(stepKeys),
+      steps: steps,
+      stepKeys: stepKeys,
       names,
-      entries: Object.freeze(entryColumns.map((column, e) => Object.freeze({ column, uses: Object.freeze(entryUses[e]!) }))),
-      context: Object.freeze({
-        declared: Object.freeze(records.map((r): DeclaredState => Object.freeze({
+      entries: entryColumns.map((column, e) => ({ column, uses: entryUses[e]! })),
+      context: {
+        declared: records.map((r): DeclaredState => ({
           body: r.body, plan: bodies[r.body]!.plan, state: bodies[r.body]!.state, parent: r.parent, call: r.call, path: r.path,
           children: r.children, slots: r.slots, executed: r.executed,
-        }))),
-        records: Object.freeze(prepared.map((p) => p.declared)),
-        decisions: Object.freeze(decisions),
+        })),
+        records: prepared.map((p) => p.declared),
+        decisions: decisions,
         columns: meta,
-        restrictions: Object.freeze(restricted),
-        targets: Object.freeze(targets),
-      }),
+        restrictions: restricted,
+        targets: targets,
+      },
       observed: observedOf(sealed[0]!),
-    })),
+    }),
   };
 
   /** The designated outputs of the root in declaration order and their local values. */
@@ -917,7 +938,7 @@ function execute(
     });
     // Requesting Basis or Replay exposes only the Candidates projection here; the requested level stays in the decision and root.
     const exposed: ObservationLevel = level === "answer" ? "answer" : "candidates";
-    return Object.freeze({ level: exposed, answer: top.requested, candidates: Object.freeze(candidates), values: Object.freeze(values) });
+    return { level: exposed, answer: top.requested, candidates: candidates, values: values };
   }
 }
 

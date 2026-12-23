@@ -12,7 +12,9 @@ import {
 } from "../value/expression.ts";
 import { checkProgramOperation, operationParameters } from "../value/operation.ts";
 import {
-  type Declarations, makeProgramContext, makeValueDeclarations, ProgramType, withRelations,
+  type Declarations, makeProgramContext, makeValueDeclarations, type ProgramType,
+  programTypeEmptySet, programTypeFrom, programTypeMatches, programTypeOfOperation,
+  programTypeOfValue, programTypeOfValues, withRelations,
 } from "../value/plan.ts";
 import { checkProgramValues, valuesParameters } from "../value/relation.ts";
 import { checkProgramRule, ruleParameters } from "../value/rule.ts";
@@ -102,9 +104,9 @@ export const DOMAIN = "rhizomatic.program";
 export const GENERATION = 2;
 export const PROFILE = "preview.1";
 export const ROOT: Site = Object.freeze([]);
-export const at = (section: Section, ordinal: number): Site => Object.freeze([Object.freeze([section, ordinal] as const)]);
+export const at = (section: Section, ordinal: number): Site => [[section, ordinal] as const];
 export const prefixed = (section: Section, ordinal: number, site: Site): Site =>
-  Object.freeze([Object.freeze([section, ordinal] as const), ...site]);
+  [[section, ordinal] as const, ...site];
 
 const DEFERRED = new Set<string>();
 
@@ -222,8 +224,8 @@ export function checkTree(
       if (!isRelation(type)) return null;
       empty = emptyOf(type);
     }
-    const checkedType = empty === null ? ProgramType.fromType(type, budget) : ProgramType.ofValue(empty);
-    return Object.freeze({ name, kind, type, empty, checked: checkedType });
+    const checkedType = empty === null ? programTypeFrom(type, budget) : programTypeOfValue(empty);
+    return { name, kind, type, empty, checked: checkedType };
   };
 
   // One local namespace: parameters, slots, imports and instructions.
@@ -261,7 +263,7 @@ export function checkTree(
     declare(name, site);
     if (mode !== "indexed" && mode !== "batch") throw new Fault(site);
     slotIndex.set(name, j);
-    slotDecls.push(Object.freeze({ name, mode }));
+    slotDecls.push({ name, mode });
   }
 
   /** An expected interface (11 §1): exact entry forms, kinds, modes and types, distinct names, at least one port. */
@@ -288,7 +290,7 @@ export function checkTree(
       const [name, mode] = e as [unknown, unknown];
       if (!isName(name) || (mode !== "indexed" && mode !== "batch")) throw new Fault(site);
       distinct(name);
-      childSlots.push(Object.freeze({ name, mode }));
+      childSlots.push({ name, mode });
     }
     if (os.length === 0) throw new Fault(site);
     const labels = new Map<string, true>();
@@ -301,14 +303,14 @@ export function checkTree(
       labels.set(name, true);
       const type = typeOf(typeItem);
       if (type === null || !isRelation(type)) throw new Fault(site);
-      ports.push(Object.freeze({ name, type, checked: ProgramType.ofValue(emptyOf(type)) }));
+      ports.push({ name, type, checked: programTypeOfValue(emptyOf(type)) });
     }
-    return Object.freeze({
-      parameters: Object.freeze(formals),
-      slots: Object.freeze(childSlots),
-      ports: Object.freeze(ports),
-      spans: Object.freeze([spans.get(ps)!, spans.get(ss)!, spans.get(os)!]),
-    });
+    return {
+      parameters: formals,
+      slots: childSlots,
+      ports: ports,
+      spans: [spans.get(ps)!, spans.get(ss)!, spans.get(os)!],
+    };
   };
 
   const importDecls: ImportDecl[] = [];
@@ -323,7 +325,7 @@ export function checkTree(
     declare(name, site);
     if (!isPin(pin)) throw new Fault(site);
     const expected = checkInterface(iface, site);
-    const decl: ImportDecl = Object.freeze({ name, pin: pin.slice(), iface: expected });
+    const decl: ImportDecl = { name, pin: pin.slice(), iface: expected };
     // Resolve and compare the exact interface, slot modes included, then descend.
     const target = hook === null ? -1 : hook.resolve(k, decl);
     if (hook !== null) hook.descend(k, target);
@@ -353,7 +355,7 @@ export function checkTree(
     if (x.length === 1) {
       const p = isName(x[0]) ? parameterIndex.get(x[0]) : undefined;
       if (p === undefined || parameters[p]!.kind !== "relation") throw new Fault(site);
-      return Object.freeze({ kind: "parameter", parameter: p });
+      return { kind: "parameter", parameter: p };
     }
     if (x.length !== 2) throw new Fault(site);
     const k = isName(x[0]) ? earlier.get(x[0]) : undefined;
@@ -363,13 +365,13 @@ export function checkTree(
     const labels = producer.call !== null ? producer.call.labels : producer.correct !== null ? producer.correct.labels : null;
     if (labels === null) {
       if (label !== "rows") throw new Fault(site);
-      return Object.freeze({ kind: "instruction", instruction: k, label: "rows", port: 0 });
+      return { kind: "instruction", instruction: k, label: "rows", port: 0 };
     }
     // A call's results are exactly its selected labels, a correction's its three ports: check the
     // link by producer and label. A correction has no rows port.
     const port = typeof label === "string" ? labels.indexOf(label) : -1;
     if (port < 0) throw new Fault(site);
-    return Object.freeze({ kind: "instruction", instruction: k, label: labels[port]!, port });
+    return { kind: "instruction", instruction: k, label: labels[port]!, port };
   };
   const linkType = (link: Link): ProgramType => {
     if (link.kind === "parameter") return parameters[link.parameter]!.checked;
@@ -419,7 +421,7 @@ export function checkTree(
 
   function base(name: string, operation: Operation): Omit<Instruction, "operands" | "parameters" | "result" | "expressions"> {
     return {
-      name, operation, index: null, mode: null, slot: null, checkedOperation: null, bindingNames: Object.freeze([]), checkedValues: null,
+      name, operation, index: null, mode: null, slot: null, checkedOperation: null, bindingNames: [], checkedValues: null,
       checkedSummary: null, reducers: null, reducerTags: null, call: null, correct: null, discover: null,
     };
   }
@@ -429,16 +431,16 @@ export function checkTree(
     const S = typeof op[1] === "string" ? slotIndex.get(op[1]) : undefined;
     if (S === undefined) throw new Fault(site);
     const K = operand(op[2], site);
-    if (!linkType(K).matches(emptyOf(SEEDS_T))) throw new Fault(site);
+    if (!programTypeMatches(linkType(K), emptyOf(SEEDS_T))) throw new Fault(site);
     const roles = operand(op[3], site);
-    if (!linkType(roles).matches(emptyOf(ROLES_T))) throw new Fault(site);
+    if (!programTypeMatches(linkType(roles), emptyOf(ROLES_T))) throw new Fault(site);
     const mode = op[4];
     if (mode !== "whole" && mode !== "whole-and-parts") throw new Fault(site);
-    return Object.freeze({
-      ...base(name, "discover"), operands: Object.freeze([K, roles]), parameters: Object.freeze([]),
-      result: ProgramType.ofValue(emptyOf(POINTERS_T)), expressions: Object.freeze([]),
-      discover: Object.freeze({ S, mode: mode as DiscoverMode }),
-    }) satisfies Instruction;
+    return {
+      ...base(name, "discover"), operands: [K, roles], parameters: [],
+      result: programTypeOfValue(emptyOf(POINTERS_T)), expressions: [],
+      discover: { S, mode: mode as DiscoverMode },
+    } satisfies Instruction;
   }
 
   function checkCorrect(op: unknown[], name: string, site: Site): Instruction {
@@ -449,10 +451,10 @@ export function checkTree(
       return ordinal;
     };
     const D = operand(op[1], site);
-    if (!linkType(D).matches(emptyOf(SEEDS_T))) throw new Fault(site);
+    if (!programTypeMatches(linkType(D), emptyOf(SEEDS_T))) throw new Fault(site);
     const S = slotOf(op[2]);
     const roles = operand(op[3], site);
-    if (!linkType(roles).matches(emptyOf(ROLES_T))) throw new Fault(site);
+    if (!programTypeMatches(linkType(roles), emptyOf(ROLES_T))) throw new Fault(site);
     const H = slotOf(op[4]);
     const P = slotOf(op[5]);
     const links: Link[] = [D, roles];
@@ -471,13 +473,13 @@ export function checkTree(
     if (!result.ok) throw new Fault(site);
     const used = ruleParameters(result.plan);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
-    const results = CORRECT_TYPES.map((t) => ProgramType.ofValue(emptyOf(t)));
+    const results = CORRECT_TYPES.map((t) => programTypeOfValue(emptyOf(t)));
     const span = spans.get(op[6] as object)!;
-    return Object.freeze({
-      ...base(name, "correct"), operands: Object.freeze(links), parameters: Object.freeze(positions), result: results[0]!,
-      expressions: Object.freeze([Object.freeze({ path: Object.freeze([6]), start: span[0], end: span[1] })]),
-      correct: Object.freeze({ rule: result.plan, S, H, P, labels: CORRECT_LABELS, results: Object.freeze(results) }),
-    }) satisfies Instruction;
+    return {
+      ...base(name, "correct"), operands: links, parameters: positions, result: results[0]!,
+      expressions: [{ path: [6], start: span[0], end: span[1] }],
+      correct: { rule: result.plan, S, H, P, labels: CORRECT_LABELS, results: results },
+    } satisfies Instruction;
   }
 
   function checkRead(op: unknown[], tag: "read" | "probe", name: string, site: Site): Instruction {
@@ -491,15 +493,15 @@ export function checkTree(
     const link = operand(keys, site);
     // The exact key schema against the operand's checked type: a parameter's or an earlier
     // result's, shared and never expanded. Only the bounded index schemas are compared.
-    const keyType = link.kind === "parameter" ? parameters[link.parameter]!.empty! : linkType(link).emptySet();
+    const keyType = link.kind === "parameter" ? parameters[link.parameter]!.empty! : programTypeEmptySet(linkType(link));
     if (keyType === null) throw new Error("a relation operand has a Set type");
     const result = keySetResponseType(index, keyType);
     if (result === null) throw new Fault(site);
     const rows = tag === "read" ? result : reportsType(result);
-    return Object.freeze({
-      ...base(name, tag), index, slot: ordinal, operands: Object.freeze([link]), parameters: Object.freeze([]),
-      result: ProgramType.ofValue(emptyOf(rows)), expressions: Object.freeze([]),
-    }) satisfies Instruction;
+    return {
+      ...base(name, tag), index, slot: ordinal, operands: [link], parameters: [],
+      result: programTypeOfValue(emptyOf(rows)), expressions: [],
+    } satisfies Instruction;
   }
 
   function checkValuesItem(op: unknown[], name: string, site: Site): Instruction {
@@ -509,15 +511,15 @@ export function checkTree(
     const used = valuesParameters(result.values);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const rows = op[2] as unknown[];
-    return Object.freeze({
-      ...base(name, "values"), operands: Object.freeze([]), parameters: Object.freeze(positions),
-      result: ProgramType.ofValues(result.values),
-      expressions: Object.freeze(rows.map((row, i) => {
+    return {
+      ...base(name, "values"), operands: [], parameters: positions,
+      result: programTypeOfValues(result.values),
+      expressions: rows.map((row, i) => {
         const span = spans.get(row as object)!;
-        return Object.freeze({ path: Object.freeze([2, i]), start: span[0], end: span[1] });
-      })),
+        return { path: [2, i], start: span[0], end: span[1] };
+      }),
       checkedValues: result.values,
-    }) satisfies Instruction;
+    } satisfies Instruction;
   }
 
   function checkPure(
@@ -542,15 +544,15 @@ export function checkTree(
     const used = operationParameters(result.operation);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const paths = bare ? [] : paired ? [3, 4] : [2];
-    return Object.freeze({
-      ...base(name, tag), mode, operands: Object.freeze(links), parameters: Object.freeze(positions),
-      result: ProgramType.ofOperation(result.operation, budget),
-      expressions: Object.freeze(paths.map((p) => {
+    return {
+      ...base(name, tag), mode, operands: links, parameters: positions,
+      result: programTypeOfOperation(result.operation, budget),
+      expressions: paths.map((p) => {
         const span = spans.get(op[p] as object)!;
-        return Object.freeze({ path: Object.freeze([p]), start: span[0], end: span[1] });
-      })),
-      checkedOperation: result.operation, bindingNames: Object.freeze(names),
-    }) satisfies Instruction;
+        return { path: [p], start: span[0], end: span[1] };
+      }),
+      checkedOperation: result.operation, bindingNames: names,
+    } satisfies Instruction;
   }
 
   /** Assigns operands private local names disjoint from value parameters without copying value declarations. */
@@ -577,30 +579,30 @@ export function checkTree(
     // checked, so each is an array, as is each order and each of its pairs.
     const span = spans.get(op[3] as object)!;
     const tags = result.summary.reducerTags();
-    const expressions: ExpressionSpan[] = [Object.freeze({ path: Object.freeze([3]), start: span[0], end: span[1] })];
+    const expressions: ExpressionSpan[] = [{ path: [3], start: span[0], end: span[1] }];
     const entries = op[4] as unknown[][];
     for (let i = 0; i < tags.length; i += 1) {
       const tag = tags[i];
       const reducer = entries[i]![1] as unknown[];
       if (tag === "collect" || tag === "list" || tag === "sum" || tag === "mean") {
         const v = spans.get(reducer[1] as object)!;
-        expressions.push(Object.freeze({ path: Object.freeze([4, i, 1, 1]), start: v[0], end: v[1] }));
+        expressions.push({ path: [4, i, 1, 1], start: v[0], end: v[1] });
       }
       if (tag !== "list" && tag !== "first") continue;
       const k = tag === "list" ? 2 : 1;
       const order = reducer[k] as unknown[][];
       for (let j = 0; j < order.length; j += 1) {
         const e = spans.get(order[j]![0] as object)!;
-        expressions.push(Object.freeze({ path: Object.freeze([4, i, 1, k, j, 0]), start: e[0], end: e[1] }));
+        expressions.push({ path: [4, i, 1, k, j, 0], start: e[0], end: e[1] });
       }
     }
-    return Object.freeze({
-      ...base(name, "summarize"), operands: Object.freeze(links), parameters: Object.freeze(positions),
+    return {
+      ...base(name, "summarize"), operands: links, parameters: positions,
       result: summaryProgramType(result.summary, budget),
-      expressions: Object.freeze(expressions),
-      bindingNames: Object.freeze(names),
-      checkedSummary: result.summary, reducers: Object.freeze(result.summary.reducers()), reducerTags: Object.freeze(tags),
-    }) satisfies Instruction;
+      expressions: expressions,
+      bindingNames: names,
+      checkedSummary: result.summary, reducers: result.summary.reducers(), reducerTags: tags,
+    } satisfies Instruction;
   }
 
   /** 09 §3 and 11 §3: exactly one argument per formal, every slot mapped, a nonempty ordered selection. */
@@ -623,9 +625,9 @@ export function checkTree(
       const x: unknown = entry[2];
       if (formal.kind === "relation") {
         const link = operand(x, site);
-        if (!linkType(link).matches(formal.empty!)) throw new Fault(site);
+        if (!programTypeMatches(linkType(link), formal.empty!)) throw new Fault(site);
         operands.push(link);
-        callArgs.push(Object.freeze({ name: formal.name, kind: formal.kind, link, expression: null, span: null, parameters: Object.freeze([]) }));
+        callArgs.push({ name: formal.name, kind: formal.kind, link, expression: null, span: null, parameters: [] });
         continue;
       }
       // A value argument: an expression with no current row in the caller, under its own allowances.
@@ -635,11 +637,11 @@ export function checkTree(
       const positions = names.map((p) => parameterIndex.get(p)!).sort((a, b) => a - b);
       for (const p of positions) used.add(p);
       const s = spans.get(x as object)!;
-      const span = Object.freeze({ path: Object.freeze([2, j, 2]), start: s[0], end: s[1] });
+      const span = { path: [2, j, 2], start: s[0], end: s[1] };
       expressions.push(span);
-      callArgs.push(Object.freeze({
-        name: formal.name, kind: formal.kind, link: null, expression: result.expression, span, parameters: Object.freeze(positions),
-      }));
+      callArgs.push({
+        name: formal.name, kind: formal.kind, link: null, expression: result.expression, span, parameters: positions,
+      });
     }
     // Exactly one mapping per child slot, by name in child declaration order. Each right side
     // names a declared caller slot, which can supply several child slots.
@@ -654,7 +656,7 @@ export function checkTree(
       const caller = typeof entry[1] === "string" ? slotIndex.get(entry[1]) : undefined;
       if (caller === undefined) throw new Fault(site);
       if (childSlot.mode === "batch" && slotDecls[caller]!.mode !== "batch") throw new Fault(site);
-      mapped.push(Object.freeze({ child: childSlot.name, caller }));
+      mapped.push({ child: childSlot.name, caller });
     }
     if (!Array.isArray(selected) || selected.length === 0) throw new Fault(site);
     const positions: number[] = [];
@@ -674,18 +676,18 @@ export function checkTree(
       last = p;
     }
     const results = positions.map((p) => iface.ports[p]!.checked);
-    return Object.freeze({
-      ...base(name, "call"), operands: Object.freeze(operands), parameters: Object.freeze([...used].sort((a, b) => a - b)),
-      result: results[0]!, expressions: Object.freeze(expressions),
-      call: Object.freeze({
+    return {
+      ...base(name, "call"), operands: operands, parameters: [...used].sort((a, b) => a - b),
+      result: results[0]!, expressions: expressions,
+      call: {
         import: i,
-        arguments: Object.freeze(callArgs),
-        sources: Object.freeze(mapped),
-        selected: Object.freeze(positions),
-        labels: Object.freeze(positions.map((p) => iface.ports[p]!.name)),
-        results: Object.freeze(results),
-      }),
-    }) satisfies Instruction;
+        arguments: callArgs,
+        sources: mapped,
+        selected: positions,
+        labels: positions.map((p) => iface.ports[p]!.name),
+        results: results,
+      },
+    } satisfies Instruction;
   }
 
   const out: Output[] = [];
@@ -701,27 +703,27 @@ export function checkTree(
     if (type === null || !isRelation(type)) throw new Fault(site);
     const link = operand(x, site);
     const checked = linkType(link);
-    if (!checked.matches(emptyOf(type))) throw new Fault(site);
+    if (!programTypeMatches(checked, emptyOf(type))) throw new Fault(site);
     outputIndex.set(label, o);
-    out.push(Object.freeze({ name: label, type, checked, operand: link }));
+    out.push({ name: label, type, checked, operand: link });
   }
 
   return {
-    state: Object.freeze({
+    state: {
       bytes: owned,
       pin: knownPin ?? sha256(owned),
-      parameters: Object.freeze(parameters),
-      slots: Object.freeze(slotDecls),
-      imports: Object.freeze(importDecls),
-      instructions: Object.freeze(checked),
-      outputs: Object.freeze(out),
+      parameters: parameters,
+      slots: slotDecls,
+      imports: importDecls,
+      instructions: checked,
+      outputs: out,
       parameterIndex,
       slotIndex,
       outputIndex,
-      valueParameters: Object.freeze(valueParameters),
+      valueParameters: valueParameters,
       valueDecls,
       valueOrder,
-    }),
+    },
     targets,
   };
 }

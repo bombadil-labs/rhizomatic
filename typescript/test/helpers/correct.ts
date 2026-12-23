@@ -1,4 +1,4 @@
-// Test inspection helpers over live Correction handles via openCorrection.
+// Test inspection helpers over plain Correction records.
 
 import type { Value } from "../../src/value.ts";
 import type { Demands } from "../../src/internal/demands.ts";
@@ -6,11 +6,15 @@ import type { Standing } from "../../src/internal/standing-handle.ts";
 import type { BoundRule } from "../../src/internal/value/rule.ts";
 import type { RuleJudgment } from "../../src/internal/value/judgment.ts";
 import type { SourcePointers } from "../../src/internal/value/source.ts";
-import { type Correction, openCorrection } from "../../src/internal/correct.ts";
-type Ends = NonNullable<ReturnType<typeof openCorrection>["ends"]>;
+import type { Correction } from "../../src/internal/correct.ts";
+type Ends = NonNullable<Correction["ends"]>;
 type Sources = Ends["sources"];
 import type { Fallback } from "../../src/internal/decisions.ts";
 import { namedPosition } from "../../src/internal/host.ts";
+
+export function correctionStanding(run: Correction): Standing {
+  return run.standing;
+}
 
 export interface Contribution {
   readonly demand: number;
@@ -67,8 +71,7 @@ export interface CorrectionDemandFields {
 
 const position = (x: unknown, length: number, what: string): number => namedPosition(x, length, what) + 0;
 
-export function inspectCorrection(run: Correction): CorrectionFields {
-  const s = openCorrection(run);
+export function inspectCorrection(s: Correction): CorrectionFields {
   return {
     candidates: s.candidates,
     roles: s.roles,
@@ -86,13 +89,11 @@ export function inspectCorrection(run: Correction): CorrectionFields {
   };
 }
 
-export function correctionVisit(run: Correction, visit: number): Uint8Array {
-  const s = openCorrection(run);
+export function correctionVisit(s: Correction, visit: number): Uint8Array {
   return new Uint8Array(s.visits[position(visit, s.visits.length, "a visit")]!);
 }
 
-export function correctionDemand(run: Correction, visit: number, role: number, component: number): { readonly demand: number; readonly rows: number } {
-  const s = openCorrection(run);
+export function correctionDemand(s: Correction, visit: number, role: number, component: number): { readonly demand: number; readonly rows: number } {
   const i = position(visit, s.visits.length, "a visit");
   const j = position(role, s.roleCount, "a role position");
   const k = position(component, s.components, "a component position");
@@ -100,8 +101,7 @@ export function correctionDemand(run: Correction, visit: number, role: number, c
   return Object.freeze({ demand: d, rows: s.sizes[d]! });
 }
 
-export function correctionDemandOf(run: Correction, demand: number): CorrectionDemandFields {
-  const s = openCorrection(run);
+export function correctionDemandOf(s: Correction, demand: number): CorrectionDemandFields {
   const d = position(demand, s.sizes.length, "a demand");
   const c = s.components;
   return Object.freeze({
@@ -109,12 +109,11 @@ export function correctionDemandOf(run: Correction, demand: number): CorrectionD
   });
 }
 
-export function correctionMisses(run: Correction): number[] {
-  return Array.from(openCorrection(run).misses);
+export function correctionMisses(s: Correction): number[] {
+  return Array.from(s.misses);
 }
 
-export function correctionOccurrences(run: Correction, decision: number): CorrectionOccurrence[] {
-  const s = openCorrection(run);
+export function correctionOccurrences(s: Correction, decision: number): CorrectionOccurrence[] {
   const e = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;
   const out: CorrectionOccurrence[] = [];
   for (let o = s.occStart[e]!; o < s.occStart[e + 1]!; o += 1) {
@@ -125,8 +124,7 @@ export function correctionOccurrences(run: Correction, decision: number): Correc
   return out;
 }
 
-export function correctionRow(run: Correction, demand: number, row: number): CorrectionRowLink {
-  const s = openCorrection(run);
+export function correctionRow(s: Correction, demand: number, row: number): CorrectionRowLink {
   const d = position(demand, s.sizes.length, "a demand");
   const x = position(row, s.sizes[d]!, "a local row");
   const o = s.rowOcc[s.rowStart[d]! + x]!;
@@ -134,8 +132,7 @@ export function correctionRow(run: Correction, demand: number, row: number): Cor
   return Object.freeze({ decision: s.pairRow[e]!, occurrence: o - s.occStart[e]!, position: s.occPos[o]! });
 }
 
-export function correctionJudgment(run: Correction, decision: number): RuleJudgment | null {
-  const s = openCorrection(run);
+export function correctionJudgment(s: Correction, decision: number): RuleJudgment | null {
   const e = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;
   return s.judgments === null ? null : s.judgments[e]!;
 }
@@ -181,13 +178,12 @@ export interface CorrectionReadUse {
 }
 
 function ends(run: Correction): Ends {
-  const e = openCorrection(run).ends;
+  const e = run.ends;
   if (e === null) throw new TypeError("expected a Correction from correctEndpoints");
   return e;
 }
 
-export function correctionEndpoints(run: Correction): CorrectionEndpointFields | null {
-  const s = openCorrection(run);
+export function correctionEndpoints(s: Correction): CorrectionEndpointFields | null {
   const e = s.ends;
   if (e === null) return null;
   return {
@@ -225,8 +221,7 @@ export function correctionReadContributors(run: Correction, read: number, row: n
   return contributionsOf(u.starts, u.demands, u.rows, r, e.first[i]!);
 }
 
-export function correctionFields(run: Correction, decision: number): CorrectionFieldUse[] {
-  const s = openCorrection(run);
+export function correctionFields(s: Correction, decision: number): CorrectionFieldUse[] {
   const p = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;
   if (s.ends === null) return [];
   const out: CorrectionFieldUse[] = [];
@@ -279,7 +274,7 @@ function sources(run: Correction): Sources {
 }
 
 export function correctionSources(run: Correction): CorrectionSourceFields | null {
-  const e = openCorrection(run).ends;
+  const e = run.ends;
   if (e === null) return null;
   return { demands: e.sources.demands, reads: e.sources.refs.length, uses: e.sources.useDecision.length };
 }
@@ -327,8 +322,7 @@ export function correctionSourceUses(run: Correction, read: number): number[] {
   return Array.from(x.useDecision.subarray(x.useStart[i]!, x.useStart[i + 1]!));
 }
 
-export function correctionSource(run: Correction, decision: number): number | null {
-  const s = openCorrection(run);
+export function correctionSource(s: Correction, decision: number): number | null {
   const p = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;
   return s.ends?.sources.pairRead[p] ?? null;
 }

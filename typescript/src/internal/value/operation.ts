@@ -7,7 +7,7 @@ import { compareText, typeEqual } from "./order.ts";
 import { Build, Invalid, typeFits } from "./construct.ts";
 import { BOOL, NUMBER, optionOf } from "./types.ts";
 import {
-  type CheckedOperation, type Declarations, declType, makeOperation, type MatchMode, openContext,
+  type CheckedOperation, type Declarations, declType, makeOperation, type MatchMode,
   openOperation, operationNodes, type ProgramContext,
   type ProgramDeclaration, type ProgramState, type Right,
 } from "./plan.ts";
@@ -39,7 +39,7 @@ export function checkProgramOperation(
   context: ProgramContext,
   budget: Budget = new Budget(),
 ): CheckOperationResult {
-  return checkOperationIn(item, parameters, openContext(context), budget);
+  return checkOperationIn(item, parameters, context, budget);
 }
 
 /** The distinct value parameter names a checked operation reads, in Text order. */
@@ -94,18 +94,18 @@ function checkOperationIn(
       c.row = (rightInput as { of: Ty }).of;
       const rightRoot = compile(c, item[4], 1);
       if (!typeEqual(root.ty, rightRoot.ty, c.b.budget)) throw new Invalid();
-      right = Object.freeze({ mode, at: rightAt, input: rightInput, root: rightRoot });
+      right = { mode, at: rightAt, input: rightInput, root: rightRoot };
       // "left" precedes "right" in name order. Both row types are the declared ones, shared.
       // attach wraps the right row type in Option.
       const rightRow = (rightInput as { of: Ty }).of;
-      result = tag === "match" ? input : Object.freeze({
+      result = tag === "match" ? input : {
         k: SET,
-        of: Object.freeze({
+        of: {
           k: RECORD,
-          names: Object.freeze(["left", "right"]),
-          types: Object.freeze([(input as { of: Ty }).of, tag === "attach" ? optionOf(rightRow) : rightRow]),
-        }),
-      });
+          names: ["left", "right"],
+          types: [(input as { of: Ty }).of, tag === "attach" ? optionOf(rightRow) : rightRow],
+        },
+      };
     } else if (tag === "where") {
       if (root.ty.k !== BOOL.k) throw new Invalid();
       result = input;
@@ -113,10 +113,10 @@ function checkOperationIn(
       result = expandedType((input as { of: Ty }).of, root.ty);
     } else {
       if (!isRowType(root.ty)) throw new Invalid();
-      result = Object.freeze({ k: SET, of: root.ty });
+      result = { k: SET, of: root.ty };
     }
     typeFits(result, b.budget);
-    return { ok: true, operation: makeOperation(Object.freeze({ kind: tag, at, input, root, decls, result, right, second: undefined })) };
+    return { ok: true, operation: makeOperation({ kind: tag, at, input, root, decls, result, right, second: undefined }) };
   }, budget);
 }
 
@@ -126,10 +126,10 @@ function checkUnion(b: Build, decls: Declarations, item: readonly unknown[]): Ch
   const input = declType(decls, at);
   const other = declType(decls, secondAt);
   if (!typeEqual((input as { of: Ty }).of, (other as { of: Ty }).of, b.budget, true)) throw new Invalid();
-  return makeOperation(Object.freeze({
+  return makeOperation({
     kind: "union", at, input, root: null, decls, result: input, right: undefined,
-    second: Object.freeze({ at: secondAt, input: other }),
-  }));
+    second: { at: secondAt, input: other },
+  });
 }
 
 function checkWalk(b: Build, decls: Declarations, item: readonly unknown[]): CheckedOperation {
@@ -150,10 +150,10 @@ function checkWalk(b: Build, decls: Declarations, item: readonly unknown[]): Che
   const ends = named(edgeRow, WALK_EDGE_NAMES);
   if (!typeEqual(vertex, ends[0]!, b.budget, true)) throw new Invalid();
   if (!typeEqual(vertex, ends[1]!, b.budget, true)) throw new Invalid();
-  return makeOperation(Object.freeze({
+  return makeOperation({
     kind: "walk", at, input, root: null, decls, result: input, right: undefined,
-    second: Object.freeze({ at: edgesAt, input: edges }),
-  }));
+    second: { at: edgesAt, input: edges },
+  });
 }
 const WALK_SEED_NAMES: readonly string[] = Object.freeze(["vertex"]);
 const WALK_EDGE_NAMES: readonly string[] = Object.freeze(["from", "to"]);
@@ -164,5 +164,5 @@ function expandedType(row: Ty, selection: Ty): Ty {
   const of = (selection as { of: Ty }).of;
   const names = k === LIST ? ["left", "position", "value"] : ["left", "value"];
   const types = k === LIST ? [row, NUMBER, of] : [row, of];
-  return Object.freeze({ k: SET, of: Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) }) });
+  return { k: SET, of: { k: RECORD, names: names, types: types } };
 }

@@ -1,6 +1,5 @@
-// Sealed Correction state: spec/alg2/08-discovery.md §§3–7.
+// Correction state: spec/alg2/08-discovery.md §§3–7.
 
-import { demandAt, demandCount } from "./demands-api.ts";
 import { type DecidedPair, inspectStanding, type Standing, standingDecision } from "./standing-handle.ts";
 import { standingIn } from "./standing-handle.ts";
 import { setSize, type Value } from "../value.ts";
@@ -16,8 +15,8 @@ import { latin1 } from "./octets.ts";
 import type { EndpointProjection } from "./value/endpoint.ts";
 import type { BuiltUnion } from "./value/strict-union.ts";
 
-/** What a passed correction holds. */
-interface CorrectionState {
+/** One passed correction with its inputs, visits, demands, decisions, occurrences and links. */
+export interface Correction {
   readonly candidates: Value;
   readonly roles: Value;
   readonly fallback: Fallback;
@@ -92,40 +91,19 @@ type CorrectionResult =
   | { readonly ok: true; readonly run: Correction }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" | "cycle" };
 
-const sealed = Symbol("correction");
-let construct: (state: CorrectionState) => Correction;
-export let openCorrection: (run: unknown) => CorrectionState;
-
-/** One passed correction with its inputs, visits, demands, decisions, occurrences and links. */
-export class Correction {
-  readonly #state: CorrectionState;
-  private constructor(token: typeof sealed, state: CorrectionState) {
-    if (token !== sealed) throw new TypeError("only correct produces a Correction");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    construct = (state) => new Correction(sealed, state);
-    openCorrection = (run) => {
-      if (typeof run !== "object" || run === null || !(#state in run)) throw new TypeError("expected a Correction from correct");
-      return (run as Correction).#state;
-    };
-  }
-}
-
 export function finishCorrection(compared: CorrectionComparison, budget: Budget = new Budget()): CorrectionResult {
   if (!compared.ok) return compared;
   const k = compared.correction;
   const r = setSize(k.roles);
   const c = k.names.length;
-  const count = demandCount(k.demands);
+  const count = k.demands.entries.length;
 
   // Response sizes, misses and the row bounds of each demand.
   const sizes = new Uint32Array(count);
   const rowStart = new Uint32Array(count + 1);
   let missCount = 0;
   for (let p = 0; p < count; p += 1) {
-    const entry = demandAt(k.demands, p);
+    const entry = k.demands.entries[p]!;
     if (entry.mode !== "strict") throw new Error("checked strict demands");
     sizes[p] = setSize(responseValue(entry.response).value);
     rowStart[p + 1] = rowStart[p]! + sizes[p]!;
@@ -208,12 +186,12 @@ export function finishCorrection(compared: CorrectionComparison, budget: Budget 
 
   return {
     ok: true,
-    run: construct(Object.freeze({
+    run: {
       candidates: k.seeds, roles: k.roles, fallback: k.fallback, rule: k.rule, judgments: k.judgments,
       names: k.names, visits: k.visits, roleCount: r, components: c,
       demands: k.demands, standing: run, sizes, misses, rowStart, rowOcc, pairRow, rowPair, occStart, occPos, occPair, linkStart,
       linkDemand, linkRow, ends,
-    })),
+    },
   };
 }
 
@@ -221,7 +199,7 @@ function readLinks(
   e: SealedEndpoints | SealedSources, reads: Int32Array, stride: 1 | 4, pairRow: Uint32Array,
 ) {
   const R = e.reads.length;
-  const D = demandCount(e.demands);
+  const D = e.demands.entries.length;
   const first = new Uint32Array(R + 1);
   const demandRead = new Uint32Array(D);
   for (let i = 0; i < R; i += 1) {
@@ -270,8 +248,8 @@ function readLinks(
     if (useField !== null) useField[at] = x % stride;
   }
   const links: ReadLinks = {
-    demands: e.demands, refs: Object.freeze(e.reads.map((x) => x.ref)), first,
-    unions: Object.freeze(e.reads.map((x) => x.union!)), demandRead, sizes, rowStart, rowUnion, misses, useStart, useDecision,
+    demands: e.demands, refs: e.reads.map((x) => x.ref), first,
+    unions: e.reads.map((x) => x.union!), demandRead, sizes, rowStart, rowUnion, misses, useStart, useDecision,
   };
   return { links, useField };
 }
@@ -286,15 +264,15 @@ const noSourceLinks = Object.freeze({
 
 function sourceState(e: SealedSources, pairRow: Uint32Array): Sources {
   if (e.reads.length === 0) {
-    if (e.uses.length || demandCount(e.demands)) throw new Error("source uses and demands need a read");
-    return Object.freeze({ ...noSourceLinks, demands: e.demands, pairRead: e.uses });
+    if (e.uses.length || e.demands.entries.length) throw new Error("source uses and demands need a read");
+    return { ...noSourceLinks, demands: e.demands, pairRead: e.uses };
   }
   const { links } = readLinks(e, e.uses, 1, pairRow);
   const prepared = e.reads.map((x) => {
     if (x.prepared === null) throw new Error("a passed run holds prepared source inputs");
     return x.prepared;
   });
-  return Object.freeze({ ...links, prepared: Object.freeze(prepared), pairRead: e.uses });
+  return { ...links, prepared: prepared, pairRead: e.uses };
 }
 
 function endpointState(k: SealedCorrection, pairRow: Uint32Array): Ends {
@@ -307,8 +285,8 @@ function endpointState(k: SealedCorrection, pairRow: Uint32Array): Ends {
   if (useField === null) throw new Error("each endpoint use has a field");
   const sources = sourceState(e.sources, pairRow);
   const { S, H, P } = e.slots;
-  return Object.freeze({
-    ...links, columns: e.columns, S, H, P, index: Object.freeze(e.reads.map((x) => x.index)),
-    projections: Object.freeze(projections), fieldRead: e.fields, useField, sources,
-  });
+  return {
+    ...links, columns: e.columns, S, H, P, index: e.reads.map((x) => x.index),
+    projections: projections, fieldRead: e.fields, useField, sources,
+  };
 }

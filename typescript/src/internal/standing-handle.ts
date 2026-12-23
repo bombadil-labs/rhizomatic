@@ -9,7 +9,8 @@ export type { DecidedPair };
 
 type Disposition = "ignore" | "dispute" | "suppress";
 
-interface State {
+/** One passed standing step with its inputs, three relations and links. */
+export interface Standing {
   readonly candidates: Value;
   readonly survivors: Value;
   readonly causes: Value;
@@ -75,36 +76,15 @@ type StandingResult =
   | { readonly ok: true; readonly run: Standing }
   | { readonly ok: false; readonly reason: "incomplete" | "cycle" };
 
-const sealed = Symbol("standing run");
-let construct: (state: State) => Standing;
-let open: (run: unknown) => State;
-
-/** One passed standing step with its inputs, three relations and links. */
-export class Standing {
-  readonly #state: State;
-  private constructor(token: typeof sealed, state: State) {
-    if (token !== sealed) throw new TypeError("only standing produces a Standing");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    construct = (state) => new Standing(sealed, state);
-    open = (run) => {
-      if (typeof run !== "object" || run === null || !(#state in run)) throw new TypeError("expected a Standing from standing");
-      return (run as Standing).#state;
-    };
-  }
-}
-
 export function standingIn(candidates: Value, lookup: GroupLookup, budget: Budget): StandingResult {
   if (!isValue(candidates)) throw new TypeError("D must be a checked Value");
   const result = runStanding(candidates, lookup, budget);
   if (!result.ok) return result;
-  return { ok: true, run: construct(link(result.judged)) };
+  return { ok: true, run: link(result.judged) };
 }
 
 /** One indexed pass over the ordered rows. */
-function link(j: Judged): State {
+function link(j: Judged): Standing {
   const v = j.refs.length;
   const p = j.pairTarget.length;
   const e = j.effective.length;
@@ -138,17 +118,16 @@ function link(j: Judged): State {
   const fill = decStarts.slice(0, v);
   for (let k = 0; k < p; k += 1) decList[fill[decTargetRow[k]!]!++] = k;
 
-  return Object.freeze({
+  return {
     candidates: j.candidates, survivors: j.survivors, causes: j.causes, decisions: j.decisions,
-    refs: Object.freeze(j.refs.slice()), standing: j.standing, effStarts: j.effStarts, split: j.split, links,
-    causeOrder: j.causeOrder, decStarts, decList, decTargetRow, decSource: Object.freeze(decSource), decDisposition,
+    refs: j.refs.slice(), standing: j.standing, effStarts: j.effStarts, split: j.split, links,
+    causeOrder: j.causeOrder, decStarts, decList, decTargetRow, decSource, decDisposition,
     decEffective, decSourceRow,
-  });
+  };
 }
 
 /** The inputs and three relations. */
-export function inspectStanding(run: Standing): StandingFields {
-  const s = open(run);
+export function inspectStanding(s: Standing): StandingFields {
   return {
     candidates: s.candidates,
     survivors: s.survivors,
@@ -161,8 +140,7 @@ export function inspectStanding(run: Standing): StandingFields {
 }
 
 /** One causes row by zero-based position. Copying is proportional to its lists. */
-export function standingTarget(run: Standing, row: number): StandingTargetFields {
-  const s = open(run);
+export function standingTarget(s: Standing, row: number): StandingTargetFields {
   const r = namedPosition(row, s.causeOrder.length, "a causes row");
   const x = s.causeOrder[r]!;
   const lo = s.effStarts[x]!;
@@ -178,8 +156,7 @@ export function standingTarget(run: Standing, row: number): StandingTargetFields
 }
 
 /** One decisions row by zero-based position. */
-export function standingDecision(run: Standing, row: number): StandingDecisionFields {
-  const s = open(run);
+export function standingDecision(s: Standing, row: number): StandingDecisionFields {
   const k = namedPosition(row, s.decSource.length, "a decisions row");
   const sr = s.decSourceRow[k]!;
   return {

@@ -116,7 +116,7 @@ interface EntryState {
 }
 
 /** A passed run: steps in the original order, the column names, entries and every use in order. */
-interface SharedState {
+export interface SharedRun {
   readonly names: readonly string[];
   readonly steps: readonly (ReadState | CorrectionState | DiscoveryState | ProbeState)[];
   /** Each entry's strict DemandEntry once it has a strict use, otherwise its probe DemandEntry. */
@@ -129,27 +129,6 @@ interface SharedState {
   /** Entry e's uses are entryUses[entryStart[e]..entryStart[e + 1]], in the order asked. */
   readonly entryStart: Uint32Array;
   readonly entryUses: Uint32Array;
-}
-
-const sealed = Symbol("shared run");
-export let sealSharedRun: (state: SharedState) => SharedRun;
-export let openSharedRun: (run: unknown) => SharedState;
-
-/** A passed run of supplied reads and corrections. */
-export class SharedRun {
-  readonly #state: SharedState;
-  private constructor(token: typeof sealed, state: SharedState) {
-    if (token !== sealed) throw new TypeError("only acquireShared produces a SharedRun");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    sealSharedRun = (state) => new SharedRun(sealed, state);
-    openSharedRun = (run) => {
-      if (typeof run !== "object" || run === null || !(#state in run)) throw new TypeError("expected a SharedRun from acquireShared");
-      return (run as SharedRun).#state;
-    };
-  }
 }
 
 const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"]);
@@ -165,24 +144,24 @@ function stepExecutor(
       const stepped = stepper.step({ mode: "strict", index, keys, binding, k, slot });
       if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
       if (!materialize) return { ok: true, value: null };
-      const names = Object.freeze(slot.map((j) => prepared.names[j]!));
+      const names = slot.map((j) => prepared.names[j]!);
       const sealed = sealer.step({ mode: "strict", index, keys, names, uses: stepped.uses });
       const read = assembleStrictIn(index, keys, names, sealed.demands, budget);
-      const state: ReadState = Object.freeze({
+      const state: ReadState = {
         kind: "read", index, keys, slot, names, demands: sealed.demands, read, entries: Uint32Array.from(sealed.entries),
-      });
+      };
       done.push(state);
       return { ok: true, value: state };
     },
     probe({ index, keys, binding, k, slot }: Omit<ReadPlan, "kind">): ProgramStep<ProbeState> {
       const stepped = stepper.step({ mode: "probe", index, keys, binding, k, slot });
       if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
-      const names = Object.freeze(slot.map((j) => prepared.names[j]!));
+      const names = slot.map((j) => prepared.names[j]!);
       const sealed = sealer.step({ mode: "probe", index, keys, names, uses: stepped.uses });
       const reports = assembleReportsIn(index, keys, names, sealed.demands, budget);
-      const state: ProbeState = Object.freeze({
+      const state: ProbeState = {
         kind: "probe", index, keys, slot, names, demands: sealed.demands, reports, entries: Uint32Array.from(sealed.entries),
-      });
+      };
       done.push(state);
       return { ok: true, value: state };
     },
@@ -216,12 +195,12 @@ function stepExecutor(
         stepper.refuse();
         return { ok: false, reason: finished.reason };
       }
-      const state: CorrectionState = Object.freeze({
+      const state: CorrectionState = {
         kind: "correct", correction: finished.run, S: plan.S, H: plan.H, P: plan.P,
         incoming: Uint32Array.from(run.visits.flatMap((v) => v.positions.map(numberOf))),
         endpoint: Uint32Array.from(run.endpoints.positions.map(numberOf)),
         source: Uint32Array.from(run.endpoints.sources.positions.map(numberOf)),
-      });
+      };
       done.push(state);
       stepper.close();
       return { ok: true, value: state };
@@ -301,7 +280,7 @@ function stepExecutor(
         targetStarts[V] = positions.length;
         incomingDemand = Uint32Array.from(inc);
         ranges = {
-          visitStarts, targetStarts, positions: Object.freeze(positions), exposeStarts: Uint32Array.from(exposeStarts),
+          visitStarts, targetStarts, positions: positions, exposeStarts: Uint32Array.from(exposeStarts),
           exposeDemands: Uint32Array.from(exposeDemands), exposeRows: Uint32Array.from(exposeRows),
         };
       }
@@ -323,17 +302,17 @@ function stepExecutor(
       for (let d = 0, t = 0; d < all.length; d += 1) if (sizes[d] === 0) misses[t++] = d;
       const pairDemands = incomingDemand === null ? built.demands : built.demands.map((u) => incomingDemand![u]!);
       const discovery = Uint32Array.from(all.map((p) => stepper.entryOf(p)));
-      const state: DiscoveryState = Object.freeze({
-        kind: "discover", seeds: plan.seeds, roles: plan.roles, S: plan.S, names: Object.freeze(plan.S.map((j) => prepared.names[j]!)),
-        reached, visits: Object.freeze(run.visits.map((v) => v.ref)), roleCount: plan.r, value: built.value, starts: built.starts,
+      const state: DiscoveryState = {
+        kind: "discover", seeds: plan.seeds, roles: plan.roles, S: plan.S, names: plan.S.map((j) => prepared.names[j]!),
+        reached, visits: run.visits.map((v) => v.ref), roleCount: plan.r, value: built.value, starts: built.starts,
         pairDemands, pairRows: built.rows, sizes, misses, discovery, firstUse, mode: plan.mode, parts,
         byIndex: partitionMisses(parts, plan.S.length, misses),
-      });
+      };
       done.push(state);
       stepper.close();
       return { ok: true, value: state };
     },
-    seal(count: number): SharedState {
+    seal(count: number): SharedRun {
       if (!materialize || done.length !== count) throw new Error("only a complete run seals");
       return sealState(stepper, sealer, prepared.names, done);
     },
@@ -344,7 +323,7 @@ function stepExecutor(
 function sealState(
   stepper: SharedStepper, sealer: ReturnType<typeof sharedSealer>, names: readonly string[],
   done: readonly (ReadState | CorrectionState | DiscoveryState | ProbeState)[],
-): SharedState {
+): SharedRun {
   const log = stepper.log;
   const U = log.entry.length;
   const E = stepper.entries;
@@ -355,14 +334,14 @@ function sealState(
   const fill = entryStart.slice(0, E);
   for (let u = 0; u < U; u += 1) entryUses[fill[log.entry[u]!]!++] = u;
   const entries = stepper.table.map((e): EntryState => {
-    if (e.position !== null) return Object.freeze({ column: e.column, entry: sealer.entry(e.number, e.position) });
-    return Object.freeze({ column: e.column, entry: sealer.probed(e.number) });
+    if (e.position !== null) return { column: e.column, entry: sealer.entry(e.number, e.position) };
+    return { column: e.column, entry: sealer.probed(e.number) };
   });
-  return Object.freeze({
-    names, steps: Object.freeze(done.slice()), entries: Object.freeze(entries),
+  return {
+    names, steps: done.slice(), entries: entries,
     useStep: Uint8Array.from(log.step), useKind: Uint8Array.from(log.kind.map((k) => KINDS.indexOf(k))),
     useDemand: Uint32Array.from(log.demand), useEntry: Uint32Array.from(log.entry), entryStart, entryUses,
-  });
+  };
 }
 
 interface ProgramCorrection {
@@ -427,7 +406,7 @@ export function beginProgramShared(
       return execute.discover({ seeds, roles, r, S, mode });
     },
     /** The passed run: every step in order. */
-    seal(): SharedState {
+    seal(): SharedRun {
       return execute.seal(count);
     },
   };

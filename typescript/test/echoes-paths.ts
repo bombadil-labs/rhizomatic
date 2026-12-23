@@ -4,7 +4,7 @@ import { calculationDiscovery, calculationDiscoveryContributors, calculationDisc
 
 import { type ProgramRun } from "../src/program.ts";
 import { linkPosition, type BasisLinks } from "../src/replay.ts";
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import type { OperationRun, Value } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { basisItem } from "./question-fixture.ts";

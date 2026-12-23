@@ -48,7 +48,7 @@ export function readRoutes(object: object, answers: boolean): Route {
   const pins = fn(column.pins, "pin function");
   const lookup = fn(column.lookup, "lookup") as unknown as Lookup;
   const answer = answers ? fn(column.answer, "answer function") : null;
-  return Object.freeze({ pins, lookup, answer, gate: gates.get(object) ?? null });
+  return { pins, lookup, answer, gate: gates.get(object) ?? null };
 }
 
 /** Equality on a sorted copy. The original order determines the routes. */

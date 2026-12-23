@@ -405,7 +405,7 @@ export function runProgramOperation(
   budget.spendRunNodes(ran.resultNodes, "run");
   return {
     ok: true,
-    run: makeRun(Object.freeze({ ...ran, op, operation, values, relValues, input })),
+    run: makeRun({ ...ran, op, operation, values, relValues, input }),
   };
 }
 
@@ -442,7 +442,7 @@ function keepRows(op: Op, rows: readonly P[], budget: Budget, decide: (i: number
     kept.push(i);
     output.push(rows[i]!);
   }
-  return { output, total, links: { decisions: Object.freeze(decisions), kept: Object.freeze(kept) } };
+  return { output, total, links: { decisions: decisions, kept: kept } };
 }
 
 /** One expression on every row in order, each result retained before the next row runs. */
@@ -483,7 +483,7 @@ export function coalesce(
     output.push(rows[i]!);
     contributors.push([i]);
   }
-  return { output, contributors: Object.freeze(contributors.map((group) => Object.freeze(group))), total };
+  return { output, contributors: contributors.map((group) => group), total };
 }
 
 interface Keyed extends KeyGroups {
@@ -512,7 +512,7 @@ function keyed(
   const groups = groupPositions(root.ty, evaluateRows(root, params, right, budget), budget);
   return {
     left, right, leftTy: (op.input as { of: Ty }).of, rightTy: (input as { of: Ty }).of,
-    index: { leftKeys: Object.freeze(leftKeys), ...groups },
+    index: { leftKeys: leftKeys, ...groups },
     find: (i) => findGroup(root.ty, groups.groupKeys, leftKeys[i]!, budget),
   };
 }
@@ -525,7 +525,7 @@ function match(op: Op, { left, right, index, find }: Sides, budget: Budget): Pro
     requests.push(g);
     return (g >= 0) === present;
   });
-  return finish(op, output, total, { ...index, ...links, right, requests: Object.freeze(requests) });
+  return finish(op, output, total, { ...index, ...links, right, requests: requests });
 }
 
 /** Emits pairs in ascending left then right input order, which is already Set order so no sort or deduplication follows. */
@@ -566,7 +566,7 @@ function join(op: Op, { left, right, leftTy, rightTy, index: k, find }: Sides, b
     }
   }
   return finish(op, output, total, {
-    ...k, right, requests: Object.freeze(requests), pairLeft: Object.freeze(pairLeft), pairRight: Object.freeze(pairRight),
+    ...k, right, requests: requests, pairLeft: pairLeft, pairRight: pairRight,
   });
 }
 
@@ -601,7 +601,7 @@ function attach(
       output[i] = sized([left[i]!, some], 1 + a + payloadCounts.get(some)!);
     }
   }
-  return finish(op, output, total, { ...k, right, requests: Object.freeze(requests) });
+  return finish(op, output, total, { ...k, right, requests: requests });
 }
 
 /** Emits in input order then Set order or ascending list position, which is already Set order so no sort or coalescing follows. */
@@ -629,7 +629,7 @@ function expand(op: Op, params: readonly P[], input: readonly P[], budget: Budge
   if (d === 1) {
     for (let j = 0; j < longest; j += 1) {
       const n = BigInt(j);
-      positions.push(Object.freeze({ n, d: 1n, wn: width(n), wd: 1 }));
+      positions.push({ n, d: 1n, wn: width(n), wd: 1 });
     }
   }
   const output: P[] = new Array(count);
@@ -650,7 +650,7 @@ function expand(op: Op, params: readonly P[], input: readonly P[], budget: Budge
     bounds.push(j);
   }
   return finish(op, output, total, {
-    selected: Object.freeze(selected), bounds: Object.freeze(bounds), origins: Object.freeze(origins),
+    selected: selected, bounds: bounds, origins: origins,
   });
 }
 
@@ -684,7 +684,7 @@ function union(op: Op, left: readonly P[], right: readonly P[], budget: Budget):
   }
   for (; i < left.length; i += 1) admit(left[i]!, i, -1);
   for (; j < right.length; j += 1) admit(right[j]!, -1, j);
-  return finish(op, output, total, { right, fromLeft: Object.freeze(fromLeft), fromRight: Object.freeze(fromRight) });
+  return finish(op, output, total, { right, fromLeft: fromLeft, fromRight: fromRight });
 }
 
 function walk(op: Op, seeds: readonly P[], edges: readonly P[], budget: Budget): Produced {
@@ -754,7 +754,7 @@ function walk(op: Op, seeds: readonly P[], edges: readonly P[], budget: Budget):
     const first = firsts[v]!;
     results[v] = output.length;
     seedOf[output.length] = first < m ? first : -1;
-    output.push(first < m ? seeds[first]! : Object.freeze([vertexAt(first)]) as readonly P[]);
+    output.push(first < m ? seeds[first]! : [vertexAt(first)] as readonly P[]);
   }
   const starts = new Int32Array(tail + 1);
   for (let e = 0; e < n; e += 1) if (marked[sourceId(e)] === 1) starts[results[destinationId(e)]! + 1]! += 1;
@@ -764,7 +764,7 @@ function walk(op: Op, seeds: readonly P[], edges: readonly P[], budget: Budget):
   for (let e = 0; e < n; e += 1) if (marked[sourceId(e)] === 1) incoming[next[results[destinationId(e)]!]!++] = e;
   return finish(op, output, total, {
     right: edges,
-    walk: Object.freeze({ m, n, ids, results, seeds: seedOf, starts, incoming, vertices: V }),
+    walk: { m, n, ids, results, seeds: seedOf, starts, incoming, vertices: V },
   });
 }
 

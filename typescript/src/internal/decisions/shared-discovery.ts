@@ -40,14 +40,14 @@ export function traverseDiscovery(
     const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, xs.budget));
     if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
     const positions = acq.ask([{ kind: "discovery", first: visits.length * perVisit, binding, keys: r, slot: S }]);
-    visits.push(Object.freeze({ ref: t, positions: Object.freeze(positions) }));
+    visits.push({ ref: t, positions: positions });
     const outcome = comparison.outcome(positions);
     if (outcome === "identity-conflict") return { outcome };
     if (positions.some(failedAt)) failed = true;
     explore(positions, frontier);
   }
   if (failed || comparison.disagreement) return { outcome: "incomplete" };
-  return { outcome: "passed", found: frontier.found, visits: Object.freeze(visits) };
+  return { outcome: "passed", found: frontier.found, visits: visits };
 }
 
 export interface PartsVisitRun {
@@ -100,10 +100,10 @@ export function traverseDiscoveryParts(
     }
     const incoming = acq.ask(parts);
     next = first + w + (1 + exposed.length) * r * w;
-    visits.push(Object.freeze({
-      ref: t, first, pointers: Object.freeze(pointers), exposed: Object.freeze(exposed),
-      contributors: Object.freeze(contributors.map((g) => Object.freeze(g))), incoming: Object.freeze(incoming),
-    }));
+    visits.push({
+      ref: t, first, pointers: pointers, exposed: exposed,
+      contributors: contributors.map((g) => g), incoming: incoming,
+    });
     outcome = comparison.outcome(incoming);
     if (outcome === "identity-conflict") return { outcome };
     if (incoming.some(failedAt)) failed = true;
@@ -111,7 +111,7 @@ export function traverseDiscoveryParts(
     explore(incoming, frontier);
   }
   if (failed || comparison.disagreement) return { outcome: "incomplete" };
-  return { outcome: "passed", found: frontier.found, visits: Object.freeze(visits) };
+  return { outcome: "passed", found: frontier.found, visits: visits };
 }
 
 function exposedOf(pointers: readonly Position[]): { exposed: number[]; contributors: number[][] } {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { encodeRequest } from "../src/coverage.ts";
 
 import { strictMisses } from "./helpers/strict.ts";

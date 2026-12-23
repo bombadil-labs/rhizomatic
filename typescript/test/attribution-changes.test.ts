@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage } from "../src/coverage.ts";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 
 import { encodeRequest } from "../src/coverage.ts";
 import { checkResponse, rowEvidence } from "../src/coverage.ts";

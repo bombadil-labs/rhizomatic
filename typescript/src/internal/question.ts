@@ -17,7 +17,7 @@ import { sameCanonical } from "./value/row-match.ts";
 import { compareOctets, requireBytes, sameOctets } from "./octets.ts";
 import { position } from "./host.ts";
 
-interface DescriptionState {
+export interface ReplayQuestion {
   readonly replay: ReplayItem;
   readonly evaluation: ReplayItem;
   readonly basis: BasisItem;
@@ -31,38 +31,11 @@ interface DescriptionState {
   readonly questions: readonly Request[];
 }
 
-const sealedDescription = Symbol("replay question");
-let constructDescription: (state: DescriptionState) => ReplayQuestion;
-let openDescription: (x: unknown) => DescriptionState | null;
-
-export class ReplayQuestion {
-  readonly #state: DescriptionState;
-  private constructor(token: typeof sealedDescription, state: DescriptionState) {
-    if (token !== sealedDescription) throw new TypeError("only a matching check describes a question");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    constructDescription = (state) => new ReplayQuestion(sealedDescription, state);
-    openDescription = (x) => (typeof x === "object" && x !== null && #state in x ? (x as ReplayQuestion).#state : null);
-  }
-}
-
-function descriptionOf(x: unknown): DescriptionState {
-  const s = openDescription(x);
-  if (s === null) throw new TypeError("expected a ReplayQuestion");
-  return s;
-}
-
-export function isReplayQuestion(x: unknown): x is ReplayQuestion { return openDescription(x) !== null; }
-export function questionEvaluation(x: ReplayQuestion): ReplayItem { return descriptionOf(x).evaluation; }
-
 export function questionRequest(x: ReplayQuestion, p: number): {
   readonly revision: number; readonly column: number; readonly question: Request;
 } {
-  const s = descriptionOf(x);
-  const k = position(p, s.questions.length, "description");
-  return { revision: s.requestRevisions[k]!, column: s.requestColumns[k]!, question: s.questions[k]! };
+  const k = position(p, x.questions.length, "description");
+  return { revision: x.requestRevisions[k]!, column: x.requestColumns[k]!, question: x.questions[k]! };
 }
 
 type MatchQuestionResult =
@@ -98,10 +71,10 @@ export function beginQuestion(
   if (!sameOctets(evaluationInvocation(evaluation), identityDigest(invocation))) return null;
   // Step 3: the received context, already bounded, against the recipient's, type then payload.
   if (!sameCanonical(evaluationContext(evaluation), context as Value)) return null;
-  return Object.freeze({
+  return {
     budget,
     replay, evaluation, basis, invocation,
-  });
+  };
 }
 
 export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBinding): MatchQuestionResult {
@@ -139,11 +112,11 @@ export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBind
     requestRevisions[p] = e.revision;
     requestColumns[p] = j;
   }
-  return Object.freeze({
+  return {
     ok: true,
-    description: constructDescription(Object.freeze({
+    description: {
       replay: begun.replay, evaluation: ev, basis: begun.basis, invocation: begun.invocation, root: binding,
-      columns, requestRevisions, requestColumns, questions: Object.freeze(questions),
-    })),
-  });
+      columns, requestRevisions, requestColumns, questions,
+    },
+  };
 }

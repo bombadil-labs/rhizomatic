@@ -207,7 +207,7 @@ export function decodeInvocationIn(
   if (read.ok === false) return read;
   const digest = checkedDigest(owned);
   if (digest === null) return { ok: false, reason: "address-mismatch" };
-  return { ok: true, identity: constructIdentity(Object.freeze({ kind: domain, bytes: item, digest, ...read.fields })) };
+  return { ok: true, identity: constructIdentity({ kind: domain, bytes: item, digest, ...read.fields }) };
 }
 
 type Fields = Pick<IdentityState, "args" | "root" | "call">;
@@ -297,7 +297,7 @@ class ShapeReader {
     const restrictions = this.restrictions();
     return {
       args, call: null,
-      root: Object.freeze({ pin, publications, outputs, candidates, level: level as InvocationLevel, at, batch: batch!, slots, restrictions }),
+      root: { pin, publications, outputs, candidates, level: level as InvocationLevel, at, batch: batch!, slots, restrictions },
     };
   }
 
@@ -306,7 +306,7 @@ class ShapeReader {
     const parent = this.ref();
     const instruction = this.ordinal();
     const args = this.#arguments();
-    return { args, root: null, call: Object.freeze({ parent, instruction }) };
+    return { args, root: null, call: { parent, instruction } };
   }
 
   /** A sequence head: an array whose count fits the step budget before any entry. */
@@ -352,7 +352,7 @@ class ShapeReader {
     if (nonempty && n === 0) fault();
     const out: bigint[] = [];
     for (let i = 0; i < n; i += 1) out.push(this.ordinal());
-    return Object.freeze(out);
+    return out;
   }
 
   /** Lexicographic order by mathematical ordinals, a proper prefix first: negative, zero or positive. */
@@ -371,9 +371,9 @@ class ShapeReader {
       if (this.#r.arrayHead() !== 2) fault();
       const importPath = this.#path(false);
       if (i > 0 && this.#comparePaths(out[i - 1]!.importPath, importPath) >= 0) fault();
-      out.push(Object.freeze({ importPath, ref: this.ref() }));
+      out.push({ importPath, ref: this.ref() });
     }
-    return Object.freeze(out);
+    return out;
   }
 
   /** Each argument is one complete embedded pair, read and checked before its nodes join the run total. */
@@ -386,7 +386,7 @@ class ShapeReader {
       out.push(pair.value);
       this.#r.seek(pair.end);
     }
-    return Object.freeze(out);
+    return out;
   }
 
   #outputs(): readonly bigint[] {
@@ -398,7 +398,7 @@ class ShapeReader {
       if (i > 0 && !this.less(out[i - 1]!, z)) fault();
       out.push(z);
     }
-    return Object.freeze(out);
+    return out;
   }
 
   /** Strictly increasing, and disjoint from the outputs by one ordered pass as they arrive. */
@@ -416,7 +416,7 @@ class ShapeReader {
       if (j < outputs.length && outputs[j]! === z) fault();
       out.push(z);
     }
-    return Object.freeze(out);
+    return out;
   }
 
   /** A cutoff list in strict order: op, then signed time, then false before true. */
@@ -430,11 +430,11 @@ class ShapeReader {
       const time = this.integer();
       const inc = this.#r.bool();
       if (inc === null) fault();
-      const t = Object.freeze([op, time, inc!] as const);
+      const t = [op, time, inc!] as const;
       if (i > 0 && !this.#cutoffLess(out[i - 1]!, t)) fault();
       out.push(t);
     }
-    return Object.freeze(out);
+    return out;
   }
 
   #cutoffLess(a: Cutoff, b: Cutoff): boolean {
@@ -484,11 +484,11 @@ class ShapeReader {
         });
         if (rep === undefined) node.value = { slot: s, spans };
         else rep.slot = s;
-        slot.push(Object.freeze({ name, source, boundary, cutoffs, authority, choice }));
+        slot.push({ name, source, boundary, cutoffs, authority, choice });
       }
-      out.push(Object.freeze(slot));
+      out.push(slot);
     }
-    return Object.freeze(out);
+    return out;
   }
 
   restrictions(): RootState["restrictions"] {
@@ -503,9 +503,9 @@ class ShapeReader {
         const order = this.#comparePaths(prev.callPath, callPath);
         if (order > 0 || (order === 0 && !this.less(prev.slot, slot))) fault();
       }
-      out.push(Object.freeze({ callPath, slot, retained: this.#retainedList() }));
+      out.push({ callPath, slot, retained: this.#retainedList() });
     }
-    return Object.freeze(out);
+    return out;
   }
 
   /** Nonempty, parent ordinals strictly increasing, explicit narrowing names distinct within this list. */
@@ -520,7 +520,7 @@ class ShapeReader {
       const parent = this.ordinal();
       if (i > 0 && !this.less(out[i - 1]!.parent, parent)) fault();
       if (k === 1) {
-        out.push(Object.freeze({ parent, narrowed: null }));
+        out.push({ parent, narrowed: null });
         continue;
       }
       const { name, node } = this.#name(names);
@@ -528,15 +528,15 @@ class ShapeReader {
       node.value = true;
       const boundary = this.#nonempty();
       const cutoffs = this.#cutoffList();
-      out.push(Object.freeze({ parent, narrowed: Object.freeze({ name, boundary, cutoffs }) }));
+      out.push({ parent, narrowed: { name, boundary, cutoffs } });
     }
-    return Object.freeze(out);
+    return out;
   }
 }
 
 export function basisShape(item: Uint8Array, r: Reader, budget: Budget) {
   const reader = new ShapeReader(item, r, budget, true);
-  return Object.freeze({
+  return {
     ref: reader.ref.bind(reader),
     publications: reader.publications.bind(reader),
     integer: reader.integer.bind(reader),
@@ -545,5 +545,5 @@ export function basisShape(item: Uint8Array, r: Reader, budget: Budget) {
     sequence: reader.sequence.bind(reader),
     slots: reader.slots.bind(reader),
     restrictions: reader.restrictions.bind(reader),
-  });
+  };
 }

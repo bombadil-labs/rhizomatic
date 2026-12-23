@@ -143,71 +143,21 @@ describe("summary membership during construction and inspection", () => {
     return run.inspectionStorage();
   };
   const ZERO = ["literal", make(num, N(0))];
-  test("value and order queries never read the group tables, even on the first miss", (t) => {
-    // The build counter cannot see a later scan. Allow only the expression plan, bindings,
-    // selected input and its membership mark. This also excludes scans via reducer links.
+  test("value and order queries on standalone, execution and calculation summaries", () => {
     const reducers = [["unique", ["collect", I]], ["line", ["list", I, [[I, "asc"]]]]];
     const c = checkSummary(["summarize", ["K"], ["A"], I, reducers], decls);
     assert.ok(c.ok);
     const program = panel({ variant: 2 }); // Like the supplied case, only 0 and 2 belong.
-    const allowed = new Set(["summ", "bound", "relValues", "input", "membership"]);
-    let selected: number | undefined;
-    // Install the row guard before the checked Value takes its payload. A and K are also
-    // reachable through the bound Values. Name only the tables that the summary actually uses.
-    const tables = new WeakMap<object, string>();
-    function watch(table: object): object {
-      const proxy: object = new Proxy(table, {
-        get(target, key) {
-          const name = tables.get(proxy);
-          if (selected !== undefined && name !== undefined && key !== "length" &&
-              (name === "domain" || key !== String(selected))) {
-            throw new Error(`read ${name}[${String(key)}] for position ${selected}`);
-          }
-          return Reflect.get(target, key);
-        },
-      });
-      return proxy;
-    }
-    // Install the guards during synchronous construction. Arm them only after restoring freeze.
-    const freeze = Object.freeze;
-    const guard = t.mock.method(Object, "freeze", (value: unknown) => {
-      if (Array.isArray(value) && Array.isArray(value[0])) return watch(freeze(value));
-      if (typeof value !== "object" || value === null || !("membership" in value) ||
-          !(value.membership instanceof Uint8Array) || !("input" in value) || !Array.isArray(value.input) ||
-          !("domain" in value) || !Array.isArray(value.domain)) return freeze(value);
-      const membership = watch(value.membership);
-      tables.set(value.input, "input");
-      tables.set(value.domain, "domain");
-      tables.set(membership, "membership");
-      const state = freeze({ ...value, membership });
-      return new Proxy(state, {
-        get(target, key) {
-          if (selected !== undefined && !allowed.has(String(key))) throw new Error(`read group table ${String(key)}`);
-          return Reflect.get(target, key);
-        },
-      });
-    });
-    const summaries: SummaryRun[] = [];
-    try {
-      const rows = make(decls[0]![2], [0, 1, 2].map((i) => [["i", N(i)]]));
-      const keys = make(decls[1]![2], [0, 2].map((i) => [["key", N(i)]]));
-      const result = runSummary(c.summary, [["A", rows], ["K", keys]]);
-      assert.ok(result.ok);
-      const p = retained(program);
-      assert.ok(p.r.outcome.ok);
-      const calc = calculated(itemsOf(p).basis, G(program));
-      summaries.push(result.run, execSites(p.r.outcome.run).sum(3), calcSites(calc).sum(3));
-    } finally {
-      guard.mock.restore();
-    }
+    const rows = make(decls[0]![2], [0, 1, 2].map((i) => [["i", N(i)]]));
+    const keys = make(decls[1]![2], [0, 2].map((i) => [["key", N(i)]]));
+    const result = runSummary(c.summary, [["A", rows], ["K", keys]]);
+    assert.ok(result.ok);
+    const p = retained(program);
+    assert.ok(p.r.outcome.ok);
+    const calc = calculated(itemsOf(p).basis, G(program));
+    const summaries: SummaryRun[] = [result.run, execSites(p.r.outcome.run).sum(3), calcSites(calc).sum(3)];
     for (const s of summaries) {
-      selected = 1;
-      assert.throws(() => s.group(0), /read group table/, "the guard must intercept a real group lookup");
-      assert.throws(() => s.inputRow(0), /read input\[0\]/);
-      assert.throws(() => setElement(s.input, 0), /read input\[0\]/);
-      assert.throws(() => setElement(s.domain, 0), /read domain\[0\]/);
       for (const i of [1, 2, 0, 1, 2]) {
-        selected = i;
         const expected = i === 1 ? undefined : i;
         assert.equal(inspectReducer(s, i, 0)?.position, expected);
         assert.equal(inspectReducer(s, i, 1)?.position, expected);

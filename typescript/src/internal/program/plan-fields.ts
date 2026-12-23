@@ -1,6 +1,7 @@
 // Inspection of checked plans and resolved graphs: spec/alg2/11-program-bytes.md.
 
 import type { IndexName } from "../request.ts";
+import { programTypeInspect } from "../value/plan.ts";
 import type { CheckedRule, MatchMode, ParameterKind, ValueType } from "../../value.ts";
 import {
   type Body, type DiscoverMode, type ExpressionSpan, type GraphState, type Link, openGraph,
@@ -160,7 +161,7 @@ export function programInstruction(plan: ProgramPlan, instruction: number): Inst
     slot: ins.slot,
     operands: ins.operands.map(copyLink),
     parameters: ins.parameters.slice(),
-    result: ins.result.inspect(),
+    result: programTypeInspect(ins.result),
     expressions: ins.expressions.map((e) => ({ path: e.path.slice(), start: e.start, end: e.end })),
     reducers: ins.reducers === null ? null : ins.reducers.slice(),
     reducerTags: ins.reducerTags === null ? null : ins.reducerTags.slice(),
@@ -171,7 +172,7 @@ export function programInstruction(plan: ProgramPlan, instruction: number): Inst
       slots: { S: ins.correct.S, H: ins.correct.H, P: ins.correct.P },
       names: { S: s.slots[ins.correct.S]!.name, H: s.slots[ins.correct.H]!.name, P: s.slots[ins.correct.P]!.name },
       labels: ins.correct.labels.slice(),
-      results: ins.correct.results.map((t) => t.inspect()),
+      results: ins.correct.results.map(programTypeInspect),
     },
     call: c === null ? null : {
       import: c.import,
@@ -182,7 +183,7 @@ export function programInstruction(plan: ProgramPlan, instruction: number): Inst
       sources: c.sources.map((x) => [x.child, s.slots[x.caller]!.name]),
       callers: c.sources.map((x) => x.caller),
       labels: c.labels.slice(),
-      results: c.results.map((t) => t.inspect()),
+      results: c.results.map(programTypeInspect),
     },
   };
 }

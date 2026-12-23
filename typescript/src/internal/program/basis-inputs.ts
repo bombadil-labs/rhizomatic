@@ -2,7 +2,6 @@
 
 import type { ColumnPrefix } from "../request.ts";
 import type { Value } from "../../value.ts";
-import { sharedEntries, sharedEntryFields } from "../shared-api.ts";
 import type { DemandEntry } from "../demands.ts";
 import { openRun, type ProgramRun } from "./state.ts";
 
@@ -61,20 +60,20 @@ export function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInp
     for (let j = 0; j < rec.slots.length; j += 1) {
       const b = rec.slots[j]!;
       if (b.restriction < 0 || rec.executed < 0) continue;
-      restrictions.push(Object.freeze({ path: rec.path, slot: j, retained: c.restrictions[b.restriction]!.retained }));
+      restrictions.push({ path: rec.path, slot: j, retained: c.restrictions[b.restriction]!.retained });
     }
   }
   const shared = r.shared;
-  const entries = shared === null ? r.entries.length : sharedEntries(shared);
+  const entries = shared === null ? r.entries.length : shared.entries.length;
   const entry = (e: number) => {
     if (shared !== null) {
-      const f = sharedEntryFields(shared, e);
-      return { column: f.column, demand: f.demand };
+      const f = shared.entries[e]!;
+      return { column: f.column, demand: f.entry };
     }
     return { column: r.entries[e]!.column, demand: capture.demands[e]! };
   };
-  return Object.freeze({
-    parameters: Object.freeze(parameters), args: top.arguments, restrictions: Object.freeze(restrictions),
-    entries, entry, columns: c.columns, slots: Object.freeze(c.declared[0]!.slots.map((x) => x.columns)),
-  });
+  return {
+    parameters: parameters, args: top.arguments, restrictions: restrictions,
+    entries, entry, columns: c.columns, slots: c.declared[0]!.slots.map((x) => x.columns),
+  };
 }

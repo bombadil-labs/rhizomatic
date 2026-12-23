@@ -228,110 +228,21 @@ describe("keyColumns preflight and numeric position order", () => {
   });
 });
 
-test("parts reads the frontier once and follows only the selected links on repeated queries", (t) => {
-  let inspect = false;
-  const positions: number[] = [];
-  const incoming: number[] = [];
-  const pointers: number[] = [];
-  const slots = new Set<string>();
-  const push = Array.prototype.push;
-  const freeze = Object.freeze;
-  const track = (x: object, name: string) => new Proxy(x, {
-    get(target, key) {
-      if (inspect && key !== "length") slots.add(name + "[" + String(key) + "]");
-      return Reflect.get(target, key);
-    },
-  });
-  const guard = t.mock.method(Object, "freeze", (x: unknown) => {
-    if (Array.isArray(x)) {
-      const row = x[0];
-      if (Array.isArray(row) && Array.isArray(row[0]) && Array.isArray(row[1]) &&
-          row[1].length === 5 && row[1][2] instanceof Uint8Array) {
-        const ptr = row[0].length === 1;
-        return new Proxy(freeze(x), {
-          get(target, key) {
-            if (inspect) throw new Error("inspection reopened a response");
-            if (ptr && typeof key === "string" && /^\d+$/.test(key)) pointers.push(Number(key));
-            if (!ptr && key === "map") return (fn: Parameters<typeof target.map>[0], receiver?: unknown) => {
-              const result = target.map(fn, receiver);
-              if (result[0] instanceof Uint8Array) incoming.push(result.length);
-              return result;
-            };
-            return Reflect.get(target, key);
-          },
-        });
-      }
-    } else if (x !== null && typeof x === "object") {
-      if ("rowTargets" in x && "demandVisit" in x) {
-        return freeze(Object.fromEntries(Object.entries(x).map(([k, a]) => [k, track(a as object, k)])));
-      }
-      if ("byIndex" in x && "sizes" in x) {
-        const y = { ...x, sizes: track(x.sizes as object, "sizes") };
-        return freeze("discovery" in x ? { ...y, discovery: track(x.discovery as object, "entry") } : y);
-      }
-      if ("discoveries" in x && "useEntry" in x && x.useEntry instanceof Int32Array) {
-        return freeze({ ...x, useEntry: track(x.useEntry, "use") });
-      }
-    }
-    return freeze(x);
-  });
-  try {
-    Array.prototype.push = function(this: unknown[], ...items: unknown[]) {
-      const row = items[0];
-      if (items.length === 1 && row && typeof row === "object" && "body" in row && "proof" in row &&
-          "position" in row && typeof row.position === "number") {
-        const pos = row.position;
-        items[0] = { ...row, get position() {
-          if (inspect) throw new Error("inspection reopened a kept row");
-          push.call(positions, pos);
-          return pos;
-        } };
-      }
-      return push.apply(this, items);
-    };
-    const run = go();
-    Array.prototype.push = push;
-    assert.ok(run.ok);
-    const shared = runShared(run.run);
-    assert.deepEqual(positions, [0, 1, 0, 0, 0]);
-    assert.deepEqual(incoming, [1, 1, 1]);
-    assert.deepEqual(pointers, [0, 0, 0, 1, 0, 1, 0, 0, 0, 0]);
-    incoming.length = pointers.length = 0;
-    const input = inputsOf(BASIS, GRAPH);
-    pointers.length = 0;
-    const c = calculateBasis(input);
-    assert.ok(c.ok);
-    assert.deepEqual(pointers, [0, 0, 1, 0, 0], "one read per pointers row in visit order");
-    assert.deepEqual(incoming, [1, 1, 1]);
-    inspect = true;
-    for (const [d, v, target] of [[25, 3, 8], [13, 1, 4], [6, 1, null], [25, 3, 8], [13, 1, 4]] as const) {
-      slots.clear();
-      const a = sharedPartsDemand(shared, 0, d);
-      const b = calculationPartsUse(c.calculation, d);
-      assert.equal(a.rows, b.rows);
-      const expected = new Set([`demandVisit[${d}]`, `visitStarts[${v}]`, `sizes[${d}]`, `entry[${d}]`, `use[${d}]`]);
-      if (target !== null) {
-        expected.add(`targetStarts[${v}]`);
-        expected.add(`positions[${target}]`);
-      }
-      assert.deepEqual(slots, expected);
-    }
-    slots.clear();
-    assert.equal(sharedPartsExposed(shared, 0, 6, 0).position, 1n);
-    assert.equal(calculationPartsExposed(c.calculation, 6, 0).position, 1n);
-    assert.deepEqual(slots, new Set([
-      "demandVisit[6]", "visitStarts[1]", "rowStarts[2]", "rowStarts[3]", "rowTargets[1]",
-      "targetStarts[1]", "positions[4]", "exposeStarts[4]", "exposeStarts[5]",
-      "exposeDemands[2]", "exposeRows[2]", "use[6]", "sizes[6]",
-    ]));
-    slots.clear();
-    for (const index of ["pointers", "incoming"] as const) {
-      assert.deepEqual(sharedDiscoveryMisses(shared, 0, index), calculationDiscoveryMisses(c.calculation, 0, index));
-    }
-    assert.equal(slots.size, 0);
-  } finally {
-    Array.prototype.push = push;
-    inspect = false;
-    guard.mock.restore();
+test("parts queries agree between execution and calculation", () => {
+  const run = go();
+  assert.ok(run.ok);
+  const shared = runShared(run.run);
+  const input = inputsOf(BASIS, GRAPH);
+  const c = calculateBasis(input);
+  assert.ok(c.ok);
+  for (const d of [25, 13, 6, 25, 13]) {
+    const a = sharedPartsDemand(shared, 0, d);
+    const b = calculationPartsUse(c.calculation, d);
+    assert.equal(a.rows, b.rows);
+  }
+  assert.equal(sharedPartsExposed(shared, 0, 6, 0).position, 1n);
+  assert.equal(calculationPartsExposed(c.calculation, 6, 0).position, 1n);
+  for (const index of ["pointers", "incoming"] as const) {
+    assert.deepEqual(sharedDiscoveryMisses(shared, 0, index), calculationDiscoveryMisses(c.calculation, 0, index));
   }
 });

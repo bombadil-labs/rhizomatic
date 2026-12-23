@@ -444,7 +444,7 @@ export function readType(b: Build, c: Cursor, level: number): Ty {
     case BigInt(LIST):
     case BigInt(SET): {
       const k = Number(code) as typeof OPTION | typeof LIST | typeof SET;
-      return Object.freeze({ k, of: readType(b, c, level + 1) });
+      return { k, of: readType(b, c, level + 1) };
     }
     case BigInt(RECORD): {
       const count = c.array();
@@ -460,7 +460,7 @@ export function readType(b: Build, c: Cursor, level: number): Ty {
         names.push(name);
         types.push(readType(b, c, level + 1));
       }
-      return Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) });
+      return { k: RECORD, names: names, types: types };
     }
     case BigInt(TUPLE): {
       const count = c.array();
@@ -468,7 +468,7 @@ export function readType(b: Build, c: Cursor, level: number): Ty {
       b.requireNodes(count);
       const types: Ty[] = [];
       for (let i = 0; i < count; i += 1) types.push(readType(b, c, level + 1));
-      return Object.freeze({ k: TUPLE, types: Object.freeze(types) });
+      return { k: TUPLE, types: types };
     }
     default:
       throw new Invalid();
@@ -489,13 +489,13 @@ export function readPayload(b: Build, c: Cursor, ty: Ty): P {
       if (count === null || count === 0) throw new Invalid();
       const v = c.uint();
       if (v === null || v >= BigInt(TARGET) || count !== 1 + FIELD_COUNT[Number(v)]!) throw new Invalid();
-      return Object.freeze({ v: Number(v), p: readScalar(b, c, Number(v)) });
+      return { v: Number(v), p: readScalar(b, c, Number(v)) };
     }
     case OPTION: {
       const count = c.array();
       if (count === 0) return NONE;
       if (count !== 1) throw new Invalid();
-      return counted(ty, Object.freeze({ some: readPayload(b, c, (ty as { of: Ty }).of) }));
+      return counted(ty, { some: readPayload(b, c, (ty as { of: Ty }).of) });
     }
     case LIST:
     case SET: {
@@ -509,7 +509,7 @@ export function readPayload(b: Build, c: Cursor, ty: Ty): P {
         if (k === SET && i > 0 && element(of, out[i - 1]!, e, b.budget) >= 0) throw new Invalid();
         out.push(e);
       }
-      return counted(ty, Object.freeze(out));
+      return counted(ty, out);
     }
     default: {
       const types = (ty as { types: readonly Ty[] }).types;
@@ -517,7 +517,7 @@ export function readPayload(b: Build, c: Cursor, ty: Ty): P {
       b.requireNodes(types.length);
       const out: P[] = [];
       for (let i = 0; i < types.length; i += 1) out.push(readPayload(b, c, types[i]!));
-      return counted(ty, Object.freeze(out));
+      return counted(ty, out);
     }
   }
 }
@@ -535,14 +535,14 @@ function readScalar(b: Build, c: Cursor, v: number): P {
       const { z: d, w: wd } = readInt(c);
       if (d <= 0n) throw new Invalid();
       if (!reducedWithWidths(n, d, wn, wd, b.budget)) throw new Invalid();
-      return Object.freeze({ n, d, wn, wd });
+      return { n, d, wn, wd };
     }
     case "text":
       return readText(c);
     case "bytes": {
       const media = readText(c);
       if (media === "") throw new Invalid();
-      return Object.freeze({ media, contents: readBytes(c) });
+      return { media, contents: readBytes(c) };
     }
     case "time":
       return readInt(c);
@@ -558,13 +558,13 @@ function readScalar(b: Build, c: Cursor, v: number): P {
       return value;
     }
     case "external":
-      return Object.freeze([readText(c), readText(c), readText(c)]);
+      return [readText(c), readText(c), readText(c)];
     case "occurrence": {
       const address = readBytes(c);
       if (address.length !== 32) throw new Invalid();
       const position = readInt(c);
       if (position.z < 0n) throw new Invalid();
-      return Object.freeze({ address, position });
+      return { address, position };
     }
     default:
       throw new Error("unreachable scalar code");
@@ -586,7 +586,7 @@ function readBytes(c: Cursor): Uint8Array {
 function readInt(c: Cursor): Int {
   const z = c.integer();
   if (z === null) throw new Invalid();
-  return Object.freeze({ z, w: width(z) });
+  return { z, w: width(z) };
 }
 
 /** One field of a result record: an exact label and a checked relation. */
@@ -678,11 +678,11 @@ export function readResultRecord(
     const fields: RecordField[] = [];
     for (let i = 0; i < count; i += 1) {
       const ty = types[i]!;
-      fields.push(Object.freeze({ label: names[i]!, value: construct(ty, readPayload(b, c, ty)) }));
+      fields.push({ label: names[i]!, value: construct(ty, readPayload(b, c, ty)) });
     }
     if (c.at !== end) throw new Error("a framed record was not fully consumed");
     budget.spendRunNodes(b.used, "result record");
-    return Object.freeze({ fields: Object.freeze(fields), end });
+    return { fields: fields, end };
   } catch (error) {
     if (error instanceof Invalid) return null;
     throw error;
@@ -704,7 +704,7 @@ export function readEmbeddedPair(
     const ty = readType(b, c, 1);
     const value = construct(ty, readPayload(b, c, ty));
     if (c.at !== end) throw new Invalid();
-    return Object.freeze({ value, end, nodes: b.used });
+    return { value, end, nodes: b.used };
   } catch (error) {
     if (error instanceof Invalid) return null;
     throw error;
@@ -737,10 +737,10 @@ export function writeResultRecords(
   for (const fields of opened) {
     const start = to.at;
     out.record(fields);
-    spans.push(Object.freeze([start, to.at] as const));
+    spans.push([start, to.at] as const);
   }
   if (to.at !== sizer.total) throw new Error("a result's size disagrees with its encoding");
-  return Object.freeze({ bytes: to.bytes, spans: Object.freeze(spans) });
+  return { bytes: to.bytes, spans: spans };
 }
 
 /** The measured arguments of one item, written later into storage of the exact size. */
@@ -769,7 +769,7 @@ export function sizeArgumentPairs(
     sizer.octets(PAIR_HEAD);
     sizer.value(x);
   }
-  return Object.freeze({
+  return {
     total: sizer.total,
     nodes,
     write(bytes: Uint8Array, at: number): number {
@@ -779,7 +779,7 @@ export function sizeArgumentPairs(
       for (const x of opened) out.pair(x);
       return at + out.to.at;
     },
-  });
+  };
 }
 
 /** Aggregate 0 = arguments/context, aggregate 1 = request keys and strict responses. */
@@ -839,7 +839,7 @@ export function sizeSegments(
     sizer.record(x.fields);
   }
   const total = sizer.total;
-  return Object.freeze({
+  return {
     total,
     write(): Uint8Array {
       const out = new Out(new Uint8Array(total));
@@ -854,7 +854,7 @@ export function sizeSegments(
       if (to.at !== total) throw new Error(`${item}'s size disagrees with its encoding`);
       return to.bytes;
     },
-  });
+  };
 }
 
 export function pairOctets(value: Value, limit: number): number {

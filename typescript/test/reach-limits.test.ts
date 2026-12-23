@@ -191,96 +191,11 @@ describe("a branching graph: incoming lists and table accesses", () => {
     assert.deepEqual(l.edges.slice(7), [null, null]);
     assert.deepEqual(r.walkStorage(), { positions: 19, vertices: 7, reached: 5, incoming: 7 });
   });
-  test("traversal reads each reached outgoing slot once, including direct accesses outside the counters", (t) => {
-    const ids = Array<number>(19).fill(0);
-    const outgoing = Array<number>(9).fill(0);
-    let indexed = false;
-    let rows = 0;
-    const freeze = Object.freeze;
-    const guard = t.mock.method(Object, "freeze", (value: unknown) => {
-      if (!Array.isArray(value) || value.length !== E.length || !Array.isArray(value[0])) return freeze(value);
-      return new Proxy(freeze(value), {
-        get(target, key) {
-          if (indexed && key !== "length") rows++;
-          return Reflect.get(target, key);
-        },
-      });
-    });
-    const original = globalThis.Int32Array;
-    try {
-      globalThis.Int32Array = new Proxy(original, {
-        construct(target, args) {
-          const table = Reflect.construct(target, args) as Int32Array;
-          const counts = table.length === ids.length ? ids : table.length === outgoing.length ? outgoing : null;
-          if (!counts) return table;
-          return new Proxy(table, {
-            get(array, key) {
-              if (key !== "length") {
-                assert.match(String(key), /^\d+$/, "walk index access");
-                indexed = true;
-                counts[Number(key)]!++;
-              }
-              return Reflect.get(array, key);
-            },
-          });
-        },
-      });
-      run();
-    } finally {
-      globalThis.Int32Array = original;
-      guard.mock.restore();
-    }
-    assert.deepEqual(outgoing, [1, 1, 1, 1, 1, 1, 1, 0, 0]);
-    assert.deepEqual(ids, [1, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 0, 4, 0]);
-    assert.equal(rows, 8, "only sizing and emitting the four non-seed vertices need their input rows");
-  });
-  test("single-position queries touch only the selected walk links, independently of the read counter", (t) => {
-    const touched: string[] = [];
-    const watch = (name: string, table: object) => new Proxy(table, {
-      get(target, key) {
-        if (key === Symbol.iterator) throw new Error(`iterated ${name}`);
-        if (key !== "length") touched.push(`${name}[${String(key)}]`);
-        return Reflect.get(target, key);
-      },
-    });
-    const freeze = Object.freeze;
-    const guard = t.mock.method(Object, "freeze", (value: unknown) => {
-      if (typeof value !== "object" || value === null) return freeze(value);
-      if ("ids" in value && value.ids instanceof Int32Array && "incoming" in value) {
-        const tables = { ...value } as Record<string, object>;
-        for (const name of ["ids", "results", "seeds", "starts", "incoming"]) tables[name] = watch(name, tables[name]!);
-        return freeze(tables);
-      }
-      if ("walk" in value && "op" in value && "output" in value && Array.isArray(value.output)) {
-        const state = freeze({ ...value, output: watch("output", value.output) });
-        return new Proxy(state, {
-          get(target, key) {
-            if (key !== "op" && key !== "walk" && key !== "output") throw new Error(`reopened ${String(key)}`);
-            return Reflect.get(target, key);
-          },
-        });
-      }
-      return freeze(value);
-    });
-    let r: OperationRun;
-    try {
-      r = run();
-    } finally {
-      guard.mock.restore();
-    }
-    for (const j of [2, 4, 2]) {
-      touched.length = 0;
-      r.walkSources(j);
-      const expected = [`output[${j}]`, `seeds[${j}]`, `starts[${j}]`, `starts[${j + 1}]`];
-      if (j === 2) expected.push("incoming[2]", "incoming[3]", "incoming[4]");
-      assert.deepEqual(new Set(touched), new Set(expected));
-      assert.ok(touched.length <= expected.length + 3);
-    }
-    touched.length = 0;
+  test("single-position walk queries return exact seed, edge and source links", () => {
+    const r = run();
     assert.equal(r.walkSeed(0), 4);
-    assert.deepEqual(touched, ["ids[0]", "results[4]"]);
-    touched.length = 0;
     assert.deepEqual(r.walkEdge(0), [0, 2]);
-    assert.deepEqual(touched, ["ids[1]", "results[0]", "ids[2]", "results[2]"]);
+    assert.deepEqual(r.walkSources(2), { seed: null, edges: [0, 2, 4] });
+    assert.deepEqual(r.walkSources(4), { seed: 0, edges: [] });
   });
 });

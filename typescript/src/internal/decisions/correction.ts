@@ -91,8 +91,8 @@ export function groupPairs(
 
 export function orderedPair(p: OpenPair): CorrectionPair {
   const sorted = sortPositions(p.found);
-  return Object.freeze({
-    visit: p.visit, source: p.source, positions: Object.freeze(sorted),
-    links: Object.freeze(sorted.map((at) => Object.freeze(p.links[p.index.get(at)!]!))),
-  });
+  return {
+    visit: p.visit, source: p.source, positions: sorted,
+    links: sorted.map((at) => p.links[p.index.get(at)!]!),
+  };
 }

@@ -116,7 +116,7 @@ export function exportReplayIn(record: unknown, policy: unknown, budget: Budget 
   const association = hexOf(replay.digest);
   for (let p = 0; p < members.length; p += 1) {
     const m = members[p]!;
-    const metadata: MemberDisclosure = Object.freeze({ replay: association, position: p, count: members.length, octets: m.length, digest: hexOf(sha256(m)) });
+    const metadata: MemberDisclosure = { replay: association, position: p, count: members.length, octets: m.length, digest: hexOf(sha256(m)) };
     if (ask(metadata) !== true) return UNAVAILABLE;
   }
 
@@ -128,5 +128,5 @@ export function exportReplayIn(record: unknown, policy: unknown, budget: Budget 
   for (const m of members) writer.bstr(m);
   if (writer.at !== total) throw new Error("an export wrote other than its sized length");
   const digest = sha256(out);
-  return Object.freeze({ ok: true, bytes: out, digest, positions });
+  return { ok: true, bytes: out, digest, positions };
 }

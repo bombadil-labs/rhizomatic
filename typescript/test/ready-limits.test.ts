@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 import type { Limits } from "../src/limits.ts";
 
 import { type ProgramGraph } from "../src/program.ts";
-import { reportsValue } from "../src/internal/probe.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";
@@ -35,7 +34,7 @@ describe("limits of Ready (§52's original selection)", () => {
     const r = go({}, undefined, log);
     fits(r);
     assert.ok(r.ok);
-    assert.equal(valueNodeCount(reportsValue(runProbe(r.run, 0).reports)), 32);
+    assert.equal(valueNodeCount(runProbe(r.run, 0).reports.value), 32);
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [4, 2]);
   });
   test("lowered keyColumns, outputOctets and steps stop Ready", () => {

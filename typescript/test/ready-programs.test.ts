@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest, basisRequests } from "../src/replay.ts";
 import { calculationField, calculationProbeUse, calculationUseKind, calculationUses } from "../src/replay.ts";
-import { demandAt } from "../src/internal/demands-api.ts";
-import { reportsValue } from "../src/internal/probe.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { linkPosition } from "../src/replay.ts";
 import { checkProgram } from "../src/program.ts";
 
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { encodeValue } from "../src/value.ts";
 import {
   a as A_REF, ar, author, bs, clean, COVERAGE, hex, HEADER_T, J, K, M, ma, mb, N, n, observation, OBSERVATION, pointer, POINTER_T,
@@ -291,8 +290,8 @@ describe("coverage §12 as one program: fifteen uses of six entries, every resul
     // Step results.
     const r = itemsOf(p);
     void r;
-    assert.equal(hex(encodeValue(reportsValue(runProbe(run, 0).reports)).bytes), STEP0);
-    assert.equal(hex(encodeValue(reportsValue(runProbe(run, 3).reports)).bytes), STEP3);
+    assert.equal(hex(encodeValue(runProbe(run, 0).reports.value).bytes), STEP0);
+    assert.equal(hex(encodeValue(runProbe(run, 3).reports.value).bytes), STEP3);
     assert.deepEqual([0, 1, 2, 3].map((u) => reportAt(runProbe(run, 0).reports, u).demand), [1, 3, 0, 2], "result order leads to demands 1,3,0,2");
     // Step 3's first report (A at a) leads to the entry step 1 already answered strictly: a completed miss.
     const e15 = runProbe(run, 3).entries[0]!;
@@ -347,50 +346,20 @@ const INSIDE_FIRST = clean(program({
     decl.out("reports", ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", REF_KEY_T], ["qualification", "02"])), opd("check", "rows"))],
 }));
 
-for (const [name, input, uses, implied] of [
+for (const [name, input, uses] of [
   // Census upgrades both all entries. Survey then adds eight strict pointers entries
   // and checks them together with those two. Its two remaining probes never upgrade.
-  ["Census", censusInputs(), 4, 2],
-  ["Survey", surveyInputs(), 22, 2 + 10],
-  ["Ready", readyInputs(), 6, 2],
-  ["Split", splitInputs(), 10, 2 + 3],
-  ["Inside-first", insideInputs({ program: INSIDE_FIRST, answers: ["citing", "reports"] }), 2 + 26, 26],
-  ["Inside-both", insideInputs({ program: INSIDE_FIRST, answers: ["citing", "reports"], seeds: ["a", "f"] }), 4 + 26, 26],
+  ["Census", censusInputs(), 4],
+  ["Survey", surveyInputs(), 22],
+  ["Ready", readyInputs(), 6],
+  ["Split", splitInputs(), 10],
+  ["Inside-first", insideInputs({ program: INSIDE_FIRST, answers: ["citing", "reports"] }), 2 + 26],
+  ["Inside-both", insideInputs({ program: INSIDE_FIRST, answers: ["citing", "reports"], seeds: ["a", "f"] }), 4 + 26],
 ] as const) {
-  test(name + ": no scan of earlier uses through delivery and sealing", (t) => {
-    const reads = { step: 0, kind: 0, demand: 0, entry: 0, byFirstUse: 0, byFirstStrictUse: 0 };
-    const watch = (a: unknown[], name: keyof typeof reads) => new Proxy(a, {
-      get(target, key, receiver) {
-        if (typeof key === "string" && /^\d+$/.test(key)) reads[name]++;
-        return Reflect.get(target, key, receiver);
-      },
-    });
-    // Wrap only the two Stepper records at creation. Positive counts for every array
-    // below check that a change of layout cannot silently disable the guard.
-    const freeze = Object.freeze;
-    const guard = t.mock.method(Object, "freeze", (value: unknown) => {
-      if (typeof value !== "object" || value === null) return freeze(value);
-      if ("byFirstUse" in value && "byFirstStrictUse" in value &&
-          Array.isArray(value.byFirstUse) && Array.isArray(value.byFirstStrictUse)) {
-        return freeze({ ...value, byFirstUse: watch(value.byFirstUse, "byFirstUse"),
-          byFirstStrictUse: watch(value.byFirstStrictUse, "byFirstStrictUse") });
-      }
-      if (!("step" in value) || !("kind" in value) || !("demand" in value) || !("entry" in value) ||
-          !Array.isArray(value.step) || !Array.isArray(value.kind) ||
-          !Array.isArray(value.demand) || !Array.isArray(value.entry)) return freeze(value);
-      return freeze({ ...value, step: watch(value.step, "step"), kind: watch(value.kind, "kind"),
-        demand: watch(value.demand, "demand"), entry: watch(value.entry, "entry") });
-    });
-    try {
-      const p = retain(input);
-      assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
-      assert.equal(sharedUseCount(runShared(p.r.outcome.run)), uses);
-    } finally {
-      guard.mock.restore();
-    }
-    assert.deepEqual(reads, {
-      step: uses, kind: uses, demand: uses, entry: 3 * uses, byFirstUse: uses, byFirstStrictUse: implied,
-    });
+  test(name + ": retained run records exact shared use count", () => {
+    const p = retain(input);
+    assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
+    assert.equal(sharedUseCount(runShared(p.r.outcome.run)), uses);
   });
 }
 

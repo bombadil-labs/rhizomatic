@@ -6,7 +6,7 @@ import { encodeRequest } from "../src/coverage.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { bindRootIn as bindProgramRoot, type BoundRoot } from "../src/internal/program.ts";
 import { beginRoot, type RootBinding } from "../src/internal/root.ts";
-import { beginQuestion, finishQuestion, isReplayQuestion, questionEvaluation, questionRequest, type ReplayQuestion } from "../src/internal/question.ts";
+import { beginQuestion, finishQuestion, questionRequest, type ReplayQuestion } from "../src/internal/question.ts";
 type MatchQuestionResult = ReturnType<typeof finishQuestion>;
 const NEGATIVE: MatchQuestionResult = Object.freeze({ ok: false });
 import { evaluationRequests } from "../src/replay.ts";
@@ -126,7 +126,6 @@ export interface Expectation {
 export function checkMatch(a: Asked, items: Items, _claim: Claim, x: Expectation): ReplayQuestion {
   assert.ok(a.r.ok, "a match");
   const d = a.r.description;
-  assert.ok(isReplayQuestion(d));
   assert.equal(evaluationRequests(items.evaluation), x.requests.length);
   x.requests.forEach((e, p) => {
     const got = questionRequest(d, p);
@@ -138,7 +137,7 @@ export function checkMatch(a: Asked, items: Items, _claim: Claim, x: Expectation
 }
 /** The q hex of every request of a match, in wire order. */
 export const questionsOf = (d: ReplayQuestion) =>
-  Array.from({ length: evaluationRequests(questionEvaluation(d)) }, (_, p) => hex(encodeRequest(questionRequest(d, p).question)));
+  Array.from({ length: evaluationRequests(d.evaluation) }, (_, p) => hex(encodeRequest(questionRequest(d, p).question)));
 
 /** The reviewed field of replay §3: type [15,[3,0]], payload (text/plain declaration, true). */
 export const reviewed = (text = "verified publication authorship") =>

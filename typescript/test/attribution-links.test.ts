@@ -4,7 +4,7 @@ import { decodeAssertion } from "../src/assertion.ts";
 import { basisRequest } from "../src/replay.ts";
 import { calculationContributors, calculationEntryUses, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbes, calculationProbeUse, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { linkCount, linkEntry, linkPosition } from "../src/replay.ts";
 import { verifyProof } from "../src/assertion.ts";
@@ -13,7 +13,7 @@ import { evaluationAuthentication, evaluationAuthentications, evaluationRequest,
 import { inspectResponse, rowEvidence } from "../src/coverage.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";
-import { sharedEntries, sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntries, sharedEntryFields } from "./helpers/shared.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "./helpers/strict.ts";
 import { encodeValuePair } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";

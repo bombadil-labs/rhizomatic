@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { linkEntry, linkPosition, type BasisLinks } from "../src/replay.ts";
 
 import { type ProgramRun } from "../src/program.ts";
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { type StrictRead } from "../src/internal/strict.ts";
 import { contributorsAt, inspectStrict, strictDemand } from "./helpers/strict.ts";
 import { calculationContributors, calculationEntryUses, calculationProbe, calculationProbeReport, calculationProbeUse, calculationProbes, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, type BasisCalculation } from "../src/replay.ts";

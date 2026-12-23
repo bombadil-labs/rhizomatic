@@ -9,7 +9,7 @@ import { checkProgram, type ProgramRun } from "../src/program.ts";
 
 import { encodeRequest, isRequest } from "../src/coverage.ts";
 import { rowEvidence } from "../src/coverage.ts";
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { ECHOES } from "./echoes-fixture.ts";
 import { ar, author, bs, clean, hex, M, m, mb, N, n, pointer, POINTER_T, qHex, rec, response, row, sha, tg, unhex } from "./hand.ts";
 import { calls, coords, GUARD, offer, offerFresh, plain, stipulated, store, type Call, type Coords, type Store } from "./helpers/columns.ts";

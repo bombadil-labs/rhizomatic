@@ -9,7 +9,7 @@ import { at, showType } from "../../src/internal/value/inspect.ts";
 import { POINTER_TY, recordTy, SEED_TY } from "../../src/internal/value/types.ts";
 import {
   type Binding, type CheckedExpression, type CheckedOperation, type CheckedSummary, type CheckedValues,
-  CORRELATE_SITE, type Declarations, EXISTS_SITE, makeExpression, makeProgramContext, openExpression,
+  CORRELATE_SITE, type Declarations, EXISTS_SITE, makeProgramContext,
   openOperation, openSummary, openValues, type ParameterDeclaration, SITE_KINDS, type SiteKind,
 } from "../../src/internal/value/plan.ts";
 import {
@@ -21,16 +21,15 @@ import { runProgramOperation } from "../../src/internal/value/operation-run.ts";
 import { checkProgramValues, runProgramValues } from "../../src/internal/value/relation.ts";
 import { checkProgramSummary, runProgramSummary } from "../../src/internal/value/summary.ts";
 import {
-  bindProgramRule, type Bound, type BoundRule, type CheckedRule, openBound, openRule,
+  bindProgramRule, type BoundRule, type CheckedRule, openRule,
   type RuleDisposition, siteRelation,
 } from "../../src/internal/value/rule.ts";
 import {
   type CorrelateFound, type ExistsFound, judgeResolved, judgmentDisposition,
-  newSession, openJudgment, type RuleJudgment,
+  newSession, type RuleJudgment,
 } from "../../src/internal/value/judgment.ts";
-type Judged = ReturnType<typeof openJudgment>;
 import { type RuleRoot, ruleSiteRoot, ruleTestRoot, type RuleView } from "../../src/internal/value/rule-item.ts";
-import { openSource, type SourcePointers } from "../../src/internal/value/source.ts";
+import type { SourcePointers } from "../../src/internal/value/source.ts";
 
 const STANDALONE_CONTEXT = makeProgramContext(
   [],
@@ -54,7 +53,7 @@ export type CheckExpressionResult =
   | { readonly ok: false; readonly reason: "invalid-program" };
 
 export function expressionType(expression: CheckedExpression): ValueType {
-  return showType(openExpression(expression).root.ty);
+  return showType(expression.root.ty);
 }
 
 export function checkExpression(
@@ -69,7 +68,7 @@ export function checkExpression(
     if (rowTy !== undefined && !isRowType(rowTy)) throw new Invalid();
     const decls = declared(b, parameters, false);
     const root = compile(new Compile(b, rowTy, decls), syntax, 1);
-    return { ok: true, expression: makeExpression(root, rowTy, decls) };
+    return { ok: true, expression: { root, row: rowTy, decls } };
   }, budget);
 }
 
@@ -187,7 +186,7 @@ export function bindRule(plan: CheckedRule, bindings: readonly Binding[]): BindR
 }
 
 export function ruleParameter(rule: BoundRule, position: number): Value {
-  return at(openBound(rule).values, position);
+  return at(rule.values, position);
 }
 
 export interface JudgmentFields {
@@ -233,11 +232,10 @@ export function judgeRule(
   group: readonly Value[],
   limits?: Limits,
 ): RuleJudgment {
-  const bound = openBound(rule);
-  if (bound.plan.pointers) {
+  if (rule.rulePlan.pointers) {
     throw new Unimplemented("a rule with a pointer or correlate form needs a prepared source input: use judgeWithSource");
   }
-  return judgeResolved(bound, rule, pair, group, freshBudget(limits), null, newSession(bound.plan));
+  return judgeResolved(rule, pair, group, freshBudget(limits), null, newSession(rule.rulePlan));
 }
 
 export function judgeWithSource(
@@ -247,34 +245,31 @@ export function judgeWithSource(
   source: SourcePointers | null,
   limits?: Limits,
 ): RuleJudgment {
-  const bound = openBound(rule);
-  return judgeResolved(bound, rule, pair, group, freshBudget(limits), source, newSession(bound.plan));
+  return judgeResolved(rule, pair, group, freshBudget(limits), source, newSession(rule.rulePlan));
 }
 
 export function inspectJudgment(judgment: RuleJudgment): JudgmentFields {
-  const j = openJudgment(judgment);
   return {
     disposition: judgmentDisposition(judgment),
-    winner: j.winner < 0 ? null : j.winner,
-    tests: [...j.outcomes],
-    entries: j.group.length,
+    winner: judgment.winner < 0 ? null : judgment.winner,
+    tests: [...judgment.outcomes],
+    entries: judgment.group.length,
   };
 }
 
 export function judgmentTest(judgment: RuleJudgment, test: number): boolean {
-  return at(openJudgment(judgment).outcomes, test);
+  return at(judgment.outcomes, test);
 }
 
 function judgedSite(judgment: RuleJudgment, test: number, site: number) {
-  const j = openJudgment(judgment);
-  const plan = j.bound.plan;
+  const plan = judgment.rule.rulePlan;
   const x = at(at(plan.sites, test), site);
   const flat = plan.base[test]! + site;
-  return { j, plan, x, found: j.exists[flat]!, hits: j.hits[flat]! };
+  return { j: judgment, plan, x, found: judgment.exists[flat]!, hits: judgment.hits[flat]! };
 }
 
-function boundRelation(b: Bound, relation: number): Value {
-  const n = b.plan.decls.names.length;
+function boundRelation(b: BoundRule, relation: number): Value {
+  const n = b.rulePlan.decls.names.length;
   return relation < n ? b.values[relation]! : b.relations[relation - n]!;
 }
 
@@ -295,7 +290,7 @@ export function judgmentExists(judgment: RuleJudgment, test: number, site: numbe
   return {
     relation: g.name,
     position: g.position,
-    rows: boundRelation(j.bound, x.relation),
+    rows: boundRelation(j.rule, x.relation),
     key: construct(x.left!.ty, key),
     group: groupRows(index, group),
     hits: [...hits],
@@ -331,7 +326,7 @@ export function judgmentCorrelate(judgment: RuleJudgment, test: number, site: nu
   return {
     relation: g.name,
     position: g.position,
-    rows: boundRelation(j.bound, x.relation),
+    rows: boundRelation(j.rule, x.relation),
     source: j.source!,
     sources: found.keys.length,
     size: found.index.rows.length,
@@ -358,47 +353,45 @@ export function judgmentCorrelateRow(
 }
 
 export function judgmentEntry(judgment: RuleJudgment, index: number): Value {
-  return at(openJudgment(judgment).group, index);
+  return at(judgment.group, index);
 }
 
 export function judgmentSiteKind(judgment: RuleJudgment, test: number, site: number): SiteKind {
-  const p = openJudgment(judgment).bound.plan;
+  const p = judgment.rule.rulePlan;
   at(at(p.sites, test), site);
   return SITE_KINDS[p.kinds[p.base[test]! + site]!]!;
 }
 
 export function judgmentSource(judgment: RuleJudgment): SourcePointers | null {
-  return openJudgment(judgment).source;
+  return judgment.source;
 }
 
 export function judgmentPair(judgment: RuleJudgment): Value {
-  return openJudgment(judgment).pair;
+  return judgment.pair;
 }
 
 export function judgmentRule(judgment: RuleJudgment): BoundRule {
-  return openJudgment(judgment).rule;
+  return judgment.rule;
 }
 
-function judgmentView(j: Judged): RuleView {
+function judgmentView(j: RuleJudgment): RuleView {
   const group = j.group;
   return {
-    plan: j.bound.plan, params: j.bound.params, pair: open(j.pair).payload, members: group.length, member: (m) => open(group[m]).payload,
-    sources: j.source === null ? null : openSource(j.source).pointers, hits: j.hits, exists: j.exists,
+    plan: j.rule.rulePlan, params: j.rule.params, pair: open(j.pair).payload, members: group.length, member: (m) => open(group[m]).payload,
+    sources: j.source === null ? null : j.source.pointers, hits: j.hits, exists: j.exists,
     correction: null, pairPosition: null, instance: null, instruction: null,
   };
 }
 
 export function judgmentTestItems(judgment: RuleJudgment, test: number, limits?: Limits): ItemInspection<"rule"> {
-  const j = openJudgment(judgment);
-  return ruleTestRoot(judgmentView(j), test, freshBudget(limits).limits);
+  return ruleTestRoot(judgmentView(judgment), test, freshBudget(limits).limits);
 }
 
 export function judgmentSiteItems(
   judgment: RuleJudgment, test: number, site: number, root: RuleRoot, coordinates: readonly number[],
   limits?: Limits,
 ): ItemInspection<"rule"> | null {
-  const j = openJudgment(judgment);
-  return ruleSiteRoot(judgmentView(j), test, site, root, coordinates, freshBudget(limits).limits);
+  return ruleSiteRoot(judgmentView(judgment), test, site, root, coordinates, freshBudget(limits).limits);
 }
 
 const POINTERS_ROW_TY = recordTy(["key", "value"], [SEED_TY, POINTER_TY]);
@@ -409,24 +402,14 @@ export interface SourceFields {
   readonly count: number;
 }
 
-export function isSourcePointers(x: unknown): x is SourcePointers {
-  try {
-    openSource(x);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function inspectSource(source: SourcePointers): SourceFields {
-  const s = openSource(source);
-  return { ref: s.ref, rows: s.rows, count: s.payloads.length };
+  return { ref: source.ref, rows: source.rows, count: source.payloads.length };
 }
 
 export function sourcePointer(source: SourcePointers, index: number): Value {
-  return construct(POINTER_TY, at(openSource(source).pointers, index));
+  return construct(POINTER_TY, at(source.pointers, index));
 }
 
 export function sourceRow(source: SourcePointers, index: number): Value {
-  return construct(POINTERS_ROW_TY, at(openSource(source).payloads, index));
+  return construct(POINTERS_ROW_TY, at(source.payloads, index));
 }
