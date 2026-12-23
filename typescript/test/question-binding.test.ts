@@ -1,27 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/replay.ts";
-import { bindRoot, compareRoot, rootBindingBytes } from "../src/program.ts";
-import { replayRecordRoot } from "../src/replay.ts";
-import { decodeInvocation } from "../src/program.ts";
-import { encodeRequest } from "../src/coverage.ts";
-import { decodeReplayItem, ReplayItem } from "../src/replay.ts";
-import { makeValue } from "../src/value.ts";
-import { isReplayQuestion, questionRequest, questionRevisionColumn, ReplayQuestion } from "../src/internal/question.ts";
-import { matchReplayQuestion } from "../src/internal/calls.ts";
-import * as internal from "../src/internal/question.ts";
-import { matchQuestionIn } from "../src/internal/calls.ts";
+import { bindRoot, compareRoot, decodeInvocation } from "../src/program.ts";
 import { a as A_REF, clean, hex, qHex, REF_KEY_T, refKey, sha, unhex } from "./hand.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
 import { evaluationHex, TWO_REQUEST, type EvaluationSpec } from "./replay-fixture.ts";
 import { p1 } from "./retain-cases.ts";
 import { retain } from "./retain-fixture.ts";
-import { A_SPEC, callHex, EIGHT, EIGHT_SPECS, qBN, R_ARG, rootHex, type RootSpec } from "./invocation-fixture.ts";
+import { A_SPEC, EIGHT, EIGHT_SPECS, qBN, R_ARG, rootHex, type RootSpec } from "./invocation-fixture.ts";
 import { BODY, BR, H, P, PIN, REF } from "./publication-fixture.ts";
 import { COMPARE, PARENT, WINDOW } from "./restrictions-fixture.ts";
 import { choiceOf, col, pairValue, recorder, selectionOf, type Armed } from "./root-fixture.ts";
 import {
-  ask, checkMatch, claimOf, itemsOf, relayRecipient, relayRoot, reviewed, type Claim, type Items, type Recipient,
+  ask, checkMatch, claimOf, itemsOf, relayRecipient, relayRoot, type Claim, type Recipient,
 } from "./question-fixture.ts";
 
 const sized = (h: string) => [unhex(h).length, sha(h)];
@@ -233,92 +224,4 @@ describe("host behaviour", () => {
     assert.ok(outer.r.ok);
     assert.ok(inner !== null && (inner as ReturnType<typeof ask>).r.ok);
   });
-
-  test("forged and wrong-kind handles throw TypeError in the stated order", () => {
-    const items = itemsOf(C13);
-    const o = R13();
-    const call = (x: Partial<Items> & { meter?: unknown; context?: unknown }) =>
-      matchReplayQuestion((x.expected ?? items.expected) as never, (x.replay ?? items.replay) as never, (x.evaluation ?? items.evaluation) as never,
-        (x.basis ?? items.basis) as never, (x.invocation ?? items.invocation) as never, o.selection(), o.args() as never, o.answers, o.candidates!,
-        "replay", false, 0n, o.table([]) as never, o.assignments as never, o.restrictions as never, () => true,
-        (x.context ?? o.context!()) as never);
-    const notRecord = makeValue({ kind: "number" }, { kind: "number", numerator: 1n, denominator: 1n });
-    assert.ok(notRecord.ok);
-    const callId = (() => {
-      const d = decodeInvocation("call", unhex(callHex(sha(C13.invocation), 1, [])));
-      assert.ok(d.ok, "a hand call item decodes");
-      return d.identity;
-    })();
-    const bad: [string, Parameters<typeof call>[0]][] = [
-      ["31-octet digest", { expected: items.expected.subarray(0, 31) }], ["array digest", { expected: [...items.expected] as never }],
-      ["evaluation as Replay", { replay: items.evaluation }], ["forged Replay", { replay: Object.create(ReplayItem.prototype) }],
-      ["Replay as evaluation", { evaluation: items.replay }],
-      ["forged Basis", { basis: {} as never }], ["root as Basis", { basis: items.invocation as never }],
-      ["Basis as invocation", { invocation: items.basis as never }],
-      ["a Number as context", { context: notRecord.value }], ["plain context", { context: {} }],
-    ];
-    bad.push(["call identity", { invocation: callId }]);
-    for (const [what, x] of bad) {
-      assert.throws(() => call({ ...x }), TypeError, what);
-    }
-    assert.throws(() => call({ expected: new Uint8Array(1), replay: {} as never }), /digest/);
-    assert.throws(() => call({ invocation: {} as never, context: {} }), /InvocationIdentity/);
-    assert.throws(() => matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args() as never, o.answers,
-      o.candidates!, "replay", false, 0n, o.table([]) as never, o.assignments as never, o.restrictions as never, () => true, o.context!(),
-      { outputOctets: -1 }), TypeError);
-    const neg = matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, {} as never, [] as never, [], [],
-      "replay", "no" as never, 0n, [] as never, [] as never, [] as never, () => true, pairValue(reviewed()));
-    assert.deepEqual(neg.ok, false);
-    assert.throws(() => matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, {} as never, [] as never, [],
-      [], "replay", false, 0n, [] as never, [] as never, [] as never, () => true, o.context!()), TypeError);
-  });
-
-  test("inspection: forged and wrong handles throw TypeError, bad positions RangeError; fresh records around shared q", () => {
-    const items = itemsOf(C13);
-    const a = ask(items, R13());
-    assert.ok(a.r.ok);
-    const d = a.r.description;
-    for (const p of [-1, 3, 1.5, Number.NaN, "0" as never]) assert.throws(() => questionRequest(d, p), RangeError);
-    for (const p of [-1, 3, 0.5]) assert.throws(() => questionRevisionColumn(d, p), RangeError);
-    // A forgery with the shape of a description: no field of it is ever read.
-    const shaped = Object.assign(Object.create(ReplayQuestion.prototype), {
-      replay: items.replay, evaluation: items.evaluation, basis: items.basis, invocation: items.invocation, root: null,
-      columns: Int32Array.of(7), requestRevisions: Int32Array.of(0), requestColumns: Int32Array.of(7), questions: [questionRequest(d, 0).question],
-    });
-    assert.throws(() => questionRevisionColumn(shaped, 0), TypeError);
-    for (const x of [{}, items.replay, Object.create(ReplayQuestion.prototype), shaped]) {
-      assert.throws(() => questionRequest(x as never, 0), TypeError);
-      assert.equal(isReplayQuestion(x), false);
-    }
-    const first = questionRequest(d, 2);
-    const again = questionRequest(d, 2);
-    assert.notEqual(first, again);
-    assert.equal(first.question, again.question, "the sealed q is shared");
-    (first as { column: number }).column = 99;
-    assert.equal(questionRequest(d, 2).column, 2);
-    const bytes = encodeRequest(first.question);
-    bytes.fill(0);
-    assert.equal(hex(encodeRequest(questionRequest(d, 2).question)), Q13[2]);
-    questionRequest(d, 0);
-    questionRevisionColumn(d, 1);
-    assert.ok(Object.isFrozen(d));
-  });
-
-  test("no caller constructs a match", () => {
-    assert.throws(() => Reflect.construct(internal.ReplayQuestion, [Symbol("x"), {}]), /only a matching check/);
-  });
-});
-
-// The claim of §1 checked through the public entry with every default, as a smoke test of the entry.
-test("§1 through the public entry with a default meter", () => {
-  const p = retain(p1());
-  const root = hex(rootBindingBytes(replayRecordRoot(p.r.record!)));
-  const c = claimOf(evaluationHex(emptySpec(root, [])), BASIS, root);
-  const items = itemsOf(c);
-  const o = { ...p1(), table: () => [] };
-  const r = matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args() as never, o.answers,
-    [], "replay", false, null, [], [], [], () => true, pairValue(EMPTY_RECORD));
-  assert.ok(r.ok && isReplayQuestion(r.description));
-  const d = decodeReplayItem("replay", unhex(c.replay), unhex(sha(c.replay)));
-  assert.ok(d.ok);
 });

@@ -1,7 +1,10 @@
 // Expression syntax (11 §2) as plain arrays, and arrays that count their reads.
 
 import assert from "node:assert/strict";
-import { CheckedExpression, checkExpression, decodeValue, runExpression, Value, type Binding, type ParameterDeclaration } from "../../src/value.ts";
+import { decodeValue, Value } from "../../src/value.ts";
+import { CheckedExpression, type Binding, type ParameterDeclaration } from "../../src/internal/value/plan.ts";
+import { checkExpression } from "../../src/internal/value/expression.ts";
+import { runExpression } from "../../src/internal/value/evaluate.ts";
 import { unhex } from "../hand.ts";
 import { option, record, set, text, type Ty } from "./types.ts";
 

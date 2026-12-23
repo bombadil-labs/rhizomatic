@@ -9,7 +9,7 @@ import { runCorrection, runShared } from "../src/internal/program.ts";
 import { linkPosition } from "../src/replay.ts";
 import { selectionGraph } from "../src/program.ts";
 import { sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
-import { inspectJudgment } from "../src/value.ts";
+import { inspectJudgment } from "../src/internal/value/judgment.ts";
 import { hex, sha, withdrawalMember } from "./basis-fixture.ts";
 import { ma, mb, m as M_REF, n as N_REF } from "./hand.ts";
 import { calculated, fresh, produce } from "./calculation-fixture.ts";

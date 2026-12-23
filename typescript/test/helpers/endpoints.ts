@@ -1,16 +1,14 @@
 // Checks shared by the endpoint, pointer and correlate corrections.
 
 import assert from "node:assert/strict";
-import { inspectCorrection, type Correction } from "../../src/internal/correct-api.ts";
-import { demandAt, type Demands } from "../../src/coverage.ts";
-import { runEndpoints } from "../../src/internal/decisions.ts";
-import { standingDecision } from "../../src/internal/standing-handle.ts";
-import { inspectValue, type BoundRule, type Value } from "../../src/value.ts";
-import { author, clean, hex, qHex, unhex } from "../hand.ts";
-import { a, b, c, d, f, nameOf } from "../rows-fixture.ts";
-import type { Holdings, Lab } from "../shared-pointers-fixture.ts";
+import { demandAt } from "../../src/internal/demands-api.ts";
+import { type Demands } from "../../src/internal/demands.ts";
+import { inspectValue, type Value } from "../../src/value.ts";
+import { author, clean, qHex, unhex } from "../hand.ts";
+import { a, b, c, d, f } from "../rows-fixture.ts";
+import type { Holdings } from "../shared-pointers-fixture.ts";
 import { stipulated } from "./columns.ts";
-import { causesHex, decisionsHex, dOf, notesCollide, ROLES2, survivorsHex } from "./standing.ts";
+import { causesHex, decisionsHex, survivorsHex } from "./standing.ts";
 
 /** The delivered octets of one demand: q, both evidence bodies, their proofs, the response and candidates. */
 export function delivered(q: string, resp: string, candidates: readonly Uint8Array[], token = "01") {
@@ -18,10 +16,6 @@ export function delivered(q: string, resp: string, candidates: readonly Uint8Arr
   return unhex(q).length + st.o.length + author(st.o).length + st.z.length + author(st.z).length + unhex(resp).length +
     candidates.reduce((x, y) => x + y.length, 0);
 }
-export const pairName = (run: Correction, k: number) => {
-  const dd = standingDecision(inspectCorrection(run).standing, k);
-  return `${nameOf(hex(dd.source))}>${nameOf(hex(dd.target))}`;
-};
 /** The table: Group 0, Hits 0, Group 1, Hits 1 and the decisions row after standing. */
 export const STANDING_TABLE: Record<string, { g0: number[]; h0: number[]; g1: number[]; h1: number[]; row: number }> = {
   "a>f": { g0: [2, 3, 4], h0: [3, 4], g1: [1, 2, 3, 4], h1: [2, 3, 4], row: 3 },
@@ -46,12 +40,6 @@ export const OUT_W0 = {
   decisions: decisionsHex([[a, f, "ignore", false], [c, b, "suppress", false], [b, f, "suppress", true], [d, c, "suppress", true]]),
 };
 
-/** A symbolic run: only its outcome. */
-export function symbolic(x: Lab, rule: BoundRule, D: Value = dOf(f), label: ((r: Uint8Array) => Uint8Array) | null = notesCollide) {
-  const r = runEndpoints(D, ROLES2(), rule, x.at, x.columns, x.S, x.H, x.P, label);
-  if (label !== null) assert.deepEqual(Object.keys(r), ["outcome"], "a symbolic run returns only its outcome");
-  return r.outcome;
-}
 export const strictAt = (dm: Demands, p: number) => {
   const x = demandAt(dm, p);
   assert.ok(x.mode === "strict");

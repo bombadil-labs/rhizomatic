@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
-import { ExecutionLimit } from "../src/limits.ts";
+import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
-import { correctByRule, correctEndpoints } from "../src/internal/correct-api.ts";
-import { compareEndpoints, compareFollow } from "../src/internal/comparison.ts";
-import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
-import { Unimplemented } from "../src/limits.ts";
 import type { Limits } from "../src/limits.ts";
-import { BoundRule, checkRule, encodeValue, inspectJudgment, inspectRule, inspectSource, isSourcePointers, judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentSiteKind, judgmentSource, prepareSource, RuleJudgment, rulePair, ruleSite, SourcePointers, sourcePointer, sourceRow, Value, type RuleDisposition } from "../src/value.ts";
-import { startEndpointRule, startRule } from "../src/internal/value/rule-session.ts";
+import { encodeValue, inspectRule, rulePair, ruleSite, Value, type RuleDisposition } from "../src/value.ts";
+import { BoundRule, checkRule } from "../src/internal/value/rule.ts";
+import { inspectJudgment, judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentSiteKind, judgmentSource, RuleJudgment } from "../src/internal/value/judgment.ts";
+import { inspectSource, isSourcePointers, prepareSource, SourcePointers, sourcePointer, sourceRow } from "../src/internal/value/source.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
 import { ar, bs, HEADER_T, int, J, K, opt, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row as rowHex, tg, tx } from "./hand.ts";
 import { caseOf, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
@@ -639,57 +637,6 @@ describe("preparing a source input", () => {
   });
 });
 
-describe("older entry points stop on a pointer rule", () => {
-  const SEEDS_T = set(record(["ref", ref]));
-  const ROLES_T = set(record(["role", text]));
-  const boom = new Error("slot read");
-  const armed = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
-  const empty = [make(SEEDS_T, []), make(ROLES_T, [])] as const;
-  const full = [make(SEEDS_T, [[["ref", RefT(F)]]]), make(ROLES_T, [[["role", T("uses")]]])] as const;
-  const rules = [
-    bindTo(rulePlan(one(Pt(U)))),
-    bindTo(rulePlan(one(or(lit(TRUE), Pt(U))))),
-    bindTo(rulePlan(one(and(M(U), Pt(self(field(PAIR, SS))))))),
-  ];
-
-  test("judgeRule stops before the limits or group are read", () => {
-    for (const r of rules) {
-      assert.throws(() => judgeRule(r, armed() as never, armed() as never, armed() as never), Unimplemented);
-    }
-  });
-
-  test("3.31: correctByRule, runFollow, compareFollow and startRule stop before any slot, even on empty operands", () => {
-    for (const r of rules) {
-      for (const [d, roles] of [empty, full]) {
-        assert.throws(() => correctByRule(d, roles, r, null, armed() as never), Unimplemented);
-        assert.throws(() => runFollow(d, roles, r, null, armed()), Unimplemented);
-        assert.throws(() => compareFollow(d, roles, r, null, armed()), Unimplemented);
-      }
-      assert.throws(() => startRule(r, armed() as never), Unimplemented);
-    }
-  });
-
-  test("3.34's direct session startEndpointRule stops before the limits; correctEndpoints now reads the columns", () => {
-    for (const r of rules) {
-      for (const [d, roles] of [empty, full]) {
-        const slot = (e: unknown) => e === boom;
-        assert.throws(() => correctEndpoints(d, roles, r, null, armed() as never, armed() as never, armed() as never, armed() as never), slot);
-        assert.throws(() => runEndpoints(d, roles, r, null, armed(), armed(), armed(), armed()), slot);
-        assert.throws(() => compareEndpoints(d, roles, r, null, armed(), armed(), armed(), armed()), slot);
-      }
-      assert.throws(() => startEndpointRule(r, armed() as never), Unimplemented);
-    }
-  });
-
-  test("rules without pointer keep the older routes", () => {
-    const free = startRule(bindTo(rulePlan(one(M(U)))));
-    assert.equal(free.matching, true);
-    assert.equal(inspectJudgment(free.judge(groupAF)).disposition, "suppress");
-    assert.equal(startEndpointRule(bindTo(rulePlan(one(M(U))))).matching, true);
-    assert.equal(startEndpointRule(bindTo(rulePlan(one(lit(TRUE))))).matching, false);
-  });
-});
-
 describe("work and bounds across both kinds", () => {
   test("lowered steps stops judgment", () => {
     judge17(groupAF, SRC_FULL);
@@ -814,10 +761,5 @@ describe("named faults", () => {
     const sum = eq(add(lit(n(1)), lit(n(1))), lit(n(2)));
     const r = bindTo(rulePlan(one(or(M(sum), Pt(sum)))));
     assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, { arithmetic: 50 }), ExecutionLimit);
-  });
-  test("fault: let a pointer rule enter 3.34", () => {
-    const boom = new Error("limits read");
-    const armed = new Proxy({}, { get: () => { throw boom; } });
-    assert.throws(() => startEndpointRule(bindTo(rulePlan(one(Pt(U)))), armed as never), Unimplemented);
   });
 });

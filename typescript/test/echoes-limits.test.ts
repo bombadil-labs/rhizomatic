@@ -5,7 +5,7 @@ import type { Limits } from "../src/limits.ts";
 import { sharedDiscoveryDemand } from "../src/internal/shared-api.ts";
 import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "../src/internal/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import type { Column } from "../src/coverage.ts";
+import type { Column } from "../src/internal/acquire.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";
 import { accordTable, itemsOf } from "./accord-fixture.ts";

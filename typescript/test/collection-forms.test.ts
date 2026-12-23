@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
-import { checkExpression, checkOperation, expressionType, inspectItems, inspectValue, makeValue, runExpression, runOperation, Value, type ParameterDeclaration, type ValueInput } from "../src/value.ts";
+import { inspectItems, inspectValue, makeValue, Value, type ValueInput } from "../src/value.ts";
+import { checkExpression, expressionType } from "../src/internal/value/expression.ts";
+import { checkOperation } from "../src/internal/value/operation.ts";
+import { runExpression } from "../src/internal/value/evaluate.ts";
+import { runOperation } from "../src/internal/value/operation-run.ts";
+import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { lit, row, type X } from "./helpers/expressions.ts";
 import { bool, list, num, option, record, set, text, tuple, type Ty } from "./helpers/types.ts";
 

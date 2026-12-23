@@ -2,14 +2,20 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeValue } from "../src/value.ts";
+import { calculateBasis, calculationPair, checkBasisInputs, decodeBasis } from "../src/replay.ts";
+import { resolveProgram } from "../src/program.ts";
+import { decodeValue, encodeValue } from "../src/value.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import { projectEndpoints } from "../src/internal/value/endpoint.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import {
-  a, A_SPEC, ar, b, B_SPEC, bs, C, clean, header, HEADER_T, J, K, opt, optP, P, P2, PROOF_T, proofRow, Q, rec, REF_KEY_T, refKey, response, row, sha,
+  a, A_SPEC, ar, b, B_SPEC, bs, C, clean, header, HEADER_T, hex, INCOMING_T, incomingKey, J, K, opt, optP, P, P2, pointer, POINTER_T, PROOF_T, proofRow, Q, rec, REF_KEY_T, refKey, response, row, sha, tg, tx,
   unhex,
 } from "./hand.ts";
+import { basisHex, EMPTY_RECORD, pair, responseT, type Entry } from "./basis-fixture.ts";
+import { CAUSES_T, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "./handoff-fixture.ts";
+import { checkProgram, BODY_RESP_T, PROOF_RESP_T } from "./headers-fixture.ts";
+import { tableOrder } from "./incoming-fixture.ts";
 import { headerTy } from "./helpers/rules.ts";
 import { HEAD } from "./helpers/standing.ts";
 import { key, recordT, refT, T_SET } from "./helpers/types.ts";
@@ -121,5 +127,92 @@ describe("discovery §15 endpoint projection", () => {
     assert.throws(() => projectEndpoints("proof", twoBodies, [0, 1, 2]), TypeError);
     assert.throws(() => projectEndpoints("author", twoBodies, [0, 1, 2]), TypeError);
     assert.equal(bytesOf(projectEndpoints("body", twoBodies, [0, 1, 2]).values[1]!), clean(optionHex(HA)));
+  });
+
+  test("the live rule path through decodeBasis and calculateBasis builds all four §15 pair-record bytes", () => {
+    // A rule selecting all four endpoint fields whose test always ignores, so A → A does not cycle.
+    const allFour = RX.bin("and",
+      RX.bin("eq", RX.field(RX.row, "sourceHeader"), RX.field(RX.row, "targetHeader")),
+      RX.bin("eq", RX.field(RX.row, "sourceSigners"), RX.field(RX.row, "targetSigners")));
+    const prog = checkProgram(ruleOf([[allFour, "ignore"]], "ignore"));
+    const progBytes = unhex(prog);
+    const pin = sha(prog);
+    const resolved = resolveProgram(unhex(pin), () => [progBytes]);
+    assert.ok(resolved.ok);
+    const graph = resolved.graph;
+
+    const INC_RESP_T = responseT(INCOMING_T.rt, POINTER_T);
+    const incEntry = (target: string, source: string): Entry => {
+      const k = incomingKey({ role: "r", target: tg.ref(target) });
+      return {
+        name: "s", index: "incoming", key: pair(INCOMING_T.rt, k), issuers: [[K, true]], qualification: "01",
+        response: pair(INC_RESP_T, ar(row(k, pointer(null, 0, source, "r", tg.ref(target))))),
+      };
+    };
+    const bodyEntry = (ref: string, h: string | null): Entry => ({
+      name: "s", index: "body", key: pair(REF_KEY_T, refKey(ref)), issuers: [[K, true]], qualification: "01",
+      response: pair(BODY_RESP_T, ar(...(h === null ? [] : [row(refKey(ref), h)]))),
+    });
+    const proofEntry = (ref: string, rows: readonly string[]): Entry => ({
+      name: "s", index: "proof", key: pair(REF_KEY_T, refKey(ref)), issuers: [[K, true]], qualification: "01",
+      response: pair(PROOF_RESP_T, ar(...rows)),
+    });
+
+    function livePair(source: string, target: string, proofsOfA: readonly string[]): string {
+      const refs = [...new Set([source, target])];
+      const entries: Entry[] = [incEntry(target, source)];
+      for (const r of refs) {
+        entries.push(bodyEntry(r, r === a ? HA : r === b ? HB : null));
+        entries.push(proofEntry(r, r === a ? proofsOfA : r === b ? [PR(b, Q, K)] : []));
+      }
+      const seeds = pair(SEEDS_T, ar(ar(bs(target))));
+      const roles = pair(ROLES_T, ar(ar(tx("r"))));
+      const survivors = ar(ar(bs(target)));
+      const causes = ar(ar("80", "80", bs(target)));
+      const decisions = ar(ar(tx("ignore"), "f4", bs(source), bs(target)));
+      const outputs = pair(rec(["causes", CAUSES_T], ["decisions", DECISIONS_T], ["survivors", SEEDS_T]), ar(causes, decisions, survivors));
+      const spec = basisHex({
+        pin, publications: [], at: null, args: [[1, seeds], [3, roles]],
+        slots: [[["s", "53", "01", []]], [["s", "53", "01", []]], [["s", "53", "01", []]]],
+        restrictions: [], requests: tableOrder(entries), outputs, candidates: EMPTY_RECORD,
+      });
+      const decoded = decodeBasis(unhex(spec));
+      assert.ok(decoded.ok, `decodeBasis: ${decoded.ok ? "" : decoded.reason}`);
+      const inputs = checkBasisInputs(decoded.basis, graph);
+      assert.ok(inputs.ok, "checkBasisInputs");
+      const calc = calculateBasis(inputs.inputs);
+      assert.ok(calc.ok, "calculateBasis");
+      return hex(encodeValue(calculationPair(calc.calculation, 0, 0).pair).bytes);
+    }
+
+    const A_PROOFS = [PR(a, C, J), PR(a, P, K), PR(a, P2, K)];
+    const A_NO_C = [PR(a, P, K), PR(a, P2, K)];
+    assert.equal(livePair(a, b, A_PROOFS), published("A → B"));
+    assert.equal(livePair(b, X, A_PROOFS), published("B → X"));
+    assert.equal(livePair(a, a, A_PROOFS), published("A → A"));
+    assert.equal(livePair(a, b, A_NO_C), published("A → B without C"));
+
+    // No-fields path (mask 0): pair record keeps source = a before target = b.
+    const noFieldsProg = unhex(checkProgram(ruleOf([], "ignore")));
+    const noFieldsPin = sha(noFieldsProg);
+    const noFieldsResolved = resolveProgram(unhex(noFieldsPin), () => [noFieldsProg]);
+    assert.ok(noFieldsResolved.ok);
+    const nfSpec = basisHex({
+      pin: noFieldsPin, publications: [], at: null,
+      args: [[1, pair(SEEDS_T, ar(ar(bs(b))))], [3, pair(ROLES_T, ar(ar(tx("r"))))]],
+      slots: [[["s", "53", "01", []]], [["s", "53", "01", []]], [["s", "53", "01", []]]],
+      restrictions: [], requests: tableOrder([incEntry(b, a)]),
+      outputs: pair(rec(["causes", CAUSES_T], ["decisions", DECISIONS_T], ["survivors", SEEDS_T]),
+        ar(ar(ar("80", "80", bs(b))), ar(ar(tx("ignore"), "f4", bs(a), bs(b))), ar(ar(bs(b))))),
+      candidates: EMPTY_RECORD,
+    });
+    const nfDec = decodeBasis(unhex(nfSpec));
+    assert.ok(nfDec.ok);
+    const nfIn = checkBasisInputs(nfDec.basis, noFieldsResolved.graph);
+    assert.ok(nfIn.ok);
+    const nfCalc = calculateBasis(nfIn.inputs);
+    assert.ok(nfCalc.ok);
+    const PAIR0_T = rec(["source", "06"], ["target", "06"]);
+    assert.equal(hex(encodeValue(calculationPair(nfCalc.calculation, 0, 0).pair).bytes), clean(HEAD + PAIR0_T + ar(bs(a), bs(b))));
   });
 });

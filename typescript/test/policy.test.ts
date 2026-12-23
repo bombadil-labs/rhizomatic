@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/coverage.ts";
+import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
-import { contributorsAt, inspectStrict, strictMisses } from "../src/coverage.ts";
+import { contributorsAt, inspectStrict, strictMisses } from "../src/internal/strict.ts";
 import { decodeValue, encodeValue, makeValue, Value, type ValueType } from "../src/value.ts";
 import { checkProgramOperation } from "../src/internal/value/operation.ts";
 import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";

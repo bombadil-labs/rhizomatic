@@ -3,7 +3,12 @@ import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/limits.ts";
-import { CheckedOperation, checkExpression, checkOperation, compareValues, encodeValue, inspectValue, OperationRun, operationType, runExpression, runOperation, Value, type Binding, type ParameterDeclaration } from "../src/value.ts";
+import { compareValues, encodeValue, inspectValue, OperationRun, Value } from "../src/value.ts";
+import { CheckedOperation, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
+import { checkExpression } from "../src/internal/value/expression.ts";
+import { checkOperation, operationType } from "../src/internal/value/operation.ts";
+import { runExpression } from "../src/internal/value/evaluate.ts";
+import { runOperation } from "../src/internal/value/operation-run.ts";
 import { hex, unhex } from "./hand.ts";
 import {
   bin, decoded, doubled, field, FULL, lit, mapping, MAPPING_SCHEMA, param, PREFIX, rec, row, someOf, type X,

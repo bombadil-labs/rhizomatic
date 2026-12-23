@@ -3,8 +3,11 @@ import { describe, test } from "node:test";
 import { freshBudget } from "../src/internal/budget.ts";
 import { runStanding } from "../src/internal/standing.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { inspectStanding, isStanding, standing, standingDecision, standingTarget, type DecidedPair, type GroupLookup, type Standing, type StandingResult } from "../src/internal/standing-handle.ts";
-import { checkOperation, inspectValue, makeValue, runOperation, setSize, type Value } from "../src/value.ts";
+import { inspectStanding, standingDecision, standingIn, standingTarget, type DecidedPair, type GroupLookup, type Standing, type StandingResult } from "../src/internal/standing-handle.ts";
+import type { Limits } from "../src/limits.ts";
+import { inspectValue, makeValue, setSize, type Value } from "../src/value.ts";
+import { checkOperation } from "../src/internal/value/operation.ts";
+import { runOperation } from "../src/internal/value/operation-run.ts";
 import { CORRECTIONS_SUITE, loadSuite, type ExampleInput } from "./fixture.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { causesHex, DECISIONS_T, HEAD, survivorsHex } from "./helpers/standing.ts";
@@ -83,6 +86,10 @@ function letters(spec: Record<string, readonly (readonly [string, Disp | null])[
   const out: Groups = {};
   for (const [t, g] of Object.entries(spec)) out[lab(t)] = g === null ? null : g.map(([s, d]) => [lab(s), d] as const);
   return out;
+}
+
+function standing(candidates: Value, lookup: GroupLookup, limits?: Limits): StandingResult {
+  return standingIn(candidates, lookup, freshBudget(limits));
 }
 
 function ok(r: StandingResult): Standing {
@@ -649,8 +656,6 @@ describe("reads and ownership", () => {
     for (const bad of [-1, 2, 1.5, NaN, "0", Infinity]) assert.throws(() => standingTarget(run, bad as never), RangeError);
     for (const bad of [-1, 1, 0.5, "0"]) assert.throws(() => standingDecision(run, bad as never), RangeError);
     assert.throws(() => standingTarget({} as never, 0), TypeError);
-    assert.ok(isStanding(run));
-    assert.ok(!isStanding({}));
   });
 
   test("host exceptions from the lookup propagate unchanged", () => {

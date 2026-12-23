@@ -5,7 +5,15 @@ import { calculationArgument, calculationArgumentItems, calculationInstruction, 
 import { checkProgram, resolveProgram } from "../src/program.ts";
 import { runArgumentItems, runCorrection, runInstruction } from "../src/internal/program.ts";
 import { correctionJudgment } from "../src/internal/correct-api.ts";
-import { bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, inspectJudgment, judgeRule, judgeWithSource, judgmentPair, judgmentSite, judgmentSiteItems, prepareSource, rulePair, setElement, runExpression, type ItemInspection, type ParameterDeclaration, type RuleJudgment, type Value } from "../src/value.ts";
+import { decodeValue, encodeValuePair, rulePair, setElement, type ItemInspection, type Value } from "../src/value.ts";
+import { bindRule, checkRule } from "../src/internal/value/rule.ts";
+import { checkExpression } from "../src/internal/value/expression.ts";
+import { checkOperation } from "../src/internal/value/operation.ts";
+import { inspectJudgment, judgeRule, judgeWithSource, judgmentPair, judgmentSite, type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { judgmentSiteItems } from "../src/internal/value/rule-item.ts";
+import { prepareSource } from "../src/internal/value/source.ts";
+import { runExpression } from "../src/internal/value/evaluate.ts";
+import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import { recordField } from "../src/internal/value/row-match.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";

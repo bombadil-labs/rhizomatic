@@ -5,6 +5,12 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
+import type { CorrectFieldsView, DiscoverMode, RestrictionCopy as ProgramRestrictionCopy, ScopeCopy as ProgramScopeCopy } from "../src/program.ts";
+import type { Link, RestrictionCopy as ReplayRestrictionCopy, ScopeCopy as ReplayScopeCopy } from "../src/replay.ts";
+
+// Type-level check that all five plain data types are importable from the public modules whose functions return them.
+type _PublicDataTypes = [CorrectFieldsView, DiscoverMode, ProgramRestrictionCopy, ProgramScopeCopy, Link, ReplayRestrictionCopy, ReplayScopeCopy];
+void (null as unknown as _PublicDataTypes);
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const list = (folder: string) => readdirSync(new URL(`../${folder}`, import.meta.url), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts"));

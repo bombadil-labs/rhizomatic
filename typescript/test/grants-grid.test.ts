@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { runCalls } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
 import { correctionJudgment } from "../src/internal/correct-api.ts";
-import { judgmentExists } from "../src/value.ts";
+import { judgmentExists } from "../src/internal/value/judgment.ts";
 import { runCorrection } from "../src/internal/program.ts";
 import { calculationCorrection, calculationExists, calculationPair } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";

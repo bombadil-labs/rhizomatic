@@ -6,7 +6,7 @@ import { rowEvidence } from "../src/coverage.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { sharedEntry, sharedEntryFields, sharedSteps, sharedUseCount, sharedUses } from "../src/internal/shared-api.ts";
 import { standingDecision, standingTarget } from "../src/internal/standing-handle.ts";
-import { contributorsAt, strictMisses } from "../src/coverage.ts";
+import { contributorsAt, strictMisses } from "../src/internal/strict.ts";
 import type { Value } from "../src/value.ts";
 import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { runCorrection, runDemandSlot, runInstanceInstruction, runProgramContext, runProgramSlots, runShared, runStepInstruction, runStepKind, type RunProgramResult } from "../src/internal/program.ts";

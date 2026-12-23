@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Column } from "../src/coverage.ts";
+import type { Column } from "../src/internal/acquire.ts";
 import { calculateBasis, calculationDiscoveryMisses, calculationPartsExposed, calculationPartsUse } from "../src/replay.ts";
 import type { Limits } from "../src/limits.ts";
 import { runDiscovery, runProgramContext, runShared, type RunProgramResult } from "../src/internal/program.ts";

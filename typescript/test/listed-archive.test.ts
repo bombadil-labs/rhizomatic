@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
-import { listedEntry, isListedCoverage } from "../src/internal/listed.ts";
+import { collection, verifyClaim } from "./reproduce-fixture.ts";
+import { withdrawHeld } from "./helpers/relay.ts";
 import {
-  BODIES, BOTH, check, claimWith, CHANGED_ROOT, cosign, D, DJ, evaluationWith, FILE, hex, holding, J, J_CHOICES, K, K_CHOICES, matchOf,
+  BODIES, BOTH, check, claimWith, CHANGED_ROOT, cosign, D, DJ, evaluationWith, FILE, hex, holding, J, J_CHOICES, K, K_CHOICES, matchOf, oneRecipient,
   ORIGINAL_PROOFS, ORIGINAL_REQUESTS, P, pin, proofRef, proofsOf, PUBLISHED_REFS, Q4, QJ, S2, SELF, sha, sized, SJ, trace, triplesOf,
   W, WITHDRAW_PINS, withAuthorities, WJ, Z, Z2, ZERO32, ZJ, type EntryExpectation, type Holdings, type Triple,
 } from "./listed-fixture.ts";
@@ -127,15 +128,12 @@ describe("§14: who vouched for the archive answer?", () => {
       assert.equal(a.r.ok, b.r.ok);
       assert.deepEqual(a.log, b.log, "the rosters are sorted by issuer Key before use");
     }
-    const at = (k: KC, j: JC) => {
+    for (const [k, j] of [[K_CHOICES[2], J_CHOICES[3]], [K_CHOICES[2], J_CHOICES[4]]] as const) {
       const d = matchOf(claimOf14(k, j, true));
       const c = check(d, rosterFor(k, j), holding([...ALL_BODIES.values()]));
       assert.ok(c.r.ok);
-      return listedEntry(c.r.description, 0);
-    };
-    const [s2uj, s2vj] = [at(K_CHOICES[2], J_CHOICES[3]), at(K_CHOICES[2], J_CHOICES[4])];
-    assert.deepEqual([s2uj.qualification, hex(s2uj.digest!)], [2, D]);
-    assert.deepEqual([s2vj.qualification, hex(s2vj.digest!)], [1, ZERO32], "a sole all-zero digest is accepted as a claim");
+      trace(c.r.description, d, [expectation(k, j)], ALL_BODIES);
+    }
   });
 
   test("the traversal at Both: W missing still asks for Z; Both's proof missing asks for neither", () => {
@@ -234,7 +232,8 @@ describe("the restored 21-entry cases", () => {
     [K_CHOICES[1], J_CHOICES[2], false, 12297, "b4c938741ded8a5b50682f520811fb925425cd11b7f9c4f94b72c71adbe0f8b6", "1642209a8dfb8c080ea083ad662fd4d51fb493148c487f724d1548d981def0a7", true],
   ] as const;
 
-  test("S2,UJ fails on the inventory; S2,VJ and T,TJ pass coverage", () => {
+  test("S2,UJ fails on the inventory; S2,VJ and T,TJ pass coverage; none verifies as a full Replay", () => {
+    const fileBodies = collection([...FILE, ...ALL_BODIES.values()], (b) => sha(hex(b)));
     for (const [k, j, strict, octets, evaluation, replay, ok] of ROWS) {
       const claim = restored(k, j, strict);
       assert.deepEqual(sized(claim.evaluation), [octets, evaluation]);
@@ -245,7 +244,9 @@ describe("the restored 21-entry cases", () => {
       // Every roster agreed, so all 21 positions ran to the end; each roster was asked for once, before any lookup.
       const kinds = c.log.map((x) => x[0]);
       assert.deepEqual([kinds.filter((x) => x === "roster").length, kinds.lastIndexOf("roster") < kinds.indexOf("resolve")], [21, true]);
-      if (c.r.ok) assert.equal(listedEntry(c.r.description, 4).disposition, k[0] === "T" ? "unavailable" : "complete");
+      // Through public verifyReplay, none of the three can verify as a full run (replay.md §14).
+      const v = verifyClaim(claim, oneRecipient(), { rosters: STIPULATED(k, j), bodies: fileBodies, held: withdrawHeld });
+      assert.equal(v.r.ok, false, `verifyReplay rejects ${k[0]} ${j[0]}`);
     }
   });
 
@@ -271,9 +272,4 @@ describe("the restored 21-entry cases", () => {
     assert.throws(() => check(d, STIPULATED(k, j), never, { limits: { steps: 1 } }), ExecutionLimit);
   });
 
-  test("a valid description is sealed", () => {
-    const [k, j, strict] = ROWS[1];
-    const c = check(matchOf(restored(k, j, strict)), STIPULATED(k, j), FILE_HELD);
-    assert.ok(c.r.ok && isListedCoverage(c.r.description));
-  });
 });

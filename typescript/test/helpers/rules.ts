@@ -1,7 +1,9 @@
 // Decision rules: check, bind and the pair type of a rule.
 
 import assert from "node:assert/strict";
-import { bindRule, BoundRule, CheckedRule, checkRule, type Binding, type ParameterDeclaration } from "../../src/value.ts";
+import { CheckedRule } from "../../src/value.ts";
+import { bindRule, BoundRule, checkRule } from "../../src/internal/value/rule.ts";
+import { type Binding, type ParameterDeclaration } from "../../src/internal/value/plan.ts";
 import { key, option, recordT, T_SET, type Ty } from "./types.ts";
 import { make } from "./values.ts";
 

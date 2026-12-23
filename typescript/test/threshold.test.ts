@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/coverage.ts";
+import { demandAt } from "../src/internal/demands-api.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { sequenceStep, sequenceSteps } from "../src/internal/sequence-api.ts";
-import { contributorsAt, inspectStrict, strictValue } from "../src/coverage.ts";
+import { contributorsAt, inspectStrict, strictValue } from "../src/internal/strict.ts";
 import { setSize, type Value } from "../src/value.ts";
 import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { runCall, runChild, runInstance, runInstanceInstruction, runInstances, runOperand, runProgramContext, runProgramSlots, runSequence, type RunProgramResult } from "../src/internal/program.ts";

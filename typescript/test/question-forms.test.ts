@@ -3,7 +3,8 @@ import { describe, test } from "node:test";
 import { basisBytes } from "../src/replay.ts";
 import { questionRequest } from "../src/internal/question.ts";
 import { decodeRequest, inspectRequest, responseType } from "../src/coverage.ts";
-import { makePrefix, sizeKeyQuestion } from "../src/internal/request.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { makePrefixIn, sizeKeyQuestion } from "../src/internal/request.ts";
 import { rootBindingBytes } from "../src/program.ts";
 import { replayRecordRoot } from "../src/replay.ts";
 import {
@@ -187,7 +188,7 @@ describe("all ten key schemas", () => {
   });
 
   test("the single-key writer checks the schema before sizing and writes a fitted q once", () => {
-    const prefix = makePrefix({ ...L_COLUMN() }, null);
+    const prefix = makePrefixIn({ ...L_COLUMN() }, null, freshBudget());
     const body = decodeRequest(unhex(Q));
     assert.ok(body.ok);
     const { key } = inspectRequest(body.request);

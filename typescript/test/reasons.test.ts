@@ -4,7 +4,9 @@ import { calculationCorrelate, calculationCorrelateRow, calculationDecision, cal
 import { correctionJudgment } from "../src/internal/correct-api.ts";
 import { runCorrection, runCorrelateOperand, runExistsOperand } from "../src/internal/program.ts";
 import { type ProgramRun } from "../src/program.ts";
-import { judgmentCorrelateRow, judgmentPair, judgmentSiteItems, judgmentSiteKind, judgmentSource, judgmentTest, judgmentTestItems, sourcePointer, type RuleJudgment } from "../src/value.ts";
+import { judgmentCorrelateRow, judgmentPair, judgmentSiteKind, judgmentSource, judgmentTest, type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { judgmentSiteItems, judgmentTestItems } from "../src/internal/value/rule-item.ts";
+import { sourcePointer } from "../src/internal/value/source.ts";
 import { calculated, concatenation, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, textOf } from "./retain-fixture.ts";

@@ -3,12 +3,12 @@
 import type { Demands } from "./demands.ts";
 import { type Contribution, contributionsOf } from "./links.ts";
 import type { Standing } from "./standing-handle.ts";
-import type { BoundRule, RuleJudgment, SourcePointers, Value } from "../value.ts";
-import type { Column } from "./acquire.ts";
-import { freshBudget, type Limits } from "./budget.ts";
-import { compareCorrection, compareEndpoints, compareFollow } from "./comparison.ts";
+import type { Value } from "../value.ts";
+import type { BoundRule } from "./value/rule.ts";
+import type { RuleJudgment } from "./value/judgment.ts";
+import type { SourcePointers } from "./value/source.ts";
 import {
-  type Correction, type CorrectionResult, type Ends, finishCorrection, openCorrection, type Sources,
+  type Correction, type Ends, openCorrection, type Sources,
 } from "./correct.ts";
 import type { Fallback } from "./decisions.ts";
 import { namedPosition } from "./host.ts";
@@ -60,54 +60,6 @@ export interface CorrectionDemandFields {
   readonly role: number;
   readonly component: number;
   readonly rows: number;
-}
-
-export function isCorrection(x: unknown): x is Correction {
-  try {
-    openCorrection(x);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function correct(
-  candidates: Value,
-  roles: Value,
-  fallback: Fallback,
-  at: bigint | null,
-  slot: readonly Column[],
-  limits?: Limits,
-): CorrectionResult {
-  const budget = freshBudget(limits);
-  return finishCorrection(compareCorrection(candidates, roles, fallback, at, slot, budget), budget);
-}
-
-export function correctByRule(
-  candidates: Value,
-  roles: Value,
-  rule: BoundRule,
-  at: bigint | null,
-  slot: readonly Column[],
-  limits?: Limits,
-): CorrectionResult {
-  const budget = freshBudget(limits);
-  return finishCorrection(compareFollow(candidates, roles, rule, at, slot, budget), budget);
-}
-
-export function correctEndpoints(
-  candidates: Value,
-  roles: Value,
-  rule: BoundRule,
-  at: bigint | null,
-  columns: readonly Column[],
-  S: readonly number[],
-  H: readonly number[],
-  P: readonly number[],
-  limits?: Limits,
-): CorrectionResult {
-  const budget = freshBudget(limits);
-  return finishCorrection(compareEndpoints(candidates, roles, rule, at, columns, S, H, P, budget), budget);
 }
 
 /** Adding zero gives the position 0 for the integer -0. */
@@ -240,13 +192,6 @@ export interface CorrectionReadDemand {
   readonly rows: number;
 }
 
-/** Where a received endpoint row leads: its read, the union row and that row's element. */
-export interface CorrectionReadRow {
-  readonly read: number;
-  readonly row: number;
-  readonly element: number;
-}
-
 /** One selected field of a decisions row: its name and its read. */
 export interface CorrectionFieldUse {
   readonly name: EndpointFieldName;
@@ -307,33 +252,6 @@ export function correctionReadContributors(run: Correction, read: number, row: n
   const u = e.unions[i]!;
   const r = position(row, u.starts.length - 1, "a union row");
   return contributionsOf(u.starts, u.demands, u.rows, r, e.first[i]!);
-}
-
-/** The union rows behind one element of a read's field, in increasing order. */
-export function correctionElementRows(run: Correction, read: number, element: number): number[] {
-  const e = ends(run);
-  const pr = e.projections[position(read, e.refs.length, "a read")]!;
-  const g = position(element, pr.elementKeys.length, "an element");
-  const out: number[] = [];
-  for (let r = pr.elementRows[g]!; r < pr.elementRows[g + 1]!; r += 1) out.push(r);
-  return out;
-}
-
-/** The element of one union row of a read. */
-export function correctionRowElement(run: Correction, read: number, row: number): number {
-  const e = ends(run);
-  const pr = e.projections[position(read, e.refs.length, "a read")]!;
-  return pr.rowElements[position(row, pr.rowElements.length, "a union row")]!;
-}
-
-/** Where the received row at a local position of an endpoint demand leads: its read, union row and element. */
-export function correctionReadRow(run: Correction, demand: number, row: number): CorrectionReadRow {
-  const e = ends(run);
-  const d = position(demand, e.sizes.length, "an endpoint demand");
-  const x = position(row, e.sizes[d]!, "a local row");
-  const i = e.demandRead[d]!;
-  const u = e.rowUnion[e.rowStart[d]! + x]!;
-  return Object.freeze({ read: i, row: u, element: e.projections[i]!.rowElements[u]! });
 }
 
 /** The selected fields of a decisions row in name order, each with its read. Empty for an endpoint-free rule. */

@@ -10,7 +10,7 @@ import { runCandidate, runResult } from "../src/program.ts";
 import { runInstanceInstruction, runShared, runStepInstance, runStepInstruction } from "../src/internal/program.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount } from "../src/internal/shared-api.ts";
-import { contributorsAt, strictValue } from "../src/coverage.ts";
+import { contributorsAt, strictValue } from "../src/internal/strict.ts";
 import { encodeValue, inspectValue, setElement } from "../src/value.ts";
 import { selectionGraph } from "../src/program.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, replayItemBytes } from "../src/replay.ts";

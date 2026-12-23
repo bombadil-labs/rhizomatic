@@ -8,8 +8,8 @@ import { runCall, runChild, runEntries, runEntry, runInstanceInstruction, runIns
 import { runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { rowEvidence } from "../src/coverage.ts";
-import { contributorsAt } from "../src/coverage.ts";
-import { demandAt } from "../src/coverage.ts";
+import { contributorsAt } from "../src/internal/strict.ts";
+import { demandAt } from "../src/internal/demands-api.ts";
 import { sequenceStep } from "../src/internal/sequence-api.ts";
 import { linkPosition } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/replay.ts";

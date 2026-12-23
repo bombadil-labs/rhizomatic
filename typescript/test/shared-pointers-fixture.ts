@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import type { Column, StrictAnswer } from "../src/coverage.ts";
+import type { StrictAnswer } from "../src/coverage.ts";
+import type { Column } from "../src/internal/acquire.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
-import { correctEndpoints } from "../src/internal/correct-api.ts";
 import { encodeRequest, isRequest } from "../src/coverage.ts";
-import type { BoundRule, Value } from "../src/value.ts";
+import type { Value } from "../src/value.ts";
 import {
   author, clean, header, HEADER_T, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, REF_KEY_T, refKey, response, row, sha, tg, unhex,
 } from "./hand.ts";
@@ -11,7 +11,7 @@ import { plain, stipulated, type Call } from "./helpers/columns.ts";
 import { at0, qOf } from "./helpers/endpoints.ts";
 import { and, caseOf, eq, lit, local, matchingOf, member, not, or, param, pointerOf, row as rowS } from "./helpers/expressions.ts";
 import { bindTo, pairTy, rulePlan, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
-import { causesHex, decisionsHex, dOf, NEG_EMPTY, ok, reason, roleKey, ROLES2, rolesOf, RT, survivorsHex } from "./helpers/standing.ts";
+import { causesHex, decisionsHex, dOf, NEG_EMPTY, roleKey, ROLES2, rolesOf, RT, survivorsHex } from "./helpers/standing.ts";
 import { option, refT } from "./helpers/types.ts";
 import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
 import {
@@ -189,10 +189,6 @@ function lab(o: {
   return { log, armed, stores, hold, columns, S: o.S ?? [0, 1], H: o.H ?? [2, 0], P: o.P ?? [1, 0], at: o.at ?? null };
 }
 
-function run18(x: Lab, rule: BoundRule, D: Value = dOf(f), roles = ROLES2()) {
-  return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P);
-}
-
 const headerInput = (letter: string) => [
   ["author", { kind: "key", key: unhex(K) }], ["authored", { kind: "none" }], ["generation", { kind: "number", numerator: 2n, denominator: 1n }],
   ["lower", { kind: "none" }], ["profile", { kind: "text", value: "preview.1" }], ["ref", refT(REF[letter]!)], ["upper", { kind: "none" }],
@@ -273,7 +269,7 @@ export const omitPtr = (who: "L" | "R", letter: string, keep: number[]): Vary =>
 
 export {
   a, b, c, d, f, REF, BODY, SPEC, nameOf, L0, R0, E0, qIn, qBody, qProof, qPtr, incomingAt, bodyAt, proofAt, pointersAt, pointersRows,
-  stipulated, offer, offerFresh, withhold, storeOf, column, lab, dOf, rolesOf, ROLES2, ok, reason, run18, rulePlan, bindTo, make,
+  stipulated, offer, offerFresh, withhold, storeOf, column, lab, dOf, rolesOf, ROLES2, rulePlan, bindTo, make,
   RULE_W, RULE_W0, RULE16_W, ONLY_PX, PLAN16, PLAN18, W, W0, T0, T1, TEST3_16, NEG_EMPTY, PTR_MISS, BODY_MISS, PROOF_MISS,
   SOURCE8, ENDPOINT20, INCOMING20, INCOMING16, UNION_HEX, UNION_POSITIONS, bytesOf, survivorsHex, causesHex, decisionsHex, eq, lit, sel,
   and, X, O, C, U, hex, unhex, sha, clean,

@@ -29,7 +29,7 @@ import { sharedEntries, sharedEntryFields, sharedUses } from "../src/internal/sh
 import { selectionGraph, type Selection } from "../src/program.ts";
 import { encodeRequest, type Request } from "../src/coverage.ts";
 import { requestQuestion } from "../src/internal/request.ts";
-import { demandAt } from "../src/coverage.ts";
+import { demandAt } from "../src/internal/demands-api.ts";
 import { sequenceStep } from "../src/internal/sequence-api.ts";
 import { encodeValuePair, type Value } from "../src/value.ts";
 import { linkCount, linkEntry, linkPosition, runBasis, type RunBasisResult } from "../src/replay.ts";

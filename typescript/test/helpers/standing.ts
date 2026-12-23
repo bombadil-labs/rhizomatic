@@ -1,12 +1,9 @@
 // Hand bytes of survivors, causes and decisions, and the inputs of a correction.
 
 import assert from "node:assert/strict";
-import { inspectCorrection, isCorrection, type Correction, type CorrectionResult } from "../../src/internal/correct-api.ts";
-import { inspectStanding } from "../../src/internal/standing-handle.ts";
 import { makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
 import { ar, bodyHex, bs, clean, hex, INCOMING_T, POINTER_T, rec, response, sha, tg, tx, unhex, type BodySpec } from "../hand.ts";
 import { T_SET } from "./types.ts";
-import { bytesOf } from "./values.ts";
 
 export const ROLES_T: ValueType = T_SET({ kind: "record", fields: [["role", { kind: "text" }]] });
 
@@ -16,11 +13,6 @@ export function rolesOf(...roles: string[]): Value {
   return r.value;
 }
 
-export function ok(r: CorrectionResult): Correction {
-  assert.ok(r.ok, `expected a correction, got ${r.ok ? "" : r.reason}`);
-  assert.ok(isCorrection(r.run));
-  return r.run;
-}
 export const SEEDS_T: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] });
 
 export function dOf(...refs: string[]): Value {
@@ -57,10 +49,6 @@ export function twoBodies(contextAt0: boolean) {
   return { specs: S, refs, bytes };
 }
 export const NEG_EMPTY = response(RT, POINTER_T, []);
-export const outputsOf = (run: Correction) => {
-  const st = inspectStanding(inspectCorrection(run).standing);
-  return { survivors: bytesOf(st.survivors), causes: bytesOf(st.causes), decisions: bytesOf(st.decisions) };
-};
 export const DECISIONS_T = setT(rec(["disposition", "02"], ["effective", "00"], ["source", "06"], ["target", "06"]));
 /** [source, target, disposition, effective] in row order. */
 export const decisionsHex = (rows: [string, string, string, boolean][]) =>
@@ -73,7 +61,6 @@ export const survivorsHex = (refs: string[]) => clean(HEAD + SURVIVORS_T + ar(..
 export const roleKey = (role: string, t: string) => ar(tx(role), tg.ref(t));
 /** File both notes at one symbolic address in the identity comparison only. */
 export const notesCollide = (ref: Uint8Array) => (hex(ref) === sha(NOTE2) ? unhex(sha(NOTE1)) : ref);
-export const reason = (r: CorrectionResult) => (r.ok ? "passed" : r.reason);
 export const ROLES2 = () => rolesOf("quotes", "uses");
 
 /** Checks hand bytes against a table of published lengths and digests. */

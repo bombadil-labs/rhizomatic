@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 import { correctionJudgment } from "../src/internal/correct-api.ts";
 import { runCall, runCorrection, runExistsOperand, runInstance, runInstruction, runProgramContext, runSlot, type RunProgramResult } from "../src/internal/program.ts";
 import { runResults, type Restriction, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { contributorsAt, strictDemand } from "../src/coverage.ts";
-import { judgmentExists, judgmentSite } from "../src/value.ts";
+import { contributorsAt, strictDemand } from "../src/internal/strict.ts";
+import { judgmentExists, judgmentSite } from "../src/internal/value/judgment.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -212,7 +212,7 @@ describe("private control 4: a child hit through a restricted slot", () => {
 });
 
 import { runInstanceInstruction } from "../src/internal/program.ts";
-import type { StrictRead } from "../src/coverage.ts";
+import type { StrictRead } from "../src/internal/strict.ts";
 import { enc } from "./helpers/values.ts";
 function runInstanceInstructionOf(run: ProgramRun, instance: number, instruction: number): StrictRead {
   const x = runInstanceInstruction(run, instance, instruction);

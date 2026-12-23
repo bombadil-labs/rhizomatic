@@ -2,7 +2,11 @@
 
 import assert from "node:assert/strict";
 import type { Target } from "../../src/assertion.ts";
-import { CheckedOperation, checkOperation, CheckedSummary, checkSummary, inspectValue, OperationRun, runOperation, runSummary, SummaryRun, Value, type Binding, type ParameterDeclaration } from "../../src/value.ts";
+import { inspectValue, OperationRun, SummaryRun, Value } from "../../src/value.ts";
+import { CheckedOperation, CheckedSummary, type Binding, type ParameterDeclaration } from "../../src/internal/value/plan.ts";
+import { checkOperation } from "../../src/internal/value/operation.ts";
+import { checkSummary, runSummary } from "../../src/internal/value/summary.ts";
+import { runOperation } from "../../src/internal/value/operation-run.ts";
 import { type X } from "./expressions.ts";
 import { B, none, option, record, set, some, T, target, text, time, Tm, tuple } from "./types.ts";
 import { make } from "./values.ts";

@@ -3,12 +3,20 @@ import { describe, test } from "node:test";
 import { calculationDecision, calculationInstruction, calculationPair, calculationTestItems } from "../src/replay.ts";
 import { correctionJudgment } from "../src/internal/correct-api.ts";
 import { freshBudget } from "../src/internal/budget.ts";
-import { startEndpointRule } from "../src/internal/value/rule-session.ts";
+import { startSourceRule } from "../src/internal/value/rule-session.ts";
 import type { Limits } from "../src/limits.ts";
 import { runCorrection, runInstanceInstruction, runInstruction, runProgramContext, runShared } from "../src/internal/program.ts";
 import { type ProgramRun } from "../src/program.ts";
 import { ExecutionLimit } from "../src/limits.ts";
-import { bindRule, checkExpression, checkOperation, checkRule, inspectItems, inspectJudgment, inspectPredicate, judgmentPair, judgmentTestItems, makeValue, runExpression, runOperation, type OperationRun, type ParameterDeclaration, type Value } from "../src/value.ts";
+import { inspectItems, inspectPredicate, makeValue, type OperationRun, type Value } from "../src/value.ts";
+import { bindRule, checkRule } from "../src/internal/value/rule.ts";
+import { checkExpression } from "../src/internal/value/expression.ts";
+import { checkOperation } from "../src/internal/value/operation.ts";
+import { inspectJudgment, judgmentPair } from "../src/internal/value/judgment.ts";
+import { judgmentTestItems } from "../src/internal/value/rule-item.ts";
+import { runExpression } from "../src/internal/value/evaluate.ts";
+import { runOperation } from "../src/internal/value/operation-run.ts";
+import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
 import {
   a, accordTable, ACCORD_FORM, argHexes, correctOf, f, OUTPUTS as ACCORD_OUTPUTS, PARAM_NAMES, PARAMS as ACCORD_PARAMS, ruleOf, slotOf, storesOf,
 } from "./accord-fixture.ts";
@@ -366,16 +374,16 @@ describe("a supplied rule budget over Bytes.octets", () => {
     return b.rule;
   };
   test("each rule test inspection gets a fresh budget; lowered steps stop the second pair", () => {
-    const judged = startEndpointRule(bound(100)).judge(pairOf(B), GROUP_B);
+    const judged = startSourceRule(bound(100)).judge(pairOf(B), GROUP_B, null);
     for (let i = 0; i < 16; i++) assert.equal(judgmentTestItems(judged, 15).count, 0);
 
-    const session = startEndpointRule(bound(100), freshBudget({ steps: 2_000 }));
-    const j = session.judge(pairOf(a), GROUP_A);
+    const session = startSourceRule(bound(100), freshBudget({ steps: 2_000 }));
+    const j = session.judge(pairOf(a), GROUP_A, null);
     assert.equal(inspectJudgment(j).disposition, "ignore");
-    assert.throws(() => session.judge(pairOf(B), GROUP_B), ExecutionLimit);
+    assert.throws(() => session.judge(pairOf(B), GROUP_B, null), ExecutionLimit);
 
-    const fresh = startEndpointRule(bound(100), freshBudget({ steps: 2_000 }));
-    const alone = fresh.judge(pairOf(B), GROUP_B);
+    const fresh = startSourceRule(bound(100), freshBudget({ steps: 2_000 }));
+    const alone = fresh.judge(pairOf(B), GROUP_B, null);
     assert.equal(inspectJudgment(alone).disposition, "ignore");
     assert.equal(judgmentTestItems(alone, 15).count, 0);
   });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/replay.ts";
 import { runReplay } from "../src/replay.ts";
-import { matchReplayQuestion } from "../src/internal/calls.ts";
+import { bindRoot } from "../src/program.ts";
 import { A as A_BODY, hex, J, K, sha, unhex } from "./hand.ts";
 import { C_BODY, evaluationHex, G, O_BODY, O_REF, TWO_SPEC, X, Y } from "./replay-fixture.ts";
 import { H, HA_SILENCE, nineInputs, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, X2, Z } from "./retain-cases.ts";
@@ -90,10 +90,9 @@ describe("probes: the question, binding and coverage", () => {
     assert.equal(v.r.ok, true);
     const seen: unknown[] = [];
     const r = recipient17("z,aa", true);
-    const items = itemsOf(claim);
-    const m = matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, r.selection(), r.args() as never,
-      r.answers, [], "replay", false, null, r.table([]) as never, r.assignments as never, [], (d) => (seen.push(d), true), emptyContext());
-    assert.equal(m.ok, true);
+    const b = bindRoot(r.selection(), r.args() as never, r.answers, [], "replay", false, null, r.table([]) as never,
+      r.assignments as never, [], (d) => (seen.push(d), true));
+    assert.equal(b.ok, true);
     assert.deepEqual(v.seen, seen);
   });
   test("probe: promote Answer", () => {

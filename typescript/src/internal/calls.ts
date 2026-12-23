@@ -2,22 +2,21 @@
 
 import { sha256 } from "./assertion.ts";
 import { isRecordValue, isValue, type Value } from "../value.ts";
-import { Budget, freshBudget, type Limits } from "./budget.ts";
+import { Budget } from "./budget.ts";
 import { sizeArgumentPairs, type SizedArguments, type RecordField } from "./value/bytes.ts";
 import { compareCallBytes, identityKind, type InvocationIdentity } from "./invocation.ts";
 import {
-  bindRootIn as bindProgramRoot, produceRootIn, runCandidate, runInstances, runObserved, runRootIn,
-  type Assignment, type BasisInputs, type BoundRoot, type CallHook, type Clock, type Decision,
-  type ObservedResult, type Restriction, type VerifySupply,
+  produceRootIn, runCandidate, runInstances, runObserved, runRootIn,
+  type BasisInputs, type BoundRoot, type CallHook, type ObservedResult, type VerifySupply,
 } from "./program.ts";
 import { assembleBasis, type BasisLinks, type Prepared } from "./produce.ts";
 import { assembleReplay, type ReplayRecord, replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
-import { sameReplayItemIn, type ReplayItem } from "./replay.ts";
-import { selectionChoices, type Selection } from "./publication.ts";
+import { sameReplayItemIn } from "./replay.ts";
+import { selectionChoices } from "./publication.ts";
 import { observationField, observationFields } from "./observation.ts";
 import { sameBasisIn, type BasisItem } from "./basis.ts";
-import { beginRoot, rootBindingDigest, type RootBinding, type RootColumn } from "./root.ts";
-import { beginQuestion, finishQuestion, NEGATIVE, type MatchQuestionResult } from "./question.ts";
+import { beginRoot, rootBindingDigest, type RootBinding } from "./root.ts";
+import { beginQuestion, finishQuestion } from "./question.ts";
 import { checkListedIn } from "./listed.ts";
 import { prepareSupply, type Answer, type Supply } from "./reproduce.ts";
 import { envelope, headSize, ItemWriter } from "./wire.ts";
@@ -316,33 +315,6 @@ export function runReplayIn(
   return Object.freeze({ outcome: r.outcome, basis: r.basis, links: r.links, record });
 }
 
-export function matchQuestionIn(
-  expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown,
-  selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
-  table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, context: unknown,
-  budget: Budget = new Budget(),
-): MatchQuestionResult {
-  const begun = beginQuestion(budget, expected, replay, evaluation, basis, invocation, context);
-  if (begun === null) return NEGATIVE;
-  const root = beginRoot(selection, batch, budget);
-  let bound: BoundRoot | null = null;
-  const inner = root.hook;
-  const hook = Object.freeze({
-    batch: inner.batch, publications: inner.publications,
-    emit: (b: BoundRoot) => {
-      const emitted = inner.emit(b);
-      bound = b;
-      return emitted;
-    },
-  });
-  const r = bindProgramRoot(root.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook, budget);
-  if (!r.ok) return NEGATIVE;
-  const snapshot = bound as BoundRoot | null;
-  const binding = root.binding();
-  if (snapshot === null || binding === null || r.bound !== binding) throw new Error("a successful binding emits its root once");
-  return finishQuestion(begun, snapshot, binding);
-}
-
 export type VerifyResult = { readonly ok: true } | { readonly ok: false };
 const VERIFIED: VerifyResult = Object.freeze({ ok: true });
 const UNVERIFIED: VerifyResult = Object.freeze({ ok: false });
@@ -407,28 +379,4 @@ export function verifyReplayIn(
   if (!sameBasisIn(rebuilt.basis, basis)) return UNVERIFIED;
   if (!sameReplayItemIn(replayRecordReplay(record), replay)) return UNVERIFIED;
   return VERIFIED;
-}
-
-export function matchReplayQuestion(
-  expected: Uint8Array,
-  replay: ReplayItem,
-  evaluation: ReplayItem,
-  basis: BasisItem,
-  invocation: InvocationIdentity,
-  selection: Selection,
-  args: readonly (readonly [name: string, value: Value])[],
-  answers: readonly string[],
-  candidates: readonly string[],
-  level: "answer" | "candidates" | "basis" | "replay",
-  batch: boolean,
-  clock: Clock,
-  table: readonly RootColumn[],
-  assignments: readonly Assignment[],
-  restrictions: readonly Restriction[],
-  decide: (decision: Decision) => boolean | undefined,
-  context: Value,
-  limits?: Limits,
-): MatchQuestionResult {
-  return matchQuestionIn(expected, replay, evaluation, basis, invocation, selection, args, answers, candidates, level, batch, clock, table,
-    assignments, restrictions, decide, context, freshBudget(limits));
 }

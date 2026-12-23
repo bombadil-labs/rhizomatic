@@ -1,6 +1,5 @@
 // Bound correction rule session across an exploration or run: spec/alg2/08-discovery.md §§3–4.
 
-import { Unimplemented } from "../../limits.ts";
 import { Budget } from "../budget.ts";
 import { construct, open, type P, payloadNodes, typeNodes, type Value } from "./rep.ts";
 import { typeEqual } from "./order.ts";
@@ -14,7 +13,7 @@ import {
 } from "./rule.ts";
 import type { SourcePointers } from "./source.ts";
 import {
-  judgeGroup, judgeResolved, newSession, refusePointers, type RuleJudgment,
+  judgeResolved, newSession, type RuleJudgment,
 } from "./judgment.ts";
 import { BODY_RESPONSE_TY, PROOF_RESPONSE_TY } from "./endpoint.ts";
 
@@ -23,25 +22,6 @@ export function incomingPointer(response: Value, row: number): Value {
   const s = open(response);
   if (!isIncomingResponse(s.type)) throw new TypeError("expected a Set of {key, value Pointer}");
   return construct(POINTER_TY, at(s.payload as readonly (readonly P[])[], row)[1]!);
-}
-
-/** One instruction shares one private allowance across all groups, including later visits. */
-export function startRule(rule: unknown, budget: Budget = new Budget()) {
-  const bound = openBound(rule);
-  if (bound.plan.shape.mask !== 0) {
-    throw new Unimplemented(`a rule selecting ${bound.plan.shape.endpoints.join(", ")} needs endpoint evidence, which is not implemented`);
-  }
-  refusePointers(bound);
-  const handle = rule as BoundRule;
-  const session = newSession(bound.plan);
-  return Object.freeze({
-    rule: handle,
-    matching: bound.plan.matching,
-    fallback: bound.plan.fallback,
-    judge(group: readonly Value[]): RuleJudgment {
-      return judgeGroup(bound, handle, null, group, budget, session);
-    },
-  });
 }
 
 /** The body or proof response type for the key {ref Ref}, with no rows. */
@@ -61,30 +41,9 @@ export function copyEndpointRef(ref: Uint8Array): Uint8Array {
   return new Uint8Array(ref);
 }
 
-export function startEndpointRule(rule: unknown, budget: Budget = new Budget()) {
-  const bound = openBound(rule);
-  refusePointers(bound);
-  const session = endpointSession(bound, rule as BoundRule, budget);
-  return Object.freeze({
-    rule: session.rule, mask: session.mask, matching: session.matching, fallback: session.fallback, pair: session.pair,
-    judge(pair: Value, group: readonly Value[]): RuleJudgment {
-      return session.judge(pair, group, null);
-    },
-  });
-}
-
 export function startSourceRule(rule: unknown, budget: Budget = new Budget()) {
   const bound = openBound(rule);
   return endpointSession(bound, rule as BoundRule, budget);
-}
-
-/** Throws TypeError unless the handle is a genuine BoundRule. Reads nothing else. */
-export function requireBoundRule(rule: unknown): void {
-  openBound(rule);
-}
-
-export function startSharedRules(budget: Budget = new Budget()) {
-  return (rule: BoundRule) => endpointSession(openBound(rule), rule, budget);
 }
 
 export function endpointSession(bound: Bound, handle: BoundRule, budget: Budget) {

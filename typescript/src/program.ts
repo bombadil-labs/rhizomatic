@@ -16,9 +16,10 @@ export {
   graphImport, graphProgram, graphPrograms, ProgramGraph, ProgramPlan, ProgramRun,
   programBytes, programCounts, programImport, programImportCount, programInstruction, programInterface, programOutput, programPin,
   runArgument, runCandidate, runGraph, runObserved, runPlan, runResult, runResults, runSelection,
-  type Assignment, type CallFieldsView, type CheckProgramResult, type Clock, type ContextColumn, type Decision,
-  type ExpressionSpan, type ImportFields, type InstructionFields, type ObservedResult, type OperandLink, type Operation,
-  type ProgramInterface, type ResolveProgramResult, type Restriction, type Retained, type RunResult, type Section, type Site, type Union,
+  type Assignment, type CallFieldsView, type CheckProgramResult, type Clock, type ContextColumn, type CorrectFieldsView,
+  type Decision, type DiscoverMode, type ExpressionSpan, type ImportFields, type InstructionFields, type ObservedResult,
+  type OperandLink, type Operation, type ProgramInterface, type ResolveProgramResult, type Restriction, type Retained,
+  type RunResult, type Section, type Site, type Union,
 } from "./internal/program.ts";
 
 export {
@@ -33,7 +34,7 @@ export {
   invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, InvocationIdentity, invocationLevel,
   invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions,
   invocationSlots, isInvocationIdentity,
-  type Cutoff, type DecodeInvocation, type IdentityKind, type InvocationLevel, type InvocationRefusal,
+  type Cutoff, type DecodeInvocation, type IdentityKind, type InvocationLevel, type InvocationRefusal, type RestrictionCopy, type ScopeCopy,
 } from "./internal/invocation.ts";
 
 export {

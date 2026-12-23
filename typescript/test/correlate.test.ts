@@ -1,43 +1,32 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { inspectCoverage } from "../src/coverage.ts";
-import { correctByRule, correctEndpoints, correctionJudgment, correctionOccurrences, correctionSource, correctionSourceContributors, correctionSourceMisses, correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSources, correctionSourceUses, correctionVisit, inspectCorrection, type Correction } from "../src/internal/correct-api.ts";
-import { demandCount, type Demands } from "../src/coverage.ts";
-import { freshBudget } from "../src/internal/budget.ts";
-import { runEndpoints } from "../src/internal/decisions.ts";
 import type { Limits } from "../src/limits.ts";
-import { encodeRequest } from "../src/coverage.ts";
-import { inspectResponse, rowEvidence } from "../src/coverage.ts";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
-import { standingDecision } from "../src/internal/standing-handle.ts";
-import { checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectSource, inspectValue, judgeRule, judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, prepareSource, ruleCorrelate, ruleExists, rulePair, ruleSite, sourcePointer, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type SourcePointers, type Value } from "../src/value.ts";
-import { startEndpointRule, startRule, startSourceRule } from "../src/internal/value/rule-session.ts";
+import { inspectRule, inspectValue, ruleCorrelate, ruleExists, rulePair, ruleSite, type CheckedRule, type Value } from "../src/value.ts";
+import { checkExpression } from "../src/internal/value/expression.ts";
+import { checkOperation } from "../src/internal/value/operation.ts";
+import { checkRule } from "../src/internal/value/rule.ts";
+import { inspectJudgment, judgeRule, judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentExists, judgmentSite, judgmentSource, type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { inspectSource, prepareSource, type SourcePointers } from "../src/internal/value/source.ts";
+import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
+import { startSourceRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
 import {
-  ar, bodyHex, bs, clean, header, HEADER_T, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, rec, REF_KEY_T, refKey, response, row,
-  SEED_K, sha, signBy, tg, unhex, type BodySpec,
+  ar, bodyHex, bs, clean, hex, J, K, pointer, POINTER_T, rec, REF_KEY_T, response, sha, tg, unhex, type BodySpec,
 } from "./hand.ts";
-import { askedAny, noRetry, pinsAsked, stipulated, type Call } from "./helpers/columns.ts";
-import { delivered, OUT_DISPUTE, pairName, positionOf, qOf, strictAt } from "./helpers/endpoints.ts";
+import { stipulated } from "./helpers/columns.ts";
+import { delivered, OUT_DISPUTE } from "./helpers/endpoints.ts";
 import {
   and, caseOf, eq, lit, local, matchingOf, member, not, or, param, pointerOf, row as rowS, self,
 } from "./helpers/expressions.ts";
 import { bindTo, SH, SS, TH } from "./helpers/rules.ts";
 import {
-  causesHex, decisionsHex, dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, outputsOf, publishedIn, reason, roleKey, ROLES2,
-  rolesOf, RT, setT, survivorsHex,
+  causesHex, decisionsHex, HEAD, publishedIn, setT, survivorsHex,
 } from "./helpers/standing.ts";
 import { key, option, recordT, refT, T_SET, type Ty } from "./helpers/types.ts";
 import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
-import { a, b, both, c, d, f, LETTERS, nameOf, PROOF_MISS, REF, SPEC, type Store, type Vary } from "./rows-fixture.ts";
-import {
-  column, E0, incomingAt, L0, lab, offer, offerFresh, omitPtr, pointersAt, pointersRows, qBody, qIn, qProof, qPtr, R0, withhold,
-  withholdPtr, type Holdings, type Lab,
-} from "./shared-pointers-fixture.ts";
-
-function run20(x: Lab, rule: BoundRule, D: Value = dOf(f), roles = ROLES2()) {
-  return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P);
-}
+import { a, b, c, d, f, LETTERS, nameOf, REF, SPEC } from "./rows-fixture.ts";
+import { incomingAt, L0, pointersAt, pointersRows, qIn, qPtr, R0 } from "./shared-pointers-fixture.ts";
 
 const refTy: Ty = { kind: "ref" };
 const textTy: Ty = { kind: "text" };
@@ -307,11 +296,6 @@ describe("§20 bytes, groups, hits and counts by hand, before any witness call",
   });
 });
 
-const visitsOf = (run: Correction) => Array.from({ length: inspectCorrection(run).visits }, (_, i) => nameOf(hex(correctionVisit(run, i))));
-const rowOf = (run: Correction, pair: string) => {
-  for (let k = 0; k < inspectCorrection(run).pairs; k += 1) if (pairName(run, k) === pair) return k;
-  throw new Error(`no decisions row for ${pair}`);
-};
 /** The letter inside an Option(Ref) key, or null for None. */
 const keyName = (v: Value): string | null => {
   const x = inspectValue(v).value as { kind: string; value?: { address: Uint8Array } };
@@ -338,172 +322,7 @@ function expectedOf(pair: string, role: "uses" | "quotes", table = TABLE20) {
     witnesses: rows.filter((x) => x[role].length > 0).map((x) => x.i),
   };
 }
-/** Every source read: letter, union rows as authored positions, contributors and uses. */
-function sourcesOf(run: Correction) {
-  const s = correctionSources(run)!;
-  return Array.from({ length: s.reads }, (_, i) => {
-    const r = correctionSourceRead(run, i);
-    return {
-      read: nameOf(hex(r.ref)),
-      positions: Array.from({ length: r.rows }, (_, u) => positionOf(sourcePointer(r.source, u))),
-      contributors: Array.from({ length: r.rows }, (_, u) => correctionSourceContributors(run, i, u).map((x) => [x.demand, x.row])),
-      uses: correctionSourceUses(run, i),
-    };
-  });
-}
-/**
- * Every combination of every decisions row, by direct access: the judgment's prepared input is its
- * source read's; each hit's source row leads to its (source demand, local row) contributors, each a
- * received row about the pair's source at the same authored position, and back. The grant is the
- * row of G at j. Returns the number of combination-to-store links.
- */
-function checkHitLinks(run: Correction): number {
-  const s = correctionSources(run)!;
-  let links = 0;
-  for (let k = 0; k < inspectCorrection(run).pairs; k += 1) {
-    const j = correctionJudgment(run, k)!;
-    const read = correctionSource(run, k)!;
-    const r = correctionSourceRead(run, read);
-    const x = judgmentCorrelate(j, 0, 0)!;
-    assert.equal(x.source, r.source, "the judgment retains its read's prepared input");
-    assert.equal(judgmentSource(j), r.source);
-    assert.ok(correctionSourceUses(run, read).includes(k));
-    const dd = standingDecision(inspectCorrection(run).standing, k);
-    for (const [i, g] of x.combinations) {
-      const position = positionOf(sourcePointer(r.source, i));
-      assert.ok(judgmentCorrelatePointer(j, 0, 0, i).hits.includes(g));
-      assert.equal(bytesOf(judgmentCorrelateRow(j, 0, 0, g).row), clean(HEAD + G_ROW_T + gRowHex(G_ROWS[g]!)));
-      for (const y of correctionSourceContributors(run, read, i)) {
-        const ev = rowEvidence(strictAt(s.demands, y.demand).response, y.row);
-        assert.deepEqual([hex(ev.ref), ev.position], [hex(dd.source), position]);
-        assert.deepEqual(correctionSourceRow(run, y.demand, y.row), { read, row: i }, "and back");
-        links += 1;
-      }
-    }
-  }
-  return links;
-}
-const sourceDemands = (run: Correction): Demands => correctionSources(run)!.demands;
-const all = (dm: Demands, fn: (p: number) => string) => Array.from({ length: demandCount(dm) }, (_, p) => fn(p));
-const inc = (v: string) => INCOMING20.filter((y) => y.v === v).map((y) => y.q);
-const src = (from: number, to: number) => SOURCE8.slice(from, to).map((y) => y.q);
-/** One chronological trace: per batch every pins call, then every answer, then two evidence lookups per question. */
-function callsFor(batches: string[][]): Call[] {
-  const known = [...INCOMING20, ...SOURCE8];
-  const evidence = new Map(known.map(({ q, resp }) => [q, stipulated(q, resp)]));
-  const trace: Call[] = [];
-  for (const batch of batches) {
-    // Both lists alternate L and R.
-    const routes = batch.map((q) => (known.findIndex((y) => y.q === q) % 2 === 0 ? "L" : "R"));
-    for (const kind of ["pins", "answer"] as const) batch.forEach((q, i) => trace.push({ route: routes[i]!, kind, arg: q }));
-    batch.forEach((q, i) => {
-      const { pin, z } = evidence.get(q)!;
-      for (const arg of [pin, sha(z)]) trace.push({ route: routes[i]!, kind: "lookup", arg });
-    });
-  }
-  return trace;
-}
 
-const READS20 = [
-  { read: "a", positions: [0, 1, 3, 2], contributors: [0, 1, 2, 3].map((i) => [[0, i], [1, i]]) },
-  { read: "b", positions: [0], contributors: [[[3, 0]]] },
-  { read: "c", positions: [0, 1], contributors: [[[4, 0]], [[4, 1]]] },
-  { read: "d", positions: [0], contributors: [[[7, 0]]] },
-];
-/** With S = R,L: reads b,a,c,d; R is component 0, so R's demands are 2i and L's 2i + 1. */
-const READS20_REVERSED = [
-  { read: "b", positions: [0], contributors: [[[0, 0]]] },
-  { read: "a", positions: [0, 1, 3, 2], contributors: [0, 1, 2, 3].map((i) => [[2, i], [3, i]]) },
-  { read: "c", positions: [0, 1], contributors: [[[5, 0]], [[5, 1]]] },
-  { read: "d", positions: [0], contributors: [[[6, 0]]] },
-];
-
-describe("§20 which pointer and grant work together", () => {
-  for (const role of ["uses", "quotes"] as const) {
-    for (const S of [[0, 1], [1, 0]]) {
-      const order = S.map((i) => "LR"[i]).join(",");
-      test(`"${role}", S = ${order}: visits, reads, keys, groups, combinations, decisions, outputs, links and the count table`, () => {
-        const x = lab({ S });
-        const run = ok(run20(x, role === "uses" ? RULE_USES : RULE_QUOTES, dOf(f)));
-        x.armed.on = true;
-        const forward = S[0] === 0;
-        assert.deepEqual(visitsOf(run), forward ? ["f", "a", "b", "c", "d"] : ["f", "b", "a", "c", "d"]);
-        assert.deepEqual(outputsOf(run), role === "uses" ? OUT_USES : OUT_QUOTES);
-        // Reads in first encounter order; the uses of c are c → a then c → b, or c → b first with S reversed.
-        const rows = ROW_OF[role]!;
-        const want = (forward ? READS20 : READS20_REVERSED).map((r) => ({
-          ...r,
-          uses: r.read === "c" ? (forward ? [rows["c>a"]!, rows["c>b"]!] : [rows["c>b"]!, rows["c>a"]!]) : [rows[`${r.read}>${r.read === "d" ? "c" : "f"}`]!],
-        }));
-        assert.deepEqual(sourcesOf(run), want);
-        assert.deepEqual(correctionSourceMisses(run), forward ? [2, 5, 6] : [1, 4, 7]);
-        for (const [pair, k] of Object.entries(rows)) {
-          assert.equal(rowOf(run, pair), k, pair);
-          const j = correctionJudgment(run, k)!;
-          assert.equal(judgmentSiteKind(j, 0, 0), "correlate");
-          assert.deepEqual(correlatedOf(j), expectedOf(pair, role), pair);
-          const hit = expectedOf(pair, role).combinations.length > 0;
-          assert.deepEqual([inspectJudgment(j).tests, inspectJudgment(j).disposition], [[hit], hit ? "suppress" : "dispute"]);
-          const site = judgmentCorrelate(j, 0, 0)!;
-          assert.deepEqual([site.relation, site.position, site.size, site.sources], ["grants", 1, 7, UNION[pair[0]!]!.length]);
-          assert.equal(site.rows, G, "the caller's bound Value");
-          // F keys by G position, row 0 included though never requested.
-          assert.deepEqual(G_ROWS.map((_, p) => keyName(judgmentCorrelateRow(j, 0, 0, p).key)), ["d", "f", "f", "f", "f", "b", "a"]);
-          assert.equal(judgmentExists(j, 0, 0), null);
-        }
-        // At a → f each hit leads to both stores: eight links under "uses", four under "quotes"; c → a's hit to L alone.
-        assert.equal(checkHitLinks(run), role === "uses" ? 4 * 2 + 1 : 2 * 2);
-        // Bytes in the original S order: the same for both bindings.
-        if (forward) {
-          const byPair = (p: string) => correctionJudgment(run, rowOf(run, p))!;
-          const af = byPair("a>f");
-          published("Seven F keys", G_ROWS.map((_, p) => bytesOf(judgmentCorrelateRow(af, 0, 0, p).key)).join(""));
-          published("Ten E keys", TABLE20.map((y) => bytesOf(judgmentCorrelatePointer(byPair(y.pair), 0, 0, y.i).key)).join(""));
-          const E_TY = recordT(["p", inspectValue(sourcePointer(judgmentSource(af)!, 0)).type], ["pair", recordT(["source", refTy], ["target", refTy])]);
-          const envOf = (y: (typeof TABLE20)[number]) => {
-            const jj = byPair(y.pair);
-            return [["p", inspectValue(sourcePointer(judgmentSource(jj)!, y.i)).value], ["pair", inspectValue(judgmentPair(jj)).value]] as [string, unknown][];
-          };
-          published("Ten E inputs", TABLE20.map((y) => bytesOf(make(E_TY, envOf(y)))).join(""));
-          const P_TY = recordT(["g", G_ROW], ...((E_TY as unknown as { fields: [string, Ty][] }).fields));
-          published("Twenty predicate inputs", TABLE20.flatMap((y) => judgmentCorrelatePointer(byPair(y.pair), 0, 0, y.i).group.map((g) =>
-            bytesOf(make(P_TY, [["g", inspectValue(judgmentCorrelateRow(byPair(y.pair), 0, 0, g).row).value], ...envOf(y)])))).join(""));
-          published("Source questions", all(sourceDemands(run), (p) => hex(encodeRequest(strictAt(sourceDemands(run), p).request))).join(""));
-          published("Source responses", all(sourceDemands(run), (p) => hex(inspectResponse(strictAt(sourceDemands(run), p).response).bytes)).join(""));
-          published("Source unions", Array.from({ length: 4 }, (_, i) => bytesOf(correctionSourceRead(run, i).union)).join(""));
-          published("Source pins", all(sourceDemands(run), (p) => hex(inspectCoverage(strictAt(sourceDemands(run), p).coverage).issuers[0]!.observation.ref)).join(""));
-          published("Questions", all(inspectCorrection(run).demands, (p) => hex(encodeRequest(strictAt(inspectCorrection(run).demands, p).request))).join(""));
-          // At each visit: the incoming batch, then one batch of the new source demands; no endpoint demand.
-          assert.deepEqual(x.log, callsFor([inc("f"), src(0, 4), inc("a"), src(4, 6), inc("b"), inc("c"), src(6, 8), inc("d")]));
-        }
-        if (role === "quotes") {
-          // Both paths from source row 3 at a → f to authored position 2: source demands 0 and 1 (or 2 and 3) at local row 3,
-          // and the incoming quotes demands of f at local rows 0 and 1 (L lists only a; R lists b before a).
-          const k = rowOf(run, "a>f");
-          const read = correctionSource(run, k)!;
-          assert.deepEqual(correctionSourceContributors(run, read, 3), forward ? [{ demand: 0, row: 3 }, { demand: 1, row: 3 }] : [{ demand: 2, row: 3 }, { demand: 3, row: 3 }]);
-          assert.equal(positionOf(sourcePointer(correctionSourceRead(run, read).source, 3)), 2);
-          const occ = correctionOccurrences(run, k).find((o) => o.position === 2)!;
-          assert.deepEqual(occ.links.map((l) => [l.demand, l.row]), forward ? [[0, 0], [1, 1]] : [[0, 1], [1, 0]]);
-          for (const l of occ.links) assert.equal(rowEvidence(strictAt(inspectCorrection(run).demands, l.demand).response, l.row).position, 2);
-        }
-        const p = pinsAsked(x.log);
-        assert.equal(new Set(p).size, p.length, "no q is asked twice");
-        assert.ok(!LETTERS.some((v) => askedAny(x.log, qBody(L0, REF[v]!), qProof(R0, REF[v]!), qBody(E0, REF[v]!), qProof(L0, REF[v]!))), "no header or proof");
-      });
-    }
-  }
-});
-
-const withheldLQ: Vary = (s) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies);
-/** R's incoming quotes request about c supplies both notes as unused candidates beside its committed empty answer. */
-const notesAtRQc: Vary = (s) => offer(s.R!, qIn(R0, "quotes", c), stipulated(qIn(R0, "quotes", c), NEG_EMPTY), NEG_EMPTY, [NOTE1, NOTE2]);
-function symbolic(x: Lab, rule: BoundRule, D: Value = dOf(f)) {
-  const r = runEndpoints(D, ROLES2(), rule, x.at, x.columns, x.S, x.H, x.P, notesCollide);
-  assert.deepEqual(Object.keys(r), ["outcome"], "a symbolic run returns only its outcome");
-  return r.outcome;
-}
-const visitedAt = (log: Call[], letter: string) => askedAny(log, ...[L0, R0].flatMap((h) => ["quotes", "uses"].map((role) => qIn(h, role, REF[letter]!))));
 /** The pointers response type of 04 §2 and the Pointer type, for hand-prepared source inputs. */
 const POINTER_TY: Ty = recordT(["context", option(textTy)], ["position", { kind: "number" }], ["ref", refTy], ["role", textTy], ["target", { kind: "target" }]);
 const SOURCE_TY: Ty = T_SET(recordT(["key", recordT(["ref", refTy])], ["value", POINTER_TY]));
@@ -526,174 +345,56 @@ function targetInput(tgt: string): unknown {
   }
   throw new Error("no such target");
 }
-/** The pair and incoming group of each §20 pair, from one run on first use, for standalone judgments. */
-let acquiredRun: Correction | null = null;
-const ACQUIRED = (): Correction => (acquiredRun ??= ok(run20(lab(), RULE_USES)));
+/** Hand-built pair and incoming group of a §20 pair for standalone judgments. */
 function supplied(pair: string): { pair: Value; group: Value[] } {
-  const j = correctionJudgment(ACQUIRED(), rowOf(ACQUIRED(), pair))!;
-  return { pair: judgmentPair(j), group: Array.from({ length: inspectJudgment(j).entries }, (_, i) => judgmentEntry(j, i)) };
+  const [s, t] = pair.split(">") as [string, string];
+  const sr = REF[s]!, tr = REF[t]!;
+  const pairV = make(recordT(["source", refTy], ["target", refTy]), [["source", refT(sr)], ["target", refT(tr)]]);
+  const group: Value[] = [];
+  SPEC[s]!.pointers.forEach(([prole, tgt, ctx], pos) => {
+    if ((prole === "quotes" || prole === "uses") && clean(tgt) === clean(tg.ref(tr))) {
+      group.push(make(POINTER_TY, [
+        ["context", ctx === null ? { kind: "none" } : { kind: "some", value: { kind: "text", value: ctx } }],
+        ["position", { kind: "number", numerator: BigInt(pos), denominator: 1n }],
+        ["ref", refT(sr)], ["role", { kind: "text", value: prole }], ["target", refT(tr)],
+      ]));
+    }
+  });
+  return { pair: pairV, group };
 }
 
-describe("§20 one grant, one pointer or one copy fewer", () => {
-  for (const S of [[0, 1], [1, 0]]) {
-    const order = S.map((i) => "LR"[i]).join(",");
-    test(`S = ${order}: remove grant 3; the former grant 4 moves to 3; (0,3) and (1,3) at a → f; outputs fixed`, () => {
-      const rows = G_ROWS.filter((_, i) => i !== 3);
-      const run = ok(run20(lab({ S }), bind20("uses", grants(rows))));
-      assert.deepEqual(outputsOf(run), OUT_USES);
-      const m = model("uses", rows);
-      for (const pair of ["a>f", "b>f", "c>a", "c>b", "d>c"]) {
-        const want = m.rows.filter((x) => x.pair === pair);
-        assert.deepEqual(correlatedOf(correctionJudgment(run, rowOf(run, pair))!).rows, want.map((x) => ({ key: x.key, group: x.group, hits: x.hits })), pair);
-      }
-      assert.deepEqual(judgmentCorrelate(correctionJudgment(run, rowOf(run, "a>f"))!, 0, 0)!.combinations, [[0, 3], [1, 3]]);
-    });
-
-    test(`S = ${order}: both stores omit position 0 at pointers(a), then only L; local judgments, then incomplete`, () => {
-      // Both omit: the union is 1,3,2 and the hits (0,3), (0,4) at a → f, with c → a's one hit: 3 hits.
-      // Only L omits: R's full answer keeps every row and all five hits. Each omission contradicts a body.
-      for (const [vary] of [[both(omitPtr("L", "a", [1, 2, 3]), omitPtr("R", "a", [1, 2, 3])), 3], [omitPtr("L", "a", [1, 2, 3]), 5]] as const) {
-        const x = lab({ S, vary });
-        assert.equal(reason(run20(x, RULE_USES, dOf(f))), "incomplete");
-        noRetry(x.log);
-      }
-      // The same local judgment on the prepared union 1,3,2 alone.
-      const af = supplied("a>f");
-      const j = judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a", [1, 2, 3]));
-      assert.deepEqual(correlatedOf(j), {
-        rows: [{ key: "f", group: [1, 2, 3, 4], hits: [3, 4] }, { key: null, group: [], hits: [] }, { key: "f", group: [1, 2, 3, 4], hits: [] }],
-        combinations: [[0, 3], [0, 4]], witnesses: [0],
-      });
-    });
-
-    test(`S = ${order}: with G empty all eight source questions are asked, all ten keys miss and all five disputes act`, () => {
-      const run = ok(run20(lab({ S }), bind20("uses", grants([])), dOf(f)));
-      assert.deepEqual(outputsOf(run), OUT_DISPUTE);
-      for (const pair of ["a>f", "b>f", "c>a", "c>b", "d>c"]) {
-        const want = TABLE20.filter((y) => y.pair === pair).map((y) => ({ key: y.key, group: [], hits: [] }));
-        assert.deepEqual(correlatedOf(correctionJudgment(run, rowOf(run, pair))!), { rows: want, combinations: [], witnesses: [] }, pair);
-      }
-    });
-
-    test(`S = ${order}: with only quotes incoming, "uses" still suppresses f through a → f's four hits; neither uses pointer is in the group`, () => {
-      const x = lab({ S });
-      const run = ok(run20(x, RULE_USES, dOf(f), rolesOf("quotes")));
-      // R's quotes answer at f lists b (position 0, no context) before a: with S = R,L b is met first.
-      assert.deepEqual(visitsOf(run), S[0] === 0 ? ["f", "a", "b"] : ["f", "b", "a"]);
-      // Decisions dispute first; causes rows b and a empty, then f with {b} and {a}.
-      assert.deepEqual(outputsOf(run), {
-        survivors: survivorsHex([]), causes: causesHex([[b, [], []], [a, [], []], [f, [a], [b]]]),
-        decisions: decisionsHex([[b, f, "dispute", true], [a, f, "suppress", true]]),
-      });
-      const j = correctionJudgment(run, rowOf(run, "a>f"))!;
-      assert.deepEqual(correlatedOf(j), expectedOf("a>f", "uses"));
-      assert.deepEqual(Array.from({ length: inspectJudgment(j).entries }, (_, i) => positionOf(judgmentEntry(j, i))), [2]);
-    });
-  }
-});
-
-const ruleMatchOf = () => bindTo(plan([[[CORR20, "suppress"], [matchingOf(lit(FALSE)), "ignore"]], "dispute"]),
-  [["K", keyValue(K)], ["grants", G], ["role", textValue("uses")]]);
-const qualLPc: Vary = (s) => offerFresh(s.L!, qPtr(L0, c), pointersAt(L0, "c").resp, pointersAt(L0, "c").bodies, "02", "02");
-const HIDES: { name: string; vary: Vary; rule: () => BoundRule; seeds: string[]; visitC: boolean }[] = [
-  // No matching site: R's answers still witness both pairs at f.
-  { name: "withhold L's incoming quotes at f", vary: withheldLQ, rule: () => RULE_USES, seeds: [f], visitC: true },
-  // The failed sibling blocks f's judgments; the pointers of a and b are still asked.
-  { name: "same, add a last test matching(literal false) to ignore", vary: withheldLQ, rule: ruleMatchOf, seeds: [f], visitC: false },
-  // Both pairs from c share the failed read.
-  { name: "withhold R's empty pointers(c)", vary: withholdPtr("R", "c"), rule: () => RULE_USES, seeds: [f], visitC: false },
-  { name: "same, also seed c", vary: withholdPtr("R", "c"), rule: () => RULE_USES, seeds: [f, c], visitC: true },
-  // Both answers about c pass individually; they disagree only jointly.
-  { name: "L changes qualification only at pointers(c) to 2", vary: qualLPc, rule: () => RULE_USES, seeds: [f], visitC: true },
-];
-
-describe("§20 which failure hides the conflict?", () => {
-  for (const S of [[0, 1], [1, 0]]) {
-    const order = S.map((i) => "LR"[i]).join(",");
-    test(`S = ${order}: identity-conflict exactly when c is visited; incomplete with real addresses; the same requests`, () => {
-      for (const row of HIDES) {
-        const D = dOf(...row.seeds);
-        const sym = lab({ S, vary: both(notesAtRQc, row.vary) });
-        assert.equal(symbolic(sym, row.rule(), D), row.visitC ? "identity-conflict" : "incomplete", `${row.name}: symbolic`);
-        assert.equal(visitedAt(sym.log, "c"), row.visitC, `${row.name}: visit c`);
-        noRetry(sym.log);
-        const real = lab({ S, vary: both(notesAtRQc, row.vary) });
-        const r = run20(real, row.rule(), D);
-        assert.equal(reason(r), "incomplete", `${row.name}: real`);
-        assert.deepEqual(Object.keys(r), ["ok", "reason"], "the reason alone");
-        assert.equal(visitedAt(real.log, "c"), row.visitC);
-        if (!row.visitC) assert.deepEqual(pinsAsked(real.log), pinsAsked(sym.log), `${row.name}: the same requests`);
-        else assert.deepEqual(pinsAsked(sym.log), pinsAsked(real.log).slice(0, pinsAsked(sym.log).length));
-        noRetry(real.log);
-        if (row.rule === ruleMatchOf) {
-          // Matching blocks both pairs at f, yet the four source demands about a and b are asked.
-        }
-      }
-    });
-  }
-
-  test("seed a alone, ignore on the correlate form: full answers pass; an omission or empty answer at L reaches the conflict; a withheld R answer hides it", () => {
-    const IGNORE = bindTo(plan([[[CORR20, "ignore"]], "suppress"]), [["K", keyValue(K)], ["grants", G], ["role", textValue("uses")]]);
-    const D = dOf(a);
-    // Full answers: c → a has (0,6) and is ignored; c is never visited.
-    const full = lab({ vary: notesAtRQc });
-    const run = ok(run20(full, IGNORE, D));
-    assert.deepEqual([visitsOf(run), outputsOf(run).decisions], [["a"], decisionsHex([[c, a, "ignore", false]])]);
-    assert.equal(symbolic(lab({ vary: notesAtRQc }), IGNORE, D), "passed");
-    // L keeps only position 1 (uses b): grant 5 names b, so no hit; suppress; c is visited. Then L's committed empty answer.
-    for (const keep of [[1], []]) {
-      const x = lab({ vary: both(notesAtRQc, omitPtr("L", "c", keep)) });
-      assert.equal(symbolic(x, IGNORE, D), "identity-conflict", `keep ${keep}`);
-      assert.ok(visitedAt(x.log, "c"));
-      assert.equal(reason(run20(lab({ vary: both(notesAtRQc, omitPtr("L", "c", keep)) }), IGNORE, D)), "incomplete");
-    }
-    // Withhold R's empty answer, keeping L's: the pair is blocked and c is never visited.
-    const w = lab({ vary: both(notesAtRQc, withholdPtr("R", "c")) });
-    assert.equal(symbolic(w, IGNORE, D), "incomplete");
-    assert.deepEqual(visitedAt(w.log, "c"), false);
-    assert.equal(reason(run20(lab({ vary: both(notesAtRQc, withholdPtr("R", "c")) }), IGNORE, D)), "incomplete");
-  });
-});
-
 describe("§20 standalone judgments", () => {
-  test("each pair alone on its prepared read: the same sites; a fresh session each, so 35 F evaluations and 534 steps", () => {
+  test("each pair alone on its prepared read: the same sites under uses and quotes", () => {
     for (const pair of ["a>f", "b>f", "c>a", "c>b", "d>c"]) {
-      const acquired = correctionJudgment(ACQUIRED(), rowOf(ACQUIRED(), pair))!;
       const x = supplied(pair);
-      const alone = judgeWithSource(RULE_USES, x.pair, x.group, judgmentSource(acquired));
-      assert.deepEqual(inspectJudgment(alone), inspectJudgment(acquired));
-      assert.deepEqual(correlatedOf(alone), correlatedOf(acquired), pair);
-      // A hand-prepared input of the same rows gives the same site.
       assert.deepEqual(correlatedOf(judgeWithSource(RULE_USES, x.pair, x.group, sourceOf(pair[0]!))), expectedOf(pair, "uses"));
+      assert.deepEqual(correlatedOf(judgeWithSource(RULE_QUOTES, x.pair, x.group, sourceOf(pair[0]!))), expectedOf(pair, "quotes"));
     }
-    // Steps: 450 plus four more indexes of 21: a → f 290, b → f 72, c → a and c → b 73 each, d → c 26.
+    const af = supplied("a>f");
+    const j = judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a", [1, 2, 3]));
+    assert.deepEqual(correlatedOf(j), {
+      rows: [{ key: "f", group: [1, 2, 3, 4], hits: [3, 4] }, { key: null, group: [], hits: [] }, { key: "f", group: [1, 2, 3, 4], hits: [] }],
+      combinations: [[0, 3], [0, 4]], witnesses: [0],
+    });
   });
 
-  test("the earlier routes keep their stops; a missing, extra or wrong source input is TypeError", () => {
+  test("judgeRule stops; a missing, extra or wrong source input is TypeError", () => {
     const af = supplied("a>f");
     assert.throws(() => judgeRule(RULE_USES, af.pair, af.group), Unimplemented);
-    assert.throws(() => startRule(RULE_USES), Unimplemented);
-    assert.throws(() => startEndpointRule(RULE_USES), Unimplemented);
-    assert.throws(() => correctByRule(dOf(f), ROLES2(), RULE_USES, null, [lab().columns[0]!]), Unimplemented);
     startSourceRule(RULE_USES);
     assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, null), TypeError);
-    // An empty input for b is still an input about b, not a: wrong source.
     assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("b", [])), TypeError);
     assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, {} as SourcePointers), TypeError);
   });
 
-  test("zero judgments do no key work; an eligible judgment with zero pointers builds the index; a later nonempty use reuses it", () => {
-    // Empty D: no pair, no visit, no F.
-    ok(run20(lab(), RULE_USES, dOf()));
+  test("an eligible judgment with zero pointers builds the index; a later nonempty use reuses it", () => {
     const session = startSourceRule(RULE_USES);
     const af = supplied("a>f");
     const empty = session.judge(af.pair, af.group, sourceOf("a", []));
     assert.deepEqual(correlatedOf(empty), { rows: [], combinations: [], witnesses: [] });
-    // Its F keys are inspectable although no source row asked for one.
     assert.equal(keyName(judgmentCorrelateRow(empty, 0, 0, 0).key), "d");
     const full = session.judge(af.pair, af.group, sourceOf("a"));
     assert.deepEqual(correlatedOf(full), expectedOf("a>f", "uses"));
-    // No F again: 4 lookups (f, f, None, f) of 3 comparisons each; 16 E steps, 252 predicate steps, one leaf.
   });
 });
 
@@ -771,47 +472,6 @@ describe("§6 a grant must fit one withdrawal", () => {
     }
   });
 
-  // One column X: incoming negates at t and n, body(n), proof(n), body(t) and pointers(n). S = H = P = [X].
-  const X6: Holdings = { source: "58", rev: "01", boundary: "01", holds: [], signs: {} };
-  const xq = (index: string, keyT: string, k: string) => qOf(X6, index, keyT, k);
-  function world(authored: bigint, extra: "scope" | null, signed: boolean, withholdPointers: boolean) {
-    const spec = nSpec(authored, extra);
-    const body = unhex(bodyHex(spec));
-    const n = sha(body);
-    const T = unhex(bodyHex(T6));
-    const log: Call[] = [];
-    const s: Store = { pins: new Map(), held: new Map(), answers: new Map() };
-    offerFresh(s, xq("incoming", RT, roleKey("negates", t6)), response(RT, POINTER_T, [row(roleKey("negates", t6), pointer(null, 0, n, "negates", tg.ref(t6)))]), [body]);
-    offerFresh(s, xq("incoming", RT, roleKey("negates", n)), NEG_EMPTY);
-    offerFresh(s, xq("body", REF_KEY_T, refKey(n)), response(REF_KEY_T, HEADER_T, [row(refKey(n), header(n, spec))]), [body]);
-    offerFresh(s, xq("body", REF_KEY_T, refKey(t6)), response(REF_KEY_T, HEADER_T, [row(refKey(t6), header(t6, T6))]), [T]);
-    offerFresh(s, xq("proof", REF_KEY_T, refKey(n)), signed ? response(REF_KEY_T, PROOF_T, [row(refKey(n), proofRow(clean(signBy(SEED_K, body)), n, K))]) : PROOF_MISS,
-      signed ? [body] : []);
-    const ptrs = response(REF_KEY_T, POINTER_T, spec.pointers.map(([prole, tgt], pos) => row(refKey(n), pointer(null, pos, n, prole, tgt))));
-    if (withholdPointers) withhold(s, xq("pointers", REF_KEY_T, refKey(n)), ptrs, [body]);
-    else offerFresh(s, xq("pointers", REF_KEY_T, refKey(n)), ptrs, [body]);
-    return { n, log, col: column("X", X6, s, log, { on: false }) };
-  }
-  const negates = rolesOf("negates");
-  const acquire6 = (w: ReturnType<typeof world>, rows: unknown[]) => correctEndpoints(dOf(t6), negates, rule6(rows), null, [w.col], [0], [0], [0]);
-
-  test("signed acquisition: the passing v case suppresses, the unverified author is ignored with its hit, missing pointers(n) is incomplete", () => {
-    const v = world(7n, "scope", true, false);
-    const run = ok(acquire6(v, GUV));
-    assert.deepEqual(outputsOf(run), { survivors: survivorsHex([]), causes: causesHex([[v.n, [], []], [t6, [v.n], []]]), decisions: decisionsHex([[v.n, t6, "suppress", true]]) });
-    assert.deepEqual(judgmentCorrelate(correctionJudgment(run, 0)!, 1, 0)!.combinations, [[2, 1]]);
-    // One source read: its three rows lead to the one pointers demand.
-    assert.deepEqual(correctionSourceContributors(run, 0, 2), [{ demand: 0, row: 2 }]);
-    const u = world(4n, null, false, false);
-    const ignored = ok(acquire6(u, GU));
-    assert.deepEqual(outputsOf(ignored), { survivors: survivorsHex([t6]), causes: causesHex([[t6, [], []]]), decisions: decisionsHex([[u.n, t6, "ignore", false]]) });
-    const j = correctionJudgment(ignored, 0)!;
-    assert.deepEqual([inspectJudgment(j).tests, judgmentCorrelate(j, 1, 0)!.combinations], [[true, true], [[1, 0]]]);
-    // n is never visited after an ignore.
-    assert.ok(!u.log.some((x) => x.arg === xq("incoming", RT, roleKey("negates", u.n))));
-    const m = world(4n, null, false, true);
-    assert.equal(reason(acquire6(m, GU)), "incomplete");
-  });
 });
 
 /** §19 test 0 as an exists form, over the same grants. */
@@ -869,37 +529,6 @@ describe("checking the correlate form", () => {
     assert.deepEqual(rulePair(plan([[[whole, "ignore"], [later, "ignore"]], "dispute"], GW)).endpoints, [SS]);
     assert.deepEqual(rulePair(plan([[[later, "ignore"], [whole, "ignore"]], "dispute"], GW)).endpoints, [SS]);
     invalid([[[whole, "ignore"]], "dispute"], GW);
-  });
-
-  test("all four kinds in one test on §18, hidden behind true, with one syntax array twice: one read and one use per pair", () => {
-    const U = eq(pSel("role"), lit(textValue("uses")));
-    const C = eq(pSel("context"), lit(make(option(textTy), { kind: "some", value: { kind: "text", value: "c" } })));
-    // E varies with the target: the two uses of c's one read find grant 6 at c → a and grant 5 at c → b.
-    const TWICE = COR(some(pairSel("target")), F20, eq(gSel("ref"), pairSel("source")));
-    const rule = bindAll(plan([[[or(lit(TRUE), and(matchingOf(U), and(pointerOf(C), and(EX19, and(TWICE, TWICE))))), "dispute"]], "dispute"]));
-    for (const S of [[0, 1], [1, 0]]) {
-      const run = ok(run20(lab({ S }), rule, dOf(f)));
-      assert.deepEqual(outputsOf(run), OUT_DISPUTE);
-      const want: Record<string, number[][]> = {
-        "a>f": [[0, 1], [3], [3, 4], [0, 1, 2, 3], [0, 1, 2, 3]], "b>f": [[], [], [], [0], [0]],
-        "c>a": [[0], [], [6], [0, 1], [0, 1]], "c>b": [[0], [], [], [0, 1], [0, 1]], "d>c": [[0], [], [], [], []],
-      };
-      const combos: Record<string, [number, number][]> = {
-        "a>f": [[0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4], [2, 2], [2, 3], [2, 4], [3, 2], [3, 3], [3, 4]],
-        "b>f": [[0, 1]], "c>a": [[0, 6], [1, 6]], "c>b": [[0, 5], [1, 5]], "d>c": [],
-      };
-      for (let k = 0; k < 5; k += 1) {
-        const j = correctionJudgment(run, k)!;
-        const pair = pairName(run, k);
-        assert.deepEqual([0, 1, 2, 3, 4].map((s) => judgmentSiteKind(j, 0, s)), ["matching", "pointer", "exists", "correlate", "correlate"]);
-        assert.deepEqual([0, 1, 2, 3, 4].map((s) => judgmentSite(j, 0, s).witnesses), want[pair], pair);
-        for (const s of [3, 4]) assert.deepEqual(judgmentCorrelate(j, 0, s)!.combinations, combos[pair], pair);
-        assert.deepEqual([judgmentCorrelate(j, 0, 0), judgmentCorrelate(j, 0, 1), judgmentCorrelate(j, 0, 2), judgmentExists(j, 0, 3)], [null, null, null, null]);
-        assert.throws(() => judgmentCorrelatePointer(j, 0, 2, 0), TypeError);
-        assert.throws(() => judgmentCorrelateRow(j, 0, 0, 0), TypeError);
-      }
-      // Four reads behind five uses; three indexes (exists and two correlate sites) of seven rows each, once.
-    }
   });
 
   test("missing, wrong-kind and wrong-type operands, malformed arrays, unequal keys and non-Bool predicates are invalid; a two-name operand defers early", () => {
@@ -1034,18 +663,6 @@ describe("misuse and inspection", () => {
 });
 
 describe("work and limits", () => {
-  const at20 = (role: "uses" | "quotes", limits: Limits) => {
-    const x = lab();
-    return runEndpoints(dOf(f), ROLES2(), role === "uses" ? RULE_USES : RULE_QUOTES, null, x.columns, x.S, x.H, x.P, null, freshBudget(limits));
-  };
-
-  test("the table's cases pass under defaults and stop under lowered steps", () => {
-    for (const role of ["uses", "quotes"] as const) {
-      assert.equal(at20(role, {}).outcome, "passed");
-      assert.throws(() => at20(role, { steps: 200 }), ExecutionLimit, `${role} steps`);
-    }
-  });
-
   test("keys and combinations share one allowance of steps and arithmetic", () => {
     const NT = T_SET(recordT(["k", { kind: "number" }]));
     const rel = make(NT, [[["k", { kind: "number", numerator: 1n, denominator: 1n }]], [["k", { kind: "number", numerator: 2n, denominator: 1n }]]]);

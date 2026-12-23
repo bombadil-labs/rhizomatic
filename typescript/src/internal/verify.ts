@@ -7,7 +7,7 @@ import {
 } from "./result.ts";
 import {
   compareSupportIn, isSupportReport, sameReportBytes, sideEquals,
-  type SideObservation, type SideStatus, type SupportReport, type SupportSide,
+  type SideObservation, type SideStatus, type SupportSide,
 } from "./support.ts";
 import { hexOf, requireBytes, sameOctets } from "./octets.ts";
 
@@ -133,15 +133,6 @@ function decide(slots: readonly Slot[]): "identity-conflict" | "unverified" | "d
   if (slots.some((s) => s.conflict)) return "identity-conflict";
   if (slots.some((s) => s.item === null)) return "unverified";
   return "decode";
-}
-
-export function resolveSymbolically(
-  labels: readonly string[], bound: ReadonlyMap<string, string>, lookup: (label: string) => unknown, budget: Budget = new Budget(),
-): "identity-conflict" | "unverified" | "decode" {
-  if (labels.length > 2 || new Set(labels).size !== labels.length) throw new TypeError("at most two distinct labels");
-  const slots: Slot[] = labels.map((key) => ({ key, item: null, conflict: false }));
-  gather(slots, (i) => lookup(slots[i]!.key), (s) => bound.get(hexOf(s)) ?? null, budget);
-  return decide(slots);
 }
 
 export function verifySupportIn(report: unknown, before: unknown, after: unknown, lookup: unknown, budget: Budget = new Budget()): Verification {

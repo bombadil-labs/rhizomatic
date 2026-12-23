@@ -1,36 +1,28 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctByRule, correctEndpoints, correctionDemandOf, correctionJudgment, correctionOccurrences, correctionVisit, inspectCorrection, type Correction } from "../src/internal/correct-api.ts";
-import { demandAt } from "../src/coverage.ts";
 import { freshBudget } from "../src/internal/budget.ts";
-import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
 import type { Limits } from "../src/limits.ts";
-import { encodeRequest } from "../src/coverage.ts";
-import { rowEvidence } from "../src/coverage.ts";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
-import { standingDecision } from "../src/internal/standing-handle.ts";
-import { bindRule, checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectValue, judgeRule, judgeWithSource, judgmentEntry, judgmentExists, judgmentExistsRow, judgmentPair, judgmentSite, judgmentSiteKind, ruleExists, rulePair, ruleSite, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type Value, type ValueType } from "../src/value.ts";
-import { startEndpointRule, startRule, startSourceRule } from "../src/internal/value/rule-session.ts";
+import { inspectRule, inspectValue, ruleExists, rulePair, ruleSite, type CheckedRule, type Value, type ValueType } from "../src/value.ts";
+import { bindRule, checkRule, type BoundRule } from "../src/internal/value/rule.ts";
+import { checkExpression } from "../src/internal/value/expression.ts";
+import { checkOperation } from "../src/internal/value/operation.ts";
+import { inspectJudgment, judgeRule, judgmentExists, judgmentExistsRow, judgmentSite, type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { type ParameterDeclaration } from "../src/internal/value/plan.ts";
+import { startSourceRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
-import {
-  ar, bodyHex, bs, clean, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, qHex, rec, REF_KEY_T, refKey, response, row, SEED_K, sha,
-  signBy, tg, tx, unhex,
-} from "./hand.ts";
-import { askedAny, noRetry, pinsAsked, stipulated, type Call } from "./helpers/columns.ts";
-import { OUT_DISPUTE, pairName, STANDING_TABLE } from "./helpers/endpoints.ts";
+import { ar, bs, clean, hex, J, K, qHex, rec, sha, tx, unhex } from "./hand.ts";
+import { OUT_DISPUTE } from "./helpers/endpoints.ts";
 import {
   and, caseOf, eq, lit, local, matchingOf, member, not, or, param, pointerOf, row as rowS, self,
 } from "./helpers/expressions.ts";
 import { SH, SS, TH } from "./helpers/rules.ts";
 import {
-  causesHex, decisionsHex, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, outputsOf, publishedIn, reason, roleKey, ROLES_T, RT,
-  SEEDS_T, setT, survivorsHex,
+  causesHex, decisionsHex, HEAD, publishedIn, roleKey, RT, setT, survivorsHex,
 } from "./helpers/standing.ts";
 import { key, recordT, refT, T_SET } from "./helpers/types.ts";
 import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
-import {
-  a, b, both, c, column, d, f, incomingAt, lab, LETTERS, nameOf, offer, proofAt, REF, type Holdings, type Lab, type Store, type Vary,
-} from "./rows-fixture.ts";
+import { a, b, c, d, f, LETTERS, nameOf, REF, type Holdings } from "./rows-fixture.ts";
 
 /** §16: L has a,c and K on a and c; R has a,b,d, J and K on a, K on b and d; E has f,b,d. */
 const L0: Holdings = { source: "4c", rev: "01", boundary: "01", holds: ["a", "c"], signs: { a: ["K"], c: ["K"] } };
@@ -38,24 +30,6 @@ const R0: Holdings = { source: "52", rev: "01", boundary: "01", holds: ["a", "b"
 
 const qOf = (h: Holdings, index: string, keyT: string, key: string) => clean(qHex(h.source, h.rev, h.boundary, null, index, keyT, key, []));
 const qIn = (h: Holdings, role: string, t: string) => qOf(h, "incoming", RT, roleKey(role, t));
-const qProof = (h: Holdings, r: string) => qOf(h, "proof", REF_KEY_T, refKey(r));
-
-const offerFresh = (s: Store, q: string, resp: string, candidates: readonly Uint8Array[] = [], token = "01", qual = "01") =>
-  offer(s, q, stipulated(q, resp, token, qual), resp, candidates);
-/** A withheld response keeps its original commitment; its candidates stay. */
-const withhold = (s: Store, q: string, original: string, candidates: readonly Uint8Array[] = []) =>
-  offer(s, q, stipulated(q, original), null, candidates);
-
-const dOf = (...refs: string[]) => make(SEEDS_T, refs.map((h) => [["ref", { kind: "ref", address: unhex(h) }]]));
-const ROLES2 = () => make(ROLES_T, ["quotes", "uses"].map((x) => [["role", { kind: "text", value: x }]]));
-const visitedAt = (log: Call[], letter: string) => askedAny(log, ...[L0, R0].flatMap((h) => ["quotes", "uses"].map((role) => qIn(h, role, REF[letter]!))));
-const proofAsked = (log: Call[]) => LETTERS.some((v) => askedAny(log, qProof(L0, REF[v]!), qProof(R0, REF[v]!)));
-
-const viaEndpoints = (x: Lab, rule: BoundRule, D: Value = dOf(f)) =>
-  correctEndpoints(D, ROLES2(), rule, null, x.columns, x.S, x.H, x.P);
-const viaFollow = (x: Lab, rule: BoundRule, D: Value = dOf(f)) =>
-  correctByRule(D, ROLES2(), rule, null, x.S.map((i) => x.columns[i]!));
-const ROUTES = [["3.31", viaFollow], ["3.36", viaEndpoints]] as const;
 
 const refTy: ValueType = { kind: "ref" };
 const field = (e: unknown, s: string | number) => ["field", e, s];
@@ -167,7 +141,6 @@ describe("checking the exists form", () => {
   });
 });
 
-const visitsOf = (run: Correction) => Array.from({ length: inspectCorrection(run).visits }, (_, i) => nameOf(hex(correctionVisit(run, i))));
 const refOf = (v: Value) => nameOf(hex((inspectValue(v).value as { address: Uint8Array }).address));
 /** Both exists sites of a judgment: group, hits, and the requested key by letter. */
 function sitesOf(j: RuleJudgment) {
@@ -175,304 +148,9 @@ function sitesOf(j: RuleJudgment) {
   const e1 = judgmentExists(j, 1, 0)!;
   return { g0: e0.group, h0: e0.hits, g1: e1.group, h1: e1.hits, k0: refOf(e0.key), k1: refOf(e1.key) };
 }
-/** By decisions row: the pair and its two exists sites. */
-const judgedOf = (run: Correction) => Array.from({ length: inspectCorrection(run).pairs }, (_, k) => ({ pair: pairName(run, k), ...sitesOf(correctionJudgment(run, k)!) }));
-const expectedJudged = () => Object.entries(STANDING_TABLE).sort((x, y) => x[1].row - y[1].row).map(([pair, t]) => {
-  const [s, tt] = pair.split(">");
-  return { pair, g0: t.g0, h0: t.h0, g1: t.g1, h1: t.h1, k0: s!, k1: tt! };
-});
-/** Every link of every decisions row leads to a demand whose row is evidence of the pair's source at that position. */
-function checkLinks(run: Correction): number {
-  let links = 0;
-  for (let k = 0; k < inspectCorrection(run).pairs; k += 1) {
-    const dd = standingDecision(inspectCorrection(run).standing, k);
-    for (const occ of correctionOccurrences(run, k)) {
-      for (const l of occ.links) {
-        const at = demandAt(inspectCorrection(run).demands, l.demand);
-        assert.ok(at.mode === "strict");
-        const ev = rowEvidence(at.response, l.row);
-        assert.deepEqual([hex(ev.ref), ev.position], [hex(dd.source), occ.position]);
-        assert.equal(hex(correctionVisit(run, correctionDemandOf(run, l.demand).visit)), hex(dd.target));
-        links += 1;
-      }
-    }
-  }
-  return links;
-}
-
-describe("§19 which earlier rows support this decision", () => {
-  for (const [route, via] of ROUTES) {
-    for (const S of [[0, 1], [1, 0]]) {
-      test(`${route}, S = ${S.map((i) => "LR"[i]).join(",")}: groups, hits, keys, F keys, links, outputs and counts`, () => {
-        const x = lab({ S });
-        const run = ok(via(x, RULE_G, dOf(f)));
-        x.armed.on = true;
-        // All five pairs are admitted. Reversing S visits b before a.
-        assert.deepEqual(visitsOf(run), S[0] === 0 ? ["f", "a", "b", "c", "d"] : ["f", "b", "a", "c", "d"]);
-        assert.deepEqual(outputsOf(run), OUT19);
-        published("Survivors", outputsOf(run).survivors);
-        published("Causes", outputsOf(run).causes);
-        published("Decisions", outputsOf(run).decisions);
-        assert.deepEqual(judgedOf(run), expectedJudged());
-        // Ten requested keys in table order, test 0 then test 1 for each pair.
-        const byPair = (s: string, t: string) => {
-          for (let k = 0; k < 5; k += 1) if (pairName(run, k) === `${s}>${t}`) return correctionJudgment(run, k)!;
-          throw new Error("no such pair");
-        };
-        published("Ten requested keys", PAIRS.flatMap(([s, t]) => [0, 1].map((tt) => bytesOf(judgmentExists(byPair(s, t), tt, 0)!.key))).join(""));
-        // The predicate row of G[3] at a → f: {g G[3], pair (a, f)}.
-        const af = byPair("a", "f");
-        const predRow = make(recordT(["g", G_ROW], ["pair", recordT(["source", refTy], ["target", refTy])]),
-          [["g", inspectValue(judgmentExistsRow(af, 0, 0, 3).row).value], ["pair", inspectValue(judgmentPair(af)).value]]);
-        published("Predicate row", bytesOf(predRow));
-        for (let k = 0; k < 5; k += 1) {
-          const j = correctionJudgment(run, k)!;
-          const want = STANDING_TABLE[pairName(run, k)]!;
-          // Test 0 wins exactly where it has a hit; test 1 is false behind literal false whatever its hits.
-          assert.deepEqual(inspectJudgment(j).tests, [want.h0.length > 0, false]);
-          assert.deepEqual(inspectJudgment(j).disposition, want.h0.length > 0 ? "suppress" : "dispute");
-          assert.deepEqual([judgmentSiteKind(j, 0, 0), judgmentSiteKind(j, 1, 0)], ["exists", "exists"]);
-          assert.deepEqual([judgmentSite(j, 0, 0), judgmentSite(j, 1, 0)],
-            [{ matched: want.h0.length > 0, witnesses: want.h0 }, { matched: want.h1.length > 0, witnesses: want.h1 }]);
-          for (const t of [0, 1]) {
-            const e = judgmentExists(j, t, 0)!;
-            assert.deepEqual([e.relation, e.position], ["grants", 1]);
-            assert.equal(e.rows, G, "the caller's bound Value");
-            // F keys by G position, row 0 included, even if never requested: refs, then targets.
-            const fk = G_ROWS.map((_, p) => refOf(judgmentExistsRow(j, t, 0, p).key));
-            assert.deepEqual(fk, t === 0 ? ["f", "b", "a", "a", "a", "c", "c"] : ["d", "f", "f", "f", "f", "b", "a"]);
-            for (let p = 0; p < 7; p += 1) assert.equal(bytesOf(judgmentExistsRow(j, t, 0, p).row), clean(HEAD + G_ROW_T + gRowHex(G_ROWS[p]!)));
-            // Grant 0 belongs to neither lookup at any pair.
-            assert.ok(!e.group.includes(0));
-          }
-        }
-        // The seven occurrences and ten links of §11; in L,R order exactly the §11 table.
-        assert.deepEqual([inspectCorrection(run).occurrences, inspectCorrection(run).links, checkLinks(run)], [7, 10, 10]);
-        if (S[0] === 0) {
-          const links = (k: number) => correctionOccurrences(run, k).map((o) => [o.position, o.links.map((l) => [l.demand, l.row])]);
-          assert.deepEqual([3, 0, 4, 2, 1].map(links), [
-            [[0, [[2, 0], [3, 0]]], [1, [[2, 1], [3, 1]]], [2, [[0, 0], [1, 1]]]],
-            [[0, [[1, 0]]]], [[0, [[6, 0]]]], [[1, [[10, 0]]]], [[0, [[15, 0]]]],
-          ]);
-        }
-        // Contrast the two c judgments: one key c, one shared index group [5,6], hits [6] and [].
-        const ca = byPair("c", "a"), cb = byPair("c", "b");
-        assert.deepEqual([judgmentExists(ca, 0, 0)!.group, judgmentExists(cb, 0, 0)!.group], [[5, 6], [5, 6]]);
-        assert.deepEqual([judgmentExists(ca, 0, 0)!.hits, judgmentExists(cb, 0, 0)!.hits], [[6], []]);
-        // The two misses at d keep their requested keys d and c.
-        const dc = byPair("d", "c");
-        assert.deepEqual([refOf(judgmentExists(dc, 0, 0)!.key), refOf(judgmentExists(dc, 1, 0)!.key)], ["d", "c"]);
-        published("Questions", Array.from({ length: 20 }, (_, p) => {
-          const at = demandAt(inspectCorrection(run).demands, p);
-          assert.ok(at.mode === "strict");
-          return hex(encodeRequest(at.request));
-        }).sort((u, v) => INCOMING20.indexOf(u) - INCOMING20.indexOf(v)).join(""));
-        noRetry(x.log);
-        assert.ok(!proofAsked(x.log), "neither test asks for proofs");
-      });
-    }
-  }
-});
-
-describe("§19 standalone judgments against the acquired ones", () => {
-  test("each pair alone in a fresh session: the same tests, groups, hits and keys; 339 steps and 191 key comparisons in all", () => {
-    const run = ok(viaFollow(lab(), RULE_G));
-    for (let k = 0; k < 5; k += 1) {
-      const acquired = correctionJudgment(run, k)!;
-      const group = Array.from({ length: inspectJudgment(acquired).entries }, (_, i) => judgmentEntry(acquired, i));
-      const alone = judgeRule(RULE_G, judgmentPair(acquired), group);
-      assert.deepEqual(inspectJudgment(alone), inspectJudgment(acquired));
-      assert.deepEqual(sitesOf(alone), sitesOf(acquired));
-      for (const t of [0, 1]) assert.deepEqual(judgmentExists(alone, t, 0), judgmentExists(acquired, t, 0));
-    }
-    // Every fresh session evaluates F on all seven rows at both sites: 14 F evaluations of 2 steps each per
-    // judgment. Steps a→f 28+4+39+28+3 = 102, b→f 28+4+13+28+3 = 76, c→a and c→b 28+4+21+7+3 = 63, d→c 35.
-    // Five builds of 15 + 19, then the same 21 lookup comparisons.
-  });
-
-  test("judgeWithSource takes an exists rule with null and no input; a rule needing nothing more decides on its group alone", () => {
-    const run = ok(viaFollow(lab(), RULE_G));
-    const j = correctionJudgment(run, 3)!; // a → f
-    const group = Array.from({ length: inspectJudgment(j).entries }, (_, i) => judgmentEntry(j, i));
-    assert.deepEqual(sitesOf(judgeWithSource(RULE_G, judgmentPair(j), group, null)), sitesOf(j));
-    assert.throws(() => judgeWithSource(RULE_G, judgmentPair(j), group, {} as never), TypeError);
-  });
-});
-
-describe("§19 losing a witness or changing the decision", () => {
-  const without = (...rows: number[]) => grants(G_ROWS.filter((_, i) => !rows.includes(i)));
-  for (const [route, via] of ROUTES) {
-    for (const S of [[0, 1], [1, 0]]) {
-      const name = `${route}, S = ${S.map((i) => "LR"[i]).join(",")}`;
-      test(`${name}: remove grant 3, then grant 4 too; bind K to J; empty G; all on the same plan`, () => {
-        // Without row 3 the former row 4 is the only hit at a → f. All outputs stay fixed.
-        const r3 = ok(via(lab({ S }), bind19(K, without(3))));
-        const af3 = judgedOf(r3).find((x) => x.pair === "a>f")!;
-        assert.deepEqual([af3.g0, af3.h0], [[2, 3], [3]]);
-        assert.deepEqual(outputsOf(r3), OUT19);
-        // Without both, a disputes f ineffectively: decisions change, causes and survivors do not.
-        const r34 = ok(via(lab({ S }), bind19(K, without(3, 4))));
-        const af34 = judgedOf(r34).find((x) => x.pair === "a>f")!;
-        assert.deepEqual([af34.g0, af34.h0], [[2], []]);
-        assert.deepEqual(outputsOf(r34), {
-          ...OUT19,
-          decisions: decisionsHex([[a, f, "dispute", false], [b, f, "dispute", true], [d, c, "dispute", true], [c, b, "dispute", true], [c, a, "suppress", true]]),
-        });
-        // K bound to J: a and b suppress f, c disputes a and suppresses b; only a's suppression of f acts.
-        const rj = ok(via(lab({ S }), bind19(J)));
-        assert.deepEqual(judgedOf(rj).map((x) => [x.pair, x.h0]), [["d>c", []], ["c>a", []], ["b>f", [1]], ["a>f", [2, 3]], ["c>b", [5]]]);
-        assert.deepEqual(outputsOf(rj), {
-          survivors: survivorsHex([]),
-          causes: causesHex([[d, [], []], [f, [a], []], [b, [c], []], [c, [], [d]], [a, [], [c]]]),
-          decisions: decisionsHex([[d, c, "dispute", true], [c, a, "dispute", true], [b, f, "suppress", false], [a, f, "suppress", true], [c, b, "suppress", true]]),
-        });
-        // Empty G: both requested keys at each pair have empty groups; all five disputes act as in §11.
-        const empty = make(G_TY, []);
-        const r0 = ok(via(lab({ S }), bind19(K, empty), dOf(f)));
-        assert.deepEqual(outputsOf(r0), OUT_DISPUTE);
-        for (let k = 0; k < 5; k += 1) {
-          const s = sitesOf(correctionJudgment(r0, k)!);
-          assert.deepEqual([s.g0, s.h0, s.g1, s.h1], [[], [], [], []]);
-          assert.deepEqual(`${s.k0}>${s.k1}`, pairName(r0, k), "the requested keys stay");
-        }
-      });
-
-      test(`${name}: test 1 as its exists form alone wins at b → f, so b is never visited; seed b and c → b returns`, () => {
-        const rule = bind19(K, G, plan([[[TEST0, "suppress"], [EX1, "ignore"]], "dispute"]));
-        const x = lab({ S });
-        const run = ok(via(x, rule));
-        assert.deepEqual(visitsOf(run), ["f", "a", "c", "d"]);
-        assert.ok(!visitedAt(x.log, "b"));
-        // d → c: neither test wins.
-        assert.deepEqual(judgedOf(run).map((y, k) => [y.pair, inspectJudgment(correctionJudgment(run, k)!).winner]),
-          [["d>c", null], ["b>f", 1], ["a>f", 0], ["c>a", 0]]);
-        assert.deepEqual(outputsOf(run), {
-          survivors: survivorsHex([f]),
-          causes: causesHex([[f, [], []], [d, [], []], [a, [c], []], [c, [], [d]]]),
-          decisions: decisionsHex([[d, c, "dispute", true], [b, f, "ignore", false], [a, f, "suppress", false], [c, a, "suppress", true]]),
-        });
-        const seeded = ok(via(lab({ S }), rule, dOf(f, b)));
-        assert.deepEqual(visitsOf(seeded), ["f", "b", "a", "c", "d"]);
-        const cb = judgedOf(seeded).find((y) => y.pair === "c>b")!;
-        assert.deepEqual([cb.g1, cb.h1], [[5], [5]]);
-        assert.deepEqual(outputsOf(seeded), {
-          survivors: survivorsHex([f, b]),
-          causes: causesHex([[f, [], []], [b, [], []], [d, [], []], [a, [c], []], [c, [], [d]]]),
-          decisions: decisionsHex([[d, c, "dispute", true], [b, f, "ignore", false], [c, b, "ignore", false], [a, f, "suppress", false], [c, a, "suppress", true]]),
-        });
-      });
-    }
-  }
-});
-
-/** Only R's incoming quotes request at a supplies both notes as unused candidates beside its committed empty answer. */
-const notesAtA: Vary = (s) => offer(s.R!, qIn(R0, "quotes", a), stipulated(qIn(R0, "quotes", a), NEG_EMPTY), NEG_EMPTY, [NOTE1, NOTE2]);
-const withheldLQ: Vary = (s) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies);
-const withheldLP: Vary = (s) => withhold(s.L!, qProof(L0, a), proofAt(L0, "a").resp, proofAt(L0, "a").bodies);
-const qualLP: Vary = (s) => offerFresh(s.L!, qProof(L0, a), proofAt(L0, "a").resp, proofAt(L0, "a").bodies, "02", "02");
 
 /** Test 0 with pair.sourceSigners in place of g.sourceSigners: every pair now needs proof(n) in P. */
 const TEST0_PAIR = EX(sel("source"), sel("ref"), and(eq(gSel("target"), pairSel("target")), member(param("K"), pairSel(SS))));
-// Built on use, so that a faulty checker fails the test that uses them rather than the whole file.
-const rulePairOf = () => bind19(K, G, plan([[[TEST0_PAIR, "suppress"], [TEST1, "ignore"]], "dispute"]));
-const ruleMatchOf = () => bind19(K, G, plan([[[TEST0, "suppress"], [TEST1, "ignore"], [matchingOf(lit(FALSE)), "ignore"]], "dispute"]));
-const ruleGOf = () => RULE_G;
-
-const MISSING: {
-  name: string; vary: Vary; rule: () => BoundRule; visitA: boolean; real: string; sym: string; endpoint: boolean;
-  /** Judgments: real, then symbolic in L,R and R,L; incoming and endpoint questions of the real run. */
-  judged: [number, number, number]; incoming: number; endpoints: number;
-}[] = [
-  // No matching site: R's quotes and both uses answers still witness a → f and b → f; b is met first.
-  { name: "withhold L's incoming quotes at f", vary: withheldLQ, rule: ruleGOf, visitA: true, real: "incomplete", sym: "identity-conflict",
-    endpoint: false, judged: [5, 3, 3], incoming: 20, endpoints: 0 },
-  // The failed sibling blocks the visit's judgments.
-  { name: "same, add a last test matching(literal false) to ignore", vary: withheldLQ, rule: ruleMatchOf, visitA: false, real: "incomplete",
-    sym: "incomplete", endpoint: false, judged: [0, 0, 0], incoming: 4, endpoints: 0 },
-  // No proof question is asked.
-  { name: "withhold L's proof at a", vary: withheldLP, rule: ruleGOf, visitA: true, real: "passed", sym: "identity-conflict", endpoint: true,
-    judged: [5, 2, 3], incoming: 20, endpoints: 0 },
-  // a → f is blocked; b → f, c → b and d → c are judged on their own proofs.
-  { name: "same, replace g.sourceSigners by pair.sourceSigners", vary: withheldLP, rule: rulePairOf, visitA: false, real: "incomplete",
-    sym: "incomplete", endpoint: true, judged: [3, 3, 3], incoming: 16, endpoints: 8 },
-  // Both proof answers at a pass individually; they disagree only jointly.
-  { name: "keep that replacement, L's qualification 2 for proof at a", vary: qualLP, rule: rulePairOf, visitA: true, real: "incomplete",
-    sym: "identity-conflict", endpoint: true, judged: [5, 2, 3], incoming: 20, endpoints: 8 },
-];
-
-describe("§19 which missing answer matters?", () => {
-  for (const S of [[0, 1], [1, 0]]) {
-    const order = S.map((i) => "LR"[i]).join(",");
-    test(`S = ${order}: the table with real and symbolic addresses on the 3.36 route; requests, judgments and reasons`, () => {
-      for (const row of MISSING) {
-        const real = lab({ S, vary: both(notesAtA, row.vary) });
-        const r = viaEndpoints(real, row.rule(), dOf(f));
-        assert.equal(reason(r), row.real, `${row.name}: real`);
-        if (!r.ok) assert.deepEqual(Object.keys(r), ["ok", "reason"], "the reason alone");
-        else assert.deepEqual(outputsOf(r.run), OUT19);
-        assert.equal(visitedAt(real.log, "a"), row.visitA, `${row.name}: visit a`);
-        assert.equal(proofAsked(real.log), row.endpoints > 0, `${row.name}: proofs asked`);
-        noRetry(real.log);
-        const sym = lab({ S, vary: both(notesAtA, row.vary) });
-        const out = runEndpoints(dOf(f), ROLES2(), row.rule(), null, sym.columns, sym.S, sym.H, sym.P, notesCollide);
-        assert.deepEqual(out, { outcome: row.sym }, `${row.name}: symbolic, the outcome alone`);
-        // A symbolic run asks exactly the real run's requests up to its refusal.
-        const p = pinsAsked(sym.log);
-        assert.deepEqual(p, pinsAsked(real.log).slice(0, p.length), `${row.name}: the same requests`);
-        if (row.sym === row.real) assert.equal(p.length, pinsAsked(real.log).length);
-      }
-    });
-
-    test(`S = ${order}: the rows without endpoints give the same answers on the 3.31 route`, () => {
-      for (const row of MISSING.filter((y) => y.rule !== rulePairOf)) {
-        const real = lab({ S, vary: both(notesAtA, row.vary) });
-        assert.equal(reason(viaFollow(real, row.rule(), dOf(f))), row.real, row.name);
-        assert.equal(visitedAt(real.log, "a"), row.visitA);
-        const sym = lab({ S, vary: both(notesAtA, row.vary) });
-        assert.deepEqual(runFollow(dOf(f), ROLES2(), row.rule(), null, sym.S.map((i) => sym.columns[i]!), notesCollide), { outcome: row.sym });
-      }
-    });
-  }
-});
-
-describe("§4 a supplied relation in place of a proof", () => {
-  const D4 = unhex(bodyHex({ pointers: [["finding", tg.text("d"), null]] }));
-  const d4 = sha(D4);
-  const N4 = unhex(bodyHex({ pointers: [["negates", tg.ref(d4), null]] }));
-  const n4 = sha(N4);
-  const X: Holdings = { source: "58", rev: "01", boundary: "01", holds: [], signs: {} };
-  const xq = (index: string, keyT: string, k: string) => qOf(X, index, keyT, k);
-  function world() {
-    const log: Call[] = [];
-    const s: Store = { pins: new Map(), held: new Map(), answers: new Map() };
-    offerFresh(s, xq("incoming", RT, roleKey("negates", d4)),
-      response(RT, POINTER_T, [row(roleKey("negates", d4), pointer(null, 0, n4, "negates", tg.ref(d4)))]), [N4]);
-    offerFresh(s, xq("incoming", RT, roleKey("negates", n4)), NEG_EMPTY);
-    // The proof response at n is withheld: K's proof on n stays committed.
-    const proof = response(REF_KEY_T, PROOF_T, [row(refKey(n4), proofRow(clean(signBy(SEED_K, N4)), n4, K))]);
-    withhold(s, xq("proof", REF_KEY_T, refKey(n4)), proof, [N4]);
-    return { log, col: column("X", X, s, log, { on: false }) };
-  }
-  const G4_TY: ValueType = T_SET(recordT(["ref", refTy], [SS, T_SET(key)]));
-  const G4 = make(G4_TY, [[["ref", refT(n4)], [SS, keysIn([K])]]]);
-  const decls: ParameterDeclaration[] = [["G", "relation", G4_TY], ["K", "value", key]];
-  const rule = (signers: unknown) => bindTo(plan([[[EX(sel("source"), sel("ref"), member(param("K"), signers), ["G"]), "suppress"]], "ignore"], decls),
-    [["G", G4], ["K", keyValue(K)]]);
-  const negates = make(ROLES_T, [[["role", { kind: "text", value: "negates" }]]]);
-
-  test("g.sourceSigners: no proof request and d is suppressed; pair.sourceSigners: the same missing proof gives incomplete", () => {
-    const w = world();
-    const run = ok(correctEndpoints(dOf(d4), negates, rule(gSel(SS)), null, [w.col], [0], [0], [0]));
-    // Causes: n with both sets empty before d suppressed by n.
-    assert.deepEqual(outputsOf(run), { survivors: survivorsHex([]), causes: causesHex([[n4, [], []], [d4, [n4], []]]),
-      decisions: decisionsHex([[n4, d4, "suppress", true]]) });
-    assert.ok(!w.log.some((x) => x.arg === xq("proof", REF_KEY_T, refKey(n4))), "no proof request");
-    assert.deepEqual(judgmentExists(correctionJudgment(run, 0)!, 0, 0)!.hits, [0]);
-    const v = world();
-    assert.equal(reason(correctEndpoints(dOf(d4), negates, rule(pairSel(SS)), null, [v.col], [0], [0], [0])), "incomplete");
-    assert.ok(v.log.some((x) => x.kind === "pins" && x.arg === xq("proof", REF_KEY_T, refKey(n4))), "the proof is asked");
-  });
-});
 
 const KEYS_T = T_SET(key);
 const NO_KEYS = make(KEYS_T, []);
@@ -512,55 +190,27 @@ describe("endpoint selection through exists", () => {
     assert.deepEqual(rulePair(plan([[[later, "ignore"], [whole, "ignore"]], "dispute"], GP)).endpoints, [SS]);
     invalid([[[whole, "ignore"]], "dispute"], GP);
   });
-
-  test("matching, pointer and exists in one test on §18, all hidden behind true: three distinct lists per pair", () => {
-    const p = field(rowS, "p");
-    const U = eq(field(p, "role"), lit(txt("uses")));
-    const C = eq(field(p, "context"), lit(make({ kind: "option", of: { kind: "text" } }, { kind: "some", value: { kind: "text", value: "c" } })));
-    const rule = bind19(K, G, plan([[[or(lit(TRUE), and(matchingOf(U), and(pointerOf(C), TEST0))), "dispute"]], "dispute"]));
-    for (const S of [[0, 1], [1, 0]]) {
-      const run = ok(viaEndpoints(lab({ S }), rule, dOf(f)));
-      assert.deepEqual(outputsOf(run), OUT_DISPUTE);
-      // M(U) indexes the incoming group, P(C) the union of pointers(n) (a's rows in order 0,1,3,2), exists G.
-      const want: Record<string, number[][]> = {
-        "a>f": [[0, 1], [3], [3, 4]], "b>f": [[], [], []], "c>a": [[0], [], [6]], "c>b": [[0], [], []], "d>c": [[0], [], []],
-      };
-      for (let k = 0; k < 5; k += 1) {
-        const j = correctionJudgment(run, k)!;
-        assert.deepEqual([0, 1, 2].map((s) => judgmentSiteKind(j, 0, s)), ["matching", "pointer", "exists"]);
-        assert.deepEqual([0, 1, 2].map((s) => judgmentSite(j, 0, s).witnesses), want[pairName(run, k)]);
-        assert.deepEqual([judgmentExists(j, 0, 0), judgmentExists(j, 0, 1)], [null, null]);
-        assert.throws(() => judgmentExistsRow(j, 0, 0, 0), TypeError);
-      }
-      // Four source reads, 5 uses; one exists index of seven rows for the whole call.
-    }
-  });
-
-  test("the earlier routes keep their stops; exists alone enters every route", () => {
-    const withPointer = bind19(K, G, plan([[[and(pointerOf(lit(TRUE)), TEST0), "ignore"]], "dispute"]));
-    const run = ok(viaFollow(lab(), RULE_G));
-    const j = correctionJudgment(run, 3)!;
-    const group = Array.from({ length: inspectJudgment(j).entries }, (_, i) => judgmentEntry(j, i));
-    assert.throws(() => judgeRule(withPointer, judgmentPair(j), group), Unimplemented);
-    assert.throws(() => startRule(withPointer), Unimplemented);
-    assert.throws(() => startEndpointRule(withPointer), Unimplemented);
-    assert.throws(() => startRule(rulePairOf()), Unimplemented, "3.31 still has no route to P");
-    for (const start of [startRule, startEndpointRule, startSourceRule]) start(RULE_G);
-    assert.throws(() => viaFollow(lab(), rulePairOf()), Unimplemented);
-  });
 });
 
-const ACQUIRED = ok(viaFollow(lab(), RULE_G));
-function supplied(pair: string): { pair: Value; group: Value[] } {
-  for (let k = 0; k < 5; k += 1) {
-    if (pairName(ACQUIRED, k) !== pair) continue;
-    const j = correctionJudgment(ACQUIRED, k)!;
-    return { pair: judgmentPair(j), group: Array.from({ length: inspectJudgment(j).entries }, (_, i) => judgmentEntry(j, i)) };
-  }
-  throw new Error("no such pair");
-}
-const AF = supplied("a>f");
-const BF = supplied("b>f");
+const POINTER_TY_19: ValueType = recordT(["context", { kind: "option", of: { kind: "text" } }], ["position", { kind: "number" }], ["ref", refTy],
+  ["role", { kind: "text" }], ["target", { kind: "target" }]);
+const PAIR_TY_19: ValueType = recordT(["source", refTy], ["target", refTy]);
+const mkPtr = (src: string, pos: number, role: string, tgt: string, ctx: string | null = null) =>
+  make(POINTER_TY_19, [
+    ["context", ctx === null ? { kind: "none" } : { kind: "some", value: { kind: "text", value: ctx } }],
+    ["position", { kind: "number", numerator: BigInt(pos), denominator: 1n }],
+    ["ref", refT(src)],
+    ["role", { kind: "text", value: role }],
+    ["target", refT(tgt)],
+  ]);
+const AF = {
+  pair: make(PAIR_TY_19, [["source", refT(a)], ["target", refT(f)]]),
+  group: [mkPtr(a, 0, "uses", f), mkPtr(a, 1, "uses", f), mkPtr(a, 2, "quotes", f, "c")],
+};
+const BF = {
+  pair: make(PAIR_TY_19, [["source", refT(b)], ["target", refT(f)]]),
+  group: [mkPtr(b, 0, "quotes", f)],
+};
 
 describe("typed keys", () => {
   test("a composite key with an Option and a Set: full typed equality picks the one equal group", () => {
@@ -608,11 +258,10 @@ describe("typed keys", () => {
 
   test("the empty record key: one group of every row, tested at every judgment", () => {
     const rule = bind19(K, G, plan([[[EX(["record", []], ["record", []], lit(TRUE)), "ignore"]], "dispute"]));
-    const run = ok(viaFollow(lab(), rule, dOf(f)));
-    // Every pair is ignored at f: a → f and b → f only, each with all seven grants.
-    assert.deepEqual(judgedOfOne(run), [["b>f", [0, 1, 2, 3, 4, 5, 6]], ["a>f", [0, 1, 2, 3, 4, 5, 6]]]);
-    // One build of seven equal keys: the stable merge takes each left run whole, 2 + 4 + 3 = 9, then six
-    // grouping comparisons; one comparison per lookup in one group.
+    for (const x of [AF, BF]) {
+      const j = judgeRule(rule, x.pair, x.group);
+      assert.deepEqual(judgmentExists(j, 0, 0)!.hits, [0, 1, 2, 3, 4, 5, 6]);
+    }
   });
 
   test("two names bound to one Value stay two sites, two declarations and two indexes", () => {
@@ -645,15 +294,11 @@ describe("typed keys", () => {
     }
     // The same through one session per binding.
     for (const x of [a, c]) {
-      const s = startRule(bindTo(pf, [["grants", G], ["x", make(refTy, refT(x))]]));
-      assert.deepEqual(judgmentExists(s.judge(BF.group), 0, 0)!.group, x === a ? [2, 3, 4] : [5, 6]);
+      const s = startSourceRule(bindTo(pf, [["grants", G], ["x", make(refTy, refT(x))]]));
+      assert.deepEqual(judgmentExists(s.judge(BF.pair, BF.group, null), 0, 0)!.group, x === a ? [2, 3, 4] : [5, 6]);
     }
   });
 });
-
-/** By decisions row: the pair and the hits of its one exists site. */
-const judgedOfOne = (run: Correction) =>
-  Array.from({ length: inspectCorrection(run).pairs }, (_, k) => [pairName(run, k), judgmentExists(correctionJudgment(run, k)!, 0, 0)!.hits]);
 
 describe("checking operands, arguments and binders", () => {
   test("missing, wrong-kind and wrong-type operands, malformed arrays, unequal keys and non-Bool predicates are invalid", () => {
@@ -766,32 +411,12 @@ describe("misuse and inspection", () => {
     judgeRule(RULE_G, AF.pair, AF.group);
     assert.throws(() => judgeRule(RULE_G, AF.pair, AF.group, { steps: 50 }), ExecutionLimit);
   });
-
-  test("empty D produces zero pairs and blocked first visit is incomplete", () => {
-    for (const [, via] of ROUTES) {
-      const run = ok(via(lab(), RULE_G, dOf()));
-      assert.equal(inspectCorrection(run).pairs, 0);
-      assert.equal(reason(via(lab({ vary: withheldLQ }), ruleMatchOf(), dOf(f))), "incomplete");
-    }
-  });
 });
 
 describe("work and limits", () => {
   test("a stop inside the first requested key leaves every grant unvisited", () => {
-    const session = startRule(RULE_G, freshBudget({ steps: 1 }));
-    assert.throws(() => session.judge(AF.group), ExecutionLimit);
-  });
-
-  test("§19: passes under defaults and stops under lowered steps on both routes", () => {
-    const at = (limits: Limits, route: string) => {
-      const x = lab();
-      if (route === "3.31") return runFollow(dOf(f), ROLES2(), RULE_G, null, x.S.map((i) => x.columns[i]!), null, freshBudget(limits));
-      return runEndpoints(dOf(f), ROLES2(), RULE_G, null, x.columns, x.S, x.H, x.P, null, freshBudget(limits));
-    };
-    for (const route of ["3.31", "3.36"]) {
-      assert.equal(at({}, route).outcome, "passed");
-      assert.throws(() => at({ steps: 100 }, route), ExecutionLimit);
-    }
+    const session = startSourceRule(RULE_G, freshBudget({ steps: 1 }));
+    assert.throws(() => session.judge(AF.pair, AF.group, null), ExecutionLimit);
   });
 
   test("keys and pairs share one session's steps and arithmetic", () => {
@@ -802,9 +427,9 @@ describe("work and limits", () => {
       [["N", "relation", NT]]);
     const rule = bindTo(p, [["N", rel]]);
     const session = (limits: Limits) => {
-      const s = startRule(rule, freshBudget(limits));
-      s.judge(AF.group);
-      s.judge(BF.group);
+      const s = startSourceRule(rule, freshBudget(limits));
+      s.judge(AF.pair, AF.group, null);
+      s.judge(BF.pair, BF.group, null);
     };
     session({});
     assert.throws(() => session({ steps: 20 }), ExecutionLimit);
@@ -841,8 +466,9 @@ describe("work and limits", () => {
       ["ref", refT(source)], ["role", { kind: "text", value: "uses" }], ["target", refT(f)]])];
     // 40 requests: sixteen G keys twice each, then eight keys outside G.
     const sources = [...refs.slice(0, 64).filter((_, i) => i % 4 === 0), ...refs.filter((_, i) => i % 4 === 0), a, b, c, d, sha("00"), sha("ff"), sha("01"), sha("fe")];
-    const s = startRule(rule);
-    const hits: number[][] = sources.map((src) => judgmentExists(s.judge(groupFrom(src)), 0, 0)!.hits);
+    const s = startSourceRule(rule);
+    const pairOf = (src: string) => make(PAIR_TY_19, [["source", refT(src)], ["target", refT(f)]]);
+    const hits: number[][] = sources.map((src) => judgmentExists(s.judge(pairOf(src), groupFrom(src), null), 0, 0)!.hits);
     assert.deepEqual(hits.slice(0, 32), [...Array.from({ length: 16 }, (_, i) => [4 * i]), ...Array.from({ length: 16 }, (_, i) => [4 * i])]);
     assert.ok(hits.slice(32).every((h) => h.length === 0));
     // Sorted input: each merge takes its left run whole, 6 levels of 32; then 63 grouping comparisons. The bound
@@ -850,7 +476,7 @@ describe("work and limits", () => {
     const build = 6 * 32 + 63;
     assert.ok(build <= n * 6 + n - 1);
     // An empty index needs no comparisons.
-    const e = startRule(bindTo(plan([[[EX(sel("source"), sel("ref"), lit(TRUE), ["RG"]), "ignore"]], "dispute"], [["RG", "relation", RG]]), [["RG", make(RG, [])]]));
-    for (const src of [a, b, a]) e.judge(groupFrom(src));
+    const e = startSourceRule(bindTo(plan([[[EX(sel("source"), sel("ref"), lit(TRUE), ["RG"]), "ignore"]], "dispute"], [["RG", "relation", RG]]), [["RG", make(RG, [])]]));
+    for (const src of [a, b, a]) e.judge(pairOf(src), groupFrom(src), null);
   });
 });

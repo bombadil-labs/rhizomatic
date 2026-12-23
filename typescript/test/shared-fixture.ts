@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import type { Column } from "../src/coverage.ts";
-import type { SharedStep } from "../src/internal/shared-api.ts";
-import { bindRule, checkRule, makeValue, type BoundRule, type Value, type ValueInput, type ValueType } from "../src/value.ts";
+import type { Column } from "../src/internal/acquire.ts";
+import { makeValue, type Value, type ValueInput, type ValueType } from "../src/value.ts";
+import { bindRule, checkRule, type BoundRule } from "../src/internal/value/rule.ts";
 import {
   ar, author, bs, clean, COVERAGE, file, hex, J, K, MA, MA_SPEC, ma, MB, MB_SPEC, mb, N, N_SPEC, n, OBSERVATION, observation, pointer,
   POINTER_T, qHex, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, wrap,
@@ -228,16 +228,6 @@ export function instruction24(second = "suppress"): string {
   const op = ar(tx("correct"), ar(tx("d"), tx("rows")), tx("changes"), ar(tx("roles"), tx("rows")), tx("changes"), tx("changes"),
     ar(ar(ar(t0, tx("ignore")), ar(t1, tx(second))), tx("dispute")));
   return clean(ar(tx("standing"), op));
-}
-
-/** Steps 0–3 over a table with M and A at the given positions. */
-export function fourSteps(m = 0, a = 1): SharedStep[] {
-  return [
-    { kind: "read", index: "body", keys: keysOf([mb, ma]), slot: [m] },
-    { kind: "correct", candidates: dOf(mb, ma), roles: rolesOf("negates"), rule: ONE, S: [m, a], H: [m, a], P: [m, a] },
-    { kind: "read", index: "proof", keys: keysOf([mb, n]), slot: [m] },
-    { kind: "correct", candidates: dOf(mb, ma), roles: rolesOf("negates"), rule: CHANGED, S: [a, m], H: [a, m], P: [a, m] },
-  ];
 }
 
 /** The callbacks of a batch's new questions in demand order: every pins, every answer, then each observation and receipt lookup. */

@@ -3,7 +3,10 @@ import { calculationCorrection, calculationCorrelate, calculationCorrelatePointe
 import { correctionJudgment, correctionSource } from "../src/internal/correct-api.ts";
 import { runCorrection } from "../src/internal/program.ts";
 import { type ProgramRun } from "../src/program.ts";
-import { inspectJudgment, judgmentCorrelate, judgmentCorrelatePointer, judgmentEntry, judgmentExists, judgmentPair, judgmentSiteItems, judgmentSiteKind, judgmentSource, judgmentTestItems, setElement, sourcePointer, type ItemInspection, type RuleJudgment, type RuleRoot, type SiteKind, type Value } from "../src/value.ts";
+import { setElement, type ItemInspection, type RuleRoot, type SiteKind, type Value } from "../src/value.ts";
+import { inspectJudgment, judgmentCorrelate, judgmentCorrelatePointer, judgmentEntry, judgmentExists, judgmentPair, judgmentSiteKind, judgmentSource, type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { judgmentSiteItems, judgmentTestItems } from "../src/internal/value/rule-item.ts";
+import { sourcePointer } from "../src/internal/value/source.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { HEAD } from "./rows-fixture.ts";
 import { ar, bs, clean, REF } from "./accord-fixture.ts";

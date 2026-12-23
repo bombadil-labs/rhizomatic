@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { Unimplemented } from "../src/limits.ts";
-import { CheckedValues, checkOperation, checkValues, encodeValue, inspectValue, runOperation, runValues, ValuesRun, valuesType, type Binding, type ParameterDeclaration } from "../src/value.ts";
+import { encodeValue, inspectValue, ValuesRun } from "../src/value.ts";
+import { CheckedValues, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
+import { checkOperation } from "../src/internal/value/operation.ts";
+import { checkValues, runValues, valuesType } from "../src/internal/value/relation.ts";
+import { runOperation } from "../src/internal/value/operation-run.ts";
 import { hex, sha } from "./hand.ts";
 import { bin, doubled, field, lit, local, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import {

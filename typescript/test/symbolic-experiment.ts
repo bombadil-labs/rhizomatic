@@ -18,7 +18,12 @@ export class Experiment {
   readonly encounters: { readonly ref: string; readonly bytes: Uint8Array; readonly seen: string }[] = [];
   readonly standings: StandingRecord[] = [];
 
-  constructor(c: Pick<Case, "comparison" | "extra">) {
+  constructor(c: Pick<Case, "comparison" | "extra"> | { readonly label: ((ref: Uint8Array) => Uint8Array) | null }) {
+    if ("label" in c) {
+      this.extra = false;
+      this.label = c.label;
+      return;
+    }
     this.extra = c.extra;
     if (c.comparison === "own") this.label = null;
     else {

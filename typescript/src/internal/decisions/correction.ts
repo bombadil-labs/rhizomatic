@@ -1,16 +1,20 @@
 // Correction pair traversal and rule judgment: spec/alg2/08-discovery.md §§3–5.
 
-import { type BoundRule, type RuleJudgment, type Value } from "../../value.ts";
-import { judgmentDisposition } from "../value/judgment.ts";
-import { incomingPointer, type startRule } from "../value/rule-session.ts";
-import { type Frontier, sortPositions } from "../discover.ts";
+import { type Value } from "../../value.ts";
+import { type BoundRule } from "../value/rule.ts";
+import { type RuleJudgment } from "../value/judgment.ts";
+import { sortPositions } from "../discover.ts";
 import { openResponse } from "./response.ts";
 import type { Failure, Position } from "./position.ts";
-import type { DiscoveryVisit } from "./discovery.ts";
+
+/** One visit: the reached Ref and its r × c checked positions in (role, component) order. */
+export interface DiscoveryVisit {
+  readonly ref: Uint8Array;
+  readonly positions: readonly Position[];
+}
 
 /** The constant fallback of a rule with no tests (08 §4). */
 export type Fallback = "ignore" | "dispute" | "suppress";
-export const FALLBACKS: readonly string[] = Object.freeze(["ignore", "dispute", "suppress"]);
 
 export interface CorrectionPair {
   readonly visit: number;
@@ -91,39 +95,4 @@ export function orderedPair(p: OpenPair): CorrectionPair {
     visit: p.visit, source: p.source, positions: Object.freeze(sorted),
     links: Object.freeze(sorted.map((at) => Object.freeze(p.links[p.index.get(at)!]!))),
   });
-}
-
-export interface Rules {
-  readonly session: ReturnType<typeof startRule>;
-  readonly judgments: RuleJudgment[];
-  readonly dispositions: Fallback[];
-}
-
-export function followPairs(
-  rules: Rules, visit: number, base: number, positions: readonly Position[], frontier: Frontier,
-  pairs: CorrectionPair[],
-): void {
-  if (rules.session.matching) {
-    for (const p of positions) {
-      if (p.response === null || !p.response.ok) return;
-    }
-  }
-  const groups: OpenPair[] = [];
-  groupPairs(visit, base, positions, groups);
-  for (const group of groups) {
-    const pair = orderedPair(group);
-    // The first contributor supplies a checked Pointer. Equal copies keep their own links.
-    const pointers = pair.links.map((links) => {
-      const response = positions[links[0]! - base]!.response;
-      if (!response?.ok) throw new Error("a contributor must have a valid response");
-      return incomingPointer(openResponse(response.response).value, links[1]!);
-    });
-    const judgment = rules.session.judge(pointers);
-    const disposition = judgmentDisposition(judgment);
-    const follow = disposition !== "ignore";
-    rules.judgments.push(judgment);
-    rules.dispositions.push(disposition);
-    pairs.push(pair);
-    if (follow) frontier.encounter(pair.source);
-  }
 }

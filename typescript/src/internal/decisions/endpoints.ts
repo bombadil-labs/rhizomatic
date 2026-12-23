@@ -1,9 +1,9 @@
 // Correction traversal with endpoint and source reads: spec/alg2/08-discovery.md §§3–5.
 
-import {
-  bindKeys, buildQuestion, type KeyBinding, questionOctets,
-} from "../request.ts";
-import { type RuleJudgment, type SourcePointers, type Value } from "../../value.ts";
+import { bindKeys } from "../request.ts";
+import { type Value } from "../../value.ts";
+import { type RuleJudgment } from "../value/judgment.ts";
+import { type SourcePointers } from "../value/source.ts";
 import { prepareSourceRead, sourceUnion } from "../value/basis-rule.ts";
 import { incomingRefKeys, pointersKeys, seedRefs } from "../value/discovery.ts";
 import { type EndpointProjection, projectEndpoints } from "../value/endpoint.ts";
@@ -12,10 +12,9 @@ import { endpointUnion, incomingPointer, type startSourceRule } from "../value/r
 import type { BuiltUnion } from "../value/strict-union.ts";
 import { Frontier } from "../discover.ts";
 import { openResponse } from "./response.ts";
-import { type Acquirer, type BatchPart, failedAt, type Failure, type Position, type Traverse } from "./position.ts";
-import type { Batch, DiscoveryVisit } from "./discovery.ts";
+import { type Acquirer, type BatchPart, failedAt, type Failure, type Position } from "./position.ts";
 import {
-  type CorrectionPair, type CorrectionRun, type Fallback, groupPairs, latin1, type OpenPair,
+  type CorrectionPair, type CorrectionRun, type DiscoveryVisit, type Fallback, groupPairs, latin1, type OpenPair,
   orderedPair,
 } from "./correction.ts";
 
@@ -62,7 +61,7 @@ export interface EndpointRun {
   readonly fields: Int32Array;
   /** Every column name in array order. */
   readonly names: readonly string[];
-  /** The pointers(n) reads in S of 3.36. */
+  /** The pointers(n) reads in S. */
   readonly sources: SourceRun;
 }
 
@@ -271,16 +270,4 @@ export function traverseEndpoints(
       sources: Object.freeze({ positions: Object.freeze(sourcePositions), reads: Object.freeze(sources), uses: Int32Array.from(decidedSources) }),
     }),
   };
-}
-
-export function slotBatch(x: Traverse, binding: KeyBinding, keys: number, slot: readonly number[], out: Batch): void {
-  for (let j = 0; j < keys; j += 1) {
-    for (const k of slot) {
-      const octets = questionOctets(x.prefixes[k]!, binding, j, x.budget);
-      x.budget.checkItemOctets(octets, "request");
-      x.budget.spendOutputOctets(octets, "endpoint questions");
-      out.questions.push(buildQuestion(x.prefixes[k]!, binding, j, x.budget));
-      out.columns.push(k);
-    }
-  }
 }
