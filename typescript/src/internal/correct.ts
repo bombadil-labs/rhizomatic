@@ -1,8 +1,10 @@
 // Sealed Correction state: spec/alg2/08-discovery.md §§3–7.
 
 import { demandAt, demandCount } from "../demands.ts";
-import { type DecidedPair, inspectStanding, type Standing, standing, standingDecision } from "../standing.ts";
+import { type DecidedPair, inspectStanding, type Standing, standingDecision } from "../standing.ts";
+import { standingIn } from "./standing-handle.ts";
 import { type BoundRule, type RuleJudgment, setSize, type SourcePointers, type Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import type {
   CorrectionComparison, Demands, SealedCorrection, SealedEndpoints, SealedSources,
 } from "./comparison.ts";
@@ -108,7 +110,7 @@ export class Correction {
   }
 }
 
-export function finishCorrection(compared: CorrectionComparison): CorrectionResult {
+export function finishCorrection(compared: CorrectionComparison, budget: Budget = new Budget()): CorrectionResult {
   if (!compared.ok) return compared;
   const k = compared.correction;
   const r = setSize(k.roles);
@@ -178,7 +180,7 @@ export function finishCorrection(compared: CorrectionComparison): CorrectionResu
     if (r === 0) return [];
     throw new Error("standing reached a Ref that the traversal never visited");
   };
-  const judged = standing(k.seeds, lookup);
+  const judged = standingIn(k.seeds, lookup, budget);
   if (!judged.ok) {
     if (judged.reason !== "cycle") throw new Error("complete local groups cannot be missing");
     return judged;

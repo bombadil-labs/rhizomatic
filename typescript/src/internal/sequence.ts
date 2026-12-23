@@ -1,27 +1,16 @@
 // Preflight and question lookup for a fixed sequence of operations.
-import { MAX_USE_OCTETS, DEFAULT_SEQUENCE_LIMITS } from "./limits.ts";
 import {
-  bindKeys, isIndexName, PrefixBudget,
+  bindKeys, isIndexName,
   type ColumnPrefix, type IndexName, type KeyBinding, type Request,
 } from "../request.ts";
-import { ExecutionLimit } from "../restricted.ts";
 import { setSize, type Value } from "../value.ts";
 import { distinctNames, readColumn, readRoutes, type Access, type Route } from "./acquire.ts";
+import { Budget } from "./budget.ts";
 import type { Entry as RosterEntry } from "./coverage.ts";
 import type { Demands } from "./comparison.ts";
 import type { Coverage, Failure, IndividualResponse, Position } from "./decisions.ts";
 import type { Supplied } from "./response.ts";
-import type { Limits } from "./totals.ts";
 import { arrayLength } from "./host.ts";
-
-export const MAX_STEPS = 16;
-export const MAX_SEQUENCE_COLUMNS = 1_024;
-/** Slot entries summed over steps. */
-export const MAX_SLOT_ENTRIES = 1_024;
-/** Logical uses summed over steps: each step's key count times its slot width. */
-export const MAX_USES = 1_024;
-/** Octets of every logical q, repeats included. */
-export { MAX_USE_OCTETS };
 
 /** One operation of the sequence: its mode, access, index, checked key Set and slot of column positions. */
 export interface SequenceStep {
@@ -33,16 +22,6 @@ export interface SequenceStep {
   readonly slot: readonly number[];
 }
 
-export interface SequenceLimits {
-  readonly joint: Limits;
-  readonly useOctets: number;
-  readonly uses?: number;
-  readonly steps?: number;
-  readonly widths?: number;
-}
-
-export { DEFAULT_SEQUENCE_LIMITS };
-
 export interface Plan {
   readonly mode: "probe" | "strict";
   readonly index: IndexName;
@@ -52,19 +31,17 @@ export interface Plan {
   readonly slot: readonly number[];
 }
 
-export function prepareSequence(at: unknown, columns: unknown, steps: unknown, maxUses = MAX_USES) {
+export function prepareSequence(at: unknown, columns: unknown, steps: unknown, budget: Budget) {
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
   const c = arrayLength(columns);
-  if (c > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`a sequence has more than ${MAX_SEQUENCE_COLUMNS} columns`);
+  budget.checkKeyColumns(c);
   if (!Array.isArray(steps)) throw new TypeError("the steps must be an array");
   const n = arrayLength(steps);
-  if (n > MAX_STEPS) throw new ExecutionLimit(`a sequence has more than ${MAX_STEPS} steps`);
+  budget.step(n);
 
   const plans: Plan[] = [];
   const answering = new Set<number>();
-  let entries = 0;
-  let uses = 0;
   for (let s = 0; s < n; s += 1) {
     if (!Object.hasOwn(steps, s)) throw new TypeError("a step is missing");
     const raw: unknown = steps[s];
@@ -77,18 +54,14 @@ export function prepareSequence(at: unknown, columns: unknown, steps: unknown, m
     const index: unknown = step.index;
     if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
     const keys: unknown = step.keys;
-    // The index name, then the genuine key Set, then its exact key schema.
     const binding = bindKeys(index, keys as Value);
     if (binding === null) throw new TypeError("the keys must be a Set of an exact key schema of the index");
     if (index === "all" && access !== "batch") throw new TypeError("the all index needs batch access");
     const slot: unknown = step.slot;
     if (!Array.isArray(slot)) throw new TypeError("a slot must be an array of column positions");
     const w = arrayLength(slot);
-    entries += w;
-    if (entries > MAX_SLOT_ENTRIES) throw new ExecutionLimit(`a sequence has more than ${MAX_SLOT_ENTRIES} slot entries`);
     const k = setSize(keys as Value);
-    uses += k * w;
-    if (uses > maxUses) throw new ExecutionLimit(`a sequence has more than ${maxUses} uses`);
+    budget.spendKeyColumns(Math.max(w, k * w));
     if (w === 0) throw new TypeError("a slot names at least one column");
     const positions: number[] = [];
     const seen = new Set<number>();
@@ -106,20 +79,19 @@ export function prepareSequence(at: unknown, columns: unknown, steps: unknown, m
     plans.push(Object.freeze({ mode, index, keys: keys as Value, binding, k, slot: Object.freeze(positions) }));
   }
 
-  return { plans, ...readColumns(at as bigint | null, columns, c, answering) };
+  return { plans, ...readColumns(at as bigint | null, columns, c, answering, budget) };
 }
 
 export function prepareStepwise(at: unknown, columns: unknown, steps: number, widths: number, answering: ReadonlySet<number>,
-  reserved: number, bounds: { readonly steps: number; readonly widths: number; readonly uses: number }): SequenceColumns {
+  reserved: number, budget: Budget): SequenceColumns {
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
   const c = arrayLength(columns);
-  if (c > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`a sequence has more than ${MAX_SEQUENCE_COLUMNS} columns`);
-  if (steps > bounds.steps) throw new ExecutionLimit(`a sequence has more than ${bounds.steps} steps`);
-  if (widths > bounds.widths) throw new ExecutionLimit(`a sequence has more than ${bounds.widths} slot entries`);
-  if (reserved > bounds.uses) throw new ExecutionLimit(`a sequence has more than ${bounds.uses} uses`);
+  budget.checkKeyColumns(c);
+  budget.step(steps + widths);
+  budget.spendKeyColumns(reserved);
   for (const j of answering) if (!Number.isInteger(j) || j < 0 || j >= c) throw new Error("an answering column lies in the table");
-  return readColumns(at as bigint | null, columns, c, answering);
+  return readColumns(at as bigint | null, columns, c, answering, budget);
 }
 
 export interface CheckedColumns {
@@ -129,11 +101,10 @@ export interface CheckedColumns {
 }
 
 export function prepareCheckedStepwise(checked: CheckedColumns, steps: number, widths: number, answering: ReadonlySet<number>,
-  reserved: number, bounds: { readonly steps: number; readonly widths: number; readonly uses: number }): SequenceColumns {
+  reserved: number, budget: Budget): SequenceColumns {
   const c = checked.objects.length;
-  if (steps > bounds.steps) throw new ExecutionLimit(`a sequence has more than ${bounds.steps} steps`);
-  if (widths > bounds.widths) throw new ExecutionLimit(`a sequence has more than ${bounds.widths} slot entries`);
-  if (reserved > bounds.uses) throw new ExecutionLimit(`a sequence has more than ${bounds.uses} uses`);
+  budget.step(steps + widths);
+  budget.spendKeyColumns(reserved);
   for (const j of answering) if (!Number.isInteger(j) || j < 0 || j >= c) throw new Error("an answering column lies in the table");
   const routes: Route[] = [];
   for (let j = 0; j < c; j += 1) routes.push(readRoutes(checked.objects[j]!, answering.has(j)));
@@ -146,8 +117,7 @@ export interface SequenceColumns {
   readonly routes: readonly Route[];
 }
 
-export function readColumns(at: bigint | null, columns: readonly unknown[], c: number, answering: ReadonlySet<number>): SequenceColumns {
-  const budget = new PrefixBudget();
+export function readColumns(at: bigint | null, columns: readonly unknown[], c: number, answering: ReadonlySet<number>, budget: Budget): SequenceColumns {
   const names: string[] = [];
   const prefixes: ColumnPrefix[] = [];
   const routes: Route[] = [];

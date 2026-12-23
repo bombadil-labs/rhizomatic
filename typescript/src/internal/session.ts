@@ -2,10 +2,10 @@
 
 import { bindKeys, type IndexName } from "../request.ts";
 import { setSize, type Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { type SealedStep, stepSealer } from "./comparison.ts";
 import { startSequence } from "./decisions.ts";
-import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
-import { type CheckedColumns, sealSequence, type Sequence, type SequenceLimits } from "./sequence.ts";
+import { type CheckedColumns, sealSequence, type Sequence } from "./sequence.ts";
 
 type SessionStep =
   | { readonly ok: true; readonly step: SealedStep }
@@ -19,11 +19,10 @@ export function beginSequence(
   answering: ReadonlySet<number>,
   reserved: number,
   label: ((ref: Uint8Array) => Uint8Array) | null,
-  limits: SequenceLimits,
+  budget: Budget,
   checked: CheckedColumns | null = null,
-  fractions: FractionBudget = freshFractionBudget(),
 ) {
-  const { names, stepper } = startSequence(at, columns, count, widths, answering, reserved, label, limits, checked, fractions);
+  const { names, stepper } = startSequence(at, columns, count, widths, answering, reserved, label, budget, checked);
   const sealStep = stepSealer();
   const steps: SealedStep[] = [];
   return {

@@ -2,6 +2,7 @@
 
 import type { Demands } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
 import { compareSequence } from "./internal/comparison.ts";
 import {
   openSequence, sealSequence, type Sequence, type SequenceState, type SequenceStep,
@@ -9,10 +10,7 @@ import {
 import type { IndexName } from "./request.ts";
 import type { Value } from "./value.ts";
 
-export {
-  MAX_SEQUENCE_COLUMNS, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USE_OCTETS, MAX_USES, Sequence,
-  type SequenceStep,
-} from "./internal/sequence.ts";
+export { Sequence, type SequenceStep } from "./internal/sequence.ts";
 
 /** One step of a passed sequence. Handles are immutable; names is a fresh copy. */
 export interface StepFields {
@@ -42,8 +40,9 @@ export function acquireSequence(
   at: bigint | null,
   columns: readonly Column[],
   steps: readonly SequenceStep[],
+  limits?: Limits,
 ): SequenceResult {
-  const run = compareSequence(at, columns, steps);
+  const run = compareSequence(at, columns, steps, freshBudget(limits));
   if (!run.ok) return run;
   return { ok: true, sequence: sealSequence(Object.freeze({ entries: run.entries, steps: run.steps })) };
 }

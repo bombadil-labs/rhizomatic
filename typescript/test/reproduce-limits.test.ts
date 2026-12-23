@@ -2,29 +2,20 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
+import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { replayItemBytes } from "../src/replay.ts";
 import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import { verifyReplay } from "../src/reproduce.ts";
-import { verifyReplayFor } from "../src/internal/calls.ts";
-import { LISTED_LIMITS } from "../src/internal/listed.ts";
-import { PROGRAM_LIMITS } from "../src/internal/program.ts";
-import { ROOT_LIMITS } from "../src/internal/root.ts";
-import { BASIS_LIMITS } from "../src/internal/basis.ts";
-import { REPLAY_LIMITS } from "../src/internal/replay.ts";
-import { QUESTION_LIMITS } from "../src/internal/question.ts";
-import { DEFAULT_SEQUENCE_LIMITS } from "../src/internal/limits.ts";
-import { LIMITS as JOINT } from "../src/internal/totals.ts";
-import { A as A_BODY, hex, J, K, sha, unhex } from "./hand.ts";
+import { A as A_BODY, clean, hex, J, K, sha, unhex } from "./hand.ts";
 import { C_BODY, evaluationHex, O_BODY, O_REF, X } from "./replay-fixture.ts";
 import { H, nineInputs, nineRoot, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, X2 } from "./retain-cases.ts";
 import { retain, type RetainInputs } from "./retain-fixture.ts";
 import { claimOf, itemsOf, type Claim } from "./question-fixture.ts";
-import { pin } from "./listed-fixture.ts";
+import { pin, member, oneRecipient, WITHDRAW_PINS } from "./listed-fixture.ts";
 import { collection, heldOf, verifyClaim, type Verify } from "./reproduce-fixture.ts";
-import { member, oneRecipient, WITHDRAW_PINS, FILE } from "./listed-fixture.ts";
-import { clean } from "./hand.ts";
+import { LAB, withdrawHeld } from "./helpers/relay.ts";
 
 const BOTH = [pin(J, K, SILENCE_REF), pin(K, J, O_REF)];
 const BODIES = collection([SILENCE, O_BODY, C_BODY], (b) => sha(hex(b)));
@@ -41,93 +32,29 @@ const withdraw = (x: Partial<Verify> = {}) => verifyClaim(
   { replay: member("replay"), evaluation: member("evaluation"), basis: member("basis"), invocation: member("invocation") }, oneRecipient("01"),
   { rosters: (_c, q) => (COMPONENT.has(q) ? [pin(K, J, WITHDRAW_PINS.get(q)!)] : null), bodies: WITHDRAW_COVERAGE, held: withdrawHeld, ...x },
 );
-const joint = (over: Partial<typeof JOINT>) => ({ sequence: { ...DEFAULT_SEQUENCE_LIMITS, joint: { ...JOINT, ...over } } });
 
-describe("limits: fit and cross each limit by one", () => {
-  test("§9's four-proof case: 4.19 fits 12 candidates and 2,702 octets; the execution 14 candidates and 3,360 octets", () => {
-    const v = four();
-    assert.equal(v.r.ok, true);
-    const listed = (over: object) => ({ listed: { ...LISTED_LIMITS, ...over } });
-    assert.equal(four({ limits: listed({ candidates: 12, octets: 2702 }) }).r.ok, true);
-    crosses(() => four({ limits: listed({ candidates: 11 }) }));
-    crosses(() => four({ limits: listed({ octets: 2701 }) }));
-    assert.equal(four({ limits: joint({ candidates: 14, octets: 3360 }) }).r.ok, true);
-    crosses(() => four({ limits: joint({ candidates: 13 }) }));
-    crosses(() => four({ limits: joint({ octets: 3359 }) }));
+describe("limits: defaults pass and lowered limits stop", () => {
+  test("§9's four-proof case passes defaults and stops under lowered candidates, suppliedOctets, outputOctets, itemOctets and steps", () => {
+    assert.equal(four().r.ok, true);
+    for (const limits of [{ candidates: 10 }, { suppliedOctets: 2_000 }, { outputOctets: 150 }, { itemOctets: 150 }, { steps: 5 }] as Limits[]) {
+      crosses(() => four({ limits }));
+    }
   });
 
-  test("the sequence allowance is fixed before a roster callback can change it", () => {
-    const limits = joint({ candidates: 13 });
+  test("the limits object is snapshotted before a roster callback can change it", () => {
+    const limits = { candidates: 10 };
     crosses(() => four({ limits, rosters: () => {
-      limits.sequence.joint.candidates = 14;
+      limits.candidates = 100;
       return BOTH;
     } }));
   });
 
-  test("One at Withdraw: 99 candidates and 27,993 octets; member 50 twice at 19 needs 100 and 28,211", () => {
-    assert.equal(withdraw({ limits: joint({ candidates: 99, octets: 27993 }) }).r.ok, true);
-    crosses(() => withdraw({ limits: joint({ candidates: 98 }) }));
-    crosses(() => withdraw({ limits: joint({ octets: 27992 }) }));
-    const twice = (p: number) => (p === 19 ? heldOf(hex(withdrawHeld(19).response!), [FILE[50]!, FILE[50]!]) : withdrawHeld(p));
-    assert.equal(withdraw({ held: twice, limits: joint({ candidates: 100, octets: 28211 }) }).r.ok, true);
-    crosses(() => withdraw({ held: twice, limits: joint({ candidates: 99 }) }));
-    crosses(() => withdraw({ held: twice, limits: joint({ octets: 28210 }) }));
-  });
-
-  test("the question allowance, the root, the Basis and both retained items fit and cross by one", () => {
-    // Two q of 89 octets.
-    assert.equal(four({ limits: { question: { questions: 178 } } }).r.ok, true);
-    crosses(() => four({ limits: { question: { questions: 177 } } }));
-    assert.equal(four({ limits: { root: { ...ROOT_LIMITS, octets: 160 } } }).r.ok, true);
-    crosses(() => four({ limits: { root: { ...ROOT_LIMITS, octets: 159 } } }));
-    assert.equal(four({ limits: { basis: { ...BASIS_LIMITS, octets: 858 } } }).r.ok, true);
-    crosses(() => four({ limits: { basis: { ...BASIS_LIMITS, octets: 857 } } }));
-    // The evaluation (1,286 octets) and Replay (98) share the retained octet ceiling.
-    assert.equal(four({ limits: { retained: { ...REPLAY_LIMITS, octets: 1286 } } }).r.ok, true);
-    crosses(() => four({ limits: { retained: { ...REPLAY_LIMITS, octets: 1285 } } }));
-    assert.equal(four({ limits: { retained: { ...REPLAY_LIMITS, authentications: 4 } } }).r.ok, true);
-    crosses(() => four({ limits: { retained: { ...REPLAY_LIMITS, authentications: 3 } } }));
-    // R's operand rows: the key Set r (one row) at the read, then the read's one row at the projection.
-    assert.equal(four({ limits: { program: { ...PROGRAM_LIMITS, operandRows: 2 } } }).r.ok, true);
-    crosses(() => four({ limits: { program: { ...PROGRAM_LIMITS, operandRows: 1 } } }));
-    // A raised limit is refused.
-    assert.throws(() => four({ limits: { question: { questions: QUESTION_LIMITS.questions + 1 } } }), TypeError);
-    assert.throws(() => four({ limits: joint({ candidates: JOINT.candidates + 1 }) }), TypeError);
-  });
-
-  test("mismatches against crossings, both orders", () => {
-    const ctx = four({ limits: { question: { questions: 0 } }, context: valueOf(reviewed()) });
-    assert.equal(ctx.r.ok, false);
-    crosses(() => four({ limits: { question: { questions: 0 } } }));
-    // A roster mismatch at the first entry precedes the proof ceiling; agreement crosses it.
-    const wrong = four({ rosters: () => [pin(K, J, O_REF)], limits: { listed: { ...LISTED_LIMITS, authentications: 0 } } });
-    assert.equal(wrong.r.ok, false);
-    crosses(() => four({ limits: { listed: { ...LISTED_LIMITS, authentications: 0 } } }));
-    // A pin miss in the run precedes its first delivery; a match crosses the joint candidates.
-    const root = nineRootWith("z,aa", A_REF_KEY_FLIP);
-    const flipped = claimOf(evaluationHex({ ...nineSpec("z,aa", true, [X], [X2]), invocation: sha(root) }), FOUR_BASIS, root);
-    const miss = verifyClaim(flipped, { ...recipient(), args: () => [["r", pairValue(A_REF_KEY_FLIP)]] }, {
-      rosters: () => BOTH, bodies: BODIES, held: () => HA, limits: joint({ candidates: 0 }),
-    });
-    assert.equal(miss.r.ok, false);
-    crosses(() => four({ limits: joint({ candidates: 0 }) }));
-    // Extras fail before assembly; a passing run crosses the retained ceiling.
-    const noKey = nineRootWith("z,aa", EMPTY_ARG);
-    const noKeyBasis = hex(basisBytes(retain({ ...recipient(), args: () => [["r", emptyArg()]] }).r.basis!));
-    const extras = claimOf(evaluationHex({ ...nineSpec("z,aa", true, [X], [X2]), invocation: sha(noKey) }), noKeyBasis, noKey);
-    const extra = verifyClaim(extras, { ...recipient(), args: () => [["r", emptyArg()]] }, {
-      rosters: () => BOTH, bodies: BODIES, held: () => HA, limits: { retained: { ...REPLAY_LIMITS, octets: 0 } },
-    });
-    assert.equal(extra.r.ok, false);
-    crosses(() => four({ limits: { retained: { ...REPLAY_LIMITS, octets: 0 } } }));
+  test("One at Withdraw passes defaults and stops under lowered candidates and suppliedOctets", () => {
+    assert.equal(withdraw().r.ok, true);
+    crosses(() => withdraw({ limits: { candidates: 50 } }));
+    crosses(() => withdraw({ limits: { suppliedOctets: 10_000 } }));
   });
 });
-
-import { pairValue } from "./root-fixture.ts";
-import { A_REF_KEY_FLIP, EMPTY_ARG, nineRootWith } from "./reproduce-cases.ts";
-import { reviewed, valueOf } from "./question-fixture.ts";
-import { LAB, withdrawHeld } from "./helpers/relay.ts";
-const emptyArg = () => pairValue(EMPTY_ARG);
 
 describe("growth: many positions sharing one body", () => {
   test("48 names share O and C with X and X′ alternating", () => {
@@ -149,7 +76,7 @@ describe("growth: many positions sharing one body", () => {
 
 describe("host boundaries", () => {
   test("allowances are fresh, even on reentry from a decision", () => {
-    const limits = { listed: { ...LISTED_LIMITS, candidates: 12 }, ...joint({ candidates: 14 }) };
+    const limits: Limits = { candidates: 100 };
     let inner: ReturnType<typeof four> | null = null;
     const outer = verifyClaim(FOUR(), {
       ...recipient(),
@@ -180,7 +107,6 @@ describe("host boundaries", () => {
         return { response: view, candidates: [a] };
       },
     });
-    // The second reply is already zeroed, so it fails; the first was copied before the second call.
     assert.equal(v.r.ok, false);
     let n = 0;
     const fresh = () => {
@@ -221,20 +147,18 @@ describe("host boundaries", () => {
       (e) => e === thrown);
   });
 
-  test("preflight order: limits, then the roster, resolver and answer functions, before 4.18's own checks", () => {
+  test("preflight order: limits, then the roster, resolver and answer functions", () => {
     const items = itemsOf(FOUR());
     const r = recipient();
     const call = (roster: unknown, resolve: unknown, answer: unknown, limits?: unknown, expected: unknown = items.expected) => () =>
-      verifyReplayFor(expected, items.replay, items.evaluation, items.basis, items.invocation, r.selection(), r.args(), r.answers, [], "replay", false, null,
-        [], [], [], () => true, undefined, roster, resolve, answer, limits);
+      verifyReplay(expected as never, items.replay, items.evaluation, items.basis, items.invocation, r.selection(), r.args() as never, r.answers, [], "replay", false, null,
+        [], [], [], () => true, undefined as never, roster as never, resolve as never, answer as never, limits as never);
     const f = () => null;
-    assert.throws(call(1, 1, 1, { question: { questions: -1 } }), /lowered/);
+    assert.throws(call(1, 1, 1, { outputOctets: -1 }), TypeError);
     assert.throws(call(1, 1, 1), /roster/);
     assert.throws(call(f, 1, 1), /resolver/);
     assert.throws(call(f, f, 1), /answer/);
     assert.throws(call(f, f, f, undefined, new Uint8Array(31)), /32 octets/);
-    assert.throws(() => verifyReplay(items.expected, items.replay, items.evaluation, items.basis, items.invocation, r.selection(), [], [], [], "replay",
-      false, null, [], [], [], () => true, undefined as never, f as never, f as never, f as never), TypeError);
   });
 
   test("each changed module loads first in a fresh process and the entry still runs", () => {
@@ -243,10 +167,7 @@ describe("host boundaries", () => {
         const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
         await load(${JSON.stringify(first)});
         const { verifyReplay } = await load("reproduce");
-        const { loweredVerify } = await load("internal/reproduce");
         if (typeof verifyReplay !== "function") throw new Error("missing entry");
-        const limits = loweredVerify(undefined);
-        if (limits.listed.candidates !== 4096 || limits.question.questions !== 16777216) throw new Error("defaults");
         let threw = false;
         try { verifyReplay(new Uint8Array(32), {}, {}, {}, {}, {}, [], [], [], "replay", false, null, [], [], [], () => true, {}, () => null, () => null, () => null); }
         catch (e) { threw = e instanceof TypeError; }

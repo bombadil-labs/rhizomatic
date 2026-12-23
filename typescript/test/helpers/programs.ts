@@ -1,9 +1,7 @@
 // Programs: lookup tables, graphs, checks, runs and limits, with refusals as text.
 
 import assert from "node:assert/strict";
-import type { ProgramLimits } from "../../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../../src/internal/sequence.ts";
-import { LIMITS } from "../../src/internal/totals.ts";
+import type { Limits } from "../../src/limits.ts";
 import type { Observation } from "../../src/observation.ts";
 import {
   checkProgram, resolveProgram, runInstanceInstruction, type ObservedResult, type ProgramGraph, type ProgramPlan, type ProgramRun,
@@ -70,11 +68,6 @@ export const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r)
 export const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 export const TRUE_LITERAL = ar(tx("literal"), ar("00", "f5"));
 export const FALSE_LITERAL = ar(tx("literal"), ar("00", "f4"));
-export const seqLimits = (o: Partial<typeof LIMITS> & { useOctets?: number; uses?: number }): SequenceLimits => ({
-  joint: { ...LIMITS, ...o },
-  useOctets: o.useOctets ?? DEFAULT_SEQUENCE_LIMITS.useOctets,
-  ...(o.uses === undefined ? {} : { uses: o.uses }),
-});
 export const op = (run: ProgramRun, k: number) => {
   const x = runInstanceInstruction(run, 0, k);
   assert.ok(x.executed, `instruction ${k} ran`);
@@ -90,8 +83,7 @@ export const observed = (r: ObservedResult): Observation => {
   return r.observation;
 };
 
-/** Lowered allowances of one run. */
-export interface Limited { readonly program?: Partial<ProgramLimits>; readonly sequence?: Partial<Omit<SequenceLimits, "joint">> }
+export type { Limits };
 
 export interface Go {
   readonly graph?: ProgramGraph;

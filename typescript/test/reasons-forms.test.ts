@@ -7,7 +7,7 @@ import * as internalCalculation from "../src/internal/calculation.ts";
 import { calculationSiteItems, calculationTestItems, type BasisCalculation } from "../src/calculation.ts";
 import { correctionJudgment } from "../src/correct.ts";
 import { runCorrection } from "../src/program.ts";
-import { ItemInspection, judgmentSiteItems, judgmentTestItems, RULE_LIMITS, type RuleJudgment } from "../src/value.ts";
+import { ItemInspection, judgmentSiteItems, judgmentTestItems, type RuleJudgment } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { accordRun, itemsOf } from "./accord-fixture.ts";
@@ -42,7 +42,7 @@ describe("checks in order on both paths", () => {
       assert.throws(() => runSite(bad, 99, 99, "x", "x", {}), TypeError);
       assert.throws(() => runTest(bad, 99, {}), TypeError);
     }
-    for (const bad of [{}, { ...RULE_LIMITS, steps: RULE_LIMITS.steps + 1 }, { ...RULE_LIMITS, units: -1 }, null]) {
+    for (const bad of [{ unknown: 1 }, { steps: -1 }, { arithmetic: -1 }, null]) {
       assert.throws(() => runSite(j, 99, 99, "x", "x", bad), TypeError);
       assert.throws(() => runTest(j, 99, bad), TypeError);
     }
@@ -54,8 +54,8 @@ describe("checks in order on both paths", () => {
       assert.throws(() => cs(bad, 99, 99, 99, 99, "x", "x", {}), TypeError);
       assert.throws(() => ct(bad, 99, 99, 99, {}), TypeError);
     }
-    assert.throws(() => ct(calc, 99, 99, 99, {}), TypeError);
-    assert.throws(() => cs(calc, 99, 99, 99, 99, "x", "x", {}), TypeError);
+    assert.throws(() => ct(calc, 99, 99, 99, { steps: -1 }), TypeError);
+    assert.throws(() => cs(calc, 99, 99, 99, 99, "x", "x", { steps: -1 }), TypeError);
     for (const c of [-1, 1, 0.5, "0", NaN]) assert.throws(() => cs(calc, c, 99, 99, 99, "x", "x"), RangeError, `correction ${String(c)}`);
     for (const p of [-1, 5, 0.5]) assert.throws(() => cs(calc, 0, p, 99, 99, "x", "x"), RangeError, `pair ${p}`);
     for (const p of [-1, 5]) assert.throws(() => ct(calc, 0, p, 99), RangeError);

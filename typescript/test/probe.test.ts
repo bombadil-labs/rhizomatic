@@ -3,10 +3,11 @@ import { describe, test } from "node:test";
 import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
 import { type Demand, demandAt, Demands } from "../src/demands.ts";
 import {
-  assembleReports, inspectReports, isProbeReports, MAX_REPORTS, ProbeReports, reportAt, reportsValue,
+  assembleReports, inspectReports, isProbeReports, ProbeReports, reportAt, reportsValue,
 } from "../src/probe.ts";
 import { encodeRequest, type IndexName } from "../src/request.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import {
   checkExpression, checkOperation, inspectValue, makeValue, runExpression, runOperation, type Value, type ValueInput, type ValueType,
 } from "../src/value.ts";
@@ -543,7 +544,7 @@ describe("misuse", () => {
     const slot = readTextNames(["L"]);
     const build = (k: Value, codes: Uint8Array) => buildReports(k, slot, codes);
     const huge = keys(TEXT, Array.from({ length: 1_025 }, (_, i) => ({ kind: "text", value: String(i) })));
-    assert.throws(() => build(huge, new Uint8Array()), ExecutionLimit);
+    assert.throws(() => buildReports(huge, slot, new Uint8Array(), freshBudget({ keyColumns: 1_024 })), ExecutionLimit);
     const disguised = Object.defineProperty(new Uint8Array(0), "length", { value: 1 });
     assert.throws(() => build(KD(), disguised), TypeError);
     for (const bad of [3, 7, 8, 255]) assert.throws(() => build(KD(), Uint8Array.of(bad)), TypeError);
@@ -667,23 +668,22 @@ describe("misuse", () => {
 describe("limits and work", () => {
   const distinct = (count: number) => Array.from({ length: count }, (_, i) => `n${i}`);
 
-  test("1,024 distinct names on empty K pass; 1,025 stop before any entry", () => {
-    const run = assembleReports("body", keys(SCHEMA.ref, []), distinct(MAX_REPORTS), passed([]));
+  test("1,024 distinct names on empty K pass; 1,025 stop under lowered keyColumns before any entry", () => {
+    const run = assembleReports("body", keys(SCHEMA.ref, []), distinct(1_024), passed([]));
     assert.equal(inspectReports(run).rows, 0);
-    // A merge sort of 1,024 compares at most 1,024 × 10 − 1,024 + 1 = 9,217, plus 1,023 adjacent checks.
     const reads: string[] = [];
     const over = new Proxy(distinct(1_025), { get: (t, key) => { reads.push(String(key)); return Reflect.get(t, key); } });
-    assert.throws(() => assembleReports("body", keys(SCHEMA.ref, []), over, passed([])), ExecutionLimit);
+    assert.throws(() => assembleReports("body", keys(SCHEMA.ref, []), over, passed([]), { keyColumns: 1_024 }), ExecutionLimit);
     assert.deepEqual(reads, ["length"]);
   });
 
   const refs = (count: number) => Array.from({ length: count }, (_, i) => (i + 1).toString(16).padStart(64, "0"));
 
-  test("32 keys × 32 names with an empty comparison: the count mismatch throws TypeError; 33 keys stop first", () => {
+  test("32 keys × 32 names with an empty comparison: the count mismatch throws TypeError; 33 keys stop first under lowered keyColumns", () => {
     const k32 = keys(SCHEMA.ref, refs(32).map(refK));
     assert.throws(() => assembleReports("body", k32, distinct(32), passed([])), TypeError);
     const k33 = keys(SCHEMA.ref, refs(33).map(refK));
-    assert.throws(() => assembleReports("body", k33, distinct(32), passed([])), ExecutionLimit);
+    assert.throws(() => assembleReports("body", k33, distinct(32), passed([]), { keyColumns: 1_024 }), ExecutionLimit);
   });
 
   test("128 signed positions on 16 keys × 8 names: bounded ordering and key checks", () => {

@@ -3,14 +3,16 @@
 // the extra pair must end in a cycle here, before the correction consumes the outcome.
 
 import assert from "node:assert/strict";
-import { standing as real, type GroupLookup, type StandingResult } from "../src/standing.ts";
+import type { Budget } from "../src/internal/budget.ts";
+import { standingIn as real, type StandingResult } from "../src/internal/standing-handle.ts";
+import type { GroupLookup } from "../src/internal/standing.ts";
 import type { Value } from "../src/value.ts";
 import { armed, hexOf, type StandingRecord } from "./symbolic-experiment.ts";
 import { REF } from "./symbolic-fixture.ts";
 
-export * from "../src/standing.ts";
+export * from "../src/internal/standing-handle.ts";
 
-export function standing(candidates: Value, lookup: GroupLookup): StandingResult {
+export function standingIn(candidates: Value, lookup: GroupLookup, budget: Budget): StandingResult {
   const run = armed();
   const record: StandingRecord = { groups: [], extras: 0, outcome: null };
   run.standings.push(record);
@@ -22,7 +24,7 @@ export function standing(candidates: Value, lookup: GroupLookup): StandingResult
       assert.deepEqual(supplied?.map((p) => [hexOf(p.source), p.disposition]), [[REF.b, "dispute"]], "standing receives a dispute at n");
     } else assert.equal(supplied, original);
     return supplied;
-  });
+  }, budget);
   record.outcome = result.ok ? "success" : result.reason;
   if (run.extra) assert.equal(record.outcome, "cycle", "standing: b → n with n → b is an admitted cycle");
   return result;

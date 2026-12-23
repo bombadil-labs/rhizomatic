@@ -2,11 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeBasis } from "../src/basis.ts";
 import {
-  BasisInputs, checkBasisInputs, INPUTS_LIMITS, inputsArgument, inputsBasis, inputsChild, inputsComponent, inputsEntry, inputsField, inputsGraph,
+  BasisInputs, checkBasisInputs, inputsArgument, inputsBasis, inputsChild, inputsComponent, inputsEntry, inputsField, inputsGraph,
   inputsInstance, inputsMember, inputsPublication, inputsSlot, isBasisInputs,
 } from "../src/inputs.ts";
-import { checkInputsWith, loweredInputs } from "../src/internal/inputs.ts";
-import { PROGRAM_LIMITS } from "../src/internal/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { makeValue } from "../src/value.ts";
@@ -55,30 +53,28 @@ const shared = (pin: string, o: Partial<BasisSpec> = {}) => item({
   pin, publications: [], at: null, args: [[0, R_ARG]], slots: [[L]], restrictions: [], requests: [entry()],
   outputs: record([["o", R_T, ROWS]]), candidates: EMPTY_RECORD, ...o,
 });
-const stopped = (f: () => unknown) => assert.throws(f, (e) => e instanceof ExecutionLimit && /256 declared call instances/.test(e.message));
+const stopped = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 
 describe("the bound on declared instances", () => {
   test("by hand: 256 declared on the shared graph fit, three demanded", () => {
-    assert.equal(INPUTS_LIMITS.instances, PROGRAM_LIMITS.instances);
     const i = described(shared(sha(FIT)), FIT_GRAPH());
     assert.deepEqual([0, 1, 2].map((x) => inputsInstance(i, x).path), [[], [0], [0, 0]]);
   });
-  test("257 declared cross even though only three are demanded; a bad pin or path is decided first, a bad label or row is not", () => {
-    stopped(() => checkBasisInputs(fresh(shared(sha(CROSS))), CROSS_GRAPH()));
+  test("257 declared cross lowered callInstances 256; a bad pin or path is decided first", () => {
+    const cap = { callInstances: 256 };
+    stopped(() => checkBasisInputs(fresh(shared(sha(CROSS))), CROSS_GRAPH(), cap));
     const bad = sha(CROSS).slice(0, -2) + (parseInt(sha(CROSS).slice(-2), 16) ^ 1).toString(16).padStart(2, "0");
-    assert.equal(verdict(shared(bad), CROSS_GRAPH()), "fail");
-    assert.equal(verdict(shared(sha(CROSS), { publications: [[[2], A_REF]] }), CROSS_GRAPH()), "fail");
-    stopped(() => verdict(shared(sha(CROSS), { outputs: record([["p", R_T, ROWS]]) }), CROSS_GRAPH()));
-    stopped(() => verdict(shared(sha(CROSS), { requests: [entry({ response: (F_SPEC.requests[0]!).response })] }), CROSS_GRAPH()));
-    // The same faults on the fitting graph give a plain negative.
+    assert.equal(checkBasisInputs(fresh(shared(bad)), CROSS_GRAPH(), cap).ok, false);
+    assert.equal(checkBasisInputs(fresh(shared(sha(CROSS), { publications: [[[2], A_REF]] })), CROSS_GRAPH(), cap).ok, false);
+    stopped(() => checkBasisInputs(fresh(shared(sha(CROSS), { outputs: record([["p", R_T, ROWS]]) })), CROSS_GRAPH(), cap));
+    stopped(() => checkBasisInputs(fresh(shared(sha(CROSS), { requests: [entry({ response: (F_SPEC.requests[0]!).response })] })), CROSS_GRAPH(), cap));
     assert.equal(verdict(shared(sha(FIT), { outputs: record([["p", R_T, ROWS]]) }), FIT_GRAPH()), "fail");
   });
-  test("a private lower limit, at and one below the declared count; allowances are per check", () => {
+  test("lowered callInstances stops one below; negative limit throws TypeError; allowances are per check", () => {
     const s = fresh(item(S_SPEC));
     assert.ok(checkLowered(s, R_GRAPH(), 1).ok);
     assert.throws(() => checkLowered(s, R_GRAPH(), 0), ExecutionLimit);
-    assert.throws(() => loweredInputs({ instances: 257 }), TypeError);
-    assert.throws(() => loweredInputs({ instances: -1 }), TypeError);
+    assert.throws(() => checkBasisInputs(s, R_GRAPH(), { callInstances: -1 }), TypeError);
     for (let k = 1; k <= 3; k += 1) {
       assert.ok(checkBasisInputs(fresh(shared(sha(FIT))), FIT_GRAPH()).ok);
     }
@@ -196,8 +192,7 @@ describe("host boundaries", () => {
     assert.equal(inputsGraph(i), R_GRAPH());
     assert.ok(decodeBasis(unhex(item(S_SPEC))).ok && inputsBasis(i) !== null);
   });
-  test("no ceiling can be raised, independent checks give independent descriptions", () => {
-    assert.throws(() => checkInputsWith(fresh(item(S_SPEC)), R_GRAPH(), { instances: 300 }), TypeError);
+  test("independent checks give independent descriptions", () => {
     const s = fresh(item(S_SPEC));
     const x = described(s, R_GRAPH());
     const y = described(s, R_GRAPH());

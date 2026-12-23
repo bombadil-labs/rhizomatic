@@ -12,7 +12,7 @@ import {
   isReplayQuestion, matchReplayQuestion, questionRequest, questionRevisionColumn, ReplayQuestion,
 } from "../src/question.ts";
 import * as internal from "../src/internal/question.ts";
-import { matchQuestionFor } from "../src/internal/calls.ts";
+import { matchQuestionIn } from "../src/internal/calls.ts";
 import { a as A_REF, clean, hex, qHex, REF_KEY_T, refKey, sha, unhex } from "./hand.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
 import { evaluationHex, TWO_REQUEST, type EvaluationSpec } from "./replay-fixture.ts";
@@ -228,16 +228,16 @@ describe("host behaviour", () => {
     assert.throws(() => ask(items, { ...R13(), table: () => { const t = R13().table([]) as unknown[]; Object.defineProperty(t, 1, { get() { throw boom; } }); return t; } }, {}), (e) => e === boom);
   });
 
-  test("reentry from a decision on the same meter: each check has its own allowance; counts accumulate", () => {
+  test("reentry from a decision: each check has its own allowance", () => {
     const items = itemsOf(C13);
     let inner: ReturnType<typeof ask> | null = null;
     const outer = ask(items, {
       ...R13(),
       decide: () => {
-        if (inner === null) inner = ask(items, R13(), { limits: { questions: 271 } });
+        if (inner === null) inner = ask(items, R13(), { limits: { outputOctets: 1000 } });
         return true;
       },
-    }, { limits: { questions: 271 } });
+    }, { limits: { outputOctets: 1000 } });
     assert.ok(outer.r.ok);
     assert.ok(inner !== null && (inner as ReturnType<typeof ask>).r.ok);
   });
@@ -275,10 +275,9 @@ describe("host behaviour", () => {
     }
     assert.throws(() => call({ expected: new Uint8Array(1), replay: {} as never }), /digest/);
     assert.throws(() => call({ invocation: {} as never, context: {} }), /InvocationIdentity/);
-    // Private limits: only lowering, checked first.
-    assert.throws(() => matchQuestionFor(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args(), o.answers,
-      o.candidates, "replay", false, 0n, o.table([]), o.assignments, o.restrictions, () => true, o.context!(),
-      { questions: 16_777_217 }), TypeError);
+    assert.throws(() => matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args() as never, o.answers,
+      o.candidates!, "replay", false, 0n, o.table([]) as never, o.assignments as never, o.restrictions as never, () => true, o.context!(),
+      { outputOctets: -1 }), TypeError);
     const neg = matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, {} as never, [] as never, [], [],
       "replay", "no" as never, 0n, [] as never, [] as never, [] as never, () => true, pairValue(reviewed()));
     assert.deepEqual(neg.ok, false);
@@ -317,10 +316,8 @@ describe("host behaviour", () => {
     assert.ok(Object.isFrozen(d));
   });
 
-  test("no caller constructs a match or changes a limit", () => {
+  test("no caller constructs a match", () => {
     assert.throws(() => Reflect.construct(internal.ReplayQuestion, [Symbol("x"), {}]), /only a matching check/);
-    assert.throws(() => internal.loweredQuestion({ questions: -1 }), TypeError);
-    assert.ok(Object.isFrozen(internal.QUESTION_LIMITS));
   });
 
   test("each changed source module loads first in a fresh process", () => {

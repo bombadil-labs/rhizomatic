@@ -1,7 +1,7 @@
 // Input preparation for a received Basis: spec/alg2/14-basis.md §3 step 1.
 
-import { ExecutionLimit } from "../restricted.ts";
 import { setElement, setSize, type Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { hasField, matchesLocation, recordField, sameCanonical, scalarOctets } from "./value/row-match.ts";
 import type { IndexName } from "../request.ts";
 import {
@@ -10,18 +10,7 @@ import {
 } from "./basis.ts";
 import { graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
 import { copy, sameOctets } from "./octets.ts";
-import { lowerLimits, position } from "./host.ts";
-
-export interface InputsLimits {
-  readonly instances: number;
-}
-// Written out, not read from ./program.ts.
-export const INPUTS_LIMITS: InputsLimits = Object.freeze({ instances: 256 });
-
-/** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
-export function loweredInputs(limits: unknown): InputsLimits {
-  return lowerLimits(INPUTS_LIMITS, limits);
-}
+import { position } from "./host.ts";
 
 /** Compressed radix tree over exact octets (max 256 branches per node) to avoid host string-map hash collisions. */
 class TrieNode<T> {
@@ -178,12 +167,11 @@ function sameCutoffs(a: readonly Cutoff[], b: readonly Cutoff[]): boolean {
   return true;
 }
 
-export function checkInputsWith(basis: unknown, graph: unknown, requested: InputsLimits): CheckInputs {
+export function checkInputsIn(basis: unknown, graph: unknown, budget: Budget = new Budget()): CheckInputs {
   if (!isBasis(basis)) throw new TypeError("expected a BasisItem from decodeBasis");
   const bodies = graphBodies(graph);
-  const limits = loweredInputs(requested);
   try {
-    const state = recover(basis, graph as ProgramGraph, bodies, limits);
+    const state = recover(basis, graph as ProgramGraph, bodies, budget);
     return Object.freeze({ ok: true, inputs: constructInputs(state) });
   } catch (e) {
     if (!(e instanceof Negative)) throw e;
@@ -192,7 +180,7 @@ export function checkInputsWith(basis: unknown, graph: unknown, requested: Input
 }
 
 function recover(
-  basis: BasisItem, graph: ProgramGraph, bodies: readonly CheckedBody[], limits: InputsLimits,
+  basis: BasisItem, graph: ProgramGraph, bodies: readonly CheckedBody[], budget: Budget,
 ): InputsState {
   const root = bodies[0]!.state;
 
@@ -215,7 +203,7 @@ function recover(
 
   // 2. Bound the declared instances, the root and idle sites included, before any expansion:
   // each body's subtree once, saturating one over the allowance, by call edges only.
-  const ceiling = limits.instances;
+  const ceiling = budget.limits.callInstances;
   const sizes = new Int32Array(bodies.length).fill(-1);
   const size = (b: number): number => {
     const known = sizes[b]!;
@@ -229,7 +217,7 @@ function recover(
     sizes[b] = n;
     return n;
   };
-  if (size(0) > ceiling) throw new ExecutionLimit(`a program exceeds ${ceiling} declared call instances`);
+  budget.checkCallInstances(size(0));
 
   // 3. Both selections by exact label and declared type, then demand from the answers alone.
   const labels = new Trie<number>();
@@ -258,6 +246,8 @@ function recover(
   const expand = (body: number, parent: number, call: number, path: readonly number[], requested: readonly number[]): number => {
     const id = instances.length;
     const st = bodies[body]!.state;
+    budget.step(st.instructions.length);
+    budget.spendRunNodes(st.instructions.length, "run");
     const marked = new Uint8Array(st.instructions.length);
     const uses = new Uint8Array(st.parameters.length);
     const use = (p: number): void => {

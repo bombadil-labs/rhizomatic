@@ -2,10 +2,9 @@
 
 import { isUint8Array } from "node:util/types";
 import { sha256 } from "../../assertion.ts";
-import { compareBytes, ExecutionLimit, itemEnd } from "../../restricted.ts";
-import { freshFractionBudget } from "../fractions.ts";
+import { compareBytes, itemEnd } from "../../restricted.ts";
+import { Budget } from "../budget.ts";
 import { framedItems as scanFramedItems } from "../framing.ts";
-import { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./limits.ts";
 import {
   type Body, constructGraph, constructPlan, type ResolveProgramResult, type Site,
 } from "./state.ts";
@@ -47,18 +46,13 @@ function hostArray(array: unknown, what: string): { readonly n: number; readonly
 function resolve(
   rootPin: unknown,
   lookup: unknown,
-  limits: ProgramLimits,
+  budget: Budget,
   pinOf: ((bytes: Uint8Array) => Uint8Array) | null,
 ): ResolveProgramResult | { readonly ok: true; readonly graph: null } {
-  if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
   if (!isUint8Array(rootPin) || Reflect.get(Uint8Array.prototype, "length", rootPin) !== 32) throw new TypeError("the root pin is a 32-octet Uint8Array");
   if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
   const root = new Uint8Array(new Uint8Array(Reflect.get(Uint8Array.prototype, "buffer", rootPin), Reflect.get(Uint8Array.prototype, "byteOffset", rootPin), 32));
-  const fractions = freshFractionBudget();
   const table = new Map<string, Resolved>();
-  let views = 0;
-  let supplied = 0;
-  let framedItems = 0;
   const key = (pin: Uint8Array) => Buffer.from(pin.buffer, pin.byteOffset, 32).toString("latin1");
 
   /** One lookup per distinct pin, missing ones included. Counts before entries, extents before copies. */
@@ -66,18 +60,16 @@ function resolve(
     const k = key(pin);
     const known = table.get(k);
     if (known !== undefined) return known;
-    if (table.size >= limits.lookups) throw new ExecutionLimit(`a resolution exceeds ${limits.lookups} pin lookups`);
+    budget.step(1);
     const answer: unknown = Reflect.apply(lookup as (pin: Uint8Array) => unknown, undefined, [pin.slice()]);
     const entries = hostArray(answer, "a lookup answer");
-    if (entries.n > limits.views - views) throw new ExecutionLimit(`a resolution exceeds ${limits.views} candidate views`);
-    views += entries.n;
+    budget.spendCandidates(entries.n);
     const copies: Uint8Array[] = [];
     for (let i = 0; i < entries.n; i += 1) {
       const view = entries.get(i);
       if (!isUint8Array(view)) throw new TypeError("a candidate is a Uint8Array");
       const length: number = Reflect.get(Uint8Array.prototype, "length", view);
-      if (length > limits.supplied - supplied) throw new ExecutionLimit(`a resolution exceeds ${limits.supplied} supplied octets`);
-      supplied += length;
+      budget.spendSuppliedOctets(length);
       const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", view);
       const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", view);
       copies.push(new Uint8Array(new Uint8Array(buffer, offset, length)));
@@ -111,12 +103,11 @@ function resolve(
     const entry = fetch(pin);
     if (entry.status !== "matching") return;
     const bytes = entry.bytes!;
-    if (bytes.length > limits.octets) throw new ExecutionLimit(`a program exceeds ${limits.octets} octets`);
+    budget.checkItemOctets(bytes.length, "program");
     const items = scanFramedItems(bytes);
     if (items === null) throw new EncodingFault();
-    if (items > limits.items) throw new ExecutionLimit(`a program exceeds ${limits.items} framed items`);
-    if (items > limits.framed - framedItems) throw new ExecutionLimit(`a resolution exceeds ${limits.framed} framed items`);
-    framedItems += items;
+    budget.checkValueNodes(items, "program");
+    budget.spendRunNodes(items, "resolution");
     const tree = decodeTree(bytes);
     const top = tree.root;
     if (!Array.isArray(top) || top.length === 0 || top[0] !== DOMAIN) throw new EncodingFault();
@@ -187,7 +178,7 @@ function resolve(
         }
       },
     };
-    const { state, targets } = checkTree(tree.root as unknown[], entry.bytes!, tree.spans, entry.pin, limits, hook, fractions);
+    const { state, targets } = checkTree(tree.root as unknown[], entry.bytes!, tree.spans, entry.pin, budget, hook);
     entry.active = false;
     const plan = constructPlan(state);
     bodies[entry.body] = { plan, state, targets: Object.freeze(targets.map((t) => resolvedChildren[t]!.body)) };
@@ -259,8 +250,8 @@ function arrayHead(n: number): Uint8Array {
   return Uint8Array.of(0x9a, n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff);
 }
 
-export function resolveProgramWith(rootPin: unknown, lookup: unknown, limits: ProgramLimits): ResolveProgramResult {
-  const r = resolve(rootPin, lookup, limits, null);
+export function resolveProgramGraph(rootPin: unknown, lookup: unknown, budget: Budget = new Budget()): ResolveProgramResult {
+  const r = resolve(rootPin, lookup, budget, null);
   if (r.ok && r.graph === null) throw new Error("a nonsymbolic resolution returns its graph");
   return r as ResolveProgramResult;
 }
@@ -269,8 +260,9 @@ export function resolveSymbolic(
   rootPin: unknown,
   lookup: unknown,
   pinOf: (bytes: Uint8Array) => Uint8Array,
+  budget: Budget = new Budget(),
 ): { readonly ok: true } | { readonly ok: false; readonly reason: "invalid-encoding" } | { readonly ok: false; readonly reason: "unsupported" | "invalid-program"; readonly site: Site } {
   if (typeof pinOf !== "function") throw new TypeError("a symbolic resolution needs a pin function");
-  const r = resolve(rootPin, lookup, PROGRAM_LIMITS, pinOf);
+  const r = resolve(rootPin, lookup, budget, pinOf);
   return r.ok ? { ok: true } : r;
 }

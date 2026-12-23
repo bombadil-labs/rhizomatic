@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { selectPublications, type Selection } from "../src/publication.ts";
-import { runCallsFor, CALL_LIMITS, type CallLimits, type RunCallsResult } from "../src/internal/calls.ts";
-import { ROOT_LIMITS, type RootLimits } from "../src/internal/root.ts";
-import { PROGRAM_LIMITS, type ProgramLimits } from "../src/internal/program.ts";
+import { runCalls, type RunCallsResult } from "../src/calls.ts";
+import type { Limits } from "../src/limits.ts";
 import type { Decision, Restriction, Assignment } from "../src/program.ts";
 import type { Value } from "../src/value.ts";
 import { listed } from "./computed-fixture.ts";
@@ -193,15 +192,12 @@ export interface Exec {
   readonly assignments?: readonly Assignment[];
   readonly restrictions?: readonly Restriction[];
   readonly decide?: (d: Decision) => boolean | undefined;
-  readonly limits?: CallLimits;
-  readonly rootLimits?: RootLimits;
-  readonly programLimits?: ProgramLimits;
+  readonly limits?: Limits;
 }
 /** One authorized execution with defaults: keys = {(x)}, no candidates, Answer, batch false, history, everything permitted. */
 export function exec(o: Exec): RunCallsResult {
-  return runCallsFor(o.selection, o.args ?? [["keys", KEYS()]], o.answers, o.candidates ?? [], o.level ?? "answer", o.batch ?? false,
-    o.clock ?? null, o.table ?? [], o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true),
-    o.limits ?? CALL_LIMITS, o.rootLimits ?? ROOT_LIMITS, o.programLimits ?? PROGRAM_LIMITS);
+  return runCalls(o.selection, o.args ?? [["keys", KEYS()]], o.answers, o.candidates ?? [], o.level ?? "answer", o.batch ?? false,
+    o.clock ?? null, (o.table ?? []) as never, o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true), o.limits);
 }
 
 export type Bind = "CD" | "CC";

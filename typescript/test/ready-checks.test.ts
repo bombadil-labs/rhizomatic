@@ -80,8 +80,8 @@ describe("the static check of probe", () => {
       instructions: Array.from({ length: n }, (_, i) => decl.ins(`p${i}`, ar(tx("probe"), tx("u"), tx("pointers"), opd("wanted")))),
       outputs: [decl.out("o", I_T, opd("wanted"))],
     }));
-    assert.equal(standalone(many(16)), "ok");
-    assert.throws(() => checkProgram(unhex(many(17))), /16 reads/);
+    assert.equal(standalone(many(17)), "ok");
+    assert.throws(() => checkProgram(unhex(many(17)), { steps: 10 }), /steps/);
   });
   test("faults in a child: invalid-program at imports[0] then the child's instruction; the standalone parent checks", () => {
     const parentOf = (child: string) => clean(program({

@@ -4,7 +4,7 @@ import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  CheckedValues, checkOperation, checkValues, encodeValue, inspectValue, MAX_OPERATION_COMPONENTS, runOperation, runValues, ValuesRun, valuesType, type Binding, type ParameterDeclaration,
+  CheckedValues, checkOperation, checkValues, encodeValue, inspectValue, runOperation, runValues, ValuesRun, valuesType, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex, sha } from "./hand.ts";
 import { bin, doubled, field, lit, local, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
@@ -385,9 +385,9 @@ describe("program-bytes.md §4 fragments and static refusals", () => {
     const last = checked(values(record(), [EMPTY, stop]), decls);
     invalidBinding(first, [args[0]!, args[1]!, ["unused", make(set(record(["a", bool])), [])]], "a mistyped unused relation");
     invalidBinding(first, [args[0]!, args[1]!], "a missing unused relation");
-    assert.throws(() => runValues(first, args), ExecutionLimit);
+    assert.throws(() => runValues(first, args, { arithmetic: 1_048_576 }), ExecutionLimit);
     // if, lt, p and q; the stop comes before the last row runs or constructs anything.
-    assert.throws(() => runValues(last, args), ExecutionLimit);
+    assert.throws(() => runValues(last, args, { arithmetic: 1_048_576 }), ExecutionLimit);
     // The simple row first (one record, two nodes), then if, lt, p and q.
   });
 
@@ -443,18 +443,20 @@ describe("check-time allowances shared across row expressions", () => {
     assert.throws(() => checkValues(values(nested(128), []), []), ExecutionLimit);
   });
 
-  test("a tuple of 65,533 Bools fits at 65,536 nodes; 65,534 checks but stops when run; 65,535 stops checking", (t) => {
+  const NODE_CAP = { valueNodes: 65_536 };
+  const STEP_CAP = { steps: 1_048_576 };
+
+  test("a tuple of 65,533 Bools fits; 65,534 stops when run and 65,535 stops checking under lowered valueNodes", (t) => {
     const fits = checked(values(bools(65_533), []), []);
-    // R is the tuple and 65,533 Bools.
     const r = ran(fits);
     assert.equal(r.resultNodes, 65_536, "Set, R and the Set payload node");
     const runs = checked(values(bools(65_534), []));
-    assert.throws(() => runValues(runs, []), ExecutionLimit);
-    assert.throws(() => checkValues(values(bools(65_535), []), []), ExecutionLimit);
+    assert.throws(() => runValues(runs, [], NODE_CAP), ExecutionLimit);
+    assert.throws(() => checkValues(values(bools(65_535), []), [], NODE_CAP), ExecutionLimit);
     report(t, "65,533 Bools", r);
   });
 
-  test("65,536 shared empty-record expressions check; one more stops before the first entry is read", (t) => {
+  test("65,536 shared empty-record expressions check; one more stops under lowered steps before the first entry is read", (t) => {
     const v = checked(values(record(), new Array(65_536).fill(EMPTY)), []);
     assert.equal(v.expressions, 65_536);
     const r = ran(v, []);
@@ -464,46 +466,44 @@ describe("check-time allowances shared across row expressions", () => {
     const rows = new Array(65_537).fill(EMPTY);
     let reads = 0;
     Object.defineProperty(rows, 0, { get() { reads += 1; return EMPTY; } });
-    assert.throws(() => checkValues(values(record(), rows), []), ExecutionLimit);
+    assert.throws(() => checkValues(values(record(), rows), [], { steps: 65_536 }), ExecutionLimit);
     assert.equal(reads, 0);
   });
 
-  test("1,024 references to a tuple of 1,023 Bools fit against a separate R; one more stops", (t) => {
+  test("1,024 references to a tuple of 1,023 Bools fit; one more stops under lowered steps", (t) => {
     const p: ParameterDeclaration[] = [["p", "value", bools(1_023)]];
     const refs = (n: number) => values(bools(1_023), new Array(n).fill(param("p")));
     for (let i = 1; i <= 2; i += 1) {
       checked(refs(1_024), p);
     }
-    assert.throws(() => checkValues(refs(1_025), p), ExecutionLimit);
+    assert.throws(() => checkValues(refs(1_025), p, STEP_CAP), ExecutionLimit);
     report(t, "two fitting checks");
   });
 
-  test("no expressions: R and a parameter of 32,767 Bools use 65,536 supplied nodes; one more Bool stops", () => {
+  test("no expressions: R and a parameter of 32,767 Bools fit; one more Bool stops under lowered valueNodes", () => {
     checked(values(bools(32_767), []), [["p", "value", bools(32_767)]]);
-    assert.throws(() => checkValues(values(bools(32_767), []), [["p", "value", bools(32_767)], ["q", "value", bool]]), ExecutionLimit);
+    assert.throws(() => checkValues(values(bools(32_767), []), [["p", "value", bools(32_767)], ["q", "value", bool]], NODE_CAP), ExecutionLimit);
   });
 
-  test("two records of and(E,E) fourteen times use 65,536 occurrences; negating one stops", (t) => {
+  test("two records of and(E,E) fourteen times fit; negating one stops under lowered steps", (t) => {
     const e = doubled(lit(TRUE), 14);
     const aTy = record(["a", bool]);
     const v = checked(values(aTy, [rec(["a", e]), rec(["a", e])]), []);
-    // 2^15 − 1 = 32,767 per tree and one record each.
     const r = ran(v, []);
     assert.deepEqual(groups(r), [[0, 1]]);
-    assert.throws(() => checkValues(values(aTy, [rec(["a", e]), rec(["a", ["not", e]])]), []), ExecutionLimit);
+    assert.throws(() => checkValues(values(aTy, [rec(["a", e]), rec(["a", ["not", e]])]), [], { steps: 65_536 }), ExecutionLimit);
     report(t, "and(E,E)", r);
   });
 
-  test("two rows of none(T) for T a tuple of 21,843 Bools use 65,534 supplied nodes; one more Bool stops", (t) => {
+  test("two rows of none(T) for T a tuple of 21,843 Bools fit; one more Bool stops under lowered valueNodes", (t) => {
     const at = (n: number) => {
       const tTy = bools(n);
       return values(record(["a", option(tTy)]), [rec(["a", noneOf(tTy)]), rec(["a", noneOf(tTy)])]);
     };
     const v = checked(at(21_843), []);
-    // R: record, Option and T of 21,844; each none: 21,844.
     const r = ran(v);
     assert.deepEqual(groups(r), [[0, 1]]);
-    assert.throws(() => checkValues(at(21_844), []), ExecutionLimit);
+    assert.throws(() => checkValues(at(21_844), [], NODE_CAP), ExecutionLimit);
     report(t, "none(T)", r);
   });
 });
@@ -512,34 +512,34 @@ describe("run-time allowances: sizes and comparisons across expressions and orde
   const fTy = record(["flags", list(bool)]);
   const flags = (n: number) => make(fTy, [["flags", new Array(n).fill(B(true))]]);
   const twice = checked(values(fTy, [param("r"), param("r")]), [["r", "value", fTy]]);
+  const NODE_CAP = { valueNodes: 65_536 };
+  const STEP_CAP = { steps: 1_048_576 };
 
-  test("two references to one row of 65,529 flags give one result at exactly 65,536 nodes; one more flag stops", (t) => {
+  test("two references to one row of 65,529 flags fit; one more flag stops under lowered valueNodes", (t) => {
     const r = ran(twice, [["r", flags(65_529)]]);
     assert.deepEqual(groups(r), [[0, 1]]);
-    // Type: Set, record, List and Bool. Payload: Set, record, List and 65,529 Bools, counted once.
     assert.equal(r.resultNodes, 4 + 1 + 2 + 65_529);
     assert.equal(r.resultNodes, 65_536);
     same(r.resultRow(0), flags(65_529));
     const fSet = set(fTy);
     const wrap = checked(values(record(["inner", fSet]), [rec(["inner", param("s")])]), [["s", "value", fSet]]);
-    assert.throws(() => runValues(wrap, [["s", r.result]]), ExecutionLimit);
+    assert.throws(() => runValues(wrap, [["s", r.result]], NODE_CAP), ExecutionLimit);
     const fits = ran(twice, [["r", flags(65_525)]]);
     assert.equal(ran(wrap, [["s", fits.result]]).resultNodes, 65_536);
-    assert.throws(() => runValues(twice, [["r", flags(65_530)]]), ExecutionLimit);
+    assert.throws(() => runValues(twice, [["r", flags(65_530)]], NODE_CAP), ExecutionLimit);
     report(t, "65,529 flags", r);
   });
 
-  test("two conditions of 512 list equalities spend 1,048,576 components; ordering then stops; one alone fits", (t) => {
+  test("two conditions of 512 list equalities stop under lowered steps; one alone fits", (t) => {
     const pq: ParameterDeclaration[] = [["p", "value", list(bool)], ["q", "value", list(bool)]];
     const lists: Binding[] = [
       ["p", make(list(bool), new Array(1_023).fill(B(true)))],
       ["q", make(list(bool), Array.from({ length: 1_023 }, () => B(true)))],
     ];
-    // A balanced conjunction of 2^9 = 512 equalities, each visiting the list and 1,023 flags.
     const choose = ifThen(doubled(bin("eq", param("p"), param("q")), 9), EMPTY, rec());
     const r = ran(checked(values(record(), [choose]), pq), lists);
     assert.equal(r.resultSize, 1);
-    assert.throws(() => runValues(checked(values(record(), [choose, choose]), pq), lists), ExecutionLimit);
+    assert.throws(() => runValues(checked(values(record(), [choose, choose]), pq), lists, STEP_CAP), ExecutionLimit);
     report(t, "one condition", r);
   });
 

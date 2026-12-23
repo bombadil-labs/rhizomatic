@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { decodeRequest } from "../src/request.ts";
 import { CheckWork, Lookups, Questions } from "../trials/handoff/check.ts";
 import { author, hex, sha, unhex } from "./hand.ts";
-import { NUMBER_HEAVY, NUMBER_ONE } from "./members-fixture.ts";
+import { DEEP_VALUE, NUMBER_ONE } from "./members-fixture.ts";
 import {
   check, CONTEXT, fileOf, MEMBERS, OBSERVATION_POSITIONS, permitted, PIN_ROWS, pinsOf, PUBLISHED, refAt, REFS, T, varied, vector, WITHDRAWAL,
   withFresh, without,
@@ -356,7 +356,7 @@ describe("evidence 4: T's choices, premises and limits", () => {
   });
 
   test("an interrupted inspection is a local stop with no result from partial intake", () => {
-    for (const deliveries of [[fileOf([NUMBER_ONE, NUMBER_HEAVY])], [WITHDRAWAL, fileOf([NUMBER_ONE, NUMBER_HEAVY])]]) {
+    for (const deliveries of [[fileOf([NUMBER_ONE, DEEP_VALUE])], [WITHDRAWAL, fileOf([NUMBER_ONE, DEEP_VALUE])]]) {
       const r = check(deliveries, withFresh());
       assert.deepEqual([r.status, r.interrupted?.kind, r.intake, r.index, r.ended], [2, "limit", null, null, null]);
       assert.equal(r.fresh.kind, "not-started");

@@ -6,8 +6,8 @@ import { sequenceStep } from "../src/sequence.ts";
 import { contributorsAt } from "../src/strict.ts";
 import { setSize } from "../src/value.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS } from "../src/internal/sequence.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runContextIn } from "../src/internal/program.ts";
 import { qHex, REF_KEY_T, refKey } from "./hand.ts";
 import { arg, call, ECHO, ECHO_IFACE, imp, INSPECT } from "./calls-fixture.ts";
 import { qValue } from "./policy-fixture.ts";
@@ -442,15 +442,15 @@ describe("faults", () => {
     assert.equal(refusal(go({ labels: ORIGINAL, decide: deny(["key", [2, 1], 0]) })), `invalid-binding ${ins(2, 1, 0)}`);
   });
   test("fault 27: reads reserve their effective widths", () => {
-    assert.equal(refusal(runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide,
-      PROGRAM_LIMITS, { ...DEFAULT_SEQUENCE_LIMITS, widths: 6 })), "ok");
+    assert.equal(refusal(runContextIn(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide,
+      freshBudget({ keyColumns: 11 }))), "ok");
   });
   test("fault 28: a skipped call is not entered", () => {
     const r = ran(go({ labels: ORIGINAL }));
     assert.deepEqual([runDeclared(r, 1).executed, runDeclared(r, 2).executed, runDeclared(r, 3).executed], [null, null, null]);
   });
-  test("fault 29: comparison octets accumulate across restrictions", () => {
-    assert.throws(() => runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide,
-      lowered({ ...PROGRAM_LIMITS, comparisonOctets: 163 })), ExecutionLimit);
+  test("fault 29: comparison steps accumulate across restrictions", () => {
+    assert.throws(() => runContextIn(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide,
+      freshBudget({ steps: 10 })), ExecutionLimit);
   });
 });

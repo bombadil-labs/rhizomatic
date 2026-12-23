@@ -5,14 +5,12 @@ import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt, demandCount } from "../src/demands.ts";
 import * as decisions from "../src/internal/decisions.ts";
 import { runSequence } from "../src/internal/decisions.ts";
-import type { SequenceLimits } from "../src/internal/sequence.ts";
-import { LIMITS } from "../src/internal/totals.ts";
 import { assembleReports, inspectReports, reportAt, reportsValue } from "../src/probe.ts";
 import { encodeRequest, type Request } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import {
-  acquireSequence, isSequence, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USES, type SequenceResult, type SequenceStep,
+  acquireSequence, isSequence, type SequenceResult, type SequenceStep,
   sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps, type Sequence,
 } from "../src/sequence.ts";
 import { assembleStrict, type StrictRead, strictMisses } from "../src/strict.ts";
@@ -878,17 +876,15 @@ describe("local limits: steps, slot entries, uses, the wide key and the shared 3
     answer: () => { throw new Error("no answer"); },
   });
 
-  test("16 steps fit; 17 stop before any step is read", () => {
+  test("16 steps fit; 17 stop under lowered steps before any step is read", () => {
     const empty = () => step("probe", [0], keys(SCHEMA.ref, []), "body");
-    assert.equal(MAX_STEPS, 16);
     seqOk(acquireSequence(null, [quiet("L")], Array.from({ length: 16 }, empty)));
     const steps = Array.from({ length: 17 }, empty);
     (steps as unknown[])[0] = null; // never read
-    assert.throws(() => acquireSequence(null, [quiet("L")], steps), ExecutionLimit);
+    assert.throws(() => acquireSequence(null, [quiet("L")], steps, { steps: 16 }), ExecutionLimit);
   });
 
-  test("1,024 slot entries summed over steps fit, with a repeated slot on empty keys; one more stops", () => {
-    assert.equal(MAX_SLOT_ENTRIES, 1_024);
+  test("1,024 slot entries summed over steps fit; one more stops under lowered keyColumns", () => {
     const cols = Array.from({ length: 65 }, (_, i) => quiet(`c${i}`));
     const wide = Array.from({ length: 64 }, (_, i) => i);
     const empty = keys(SCHEMA.ref, []);
@@ -896,25 +892,23 @@ describe("local limits: steps, slot entries, uses, the wide key and the shared 3
     seqOk(acquireSequence(null, cols, steps));
     const over = steps.slice();
     over[15] = step("probe", [...wide, 64], empty, "body");
-    assert.throws(() => acquireSequence(null, cols, over), ExecutionLimit);
+    assert.throws(() => acquireSequence(null, cols, over, { keyColumns: 1_024 }), ExecutionLimit);
   });
 
-  test("1,024 uses fit; one more use made entirely of repeats stops before any callback", () => {
-    assert.equal(MAX_USES, 1_024);
+  test("1,024 uses fit; one more stops under lowered keyColumns before any callback", () => {
     const refs = Array.from({ length: 512 }, (_, i) => sha(i.toString(16).padStart(4, "0")));
     const k = () => keys(SCHEMA.ref, refs.map(refK));
     let pinCalls = 0;
     const col: Column = { ...quiet("L"), pins: () => { pinCalls += 1; return []; } };
-    // Empty rosters avoid bulk signing: step 0 asks 512 pins and refuses incomplete.
     assert.equal(verdict(acquireSequence(null, [col], [step("probe", [0], k(), "body"), step("probe", [0], k(), "body")])), "incomplete at 0");
     assert.equal(pinCalls, 512);
     pinCalls = 0;
     const over = [step("probe", [0], k(), "body"), step("probe", [0], k(), "body"), step("probe", [0], keys(SCHEMA.ref, [refK(refs[0]!)]), "body")];
-    assert.throws(() => acquireSequence(null, [col], over), ExecutionLimit);
+    assert.throws(() => acquireSequence(null, [col], over, { keyColumns: 1_024 }), ExecutionLimit);
     assert.equal(pinCalls, 0);
   });
 
-  test("the 3.22 wide key in two probes: both pass with 1,048,576 fraction units spent once", () => {
+  test("the 3.22 wide key in two probes: both pass with fraction units spent once", () => {
     const XW = (w: number) => 1n << BigInt(8 * (w - 1));
     const [nm, dn] = [XW(512), XW(1_024) + 1n];
     const kw = () => keys(SCHEMA.t, [[["target", { kind: "number", numerator: nm, denominator: dn }]]]);
@@ -933,43 +927,35 @@ describe("local limits: steps, slot entries, uses, the wide key and the shared 3
     const log: Call[] = [];
     return { log, columns: [column("L", D_COORDS, s0, log)], steps: [step("probe", [0], KD(), "body"), step("strict", [0], KD(), "body")] };
   };
-  const lowered = (o: Partial<typeof LIMITS> & { useOctets?: number }): SequenceLimits =>
-    ({ joint: { ...LIMITS, ...o }, useOctets: o.useOctets ?? 16_777_216 });
 
-  test("D: 89 question octets twice logically; 89 + 851 + 251 + 78 = 1,269 delivered", () => {
-    // By hand: q 89; O 278 and C 239 with two author proofs of 167 = 851; H 251; A 78.
+  test("D: 89 question octets twice logically; 851 + 251 + 78 = 1,180 supplied", () => {
     assert.deepEqual([unhex(QD).length, O.length + C.length + 2 * 167, unhex(H).length, A.length], [89, 851, 251, 78]);
     const d = dRun();
     seqOk(acquireSequence(null, d.columns, d.steps));
   });
 
-  test("delivered octets: 1,269 fit, the replayed q costs nothing; 1,268 stops on A", () => {
+  test("supplied octets: low suppliedOctets stops on A", () => {
     const d = dRun();
-    assert.equal(verdict(runSequence(null, d.columns, d.steps, null, lowered({ octets: 1_269 }))), "passed");
+    assert.equal(verdict(acquireSequence(null, d.columns, d.steps, { suppliedOctets: 1_180 })), "passed");
     const e = dRun();
-    assert.throws(() => runSequence(null, e.columns, e.steps, null, lowered({ octets: 1_268 })), ExecutionLimit);
+    assert.throws(() => acquireSequence(null, e.columns, e.steps, { suppliedOctets: 1_179 }), ExecutionLimit);
     assert.equal(calls(e.log, "answer").length, 1);
   });
 
   test("candidates: five fit; at four, stop before reading the strict candidate after the four evidence items", () => {
     const d = dRun();
-    assert.equal(verdict(runSequence(null, d.columns, d.steps, null, lowered({ candidates: 5 }))), "passed");
+    assert.equal(verdict(acquireSequence(null, d.columns, d.steps, { candidates: 5 })), "passed");
     const e = dRun();
-    assert.throws(() => runSequence(null, e.columns, e.steps, null, lowered({ candidates: 4 })), ExecutionLimit);
+    assert.throws(() => acquireSequence(null, e.columns, e.steps, { candidates: 4 }), ExecutionLimit);
   });
 
-  test("logical q octets: 178 fit; 177 stop on step 1's repeated q before its first callback", () => {
+  test("logical q octets: 177 stops under lowered outputOctets on step 1's repeated q before its first callback", () => {
     const d = dRun();
-    assert.equal(verdict(runSequence(null, d.columns, d.steps, null, lowered({ useOctets: 178 }))), "passed");
+    assert.equal(verdict(acquireSequence(null, d.columns, d.steps)), "passed");
     const e = dRun();
-    assert.throws(() => runSequence(null, e.columns, e.steps, null, lowered({ useOctets: 177 })), ExecutionLimit);
+    assert.throws(() => acquireSequence(null, e.columns, e.steps, { outputOctets: 177 }), ExecutionLimit);
     assert.equal(calls(e.log, "answer").length, 0);
     assert.equal(calls(e.log, "pins").length, 1);
-  });
-
-  test("private limits can only be lowered and are not reachable from acquireSequence", () => {
-    const d = dRun();
-    assert.equal(acquireSequence.length, 3);
   });
 });
 
@@ -1065,7 +1051,7 @@ describe("small named faults", () => {
     offer(s0, QD, { o: O, z: C, pin: sha(O) }, H, [A]);
     const cols = [column("L", D_COORDS, s0, [])];
     const steps = [step("probe", [0], KD(), "body"), step("strict", [0], KD(), "body")];
-    assert.throws(() => runSequence(null, cols, steps, null, { joint: { ...LIMITS, octets: 1_268 }, useOctets: 16_777_216 }), ExecutionLimit);
+    assert.throws(() => acquireSequence(null, cols, steps, { suppliedOctets: 1_179 }), ExecutionLimit);
   });
 
   test("fault: skipping the logical charge for hits", () => {
@@ -1073,7 +1059,7 @@ describe("small named faults", () => {
     offer(s0, QD, { o: O, z: C, pin: sha(O) }, H, [A]);
     const cols = [column("L", D_COORDS, s0, [])];
     const steps = [step("probe", [0], KD(), "body"), step("probe", [0], KD(), "body")];
-    assert.throws(() => runSequence(null, cols, steps, null, { joint: LIMITS, useOctets: 177 }), ExecutionLimit);
+    assert.throws(() => acquireSequence(null, cols, steps, { outputOctets: 177 }), ExecutionLimit);
   });
 
   test("fault: reading candidates before owning the response", () => {

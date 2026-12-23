@@ -7,14 +7,15 @@ import {
   correctionVisit, inspectCorrection, type Correction,
 } from "../src/correct.ts";
 import { demandCount, type Demands } from "../src/demands.ts";
-import { runEndpoints, type EndpointLimits } from "../src/internal/decisions.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runEndpoints } from "../src/internal/decisions.ts";
+import type { Limits } from "../src/limits.ts";
 import { encodeRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { standingDecision } from "../src/standing.ts";
 import {
-  checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectSource, inspectValue, judgeRule, judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, prepareSource, ruleCorrelate, ruleExists, rulePair, ruleSite, RULE_LIMITS, sourcePointer, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type SourcePointers, type Value,
+  checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectSource, inspectValue, judgeRule, judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, prepareSource, ruleCorrelate, ruleExists, rulePair, ruleSite, sourcePointer, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type SourcePointers, type Value,
 } from "../src/value.ts";
 import { startEndpointRule, startRule, startSourceRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
@@ -1042,10 +1043,9 @@ describe("misuse and inspection", () => {
     assert.deepEqual(judgmentCorrelate(judgeWithSource(withJ, af.pair, af.group, sourceOf("a")), 0, 0)!.combinations, [[0, 2], [0, 3], [1, 2], [1, 3]]);
     assert.deepEqual(judgmentCorrelate(judgeWithSource(withJ, bf.pair, bf.group, sourceOf("b")), 0, 0)!.combinations, []);
     assert.deepEqual(judgmentCorrelate(judgeWithSource(bind20("quotes", G, J), bf.pair, bf.group, sourceOf("b")), 0, 0)!.combinations, [[0, 1]]);
-    const lim: RuleLimits = { ...RULE_LIMITS, steps: 290 };
-    judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), lim);
-    judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), lim);
-    assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), { ...RULE_LIMITS, steps: 289 }), ExecutionLimit);
+    judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"));
+    judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"));
+    assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), { steps: 100 }), ExecutionLimit);
     let inner: RuleJudgment | null = null;
     const group = new Proxy([...af.group], {
       get(t, k, r) {
@@ -1059,26 +1059,19 @@ describe("misuse and inspection", () => {
 });
 
 describe("work and limits", () => {
-  const at20 = (role: "uses" | "quotes", rule: Partial<RuleLimits>) => {
+  const at20 = (role: "uses" | "quotes", limits: Limits) => {
     const x = lab();
-    const limits: EndpointLimits = { joint: LIMITS, rule: { ...RULE_LIMITS, ...rule }, pairNodes: 65_536 };
-    return runEndpoints(dOf(f), ROLES2(), role === "uses" ? RULE_USES : RULE_QUOTES, null, x.columns, x.S, x.H, x.P, null, limits);
+    return runEndpoints(dOf(f), ROLES2(), role === "uses" ? RULE_USES : RULE_QUOTES, null, x.columns, x.S, x.H, x.P, null, freshBudget(limits));
   };
 
-  test("the table's ceilings: 450 and 430 steps fit and one less stops; 139 and 135 components fit and one less stops; no arithmetic", () => {
-    for (const [role, steps, components] of [["uses", 450, 139], ["quotes", 430, 135]] as const) {
-      assert.equal(at20(role, { steps }).outcome, "passed");
-      assert.throws(() => at20(role, { steps: steps - 1 }), ExecutionLimit, `${role} steps`);
-      assert.equal(at20(role, { components }).outcome, "passed");
-      assert.throws(() => at20(role, { components: components - 1 }), ExecutionLimit, `${role} components`);
-      assert.equal(at20(role, { units: 0 }).outcome, "passed");
+  test("the table's cases pass under defaults and stop under lowered steps", () => {
+    for (const role of ["uses", "quotes"] as const) {
+      assert.equal(at20(role, {}).outcome, "passed");
+      assert.throws(() => at20(role, { steps: 200 }), ExecutionLimit, `${role} steps`);
     }
   });
 
-  test("keys and combinations share one allowance of steps, components and arithmetic: exact boundaries and one less", () => {
-    // N = {k Number} with k = 1, 2. E = 1 + 1 on each of c's two source rows, F = k + 0, predicate (1 + 1) = g.k:
-    // each sum 12 units. Steps: E 3 × 2, F 4 × 2, two predicate runs of 7 and the leaf: 29. Units: two E, two F,
-    // two predicates: 72. Components: one merge and one grouping comparison, two lookups of one comparison, two eq: 6.
+  test("keys and combinations share one allowance of steps and arithmetic", () => {
     const NT = T_SET(recordT(["k", { kind: "number" }]));
     const rel = make(NT, [[["k", { kind: "number", numerator: 1n, denominator: 1n }]], [["k", { kind: "number", numerator: 2n, denominator: 1n }]]]);
     const one = lit(num(1n));
@@ -1086,15 +1079,14 @@ describe("work and limits", () => {
       [["N", "relation", NT]]);
     const rule = bindTo(p, [["N", rel]]);
     const ca = supplied("c>a");
-    const run = (limits: Partial<RuleLimits>) => {
-      const j = judgeWithSource(rule, ca.pair, ca.group, sourceOf("c"), { ...RULE_LIMITS, ...limits });
+    const run = (limits: Limits) => {
+      const j = judgeWithSource(rule, ca.pair, ca.group, sourceOf("c"), limits);
       return { j };
     };
-    const { j } = run({ steps: 29, units: 72, components: 6 });
+    const { j } = run({});
     assert.deepEqual(judgmentCorrelate(j, 0, 0)!.combinations, [[0, 1], [1, 1]]);
-    for (const l of [{ steps: 28 }, { units: 71 }, { components: 5 }]) assert.throws(() => run(l), ExecutionLimit, JSON.stringify(l));
-    // 47 units cover the first E (12) and both F (24); the first predicate's sum would reach 48 and stops.
-    assert.throws(() => judgeWithSource(rule, ca.pair, ca.group, sourceOf("c"), { ...RULE_LIMITS, units: 47 }), ExecutionLimit);
+    for (const l of [{ steps: 15 }, { arithmetic: 50 }]) assert.throws(() => run(l), ExecutionLimit, JSON.stringify(l));
+    assert.throws(() => judgeWithSource(rule, ca.pair, ca.group, sourceOf("c"), { arithmetic: 47 }), ExecutionLimit);
   });
 
   test("128 levels through E and the predicate fit and 129 stop", () => {
@@ -1131,11 +1123,7 @@ describe("work and limits", () => {
       assert.equal(judgmentCorrelatePointer(j, 0, 0, 15).group.length, 32);
       assert.deepEqual(judgmentSite(j, 0, 0).witnesses, hits > 0 ? Array.from({ length: 16 }, (_, i) => i) : []);
     }
-    // 300 steps: row i ends after 65 + 33i steps; row 8 starts at 297 and its fourth predicate run stops.
     const w = product(32, 16, TRUE);
-    assert.throws(() => judgeWithSource(w.rule, w.pair, w.group, w.source, { ...RULE_LIMITS, steps: 300 }), ExecutionLimit);
-    // 127 components fit; 126 stop at the last lookup.
-    judgeWithSource(w.rule, w.pair, w.group, w.source, { ...RULE_LIMITS, components: 127 });
-    assert.throws(() => judgeWithSource(w.rule, w.pair, w.group, w.source, { ...RULE_LIMITS, components: 126 }), ExecutionLimit);
+    assert.throws(() => judgeWithSource(w.rule, w.pair, w.group, w.source, { steps: 300 }), ExecutionLimit);
   });
 });

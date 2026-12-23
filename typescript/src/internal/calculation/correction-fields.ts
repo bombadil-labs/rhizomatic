@@ -1,16 +1,16 @@
 // Inspection of corrections in a Basis calculation: spec/alg2/08-discovery.md §§3–6.
 
 import {
-  type CheckedRule, type ItemInspection, RULE_LIMITS, type RuleDisposition,
-  type RuleLimits, type RuleRoot, ruleSite, type SiteKind, type Value,
+  type CheckedRule, type ItemInspection, type RuleDisposition,
+  type RuleRoot, ruleSite, type SiteKind, type Value,
 } from "../../value.ts";
+import { type Limits, resolveLimits } from "../budget.ts";
 import {
   calculationCorrelatePointer as calculationCorrelatePointer0,
   calculationCorrelateRow as calculationCorrelateRow0, calculationCorrelateSite,
   calculationExistsRow as calculationExistsRow0, calculationExistsSite, calculationRuleSite,
   calculationRuleTest,
 } from "../value/basis-rule.ts";
-import { ruleInspectionBudget } from "../value/rule-item.ts";
 import type { CheckedLink } from "../program.ts";
 import {
   type BasisCalculation, copy, type CorrectionRun, type EndpointReadRun, position,
@@ -89,7 +89,7 @@ export function calculationCorrection(x: BasisCalculation, c: number): Calculati
   return {
     instance: k.instance, instruction: k.instruction, operands: k.operands.slice(), slots: { S: k.S, H: k.H, P: k.P },
     components: { S: k.components[0]!.slice(), H: k.components[1]!.slice(), P: k.components[2]!.slice() },
-    seeds: k.seeds, roles: k.roles, rule: k.rule, parameters: k.parameters.map(([n, v]) => [n, v] as const),
+    seeds: k.seeds, roles: k.roles, rule: k.rule, parameters: k.parameters(),
     mask: k.mask, endpointReads: k.endpointReads.length, pointers: k.pointers, sourceReads: k.sourceReads.length, reached: k.reached.length, seedCount: k.seedCount, visits: k.visits, pairs: k.pairs.length, first: k.first, uses: k.sizes.length,
     ports: k.ports.slice(),
   };
@@ -245,27 +245,27 @@ export function calculationCorrelateRow(x: BasisCalculation, c: number, p: numbe
 }
 
 export function calculationTestItems(
-  x: BasisCalculation, c: number, p: number, test: number, limits: RuleLimits = RULE_LIMITS,
+  x: BasisCalculation, c: number, p: number, test: number, limits?: Limits,
 ): ItemInspection<"rule"> {
   const cs = stateOf(x).corrections;
-  const budget = ruleInspectionBudget(limits);
+  const resolved = resolveLimits(limits);
   const ci = position(c, cs.length);
   const k = cs[ci]!;
   const at = position(p, k.pairs.length);
-  return calculationRuleTest(k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, budget, test);
+  return calculationRuleTest(k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, resolved, test);
 }
 
 export function calculationSiteItems(
   x: BasisCalculation, c: number, p: number, test: number, site: number, root: RuleRoot, coordinates: readonly number[],
-  limits: RuleLimits = RULE_LIMITS,
+  limits?: Limits,
 ): ItemInspection<"rule"> | null {
   const cs = stateOf(x).corrections;
-  const budget = ruleInspectionBudget(limits);
+  const resolved = resolveLimits(limits);
   const ci = position(c, cs.length);
   const k = cs[ci]!;
   const at = position(p, k.pairs.length);
   return calculationRuleSite(
-    k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, budget,
+    k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, resolved,
     test, site, root, coordinates,
   );
 }

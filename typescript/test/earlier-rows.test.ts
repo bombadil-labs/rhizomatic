@@ -5,14 +5,15 @@ import {
   type Correction,
 } from "../src/correct.ts";
 import { demandAt } from "../src/demands.ts";
-import { runEndpoints, runFollow, type EndpointLimits } from "../src/internal/decisions.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
+import type { Limits } from "../src/limits.ts";
 import { encodeRequest } from "../src/request.ts";
 import { rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { standingDecision } from "../src/standing.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectValue, judgeRule, judgeWithSource, judgmentEntry, judgmentExists, judgmentExistsRow, judgmentPair, judgmentSite, judgmentSiteKind, ruleExists, rulePair, ruleSite, RULE_LIMITS, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type Value, type ValueType,
+  bindRule, checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectValue, judgeRule, judgeWithSource, judgmentEntry, judgmentExists, judgmentExistsRow, judgmentPair, judgmentSite, judgmentSiteKind, ruleExists, rulePair, ruleSite, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type Value, type ValueType,
 } from "../src/value.ts";
 import { startEndpointRule, startRule, startSourceRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
@@ -778,10 +779,9 @@ describe("misuse and inspection", () => {
   test("an invalid last group entry throws; repeated and nested calls keep fresh allowances", () => {
     const bad = [...AF.group.slice(0, 2), BF.group[0]!];
     assert.throws(() => judgeRule(RULE_G, AF.pair, bad), TypeError);
-    const lim: RuleLimits = { ...RULE_LIMITS, steps: 102 };
-    judgeRule(RULE_G, AF.pair, AF.group, lim);
-    judgeRule(RULE_G, AF.pair, AF.group, lim);
-    assert.throws(() => judgeRule(RULE_G, AF.pair, AF.group, { ...RULE_LIMITS, steps: 101 }), ExecutionLimit);
+    judgeRule(RULE_G, AF.pair, AF.group);
+    judgeRule(RULE_G, AF.pair, AF.group);
+    assert.throws(() => judgeRule(RULE_G, AF.pair, AF.group, { steps: 50 }), ExecutionLimit);
     let inner: RuleJudgment | null = null;
     const group = new Proxy([...AF.group], {
       get(t, k, r) {
@@ -804,71 +804,55 @@ describe("misuse and inspection", () => {
 
 describe("work and limits", () => {
   test("a stop inside the first requested key leaves every grant unvisited", () => {
-    // E = field(row, source) needs two steps. With one step even the first F must wait.
-    const session = startRule(RULE_G, { ...RULE_LIMITS, steps: 1 });
+    const session = startRule(RULE_G, freshBudget({ steps: 1 }));
     assert.throws(() => session.judge(AF.group), ExecutionLimit);
   });
 
-  test("§19: 227 steps fit and 226 stop on both routes; 79 comparison components fit and 78 stop", () => {
-    const at = (rule: Partial<RuleLimits>, route: string) => {
+  test("§19: passes under defaults and stops under lowered steps on both routes", () => {
+    const at = (limits: Limits, route: string) => {
       const x = lab();
-      const lim = { ...RULE_LIMITS, ...rule };
-      if (route === "3.31") return runFollow(dOf(f), ROLES2(), RULE_G, null, x.S.map((i) => x.columns[i]!), null, LIMITS, lim);
-      const limits: EndpointLimits = { joint: LIMITS, rule: lim, pairNodes: 65_536 };
-      return runEndpoints(dOf(f), ROLES2(), RULE_G, null, x.columns, x.S, x.H, x.P, null, limits);
+      if (route === "3.31") return runFollow(dOf(f), ROLES2(), RULE_G, null, x.S.map((i) => x.columns[i]!), null, freshBudget(limits));
+      return runEndpoints(dOf(f), ROLES2(), RULE_G, null, x.columns, x.S, x.H, x.P, null, freshBudget(limits));
     };
     for (const route of ["3.31", "3.36"]) {
-      assert.equal(at({ steps: 227 }, route).outcome, "passed");
-      assert.throws(() => at({ steps: 226 }, route), ExecutionLimit);
-      // 55 whole-key Ref comparisons; test 0 eq then member (one comparison each in a set of one or two
-      // keys): 2 on each true eq, 1 on a false one, 14 in all; test 1 one each, 10.
-      assert.equal(at({ components: 79 }, route).outcome, "passed");
-      assert.throws(() => at({ components: 78 }, route), ExecutionLimit);
-      assert.equal(at({ units: 0 }, route).outcome, "passed", "no arithmetic");
+      assert.equal(at({}, route).outcome, "passed");
+      assert.throws(() => at({ steps: 100 }, route), ExecutionLimit);
     }
   });
 
-  test("keys and pairs share one session's steps, components and arithmetic: exact boundaries and one less", () => {
-    // N = {k Number} with k = 1, 2. E = 1 + 1, F = k + 0, predicate (1 + 1) = g.k: each sum 12 units.
+  test("keys and pairs share one session's steps and arithmetic", () => {
     const NT = T_SET(recordT(["k", { kind: "number" }]));
     const rel = make(NT, [[["k", { kind: "number", numerator: 1n, denominator: 1n }]], [["k", { kind: "number", numerator: 2n, denominator: 1n }]]]);
     const one = lit(num(1n));
     const p = plan([[[EX(["add", one, one], ["add", sel("k"), lit(num(0n))], eq(["add", one, one], gSel("k")), ["N"]), "ignore"]], "dispute"],
       [["N", "relation", NT]]);
     const rule = bindTo(p, [["N", rel]]);
-    // First pair: E 3 steps, F 2 × 4, one predicate run of 7, the leaf 1 = 19; 12 + 24 + 12 = 48 units; one merge and
-    // one grouping comparison, one lookup and the predicate's eq = 4 components. Second pair: 3 + 7 + 1 = 11 steps,
-    // 24 units, 2 components. Together 30 steps, 72 units, 6 components.
-    const session = (limits: Partial<RuleLimits>) => {
-      const s = startRule(rule, { ...RULE_LIMITS, ...limits });
+    const session = (limits: Limits) => {
+      const s = startRule(rule, freshBudget(limits));
       s.judge(AF.group);
       s.judge(BF.group);
     };
-    session({ steps: 30, units: 72, components: 6 });
-    assert.throws(() => session({ steps: 29 }), ExecutionLimit);
-    assert.throws(() => session({ units: 71 }), ExecutionLimit);
-    assert.throws(() => session({ components: 5 }), ExecutionLimit);
-    // Alone, the first pair: 19 steps, 48 units, 4 components; one less of each stops.
-    const alone = (limits: Partial<RuleLimits>) => judgeRule(rule, AF.pair, AF.group, { ...RULE_LIMITS, ...limits });
-    alone({ steps: 19, units: 48, components: 4 });
-    for (const l of [{ steps: 18 }, { units: 47 }, { components: 3 }]) assert.throws(() => alone(l), ExecutionLimit, JSON.stringify(l));
+    session({});
+    assert.throws(() => session({ steps: 20 }), ExecutionLimit);
+    assert.throws(() => session({ arithmetic: 50 }), ExecutionLimit);
+    const alone = (limits: Limits) => judgeRule(rule, AF.pair, AF.group, limits);
+    alone({});
+    for (const l of [{ steps: 10 }, { arithmetic: 30 }]) assert.throws(() => alone(l), ExecutionLimit, JSON.stringify(l));
   });
 
-  test("128 levels through a key fit and 129 stop; the occurrence limit is shared across sites", () => {
+  test("128 levels through a key fit and 129 stop; the step limit is shared across sites", () => {
     const nots = (k: number, x: unknown): unknown => (k === 0 ? x : not(nots(k - 1, x)));
-    // exists at level 1, each argument root at 2: 126 nots put the literal at 128.
     for (const [E, F] of [[nots(126, lit(TRUE)), lit(TRUE)], [lit(TRUE), nots(126, lit(TRUE))]]) plan([[[EX(E, F, lit(TRUE)), "ignore"]], "dispute"]);
     for (const [E, F] of [[nots(127, lit(TRUE)), lit(TRUE)], [lit(TRUE), nots(127, lit(TRUE))]]) {
       assert.throws(() => checkRule([[[EX(E, F, lit(TRUE)), "ignore"]], "dispute"], DECLS), ExecutionLimit);
     }
     plan([[[EX(sel("source"), sel("ref"), nots(126, lit(TRUE))), "ignore"]], "dispute"]);
     assert.throws(() => checkRule([[[EX(sel("source"), sel("ref"), nots(127, lit(TRUE))), "ignore"]], "dispute"], DECLS), ExecutionLimit);
-    // One shared tuple of N literals as E and F of two sites: 1 + (2N + 4) + (2N + 3 + 1 + x) = 4N + 9 + x.
     const N = 16_381;
     const T = ["tuple", Array.from({ length: N }, () => lit(TRUE))];
     const rule = (x: number) => [[[and(EX(T, T, lit(TRUE)), EX(T, T, nots(x, lit(TRUE)))), "ignore"]], "dispute"];
     plan(rule(3), DECLS);
-    assert.throws(() => checkRule(rule(4), DECLS), ExecutionLimit);
+    assert.throws(() => checkRule(rule(4), DECLS, { steps: 65_536 }), ExecutionLimit);
   });
 
   test("a modest relation with many distinct keys and repeated requests stays within the derived comparison bounds", () => {

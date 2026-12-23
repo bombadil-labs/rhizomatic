@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { acquire, type Column, MAX_COLUMNS, MAX_POSITIONS, type StrictAnswer } from "../src/acquire.ts";
+import { acquire, type Column, type StrictAnswer } from "../src/acquire.ts";
 import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
 import { demandAt } from "../src/demands.ts";
+import { freshBudget } from "../src/internal/budget.ts";
 import { compareAcquisition } from "../src/internal/comparison.ts";
 import { inspectReports, type ProbeReports, reportAt, reportsValue } from "../src/probe.ts";
 import { encodeRequest, type IndexName, type Request } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import { inspectStrict, type StrictRead, strictMisses, strictValue } from "../src/strict.ts";
 import { type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import {
@@ -789,27 +790,25 @@ describe("ceilings at the limit and one step over", () => {
         },
       })),
     } as const;
-    assert.throws(() => compareAcquisition({ ...input, keys: refs(513) }), ExecutionLimit);
+    assert.throws(() => compareAcquisition({ ...input, keys: refs(513) }, freshBudget({ keyColumns: 1_024 })), ExecutionLimit);
     assert.equal(calls, 0);
     assert.deepEqual(compareAcquisition(input), { ok: false, reason: "incomplete" });
     assert.equal(calls, 2);
   });
 
-  test("c at 1,024 on empty K fits; 1,025 stops before any entry", () => {
-    assert.equal(MAX_COLUMNS, 1_024);
+  test("c at 1,024 on empty K fits; 1,025 stops under lowered keyColumns before any entry", () => {
     const slot = Array.from({ length: 1_024 }, (_, j) => empty(`c${j}`));
     probeOk(acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, slot));
-    assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, untouchable(1_025)), ExecutionLimit);
+    assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, untouchable(1_025), { keyColumns: 1_024 }), ExecutionLimit);
   });
 
-  test("k × c at 1,024 reaches every pin call; 1,025 stops before any entry", () => {
-    assert.equal(MAX_POSITIONS, 1_024);
+  test("k × c at 1,024 reaches every pin call; 1,025 stops under lowered keyColumns before any entry", () => {
     assert.equal(reason(acquire("probe", "body", refs(1_024), "indexed", null, [empty("L")])), "incomplete");
-    assert.throws(() => acquire("probe", "body", refs(1_025), "indexed", null, untouchable(1)), ExecutionLimit);
-    assert.throws(() => acquire("probe", "body", refs(41), "indexed", null, untouchable(25)), ExecutionLimit);
+    assert.throws(() => acquire("probe", "body", refs(1_025), "indexed", null, untouchable(1), { keyColumns: 1_024 }), ExecutionLimit);
+    assert.throws(() => acquire("probe", "body", refs(41), "indexed", null, untouchable(25), { keyColumns: 1_024 }), ExecutionLimit);
   });
 
-  test("65,536 cutoffs split across two columns fit; one more stops before any entry of the second list", () => {
+  test("65,536 cutoffs split across two columns fit; one more stops under lowered steps before any entry of the second list", () => {
     const list = (count: number, trap = false) => {
       const l: [number, bigint, boolean][] = Array.from({ length: count }, (_, i) => [1, BigInt(i), false]);
       if (trap) Object.defineProperty(l, 0, { get() { throw new Error("an entry of the second list was read"); } });
@@ -818,10 +817,11 @@ describe("ceilings at the limit and one step over", () => {
     probeOk(acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null,
       [empty("x", coords("53", "01", "50", list(32_768))), empty("y", coords("53", "01", "50", list(32_768)))]));
     assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null,
-      [empty("x", coords("53", "01", "50", list(32_768))), empty("y", coords("53", "01", "50", list(32_769, true)))]), ExecutionLimit);
+      [empty("x", coords("53", "01", "50", list(32_768))), empty("y", coords("53", "01", "50", list(32_769, true)))],
+      { steps: 65_536 }), ExecutionLimit);
   });
 
-  test("two body questions of 8,388,608 octets each fit and reach both pin calls; one more revision octet stops before either", () => {
+  test("two body questions of 8,388,608 octets each fit and reach both pin calls; one more revision octet stops under lowered outputOctets", () => {
     // Prefix 31 + source 2 + revision 5 + r + boundary 2 + cutoffs 1 + clock 1; index 5; key pair 45.
     const r = 8_388_516;
     assert.equal(31 + 2 + 5 + r + 2 + 1 + 1 + 5 + 45, 8_388_608);
@@ -831,20 +831,20 @@ describe("ceilings at the limit and one step over", () => {
     assert.equal(reason(acquire("probe", "body", two, "indexed", null, [col(r)])), "incomplete");
     assert.deepEqual(pins, 2);
     pins = 0;
-    assert.throws(() => acquire("probe", "body", two, "indexed", null, [col(r + 1)]), ExecutionLimit);
+    assert.throws(() => acquire("probe", "body", two, "indexed", null, [col(r + 1)], { outputOctets: 16_777_216 }), ExecutionLimit);
     assert.equal(pins, 0);
   });
 
-  test("empty K: two prefixes of 8,388,608 fit exactly; one more octet in either stops", () => {
+  test("empty K: two prefixes of 8,388,608 fit; one more octet stops under lowered outputOctets", () => {
     const r = 8_388_566;
     assert.equal(31 + 2 + 5 + r + 2 + 1 + 1, 8_388_608);
     const col = (name: string, rev: number) => empty(name, { source: unhex("53"), revision: new Uint8Array(rev), boundary: unhex("50"), cutoffs: [] });
     probeOk(acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, [col("x", r), col("y", r)]));
-    assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, [col("x", r + 1), col("y", r)]), ExecutionLimit);
-    assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, [col("x", r), col("y", r + 1)]), ExecutionLimit);
+    assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, [col("x", r + 1), col("y", r)], { outputOctets: 16_777_216 }), ExecutionLimit);
+    assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, [col("x", r), col("y", r + 1)], { outputOctets: 16_777_216 }), ExecutionLimit);
   });
 
-  test("a candidate excess split across two strict replies stops before reading the second list", () => {
+  test("a candidate excess split across two strict replies stops under lowered candidates before reading the second list", () => {
     const list = (count: number, trap: boolean) => {
       const l = Array.from({ length: count }, () => new Uint8Array(0));
       if (trap) Object.defineProperty(l, 0, { get() { throw new Error("the second list was read"); } });
@@ -852,10 +852,10 @@ describe("ceilings at the limit and one step over", () => {
     };
     const col = (name: string, count: number, trap: boolean): Column => ({ ...empty(name), answer: () => ({ response: null, candidates: list(count, trap) }) });
     assert.equal(reason(acquire("strict", "body", KD(), "indexed", null, [col("x", 2_048, false), col("y", 2_048, false)])), "incomplete");
-    assert.throws(() => acquire("strict", "body", KD(), "indexed", null, [col("x", 2_048, false), col("y", 2_049, true)]), ExecutionLimit);
+    assert.throws(() => acquire("strict", "body", KD(), "indexed", null, [col("x", 2_048, false), col("y", 2_049, true)], { candidates: 4_096 }), ExecutionLimit);
   });
 
-  test("D with A and 4,091 empty candidates: exactly 4,096 with O and C; one more stops before C's entries", () => {
+  test("D with A and 4,091 empty candidates fits; one more stops under lowered candidates before C's entries", () => {
     function d(extra: number) {
       const s = store();
       const cands = [A, ...Array.from({ length: 4_091 + extra }, () => new Uint8Array(0))];
@@ -872,7 +872,7 @@ describe("ceilings at the limit and one step over", () => {
     const run = readOk(acquire("strict", "body", KD(), "indexed", null, ok.slot));
     assert.equal(summary(run).bytes, clean(H));
     const over = d(1);
-    assert.throws(() => acquire("strict", "body", KD(), "indexed", null, over.slot), ExecutionLimit);
+    assert.throws(() => acquire("strict", "body", KD(), "indexed", null, over.slot, { candidates: 4_096 }), ExecutionLimit);
     assert.equal(over.wasRead(), false);
   });
 });

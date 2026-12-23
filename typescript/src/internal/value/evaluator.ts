@@ -1,57 +1,43 @@
 // Shared-budget evaluators for program runs and Basis calculations: spec/alg2/07-relations.md and 14-basis.md.
 
-import { RULE_LIMITS } from "../limits.ts";
-import { MAX_CONVERSION_OCTETS, type ProgramOccurrences, type RunBudget } from "./budget.ts";
+import { Budget } from "../budget.ts";
 import type {
-  Binding, CheckedExpression, CheckedOperation, CheckedSummary, CheckedValues,
+  Binding, CheckedExpression, CheckedOperation, CheckedSummary, CheckedValues, SharedBindings,
 } from "./plan.ts";
 import { runProgramExpression } from "./evaluate.ts";
 import { runProgramOperation } from "./operation-run.ts";
 import { runProgramValues } from "./relation.ts";
 import { runProgramSummary } from "./summary.ts";
-import { type BoundRule, openBound, ruleBudget, type RuleLimits } from "./rule.ts";
+import { type BoundRule, openBound } from "./rule.ts";
 import { endpointSession } from "./rule-session.ts";
 import { calculationRules } from "./basis-rule.ts";
 
-/** Keep the shared step count private. No caller-supplied object is read while evaluating a node. */
-export function programEvaluator(limit: number, nodeLimit: number) {
-  if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
-  if (!Number.isSafeInteger(nodeLimit) || nodeLimit < 0) throw new TypeError("invalid program result node limit");
-  const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit, octets: MAX_CONVERSION_OCTETS };
+export function programEvaluator(budget: Budget) {
   return {
-    get remaining() { return budget.remaining; },
-    /** The result nodes left for expand, join, attach and summarize in this run. */
-    get nodes() { return budget.nodes; },
-    argument: (x: CheckedExpression, bindings: readonly Binding[]) =>
+    budget,
+    argument: (x: CheckedExpression, bindings: readonly Binding[] | SharedBindings) =>
       runProgramExpression(x, undefined, bindings, budget),
-    operation: (op: CheckedOperation, bindings: readonly Binding[]) =>
-      runProgramOperation(op, bindings, budget),
-    values: (v: CheckedValues, bindings: readonly Binding[]) =>
+    operation: (op: CheckedOperation, bindings: readonly Binding[] | SharedBindings, relations?: readonly Binding[]) =>
+      runProgramOperation(op, bindings, budget, false, relations),
+    values: (v: CheckedValues, bindings: readonly Binding[] | SharedBindings) =>
       runProgramValues(v, bindings, budget),
-    summary: (s: CheckedSummary, bindings: readonly Binding[]) =>
-      runProgramSummary(s, bindings, budget),
-    rules: (limits: unknown = RULE_LIMITS) => {
-      const shared: RunBudget = { ...ruleBudget(limits), program: budget };
-      return (rule: BoundRule) => endpointSession(openBound(rule), rule, shared);
-    },
+    summary: (s: CheckedSummary, bindings: readonly Binding[] | SharedBindings, relations?: readonly Binding[]) =>
+      runProgramSummary(s, bindings, budget, false, relations),
+    rules: () => (rule: BoundRule) => endpointSession(openBound(rule), rule, budget),
   };
 }
 
-export function calculationEvaluator(limit: number, nodeLimit: number) {
-  if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
-  if (!Number.isSafeInteger(nodeLimit) || nodeLimit < 0) throw new TypeError("invalid program result node limit");
-  const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit, octets: MAX_CONVERSION_OCTETS };
+export function calculationEvaluator(budget: Budget) {
   return {
-    get remaining() { return budget.remaining; },
-    get nodes() { return budget.nodes; },
-    argument: (x: CheckedExpression, bindings: readonly Binding[], sparse: boolean) =>
+    budget,
+    argument: (x: CheckedExpression, bindings: readonly Binding[] | SharedBindings, sparse: boolean) =>
       runProgramExpression(x, undefined, bindings, budget, sparse),
-    operation: (op: CheckedOperation, bindings: readonly Binding[], sparse: boolean) =>
-      runProgramOperation(op, bindings, budget, sparse),
-    values: (v: CheckedValues, bindings: readonly Binding[], sparse: boolean) =>
+    operation: (op: CheckedOperation, bindings: readonly Binding[] | SharedBindings, sparse: boolean, relations?: readonly Binding[]) =>
+      runProgramOperation(op, bindings, budget, sparse, relations),
+    values: (v: CheckedValues, bindings: readonly Binding[] | SharedBindings, sparse: boolean) =>
       runProgramValues(v, bindings, budget, sparse),
-    summary: (s: CheckedSummary, bindings: readonly Binding[], sparse: boolean) =>
-      runProgramSummary(s, bindings, budget, sparse),
-    rules: (limits: RuleLimits) => calculationRules(budget, limits),
+    summary: (s: CheckedSummary, bindings: readonly Binding[] | SharedBindings, sparse: boolean, relations?: readonly Binding[]) =>
+      runProgramSummary(s, bindings, budget, sparse, relations),
+    rules: () => calculationRules(budget),
   };
 }

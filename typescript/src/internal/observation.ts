@@ -1,7 +1,9 @@
 // Sealed observations at Answer and Candidates levels: spec/alg2/10-observations.md §1 and 12-result-bytes.md §§1–2.
 
-import { ExecutionLimit, Unimplemented } from "../restricted.ts";
-import { compareValues, type Value } from "../value.ts";
+import { Unimplemented } from "../restricted.ts";
+import { type Value } from "../value.ts";
+import { compareValuesIn } from "./value/inspect.ts";
+import { freshBudget, type Limits } from "./budget.ts";
 import type { Site } from "./program.ts";
 
 /** One exposed field: an exact root output label and its full checked value, type included. Borrowed, never copied. */
@@ -131,9 +133,6 @@ function copySite(site: Site): Site {
   return Object.freeze(site.map(([section, ordinal]) => Object.freeze([section, ordinal] as const)));
 }
 
-/** The local ceiling of field pairs compared by one comparison, both records together. */
-export const MAX_FIELD_PAIRS = 64;
-
 export type ObservationLevel = "answer" | "candidates";
 
 /** A level of the first two; basis and replay stop locally; anything else throws TypeError. */
@@ -149,7 +148,9 @@ export function compareObservations(
   a: Observation | null | undefined,
   b: Observation | null | undefined,
   level: ObservationLevel,
+  limits?: Limits,
 ): Comparison {
+  const budget = freshBudget(limits);
   const want = checkedLevel(level);
   const left = a === null || a === undefined ? null : observationState(a);
   const right = b === null || b === undefined ? null : observationState(b);
@@ -179,12 +180,12 @@ export function compareObservations(
   }
   let pairs = 0;
   for (const [l] of records) pairs += l.fields.length;
-  if (pairs > MAX_FIELD_PAIRS) throw new ExecutionLimit(`a comparison exceeds ${MAX_FIELD_PAIRS} field pairs`);
+  budget.step(pairs);
   for (const [l, r] of records) {
     for (const f of l.fields) {
       const g = r.fields[r.index.get(f.label)!]!;
-      // compareValues checks the exact type before any element.
-      const c = compareValues(f.value, g.value);
+      // compareValuesIn checks the exact type before any element.
+      const c = compareValuesIn(f.value, g.value, budget);
       if (!c.ok || c.order !== "equal") return "different";
     }
   }

@@ -16,6 +16,7 @@ import {
 import {
   bindRule, checkValues, compareValues, decodeValue, inspectJudgment, judgeRule, judgmentEntry, judgmentPair, judgmentSite, makeValue, rulePair, runValues, setSize, Value, type CheckedRule, type ParameterDeclaration, type ValueInput, type ValueType,
 } from "../src/value.ts";
+import { freshBudget } from "../src/internal/budget.ts";
 import { endpointPair, projectEndpoints } from "../src/internal/value/endpoint.ts";
 import { startRule } from "../src/internal/value/rule-session.ts";
 import { Unimplemented } from "../src/restricted.ts";
@@ -828,10 +829,10 @@ describe("3.33 refusals and ownership", () => {
     const empty = decodeValue(unhex(response(REF_KEY_T, PROOF_T, [])));
     assert.ok(empty.ok);
     const bounds = new Array<number>(1_025).fill(0);
-    assert.equal(projectEndpoints("proof", empty.value, bounds).values.length, 1_024);
+    assert.equal(projectEndpoints("proof", empty.value, bounds, freshBudget({ keyColumns: 1_024 })).values.length, 1_024);
     bounds.push(0);
     Object.defineProperty(bounds, 0, { get() { throw new Error("read past the key limit"); } });
-    assert.throws(() => projectEndpoints("proof", empty.value, bounds), ExecutionLimit);
+    assert.throws(() => projectEndpoints("proof", empty.value, bounds, freshBudget({ keyColumns: 1_024 })), ExecutionLimit);
     const bad = new Proxy(bounds, { get: () => "2" });
     assert.throws(() => projectEndpoints("proof", empty.value, bad), TypeError);
   });

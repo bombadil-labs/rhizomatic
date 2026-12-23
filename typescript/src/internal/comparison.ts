@@ -4,6 +4,7 @@ import type { Coverage } from "./decisions.ts";
 import type { IndexName, Request } from "../request.ts";
 import type { BoundRule, RuleJudgment, Value } from "../value.ts";
 import type { Acquisition } from "./acquire.ts";
+import { Budget } from "./budget.ts";
 import {
   runAcquisition, runCorrect, runDiscover, runDiscoverParts, runEndpoints, runFollow, runSequence,
   type CorrectionPair, type CorrectionRun, type EndpointRead, type EndpointRun, type Fallback, type IndividualResponse, type Joint,
@@ -56,8 +57,8 @@ export function sealJoint(joint: Joint): DemandsResult {
 }
 
 /** Acquire and compare under one set of limits. Only a successful comparison keeps names. */
-export function compareAcquisition(input: Acquisition) {
-  const { names, joint } = runAcquisition(input);
+export function compareAcquisition(input: Acquisition, budget: Budget = new Budget()) {
+  const { names, joint } = runAcquisition(input, budget);
   const result = sealJoint(joint);
   return result.ok ? { ...result, names } : result;
 }
@@ -147,8 +148,8 @@ export type SequenceComparison =
   | { readonly ok: true; readonly entries: number; readonly steps: readonly SealedStep[] }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
 
-export function compareSequence(at: bigint | null, columns: unknown, steps: unknown): SequenceComparison {
-  const run = runSequence(at, columns, steps);
+export function compareSequence(at: bigint | null, columns: unknown, steps: unknown, budget: Budget = new Budget()): SequenceComparison {
+  const run = runSequence(at, columns, steps, null, budget);
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome, step: run.step };
   if (!("steps" in run)) throw new Error("an unlabelled run returns its steps");
   return { ok: true, entries: run.entries, steps: Object.freeze(run.steps.map(stepSealer())) };
@@ -171,8 +172,8 @@ export type DiscoveryComparison =
   | { readonly ok: true; readonly discovery: SealedDiscovery }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
 
-export function compareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown): DiscoveryComparison {
-  const run = runDiscover(seeds, roles, at, slot);
+export function compareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, budget: Budget = new Budget()): DiscoveryComparison {
+  const run = runDiscover(seeds, roles, at, slot, null, budget);
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
   if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
   const entries: DemandEntry[] = [];
@@ -210,8 +211,8 @@ export type PartsComparison =
   | { readonly ok: true; readonly discovery: SealedPartsDiscovery }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
 
-export function compareDiscoveryParts(seeds: unknown, roles: unknown, at: unknown, slot: unknown): PartsComparison {
-  const run = runDiscoverParts(seeds, roles, at, slot);
+export function compareDiscoveryParts(seeds: unknown, roles: unknown, at: unknown, slot: unknown, budget: Budget = new Budget()): PartsComparison {
+  const run = runDiscoverParts(seeds, roles, at, slot, null, budget);
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
   if (!("visits" in run)) throw new Error("an unlabelled run returns its visits");
   const entries: DemandEntry[] = [];
@@ -276,19 +277,24 @@ export type CorrectionComparison =
   | { readonly ok: true; readonly correction: SealedCorrection }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
 
-export function compareCorrection(seeds: unknown, roles: unknown, fallback: unknown, at: unknown, slot: unknown): CorrectionComparison {
-  return sealCorrection(runCorrect(seeds, roles, fallback, at, slot));
+export function compareCorrection(
+  seeds: unknown, roles: unknown, fallback: unknown, at: unknown, slot: unknown, budget: Budget = new Budget(),
+): CorrectionComparison {
+  return sealCorrection(runCorrect(seeds, roles, fallback, at, slot, null, budget));
 }
 
-export function compareFollow(seeds: unknown, roles: unknown, rule: unknown, at: unknown, slot: unknown): CorrectionComparison {
-  const run = runFollow(seeds, roles, rule, at, slot); // TypeError first for anything but a BoundRule
+export function compareFollow(
+  seeds: unknown, roles: unknown, rule: unknown, at: unknown, slot: unknown, budget: Budget = new Budget(),
+): CorrectionComparison {
+  const run = runFollow(seeds, roles, rule, at, slot, null, budget); // TypeError first for anything but a BoundRule
   return sealCorrection(run);
 }
 
 export function compareEndpoints(
   seeds: unknown, roles: unknown, rule: unknown, at: unknown, columns: unknown, S: unknown, H: unknown, P: unknown,
+  budget: Budget = new Budget(),
 ): CorrectionComparison {
-  return sealCorrection(runEndpoints(seeds, roles, rule, at, columns, S, H, P));
+  return sealCorrection(runEndpoints(seeds, roles, rule, at, columns, S, H, P, null, budget));
 }
 
 function sealCorrection(run: (CorrectionRun & { readonly endpoints?: EndpointRun }) | { readonly outcome: "passed" },

@@ -3,8 +3,8 @@
 import { bound, readHead, sha256 } from "../assertion.ts";
 import { equal, type Reader } from "../restricted.ts";
 import type { Value } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { readEmbeddedPair } from "./value/bytes.ts";
-import type { FractionBudget } from "./fractions.ts";
 import { compareOctets, suppliedView } from "./octets.ts";
 
 /** One item and the 32-octet digest it is expected to have, or null. */
@@ -93,8 +93,8 @@ export function compareSpans(item: Uint8Array, a: Span, b: Span): number {
 }
 
 /** One embedded pair at the reader's position, which does not move. */
-export function readPair(item: Uint8Array, r: Reader, fractions: FractionBudget): { readonly value: Value; readonly end: number; readonly nodes: number } {
-  const pair = readEmbeddedPair(item, r.position, fractions);
+export function readPair(item: Uint8Array, r: Reader, budget: Budget): { readonly value: Value; readonly end: number; readonly nodes: number } {
+  const pair = readEmbeddedPair(item, r.position, budget);
   if (pair === null) fault();
   return pair!;
 }

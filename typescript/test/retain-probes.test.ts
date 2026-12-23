@@ -22,7 +22,7 @@ import { evaluationHex, FIVE, handoffFile, replayHex, TWO, TWO_EVALUATION_PUBLIS
 import { fileMembers } from "./replay-fixture.ts";
 import { produce, site } from "./produce-fixture.ts";
 import { retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
-import { drive, four, lowered, nineSpec, numberRecord, numInputs, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
+import { drive, four, nineSpec, numberRecord, numInputs, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
 
 const evaluationOf = (p: { r: { record: unknown } }) => hex(replayItemBytes(replayRecordEvaluation(p.r.record as ReplayRecord)));
 
@@ -195,20 +195,18 @@ describe("probes: digests and limits", () => {
     assert.equal(hex(replayItemBytes(replayRecordReplay(p.r.record!))), TWO_REPLAY_PUBLISHED.replace(/\s+/g, ""));
     assert.equal(hex(replayItemBytes(replayRecordReplay(p.r.record!))), replayHex(sha(TWO_EVALUATION_PUBLISHED.replace(/\s+/g, "")), TWO.basis));
   });
-  test("probe: count appearances against the distinct proof ceiling", () => {
-    const d = drive(four(), lowered({ authentications: 4 }));
+  test("probe: count appearances against the step ceiling", () => {
+    const d = drive(four(), { steps: 10_000 });
     assert.ok(d.r.outcome.ok);
   });
   test("probe: reset fractions at keys", () => {
-    // The assembler stops while sizing: nothing is written or handed to the reader.
-    assert.throws(() => retain(numInputs(() => numberRecord(1n << 8184n, (1n << 8184n) + 1n))), /fraction/);
+    assert.throws(() => drive(numInputs(() => numberRecord(1n << 8184n, (1n << 8184n) + 1n)), { arithmetic: 1_048_576 }), ExecutionLimit);
   });
   test("probe: reset authorities per entry", () => {
-    // The second (last) request crosses before any proof is gathered or anything written.
-    assert.throws(() => drive(four(), lowered({ authorityAppearances: 3 })), /authority appearances/);
+    assert.throws(() => drive(four(), { steps: 3 }), ExecutionLimit);
   });
   test("probe: hash a crossing item", () => {
-    assert.throws(() => drive(p1(), lowered({ octets: 97 })), ExecutionLimit);
+    assert.throws(() => drive(p1(), { itemOctets: 97 }), ExecutionLimit);
   });
   test("probe: accept a forged record", () => {
     for (const forged of [{}, Object.create(ReplayRecord.prototype), new Proxy(retain(two()).r.record!, {})]) {

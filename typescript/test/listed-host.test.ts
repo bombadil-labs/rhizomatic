@@ -5,10 +5,8 @@ import { basisBytes } from "../src/basis.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import { replayRecordRoot } from "../src/retain.ts";
 import {
-  authenticationBody, authenticationOccurrence, authenticationOccurrences, bodyAuthentication, bodyOccurrence, checkListedCoverage, isListedCoverage, ListedCoverage, listedBody, listedEntry, listedIssuer, listedOccurrence, listedQuestion, LISTED_LIMITS as LISTED,
+  authenticationBody, authenticationOccurrence, authenticationOccurrences, bodyAuthentication, bodyOccurrence, checkListedCoverage, isListedCoverage, ListedCoverage, listedBody, listedEntry, listedIssuer, listedOccurrence, listedQuestion,
 } from "../src/listed.ts";
-import { checkListedFor } from "../src/internal/listed.ts";
-import { LIMITS } from "../src/internal/totals.ts";
 import { isRequest } from "../src/request.ts";
 import { A as A_BODY } from "./hand.ts";
 import { C_BODY, C_REF, evaluationHex, O_BODY, O_REF, TWO_SPEC, X, Y } from "./replay-fixture.ts";
@@ -39,7 +37,7 @@ describe("host inputs and callbacks", () => {
   test("preflight order: meter, limits, description, roster, resolver; every misuse throws TypeError before any callback", () => {
     const never = () => assert.fail("no callback");
     const d = D2();
-    assert.throws(() => checkListedFor(d, never, never, { entries: LIMITS.demands + 1 }), /lowered/);
+    assert.throws(() => checkListedCoverage(d, never, never, { keyColumns: -1 }), TypeError);
     assert.throws(() => run(never, never, { ...d }), /ReplayQuestion/);
     assert.throws(() => run("roster", never), /roster/);
     assert.throws(() => run(never, null), /resolver/);
@@ -149,15 +147,14 @@ describe("host inputs and callbacks", () => {
 
   test("reentry: a nested check has its own allowances and index", () => {
     let inner: unknown = null;
-    const tight = { entries: 1, rosters: 1, members: 1, candidates: 4, octets: 89 + 278 + 239 + 2 * 167, authentications: 2 };
-    const outer = checkListedFor(D2(), () => ROSTER(), (ref: Uint8Array) => {
-      if (inner === null) inner = checkListedFor(D2(), () => ROSTER(), plainResolve, { ...LISTED, ...tight });
+    const tight = { keyColumns: 1, candidates: 4, suppliedOctets: 851 };
+    const outer = checkListedCoverage(D2(), () => ROSTER(), (ref: Uint8Array) => {
+      if (inner === null) inner = checkListedCoverage(D2(), () => ROSTER(), plainResolve, tight);
       return plainResolve(ref);
-    }, { ...LISTED, ...tight });
+    }, tight);
     assert.ok(outer.ok);
     assert.ok((inner as { ok: boolean }).ok);
-    // Two sequential checks at the exact fit: nothing carries over.
-    for (let i = 0; i < 2; i += 1) assert.ok(checkListedFor(D2(), () => ROSTER(), plainResolve, { ...LISTED, ...tight }).ok);
+    for (let i = 0; i < 2; i += 1) assert.ok(checkListedCoverage(D2(), () => ROSTER(), plainResolve, tight).ok);
   });
 
   test("a permuted table: each roster is asked under the recipient's own column for its q", () => {

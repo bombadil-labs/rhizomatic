@@ -1,20 +1,16 @@
 // Parameter binding and row expression evaluation: spec/alg2/07-relations.md §1.
 
-import { width } from "../../assertion.ts";
-import { ExecutionLimit } from "../../restricted.ts";
-import { MAX_ARITHMETIC_UNITS, MAX_OPERATION_STEPS } from "../limits.ts";
+import { width } from "../assertion.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import {
   type Byt, construct, type Int, NONE, type Num, type Occ, open, type P, payloadNodes, sized,
   type Some, type Tgt, type Ty, type Value,
 } from "./rep.ts";
-import {
-  type ArithmeticBudget, checkedSize, type Comparisons, freshArithmetic, MAX_COMPARISON_OCTETS,
-  MAX_CONVERSION_OCTETS, MAX_SET_COMPONENTS, type ProgramOccurrences, type RunBudget,
-} from "./budget.ts";
-import { element, findName, hasPrefix, spendComponent, typeEqual } from "./order.ts";
+import { compareText, element, findName, hasPrefix, typeEqual } from "./order.ts";
 import { contains } from "./inspect.ts";
 import {
-  type Binding, type CheckedExpression, type Declarations, type Node, openExpression, X_ADD,
+  type Binding, type CheckedExpression, type Declarations, type Node, openExpression,
+  type SharedBindings, X_ADD,
   X_ADDRESS, X_AND, X_CASE, X_COMPARE, X_DIV, X_ELAPSED, X_EXTRACT, X_FIELD, X_IF, X_INJECT, X_IS,
   X_LIST, X_LITERAL, X_LOCAL, X_MEDIA, X_MEMBER, X_MUL, X_NONE, X_NOT, X_OCCURRENCE, X_OCTETS, X_OR,
   X_PARAM, X_PREFIX, X_RECORD, X_ROW, X_RULE_SITE, X_SET, X_SOME, X_SUB,
@@ -25,33 +21,130 @@ export function runExpression(
   expression: CheckedExpression,
   row: Value | undefined,
   bindings: readonly Binding[],
+  limits?: Limits,
 ): RunExpressionResult {
-  return runProgramExpression(expression, row, bindings, undefined);
+  return runProgramExpression(expression, row, bindings, freshBudget(limits));
 }
 
 export function runProgramExpression(
   expression: CheckedExpression,
   row: Value | undefined,
-  bindings: readonly Binding[],
-  program: ProgramOccurrences | undefined,
+  bindings: readonly Binding[] | SharedBindings,
+  budget: Budget,
   sparse = false,
 ): RunExpressionResult {
   const { root, row: rowTy, decls } = openExpression(expression);
   const current = row === undefined ? undefined : open(row);
   const refused = { ok: false, reason: "invalid-binding" } as const;
-  const supplied = readBindings(bindings, decls);
-  if (supplied === undefined) return refused;
   if ((rowTy === undefined) !== (current === undefined)) return refused;
-  if (rowTy !== undefined && !typeEqual(rowTy, current!.type)) return refused;
-  const params = placeBindings(decls, supplied, undefined, sparse ? [root] : undefined);
-  if (params === undefined) return refused;
-  // A root expression has separate allowances for arithmetic, comparisons and Set construction.
-  const env: Env = {
-    row: current?.payload, params, locals: [], budget: undefined, arithmetic: freshArithmetic(program),
-    compare: { comparisonOctets: MAX_COMPARISON_OCTETS },
-    sets: { components: MAX_SET_COMPONENTS, comparisonOctets: MAX_COMPARISON_OCTETS, sets: true },
-  };
+  if (rowTy !== undefined && !typeEqual(rowTy, current!.type, budget)) return refused;
+  let params: readonly P[] | undefined;
+  if (isSharedBindings(bindings)) {
+    const bound = bindSharedValues(bindings, decls, sparse ? [root] : undefined);
+    if (bound === undefined) return refused;
+    params = bound.params;
+  } else {
+    const supplied = readBindings(bindings, decls);
+    if (supplied === undefined) return refused;
+    params = placeBindings(decls, supplied, undefined, sparse ? [root] : undefined);
+    if (params === undefined) return refused;
+  }
+  const env: Env = { row: current?.payload, params, locals: [], budget };
   return { ok: true, value: construct(root.ty, evaluate(env, root)) };
+}
+
+export function isSharedBindings(x: unknown): x is SharedBindings {
+  return typeof x === "object" && x !== null && !Array.isArray(x);
+}
+
+/** Builds one shared binding table per call instance, leaving omitted sparse parameters as holes. */
+export function buildSharedBindings(
+  decls: Declarations,
+  order: readonly number[],
+  values: readonly (Value | undefined)[],
+  sparse = false,
+): SharedBindings {
+  const count = order.length;
+  const params: P[] = new Array(count);
+  const bound: Value[] = new Array(count);
+  for (let i = 0; i < count; i += 1) {
+    const v = values[order[i]!];
+    if (v === undefined) continue;
+    params[i] = open(v).payload;
+    bound[i] = v;
+  }
+  return Object.freeze({ decls, params: Object.freeze(params), values: Object.freeze(bound), sparse });
+}
+
+/** Checks that a shared binding covers every value parameter read by `reads` in O(|reads|). */
+export function bindSharedValues(
+  shared: SharedBindings,
+  decls: Declarations,
+  reads?: readonly Node[],
+): { readonly params: readonly P[]; readonly values: readonly Value[] } | undefined {
+  if (shared.decls.names !== decls.names) return undefined;
+  if (shared.sparse && reads !== undefined) {
+    const stack: Node[] = [...reads];
+    while (stack.length > 0) {
+      const n = stack.pop()!;
+      if (n.op === X_PARAM && !Object.hasOwn(shared.values, n.at)) return undefined;
+      for (const k of n.kids) stack.push(k);
+    }
+  }
+  return { params: shared.params, values: shared.values };
+}
+
+/** Binds 1–2 local relation operands beside shared value bindings in O(1), without copying values. */
+export function bindSharedRelations(
+  shared: SharedBindings,
+  relations: readonly Binding[],
+  decls: Declarations,
+  reads?: readonly Node[],
+): {
+  readonly params: readonly P[];
+  readonly values: readonly Value[];
+  readonly relPayloads: readonly P[];
+  readonly relValues: readonly Value[];
+} | undefined {
+  const base = bindSharedValues(shared, decls, reads);
+  if (base === undefined) return undefined;
+  const rel = decls.relations;
+  if (rel === undefined) {
+    if (relations.length !== 0) return undefined;
+    return { ...base, relPayloads: EMPTY_REL, relValues: EMPTY_REL_V };
+  }
+  const n = rel.names.length;
+  if (relations.length !== n) return undefined;
+  const relPayloads: P[] = new Array(n);
+  const relValues: Value[] = new Array(n);
+  const placed = new Uint8Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const [name, value] = relations[i]!;
+    const at = findName(rel.names, name);
+    if (at < 0 || placed[at] === 1) return undefined;
+    const opened = open(value);
+    if (!typeEqual(rel.types[at]!, opened.type)) return undefined;
+    relPayloads[at] = opened.payload;
+    relValues[at] = value;
+    placed[at] = 1;
+  }
+  return {
+    ...base,
+    relPayloads: Object.freeze(relPayloads),
+    relValues: Object.freeze(relValues),
+  };
+}
+const EMPTY_REL: readonly P[] = Object.freeze([]);
+const EMPTY_REL_V: readonly Value[] = Object.freeze([]);
+
+export function paramPayloadAt(decls: Declarations, params: readonly P[], relPayloads: readonly P[] | undefined, at: number): P {
+  const n = decls.names.length;
+  return at < n ? params[at]! : relPayloads![at - n]!;
+}
+
+export function paramValueAt(decls: Declarations, values: readonly Value[], relValues: readonly Value[] | undefined, at: number): Value {
+  const n = decls.names.length;
+  return at < n ? values[at]! : relValues![at - n]!;
 }
 
 /** One supplied binding, opened: its name, the caller's immutable Value, its type and payload. */
@@ -118,38 +211,59 @@ export function bindParameters(
   return params === undefined ? undefined : { params, values: Object.freeze(values) };
 }
 
-/** The bound entries of a run in name order, skipping a declaration a sparse binding left unbound. */
-export function presentBindings(names: readonly string[], values: readonly Value[]): [string, Value][] {
+/** The bound entries of a run in ascending UTF-8 name order, skipping a declaration a sparse binding left unbound. */
+export function presentBindings(
+  names: readonly string[],
+  values: readonly Value[],
+  relNames?: readonly string[],
+  relValues?: readonly Value[],
+): [string, Value][] {
   const out: [string, Value][] = [];
-  for (let i = 0; i < names.length; i += 1) if (Object.hasOwn(values, i)) out.push([names[i]!, values[i]!]);
+  if (relNames === undefined || relNames.length === 0) {
+    for (let i = 0; i < names.length; i += 1) if (Object.hasOwn(values, i)) out.push([names[i]!, values[i]!]);
+    return out;
+  }
+  let i = 0;
+  let j = 0;
+  while (i < names.length && j < relNames.length) {
+    if (!Object.hasOwn(values, i)) {
+      i += 1;
+      continue;
+    }
+    if (compareText(names[i]!, relNames[j]!) < 0) {
+      out.push([names[i]!, values[i]!]);
+      i += 1;
+    } else {
+      out.push([relNames[j]!, relValues![j]!]);
+      j += 1;
+    }
+  }
+  for (; i < names.length; i += 1) if (Object.hasOwn(values, i)) out.push([names[i]!, values[i]!]);
+  for (; j < relNames.length; j += 1) out.push([relNames[j]!, relValues![j]!]);
   return out;
 }
-
-export { MAX_ARITHMETIC_UNITS };
-export const MAX_PRODUCT_UNITS = MAX_ARITHMETIC_UNITS;
 
 export interface Env {
   readonly row: P | undefined;
   readonly params: readonly P[];
   /** Payloads bound by the enclosing Some arms of this run, outermost first. */
   readonly locals: P[];
-  readonly budget: RunBudget | undefined;
-  readonly arithmetic: ArithmeticBudget;
+  readonly budget: Budget;
   /** In a test of a correction rule, whether each of its sites has a witness. */
   readonly matches?: readonly boolean[];
-  readonly compare?: Comparisons;
-  readonly sets?: Comparisons;
   readonly trace?: Map<Node, Traced>;
 }
 
 /** Count a new wrapper's type and payload nodes before it exists. Its operand's count is known. */
-function wrapped(n: Node, operand: number): number {
-  return checkedSize(n.size + 1 + operand);
+function wrapped(env: Env, n: Node, operand: number): number {
+  const total = n.size + 1 + operand;
+  env.budget.checkValueNodes(total, "constructed value");
+  return total;
 }
 
 /** Some over a payload whose count is known, counted by wrapped before it exists. */
-function someOf(n: Node, some: P, operand: number): Some {
-  const total = wrapped(n, operand);
+function someOf(env: Env, n: Node, some: P, operand: number): Some {
+  const total = wrapped(env, n, operand);
   return sized({ some }, total - n.size);
 }
 
@@ -161,10 +275,9 @@ function built(n: Node, payload: P[], total: number): readonly P[] {
 function octetList(env: Env, n: Node, b: Byt): readonly P[] {
   const contents = b.contents;
   const count = contents.length;
-  const total = checkedSize(n.size + 1 + count);
-  const room = env.arithmetic.program ?? env.arithmetic;
-  if (count > room.octets) throw new ExecutionLimit(`a run exceeds ${MAX_CONVERSION_OCTETS} octets of conversion`);
-  room.octets -= count;
+  const total = n.size + 1 + count;
+  env.budget.checkValueNodes(total, "constructed value");
+  env.budget.step(count);
   const out: P[] = [];
   for (let i = 0; i < count; i += 1) out.push(OCTET_NUMBERS[contents[i]!]!);
   return built(n, out, total);
@@ -172,15 +285,7 @@ function octetList(env: Env, n: Node, b: Byt): readonly P[] {
 
 export function evaluate(env: Env, n: Node): P {
   const budget = env.budget;
-  if (budget !== undefined) {
-    if (budget.steps === 0) throw new ExecutionLimit(`an operation run exceeds ${MAX_OPERATION_STEPS} executed occurrences`);
-    budget.steps--;
-  }
-  const program = env.arithmetic.program;
-  if (program !== undefined) {
-    if (program.remaining === 0) throw new ExecutionLimit(`a run exceeds ${program.limit} executed expression occurrences`);
-    program.remaining--;
-  }
+  budget.step(1);
   switch (n.op) {
     case X_LITERAL:
       return n.p;
@@ -206,7 +311,8 @@ export function evaluate(env: Env, n: Node): P {
       const out: P[] = [];
       for (const kid of n.kids) {
         const p = evaluate(env, kid);
-        total = checkedSize(total + payloadNodes(kid.ty, p));
+        total += payloadNodes(kid.ty, p);
+        budget.checkValueNodes(total, "constructed value");
         out.push(p);
       }
       return built(n, out, total);
@@ -215,7 +321,7 @@ export function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const a = evaluate(env, left);
       const b = evaluate(env, right);
-      const c = element(left.ty, a, b, budget ?? env.compare);
+      const c = element(left.ty, a, b, budget);
       switch (n.at) {
         case 0: return c === 0;
         case 1: return c !== 0;
@@ -229,23 +335,22 @@ export function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const x = evaluate(env, left);
       const items = evaluate(env, right) as readonly P[];
-      return contains(left.ty, x, items, budget ?? env.compare);
+      return contains(left.ty, x, items, budget);
     }
     case X_PREFIX: {
       const e = evaluate(env, n.kids[0]!) as string;
       const f = evaluate(env, n.kids[1]!) as string;
-      const cmp = budget ?? env.compare;
-      spendComponent(cmp);
-      return hasPrefix(e, f, cmp);
+      budget.step(1);
+      return hasPrefix(e, f, budget);
     }
     case X_OCCURRENCE: {
       const r = evaluate(env, n.kids[0]!) as Uint8Array;
       const x = evaluate(env, n.kids[1]!) as Num;
       if (x.d !== 1n || x.n < 0n) {
-        wrapped(n, 0);
+        wrapped(env, n, 0);
         return NONE;
       }
-      const total = wrapped(n, 1);
+      const total = wrapped(env, n, 1);
       return sized({ some: Object.freeze({ address: r, position: Object.freeze({ z: x.n, w: x.wn }) }) }, total - n.size);
     }
     case X_NOT:
@@ -257,9 +362,8 @@ export function evaluate(env: Env, n: Node): P {
     case X_IF:
       return evaluate(env, n.kids[0]!) === true ? evaluate(env, n.kids[1]!) : evaluate(env, n.kids[2]!);
     case X_INJECT: {
-      // Reuse the checked scalar payload. Neither a copy nor a Number reduction is needed.
       const p = evaluate(env, n.kids[0]!);
-      wrapped(n, 0);
+      wrapped(env, n, 0);
       return Object.freeze({ v: n.at, p });
     }
     case X_IS:
@@ -267,18 +371,18 @@ export function evaluate(env: Env, n: Node): P {
     case X_EXTRACT: {
       const t = evaluate(env, n.kids[0]!) as Tgt;
       if (t.v !== n.at) {
-        wrapped(n, 0);
+        wrapped(env, n, 0);
         return NONE;
       }
-      return someOf(n, t.p, 1);
+      return someOf(env, n, t.p, 1);
     }
     case X_NONE:
-      wrapped(n, 0);
+      wrapped(env, n, 0);
       return NONE;
     case X_SOME: {
       const kid = n.kids[0]!;
       const p = evaluate(env, kid);
-      return someOf(n, p, payloadNodes(kid.ty, p));
+      return someOf(env, n, p, payloadNodes(kid.ty, p));
     }
     case X_CASE: {
       // Evaluate the option once. None is the one absent payload: Some(false) and Some("") are present.
@@ -309,10 +413,10 @@ export function evaluate(env: Env, n: Node): P {
       const b = evaluate(env, n.kids[1]!) as Num;
       const q = quotient(env, a, b);
       if (q === undefined) {
-        wrapped(n, 0);
+        wrapped(env, n, 0);
         return NONE;
       }
-      return someOf(n, q, 1);
+      return someOf(env, n, q, 1);
     }
     case X_ELAPSED: {
       const a = evaluate(env, n.kids[0]!) as Int;
@@ -326,11 +430,13 @@ export function evaluate(env: Env, n: Node): P {
       // Each item once, left to right. Its payload counts at once, every copy included, and an
       // excess stops before the next item runs.
       const of = (n.ty as { of: Ty }).of;
-      let total = checkedSize(n.size + 1);
+      let total = n.size + 1;
+      budget.checkValueNodes(total, "constructed value");
       const out: P[] = [];
       for (const kid of n.kids) {
         const p = evaluate(env, kid);
-        total = checkedSize(total + payloadNodes(of, p));
+        total += payloadNodes(of, p);
+        budget.checkValueNodes(total, "constructed value");
         out.push(p);
       }
       const payload = built(n, out, total);
@@ -338,15 +444,15 @@ export function evaluate(env: Env, n: Node): P {
       return payload;
     }
     case X_SET: {
-      // Each item once, left to right, then one merge of the results with equal heads combined.
-      // Only distinct elements count toward the result.
       const of = (n.ty as { of: Ty }).of;
       const items: P[] = [];
       for (const kid of n.kids) items.push(evaluate(env, kid));
-      const merged = mergeItems(of, items, (env.budget ?? env.sets)!);
-      let total = checkedSize(n.size + 1);
+      const merged = mergeItems(of, items, budget);
+      let total = n.size + 1;
+      budget.checkValueNodes(total, "constructed value");
       for (const e of merged.elements) {
-        total = checkedSize(total + payloadNodes(of, e));
+        total += payloadNodes(of, e);
+        budget.checkValueNodes(total, "constructed value");
       }
       const payload = built(n, merged.elements, total);
       if (env.trace !== undefined) env.trace.set(n, setLinks(payload, merged));
@@ -373,7 +479,7 @@ interface MergedItems {
 }
 
 /** Top-down merge combining equal heads with left positions before right, preserving written item order in at most n⌈log₂ n⌉ - 2^h + 1 comparisons. */
-function mergeItems(of: Ty, items: readonly P[], budget: Comparisons): MergedItems {
+function mergeItems(of: Ty, items: readonly P[], budget: Budget): MergedItems {
   const next = new Int32Array(items.length).fill(-1);
   const merge = (lo: number, hi: number): ItemGroup[] => {
     if (hi - lo === 0) return [];
@@ -448,11 +554,7 @@ function setLinks(payload: readonly P[], merged: MergedItems): Traced {
 
 /** Checked Number widths are <= 2^20 so charge formulas stay exact in binary64; non-safe results exceed 2^53 and exceed any allowance. */
 function reserve(env: Env, charge: number): void {
-  const allowance = env.arithmetic;
-  if (!Number.isSafeInteger(charge) || charge > allowance.units) {
-    throw new ExecutionLimit(`a run exceeds ${MAX_ARITHMETIC_UNITS} arithmetic units`);
-  }
-  allowance.units -= charge;
+  env.budget.spendArithmetic(charge);
 }
 
 /** n/d reduced, with d positive and nonzero on entry: zero becomes 0/1. Stores actual widths. */
@@ -514,6 +616,6 @@ function elapsed(env: Env, x: Int, y: Int): Num {
   return Object.freeze({ n, d: 1n, wn: width(n), wd: 1 });
 }
 
-export function rowEnv(params: readonly P[], row: P, budget: RunBudget): Env {
-  return { row, params, locals: [], budget, arithmetic: budget };
+export function rowEnv(params: readonly P[], row: P, budget: Budget): Env {
+  return { row, params, locals: [], budget };
 }

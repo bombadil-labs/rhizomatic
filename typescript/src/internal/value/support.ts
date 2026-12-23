@@ -1,8 +1,7 @@
 // Support changes and their encoding: spec/alg2/10-observations.md §4 and 12-result-bytes.md §3.
 
 import { itemEnd } from "../../restricted.ts";
-import { type FractionBudget, freshFractionBudget } from "../fractions.ts";
-import { MAX_ITEM_OCTETS, MAX_NODES } from "../limits.ts";
+import { Budget } from "../budget.ts";
 import {
   construct, open, type P, RECORD, SET, type Ty, type Value, type ValueType,
 } from "./rep.ts";
@@ -82,11 +81,13 @@ function supportRelation(q: Ty, v: Ty, w?: Ty): Ty {
 
 export interface SupportComputed {
   /** Allocate the measured report and fill its outcome. The caller fills the reserved prefix. */
-  readonly write: (prefixOctets: number, maxOctets: number) => Uint8Array;
+  readonly write: (prefixOctets: number, budget: Budget) => Uint8Array;
   readonly delta: SupportDelta;
 }
 
-export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value, afterVerdicts: Value, afterSupport: Value): SupportComputed | null {
+export function computeSupportDelta(
+  beforeVerdicts: Value, beforeSupport: Value, afterVerdicts: Value, afterSupport: Value, budget: Budget = new Budget(),
+): SupportComputed | null {
   const bv = open(beforeVerdicts);
   const bs = open(beforeSupport);
   const av = open(afterVerdicts);
@@ -107,7 +108,7 @@ export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value,
   const B = av.payload as readonly (readonly P[])[];
   const T = as.payload as readonly (readonly P[])[];
   const pair = (x: readonly P[], y: readonly P[]): number =>
-    order(q, x[0]!, y[0]!) || order(v, x[1]!, y[1]!);
+    order(q, x[0]!, y[0]!, budget) || order(v, x[1]!, y[1]!, budget);
   // Pass 1, per side: the retained triples grouped by their verdict's position, and the rest.
   const split = (verdicts: readonly (readonly P[])[], support: readonly (readonly P[])[]) => {
     const counts = new Array<number>(verdicts.length).fill(0);
@@ -159,7 +160,7 @@ export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value,
         if (s === sEnd) d = 1;
         else if (t === tEnd) d = -1;
         else {
-          d = order(w, before.retained[s]![2]!, after.retained[t]![2]!);
+          d = order(w, before.retained[s]![2]!, after.retained[t]![2]!, budget);
         }
         if (d < 0) removedSupport.push(before.retained[s++]!);
         else if (d > 0) addedSupport.push(after.retained[t++]!);
@@ -183,15 +184,14 @@ export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value,
       set(supportTy, before.unmatched), set(supportTy, after.unmatched),
     ]),
   }));
-  const write = (prefixOctets: number, maxOctets: number) => writeSupportChanges(prefixOctets, delta, maxOctets);
+  const write = (prefixOctets: number, budget: Budget) => writeSupportChanges(prefixOctets, delta, budget);
   return Object.freeze({ delta, write });
 }
 
-function writeSupportChanges(prefixOctets: number, delta: SupportDelta, maxOctets: number): Uint8Array {
+function writeSupportChanges(prefixOctets: number, delta: SupportDelta, budget: Budget): Uint8Array {
   const d = deltaOf(delta);
   if (!Number.isSafeInteger(prefixOctets) || prefixOctets < 0) throw new TypeError("invalid report prefix size");
-  if (!Number.isSafeInteger(maxOctets) || maxOctets < 0 || maxOctets > MAX_ITEM_OCTETS) throw new TypeError("invalid report size limit");
-  const sizer = new PortableSizer(prefixOctets, maxOctets, "a support report");
+  const sizer = new PortableSizer(prefixOctets, budget, "a support report");
   const visit = (to: TypedItem): void => {
     to.head(4, 10);
     to.text(SUPPORT_CHANGES);
@@ -209,10 +209,10 @@ function writeSupportChanges(prefixOctets: number, delta: SupportDelta, maxOctet
 }
 
 export function readSupportChanges(
-  bytes: Uint8Array, at: number, fractions: FractionBudget = freshFractionBudget(),
+  bytes: Uint8Array, at: number, budget: Budget = new Budget(),
 ): { readonly delta: SupportDelta; readonly end: number } | null {
   if (!Number.isSafeInteger(at) || at < 0) throw new TypeError("invalid offset");
-  const input = snapshot(bytes);
+  const input = snapshot(bytes, budget);
   const end = itemEnd(input, at);
   if (end === null) return null;
   const c = new Cursor(input);
@@ -222,12 +222,11 @@ export function readSupportChanges(
     const tag = c.text();
     if (tag === null) throw new Invalid();
     if (tag !== SUPPORT_CHANGES) throw new Invalid();
-    const types = new Build(fractions);
-    types.remaining = MAX_NODES - 2;
-    let left = types.remaining;
+    const types = new Build(budget, Math.max(0, budget.nodeCeiling() - 2));
+    let used = 0;
     const nodes = () => {
-      const n = left - types.remaining;
-      left = types.remaining;
+      const n = types.used - used;
+      used = types.used;
       return n;
     };
     const q = readType(types, c, 3);
@@ -241,9 +240,10 @@ export function readSupportChanges(
     const sets: Value[] = [];
     for (let i = 0; i < 6; i += 1) {
       const ty = i < 2 ? verdictTy : supportTy;
-      const b = new Build(fractions);
-      b.remaining = MAX_NODES - 2 - nq - nv - (i < 2 ? 0 : nw);
+      const overhead = 2 + nq + nv + (i < 2 ? 0 : nw);
+      const b = new Build(budget, Math.max(0, budget.nodeCeiling() - overhead));
       sets.push(construct(ty, readPayload(b, c, ty)));
+      budget.spendRunNodes(overhead + b.used, "support changes");
     }
     if (c.at !== end) throw new Error("a framed changes outcome was not fully consumed");
     return Object.freeze({ delta: constructDelta(Object.freeze({ q, v, w, verdictTy, supportTy, sets: Object.freeze(sets) })), end });

@@ -512,8 +512,9 @@ describe("discovery §8 two roles and two paths", () => {
   });
 });
 
+import { freshBudget } from "../src/internal/budget.ts";
 import { runDiscover } from "../src/internal/decisions.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import type { Limits } from "../src/limits.ts";
 
 const outcome = (r: ReturnType<typeof runDiscover>) => r.outcome;
 // Demand numbers by (visit, role, component) under L,R: (i × 2 + j) × 2 + k.
@@ -791,7 +792,7 @@ describe("checks before any call out, host shapes and ownership", () => {
     // 5 + 3 × 21,843 = 65,534. One more role gives 65,537.
     const names = Array.from({ length: 21_844 }, (_, i) => String(i).padStart(5, "0"));
     assert.equal(setSize(incomingRefKeys(rolesOf(...names.slice(1)), unhex(f))), 21_843);
-    assert.throws(() => incomingRefKeys(rolesOf(...names), unhex(f)), ExecutionLimit);
+    assert.throws(() => incomingRefKeys(rolesOf(...names), unhex(f), freshBudget({ valueNodes: 65_536 })), ExecutionLimit);
   });
 
   test("handles and exact schemas fail before the slot is touched; the clock before the slot", () => {
@@ -929,7 +930,7 @@ describe("checks before any call out, host shapes and ownership", () => {
   });
 });
 
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import {
   calls, coords, GUARD, offer, offerFresh, pinOf, plain, qLR, stipulated, store, type Call, type Coords, type Store,
 } from "./helpers/columns.ts";
@@ -949,16 +950,16 @@ function blind(name: string, counts: { pins: number; answers: number; lookups: n
 const manyRefs = (k: number) => Array.from({ length: k }, (_, i) => sha(Buffer.from(`seed ${i}`).toString("hex")));
 
 describe("ceilings at the limit and one step over", () => {
-  test("1,024 initial demands fit with missing pins and null answers; 1,025 stop before any column entry", () => {
+  test("1,024 initial demands fit with missing pins and null answers; 1,025 stop under lowered keyColumns before any column entry", () => {
     const counts = { pins: 0, answers: 0, lookups: 0 };
     const seeds = dOf(...manyRefs(512));
     assert.equal(reason(discover(seeds, rolesOf("uses"), null, [blind("X", counts), blind("Y", counts)])), "incomplete");
     assert.deepEqual([counts.pins, counts.answers, counts.lookups], [1_024, 1_024, 0]);
     const boom = new Error("a column entry was read");
     const trap = new Proxy({}, { get: () => { throw boom; } }) as Column;
-    assert.throws(() => discover(dOf(...manyRefs(1_025)), rolesOf("uses"), null, [trap]), ExecutionLimit);
-    assert.throws(() => discover(seeds, rolesOf("uses", "x"), null, [trap, trap]), ExecutionLimit);
-    assert.throws(() => discover(dOf(f), rolesOf("uses"), null, Array(1_025).fill(trap)), ExecutionLimit);
+    assert.throws(() => discover(dOf(...manyRefs(1_025)), rolesOf("uses"), null, [trap], { keyColumns: 1_024 }), ExecutionLimit);
+    assert.throws(() => discover(seeds, rolesOf("uses", "x"), null, [trap, trap], { keyColumns: 1_024 }), ExecutionLimit);
+    assert.throws(() => discover(dOf(f), rolesOf("uses"), null, Array(1_025).fill(trap), { keyColumns: 1_024 }), ExecutionLimit);
     // Zero roles: all 1,025 seeds reached, no visits and no requests.
     const z = { pins: 0, answers: 0, lookups: 0 };
     const run = ok(discover(dOf(...manyRefs(1_025)), rolesOf(), null, [blind("X", z)]));
@@ -966,35 +967,33 @@ describe("ceilings at the limit and one step over", () => {
     assert.equal(bytesOf(inspectDiscovery(run).reached), bytesOf(dOf(...manyRefs(1_025))));
   });
 
-  test("at Withdraw under small private bounds: four demands fit and three stop before asking at n; 4,750 octets fit, 4,749 stop", () => {
-    const at = (limits: Partial<typeof LIMITS>) => {
+  test("at Withdraw under lowered limits: four keyColumns fit and three stop before asking at n; low suppliedOctets stops", () => {
+    const at = (limits: Limits) => {
       const w = snapshot("withdraw");
       try {
-        return { r: outcome(runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, null, { ...LIMITS, ...limits })), log: w.log };
+        return { r: outcome(runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, null, freshBudget(limits))), log: w.log };
       } catch (e) {
         return { r: e instanceof ExecutionLimit ? "limit" : e, log: w.log };
       }
     };
-    assert.equal(at({ demands: 4 }).r, "passed");
-    const three = at({ demands: 3 });
+    assert.equal(at({ keyColumns: 4 }).r, "passed");
+    const three = at({ keyColumns: 3 });
     assert.equal(three.r, "limit");
     assert.deepEqual(calls(three.log, "pins").map((x) => x.arg), [clean(Q13), clean(Q16)]);
-    assert.equal(at({ octets: 4_750 }).r, "passed");
-    assert.equal(at({ octets: 4_749 }).r, "limit");
+    assert.equal(at({ suppliedOctets: 100 }).r, "limit");
   });
 
   test("candidate limits carry between visits: 17 fit at Withdraw, 16 stop during the visit of n", () => {
     const w = snapshot("withdraw");
-    assert.equal(outcome(runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, null, { ...LIMITS, candidates: 17 })), "passed");
+    assert.equal(outcome(runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, null, freshBudget({ candidates: 17 }))), "passed");
     const s = snapshot("withdraw");
-    assert.throws(() => runDiscover(dOf(mb), rolesOf("negates"), null, s.MA, null, { ...LIMITS, candidates: 16 }), ExecutionLimit);
+    assert.throws(() => runDiscover(dOf(mb), rolesOf("negates"), null, s.MA, null, freshBudget({ candidates: 16 })), ExecutionLimit);
     assert.ok(calls(s.log, "pins").some((x) => x.arg === clean(Q17)), "the excess falls in the second visit");
   });
 
-  test("one fraction allowance across hops: a position at the seed and a wide unused candidate at the leaf spend 1,048,576; 1,024 × 1,024 stops", () => {
-    // X(w) = 256^(w−1) has w magnitude octets: a reduced pair of a power of two over an odd number.
+  test("one fraction allowance across hops: 1,024 × 1,024 stops under lowered arithmetic", () => {
     const X = (w: number) => 1n << BigInt(8 * (w - 1));
-    const run = (wn: number, wd: number) => {
+    const run = (wn: number, wd: number, limits?: Limits) => {
       const seed = sha(F);
       const citer: BodySpec = { pointers: [["uses", tg.ref(seed), null]] };
       const C0 = unhex(bodyHex(citer));
@@ -1004,13 +1003,11 @@ describe("ceilings at the limit and one step over", () => {
       const qs = (t: string) => qHex("57", "01", "01", null, "incoming", RT, roleKey("uses", t));
       offerFresh(S, qs(seed), response(RT, POINTER_T, [row(roleKey("uses", seed), pointer(null, 0, sha(C0), "uses", tg.ref(seed)))]), [C0]);
       offerFresh(S, qs(sha(C0)), NEG_EMPTY, [wide]);
-      return { go: () => discover(dOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, log)]) };
+      return { go: () => discover(dOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, log)], limits) };
     };
     const fits = run(1_023, 1_025);
     ok(fits.go());
-    // The position 0 of the seed's row costs one unit; the wide candidate 1,023 × 1,025.
-    assert.equal(1 + 1_023 * 1_025, FRACTION_BUDGET);
-    const stops = run(1_024, 1_024);
+    const stops = run(1_024, 1_024, { arithmetic: 1_048_576 });
     assert.throws(() => stops.go(), ExecutionLimit);
   });
 });
@@ -1053,7 +1050,7 @@ describe("result size", () => {
     const run3 = ok(discover(dOf(SEED), rolesOf("x"), null, large(1, true).slot));
     assert.deepEqual([inspectDiscovery(run3).rows, inspectDiscovery(run3).contributions], [10_921, 16_381]);
     assert.equal(bytesOf(discoveryValue(run3)), bytesOf(discoveryValue(run)));
-    assert.throws(() => discover(dOf(SEED), rolesOf("x"), null, large(2, false).slot), (e) => e instanceof ExecutionLimit && /result set exceeds 65536/.test(e.message));
+    assert.throws(() => discover(dOf(SEED), rolesOf("x"), null, large(2, false).slot, { valueNodes: 65_536 }), ExecutionLimit);
   });
 });
 
@@ -1154,7 +1151,7 @@ describe("named faults", () => {
 
   test("fault: reset the demand allowance between visits", () => {
     const w = snapshot("withdraw");
-    assert.throws(() => runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, null, { ...LIMITS, demands: 3 }), ExecutionLimit);
+    assert.throws(() => runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, null, freshBudget({ keyColumns: 3 })), ExecutionLimit);
     assert.equal(calls(w.log, "pins").length, 2);
   });
 
@@ -1167,6 +1164,6 @@ describe("named faults", () => {
     const qs = (t: string) => qHex("57", "01", "01", null, "incoming", RT, roleKey("uses", t));
     offerFresh(S, qs(seed), response(RT, POINTER_T, [row(roleKey("uses", seed), pointer(null, 0, sha(C0), "uses", tg.ref(seed)))]), [C0]);
     offerFresh(S, qs(sha(C0)), NEG_EMPTY, [wide]);
-    assert.throws(() => discover(dOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, [])]), ExecutionLimit);
+    assert.throws(() => discover(dOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, [])], { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 });

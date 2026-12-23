@@ -1,14 +1,11 @@
 // Preflight and queue for whole and whole-and-parts discovery: spec/alg2/08-discovery.md §2.
-import { PrefixBudget, type ColumnPrefix } from "../request.ts";
-import { ExecutionLimit } from "../restricted.ts";
-import { hasType, isValue, MAX_NODES, setSize, type Value, type ValueType } from "../value.ts";
+import type { ColumnPrefix } from "../request.ts";
+import { hasType, isValue, setSize, type Value, type ValueType } from "../value.ts";
+import { Budget } from "./budget.ts";
 import { reachedNodes } from "./value/discovery.ts";
 import { distinctNames, readColumn, type Route } from "./acquire.ts";
-import type { Totals } from "./totals.ts";
 import { latin1 } from "./octets.ts";
 import { arrayLength } from "./host.ts";
-
-export const MAX_DISCOVERY_COLUMNS = 1_024;
 
 export const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
 export const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
@@ -29,7 +26,7 @@ export type DiscoveryMode = "whole" | "whole-and-parts";
 export const demandsPerRef = (mode: DiscoveryMode, r: number, c: number): number =>
   mode === "whole" ? r * c : r === 0 ? 0 : c * (1 + r);
 
-export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, totals: () => Totals,
+export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, budget: Budget,
   mode: DiscoveryMode = "whole") {
   if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
   if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
@@ -37,20 +34,14 @@ export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, sl
   if (!hasType(roles, ROLES_T)) throw new TypeError("the roles must be a Set({role Text})");
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
 
-  // The slot length, then the seed product, before any entry.
   if (!Array.isArray(slot)) throw new TypeError("the slot must be an array of columns");
   const c = arrayLength(slot);
-  if (c > MAX_DISCOVERY_COLUMNS) throw new ExecutionLimit(`a slot has more than ${MAX_DISCOVERY_COLUMNS} columns`);
   const s = setSize(seeds);
   const r = setSize(roles);
-  const t = totals();
-  // Each factor is bounded by a Set or slot limit, so the product is exact below 2^53. Nothing is allocated for it.
   const seedProduct = s * demandsPerRef(mode, r, c);
-  t.demands(seedProduct);
+  budget.spendKeyColumns(Math.max(c, seedProduct));
   if (c === 0) throw new TypeError("a slot names at least one column");
 
-  // Each own entry once, in slot order: name, coordinates, cutoffs and clock, then the functions.
-  const budget = new PrefixBudget();
   const names: string[] = [];
   const prefixes: ColumnPrefix[] = [];
   const routes: Route[] = [];
@@ -61,7 +52,7 @@ export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, sl
     routes.push(read.route);
   }
   distinctNames(names);
-  return { seeds: seeds as Value, roles: roles as Value, r, c, names: Object.freeze(names), prefixes, routes, totals: t };
+  return { seeds: seeds as Value, roles: roles as Value, r, c, names: Object.freeze(names), prefixes, routes, budget };
 }
 
 export function sortPositions(positions: readonly number[]): number[] {
@@ -91,10 +82,12 @@ export class Frontier {
   readonly #queue: Uint8Array[] = [];
   readonly #found: Uint8Array[] = [];
   readonly #reserve: () => void;
+  readonly #budget: Budget;
   #next = 0;
 
-  constructor(seeds: readonly Uint8Array[], reserve: () => void) {
+  constructor(seeds: readonly Uint8Array[], reserve: () => void, budget: Budget = new Budget()) {
     this.#reserve = reserve;
+    this.#budget = budget;
     for (const ref of seeds) {
       this.#marked.add(latin1(ref));
       this.#queue.push(ref);
@@ -110,7 +103,7 @@ export class Frontier {
   encounter(ref: Uint8Array): boolean {
     const k = latin1(ref);
     if (this.#marked.has(k)) return false;
-    if (reachedNodes(this.#marked.size + 1) > MAX_NODES) throw new ExecutionLimit(`a reached set exceeds ${MAX_NODES} expanded nodes`);
+    this.#budget.checkValueNodes(reachedNodes(this.#marked.size + 1), "reached set");
     this.#reserve();
     this.#marked.add(k);
     this.#queue.push(ref);
@@ -145,13 +138,10 @@ export function walkLinks(seeds: readonly string[], links: (name: string) => rea
   return { visits, occurrences };
 }
 
-/** The local ceiling on entries of one slot of a correction with endpoints, inclusive. */
-export const MAX_SLOT_POSITIONS = 1_024;
-
-function readSlot(slot: unknown, columns: number, what: string): readonly number[] {
+function readSlot(slot: unknown, columns: number, what: string, budget: Budget): readonly number[] {
   if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
   const w = arrayLength(slot);
-  if (w > MAX_SLOT_POSITIONS) throw new ExecutionLimit(`${what} has more than ${MAX_SLOT_POSITIONS} entries`);
+  budget.checkKeyColumns(w);
   if (w === 0) throw new TypeError(`${what} names at least one column`);
   const out: number[] = [];
   const seen = new Set<number>();
@@ -169,31 +159,26 @@ function readSlot(slot: unknown, columns: number, what: string): readonly number
 }
 
 export function prepareEndpoints(seeds: unknown, roles: unknown, at: unknown, columns: unknown, slotS: unknown, slotH: unknown, slotP: unknown,
-  totals: () => Totals) {
+  budget: Budget) {
   if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
   if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
   if (!hasType(seeds, SEEDS_T)) throw new TypeError("the seeds must be a Set({ref Ref})");
   if (!hasType(roles, ROLES_T)) throw new TypeError("the roles must be a Set({role Text})");
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
 
-  // The column count, then the three slots in order, each length before its entries.
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
   const c = arrayLength(columns);
-  if (c > MAX_DISCOVERY_COLUMNS) throw new ExecutionLimit(`a correction has more than ${MAX_DISCOVERY_COLUMNS} columns`);
-  const S = readSlot(slotS, c, "the slot S");
-  const H = readSlot(slotH, c, "the slot H");
-  const P = readSlot(slotP, c, "the slot P");
+  budget.checkKeyColumns(c);
+  const S = readSlot(slotS, c, "the slot S", budget);
+  const H = readSlot(slotH, c, "the slot H", budget);
+  const P = readSlot(slotP, c, "the slot P", budget);
 
-  // The seed reservation before any column entry: each seed's incoming demands in S.
   const s = setSize(seeds);
   const r = setSize(roles);
-  const t = totals();
-  const seedProduct = s * r * S.length; // each factor bounded by a Set or slot limit: exact below 2^53
-  t.demands(seedProduct);
+  const seedProduct = s * r * S.length;
+  budget.spendKeyColumns(Math.max(S.length, seedProduct));
 
-  // Each own column once, in array order. Only a referenced column is asked for its answer function.
   const referenced = new Set<number>([...S, ...H, ...P]);
-  const budget = new PrefixBudget();
   const names: string[] = [];
   const prefixes: ColumnPrefix[] = [];
   const routes: Route[] = [];
@@ -204,7 +189,7 @@ export function prepareEndpoints(seeds: unknown, roles: unknown, at: unknown, co
     routes.push(read.route);
   }
   distinctNames(names);
-  return { seeds: seeds as Value, roles: roles as Value, r, c, S, H, P, names: Object.freeze(names), prefixes, routes, totals: t };
+  return { seeds: seeds as Value, roles: roles as Value, r, c, S, H, P, names: Object.freeze(names), prefixes, routes, budget };
 }
 
 /** Packed ranges for whole-and-parts discovery: visitStarts gives pointers then incoming demands;

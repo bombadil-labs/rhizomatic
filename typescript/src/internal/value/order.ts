@@ -1,15 +1,10 @@
 // Total value order and type equality: spec/alg2/01-values.md §1.
 
-import { ExecutionLimit } from "../../restricted.ts";
-import { MAX_OPERATION_COMPONENTS } from "../limits.ts";
+import { Budget, DEFAULT_LIMITS, ExecutionLimit } from "../budget.ts";
 import {
   type Byt, type Int, KINDS, LIST, NONE, type Num, type Occ, OPTION, type P, RECORD, SET, type Some,
   TARGET, type Tgt, TUPLE, type Ty,
 } from "./rep.ts";
-import { type Comparisons, MAX_CHECK_VISITS, MAX_COMPARISON_OCTETS, MAX_SET_COMPONENTS } from "./budget.ts";
-
-/** Each numerator by opposite denominator width product of one Number comparison. */
-export const MAX_COMPARISON_WIDTH = 1_048_576;
 
 /** Width of a Unicode scalar in UTF-8. */
 export function utf8Width(cp: number): number {
@@ -17,12 +12,12 @@ export function utf8Width(cp: number): number {
 }
 
 /** Binary-searches the checked schema using the same comparator that sorted its fields. */
-export function findName(names: readonly string[], name: string): number {
+export function findName(names: readonly string[], name: string, budget?: Budget): number {
   let lo = 0;
   let hi = names.length;
   while (lo < hi) {
     const mid = lo + ((hi - lo) >> 1);
-    const c = compareText(name, names[mid]!);
+    const c = compareText(name, names[mid]!, budget);
     if (c === 0) return mid;
     if (c < 0) hi = mid;
     else lo = mid + 1;
@@ -30,7 +25,7 @@ export function findName(names: readonly string[], name: string): number {
   return -1;
 }
 
-export function element(ty: Ty, a: P, b: P, budget?: Comparisons): number {
+export function element(ty: Ty, a: P, b: P, budget?: Budget): number {
   return order(ty, a, b, budget);
 }
 
@@ -39,8 +34,8 @@ function sign(x: number | bigint): number {
 }
 
 /** -1, 0 or 1 for two payloads of one type. Records compare in name order, tuples by position. */
-export function order(ty: Ty, a: P, b: P, budget?: Comparisons): number {
-  spendComponent(budget);
+export function order(ty: Ty, a: P, b: P, budget?: Budget): number {
+  budget?.step(1);
   const k = ty.k;
   if (k < TARGET) return scalarOrder(k, a, b, budget);
   switch (k) {
@@ -82,21 +77,10 @@ export function order(ty: Ty, a: P, b: P, budget?: Comparisons): number {
   }
 }
 
-/** One component visit: from the shared allowance first, stopping before an excess visit. */
-export function spendComponent(budget?: Comparisons): void {
-  if (budget !== undefined && budget.components !== undefined) {
-    if (budget.components === 0) {
-      throw new ExecutionLimit(budget.sets === true
-        ? `a Set construction exceeds ${MAX_SET_COMPONENTS} component visits`
-        : `an operation run exceeds ${MAX_OPERATION_COMPONENTS} component visits`);
-    }
-    budget.components--;
-  }
-}
-
-export function hasPrefix(e: string, f: string, budget?: Comparisons): boolean {
+export function hasPrefix(e: string, f: string, budget?: Budget): boolean {
   const end = Math.min(e.length, f.length);
-  let left = budget?.comparisonOctets ?? Infinity;
+  const startLeft = budget === undefined ? Infinity : budget.remainingCompareOctets();
+  let left = startLeft;
   for (let i = 0; i < end;) {
     const x = e.codePointAt(i)!;
     const y = f.codePointAt(i)!;
@@ -104,25 +88,25 @@ export function hasPrefix(e: string, f: string, budget?: Comparisons): boolean {
     if (x !== y) {
       const wy = utf8Width(y);
       const cost = wx + wy;
-      if (cost > left) throw new ExecutionLimit(`a comparison exceeds ${MAX_COMPARISON_OCTETS} compared octets`);
-      if (budget !== undefined) budget.comparisonOctets = left - cost;
+      if (cost > left) throw new ExecutionLimit(`run exceeds ${budget!.limits.steps} steps`);
+      if (budget !== undefined) budget.compareOctets(startLeft - left + cost);
       return false;
     }
     const cost = 2 * wx;
-    if (cost > left) throw new ExecutionLimit(`a comparison exceeds ${MAX_COMPARISON_OCTETS} compared octets`);
+    if (cost > left) throw new ExecutionLimit(`run exceeds ${budget!.limits.steps} steps`);
     left -= cost;
     i += x > 0xffff ? 2 : 1;
   }
-  if (budget !== undefined) budget.comparisonOctets = left;
+  if (budget !== undefined) budget.compareOctets(startLeft - left);
   return f.length <= e.length;
 }
 
-export function scalarOrder(k: number, a: P, b: P, budget?: Comparisons): number {
+export function scalarOrder(k: number, a: P, b: P, budget?: Budget): number {
   switch (KINDS[k]) {
     case "bool":
       return a === b ? 0 : a === false ? -1 : 1;
     case "number":
-      return numberOrder(a as Num, b as Num);
+      return numberOrder(a as Num, b as Num, budget);
     case "text":
       return compareText(a as string, b as string, budget);
     case "bytes": {
@@ -160,24 +144,30 @@ function intOrder(a: Int, b: Int): number {
 }
 
 /** Bounded per comparison before either cross product. Denominators are positive. */
-function numberOrder(a: Num, b: Num): number {
-  crossWidth(a.wn, b.wd);
-  crossWidth(b.wn, a.wd);
+function numberOrder(a: Num, b: Num, budget?: Budget): number {
+  crossWidth(a.wn, b.wd, budget);
+  crossWidth(b.wn, a.wd, budget);
   const x = a.n * b.d;
   const y = b.n * a.d;
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
-function crossWidth(p: number, q: number): void {
-  if (p > MAX_COMPARISON_WIDTH || q > MAX_COMPARISON_WIDTH || p * q > MAX_COMPARISON_WIDTH) {
-    throw new ExecutionLimit(`a Number comparison exceeds ${MAX_COMPARISON_WIDTH} width units`);
+function crossWidth(p: number, q: number, budget?: Budget): void {
+  if (budget !== undefined) {
+    budget.spendArithmeticProduct(p, q);
+    return;
+  }
+  const max = DEFAULT_LIMITS.arithmetic;
+  if (p > max || q > max || p > Math.floor(max / q)) {
+    throw new ExecutionLimit(`run exceeds ${max} arithmetic units`);
   }
 }
 
 /** UTF-8 preserves Unicode scalar order, and equal scalars use equal UTF-16 widths, so both strings advance in lockstep until the first difference. */
-export function compareText(a: string, b: string, budget?: Comparisons): number {
+export function compareText(a: string, b: string, budget?: Budget): number {
   const end = Math.min(a.length, b.length);
-  let left = budget?.comparisonOctets ?? Infinity;
+  const startLeft = budget === undefined ? Infinity : budget.remainingCompareOctets();
+  let left = startLeft;
   for (let i = 0; i < end;) {
     const x = a.codePointAt(i)!;
     const y = b.codePointAt(i)!;
@@ -185,58 +175,53 @@ export function compareText(a: string, b: string, budget?: Comparisons): number 
     if (x !== y) {
       const wy = utf8Width(y);
       const cost = wx + wy;
-      if (cost > left) throw new ExecutionLimit(`a comparison exceeds ${MAX_COMPARISON_OCTETS} compared octets`);
-      if (budget !== undefined) budget.comparisonOctets = left - cost;
+      if (cost > left) throw new ExecutionLimit(`run exceeds ${budget!.limits.steps} steps`);
+      if (budget !== undefined) budget.compareOctets(startLeft - left + cost);
       return sign(x - y);
     }
     const cost = 2 * wx;
-    if (cost > left) throw new ExecutionLimit(`a comparison exceeds ${MAX_COMPARISON_OCTETS} compared octets`);
+    if (cost > left) throw new ExecutionLimit(`run exceeds ${budget!.limits.steps} steps`);
     left -= cost;
     i += x > 0xffff ? 2 : 1;
   }
-  if (budget !== undefined) budget.comparisonOctets = left;
+  if (budget !== undefined) budget.compareOctets(startLeft - left);
   return sign(a.length - b.length);
 }
 
 /** Unsigned octet order, proper prefix first. */
-function compareOctets(a: Uint8Array, b: Uint8Array, budget?: Comparisons): number {
+function compareOctets(a: Uint8Array, b: Uint8Array, budget?: Budget): number {
   const n = Math.min(a.length, b.length);
-  const limit = budget === undefined ? n : Math.min(n, Math.floor(budget.comparisonOctets / 2));
+  const limit = budget === undefined ? n : Math.min(n, Math.floor(budget.remainingCompareOctets() / 2));
   let i = 0;
   while (i < limit && a[i] === b[i]) i += 1;
   if (i < limit) {
-    if (budget !== undefined) budget.comparisonOctets -= 2 * (i + 1);
+    budget?.compareOctets(2 * (i + 1));
     return a[i]! < b[i]! ? -1 : 1;
   }
   if (budget !== undefined) {
-    if (i < n) throw new ExecutionLimit(`a comparison exceeds ${MAX_COMPARISON_OCTETS} compared octets`);
-    budget.comparisonOctets -= 2 * i;
+    if (i < n) throw new ExecutionLimit(`run exceeds ${budget.limits.steps} steps`);
+    budget.compareOctets(2 * i);
   }
   return sign(a.length - b.length);
 }
 
-export interface Visits { left: number }
-
 /** Exact type equality; with full = true, shared subtrees are still walked node by node. */
-export function typeEqual(a: Ty, b: Ty, visits?: Visits, full = false): boolean {
-  if (visits !== undefined) {
-    if (visits.left === 0) throw new ExecutionLimit(`a check exceeds ${MAX_CHECK_VISITS} type-node visits`);
-    visits.left--;
-  }
+export function typeEqual(a: Ty, b: Ty, budget?: Budget, full = false): boolean {
+  budget?.step(1);
   if (a === b && !full) return true;
   if (a.k !== b.k) return false;
   switch (a.k) {
     case OPTION:
     case LIST:
     case SET:
-      return typeEqual((a as { of: Ty }).of, (b as { of: Ty }).of, visits, full);
+      return typeEqual((a as { of: Ty }).of, (b as { of: Ty }).of, budget, full);
     case RECORD: {
       const x = a as Extract<Ty, { k: typeof RECORD }>;
       const y = b as Extract<Ty, { k: typeof RECORD }>;
       if (x.names.length !== y.names.length) return false;
       for (let i = 0; i < x.names.length; i += 1) {
-        if (compareText(x.names[i]!, y.names[i]!) !== 0) return false;
-        if (!typeEqual(x.types[i]!, y.types[i]!, visits, full)) return false;
+        if (compareText(x.names[i]!, y.names[i]!, budget) !== 0) return false;
+        if (!typeEqual(x.types[i]!, y.types[i]!, budget, full)) return false;
       }
       return true;
     }
@@ -244,10 +229,10 @@ export function typeEqual(a: Ty, b: Ty, visits?: Visits, full = false): boolean 
       const x = (a as { types: readonly Ty[] }).types;
       const y = (b as { types: readonly Ty[] }).types;
       if (x.length !== y.length) return false;
-      for (let i = 0; i < x.length; i += 1) if (!typeEqual(x[i]!, y[i]!, visits, full)) return false;
+      for (let i = 0; i < x.length; i += 1) if (!typeEqual(x[i]!, y[i]!, budget, full)) return false;
       return true;
     }
     default:
-      return true; // equal scalar or Target codes
+      return true;
   }
 }

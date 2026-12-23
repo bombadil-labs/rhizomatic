@@ -6,7 +6,7 @@ import { ExecutionLimit } from "../src/restricted.ts";
 import { Results } from "../trials/handoff/compare.ts";
 import { T, TWO } from "../trials/handoff/choices.ts";
 import { type ForkFixture, type ForkIo, main } from "../trials/handoff/fork.ts";
-import { NUMBER_HEAVY, NUMBER_ONE } from "./members-fixture.ts";
+import { DEEP_VALUE, NUMBER_ONE } from "./members-fixture.ts";
 import { CONTEXT, fileOf, PUBLISHED, ROOT, WITHDRAWAL } from "./trial-handoff-fixture.ts";
 import { FORK, START, TWO_PROGRAM } from "./trial-fork-fixture.ts";
 
@@ -207,7 +207,7 @@ describe("usage, missing inputs and interruption", () => {
   });
 
   test("an interrupted intake: INTERRUPTED, status 2, no run of Two and no comparison", () => {
-    const x = io({ file: fileOf([NUMBER_ONE, NUMBER_HEAVY]) });
+    const x = io({ file: fileOf([NUMBER_ONE, DEEP_VALUE]) });
     assert.equal(main(["--run-two"], x.io), 2);
     const out = x.out.join("\n");
     assert.match(out, /INTERRUPTED by a local limit/);

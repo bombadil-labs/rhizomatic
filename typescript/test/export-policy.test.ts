@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
-import { EXPORT_LIMITS, exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
+import { exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
+import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { ReplayRecord, replayRecordBasis } from "../src/retain.ts";
 import { EXAMPLES, exportAll, FILE, oneInputs, POSITIONS, succeed, withdrawLab, type Example } from "./export-fixture.ts";
@@ -119,9 +120,8 @@ describe("evidence 4: misuse", () => {
   test("limits, then record, then policy; forged and proxied handles", () => {
     const rec = RECORDS.filter;
     const yes = () => true;
-    for (const limits of [{}, { selections: 1 }, { selections: -1, octets: 0 }, { selections: 1.5, octets: 0 }, { selections: 0, octets: EXPORT_LIMITS.octets + 1 },
-      { selections: EXPORT_LIMITS.selections + 1, octets: 0 }, null, 3]) {
-      assert.throws(() => exportReplay({} as never, 5 as never, limits as never), /limit/);
+    for (const limits of [{ unknown: 1 }, { steps: -1 }, { steps: 1.5 }, { outputOctets: -1 }, null, 3]) {
+      assert.throws(() => exportReplay({} as never, 5 as never, limits as never), TypeError);
     }
     for (const record of [{}, Object.create(ReplayRecord.prototype), new Proxy(rec, {}), replayRecordBasis(rec), undefined]) {
       assert.throws(() => exportReplay(record as never, 5 as never), /expected a ReplayRecord/);
@@ -131,9 +131,9 @@ describe("evidence 4: misuse", () => {
   });
 
   test("lowered limits accept zero and the defaults", () => {
-    assert.ok(exportReplay(RECORDS.filter, () => true, { ...EXPORT_LIMITS }).ok);
-    assert.throws(() => exportReplay(RECORDS.filter, () => true, { selections: 0, octets: EXPORT_LIMITS.octets }), ExecutionLimit);
-    assert.throws(() => exportReplay(RECORDS.filter, () => true, { selections: EXPORT_LIMITS.selections, octets: 0 }), ExecutionLimit);
+    assert.ok(exportReplay(RECORDS.filter, () => true, { ...DEFAULT_LIMITS }).ok);
+    assert.throws(() => exportReplay(RECORDS.filter, () => true, { steps: 0 }), ExecutionLimit);
+    assert.throws(() => exportReplay(RECORDS.filter, () => true, { outputOctets: 0 }), ExecutionLimit);
   });
 
   test("fresh module loads: each changed source module loaded first, then a complete export", () => {
@@ -222,24 +222,25 @@ describe("evidence 4: byte accounting on the source-free filter", () => {
 });
 
 describe("evidence 4: the two ceilings at Withdraw", () => {
-  const at = (selections: number, octets: number) => {
+  const at = (steps?: number, outputOctets?: number) => {
     let decisions = 0;
-    const run = () => exportReplay(RECORDS.withdraw, () => (decisions++, true), { selections, octets });
+    const limits = { ...(steps === undefined ? {} : { steps }), ...(outputOctets === undefined ? {} : { outputOctets }) };
+    const run = () => exportReplay(RECORDS.withdraw, () => (decisions++, true), limits);
     return { run, decided: () => decisions };
   };
-  test("fit at 65 selections and 41,847 octets", () => {
+  test("fit at 65 steps and 41,847 outputOctets", () => {
     const x = at(65, 41_847);
     const r = x.run();
     assert.ok(r.ok);
     assert.equal(hex(r.bytes), EXACT.withdraw);
   });
-  test("one below the selections: ExecutionLimit; no policy call", () => {
-    const x = at(64, EXPORT_LIMITS.octets);
+  test("one below steps: ExecutionLimit; no policy call", () => {
+    const x = at(64, undefined);
     assert.throws(x.run, ExecutionLimit);
     assert.equal(x.decided(), 0);
   });
-  test("one below the octets: ExecutionLimit; no policy call", () => {
-    const x = at(EXPORT_LIMITS.selections, 41_846);
+  test("one below outputOctets: ExecutionLimit; no policy call", () => {
+    const x = at(undefined, 41_846);
     assert.throws(x.run, ExecutionLimit);
     assert.equal(x.decided(), 0);
   });
@@ -336,7 +337,7 @@ describe("evidence 4: a shared body with repeated rows", () => {
     assert.deepEqual(visits, [...Array(20).keys()]);
     visits.length = 0;
     // Seven earlier selections. Row zero fits and row one crosses.
-    assert.throws(() => exportReplay(record, () => true, { ...EXPORT_LIMITS, selections: 8 }), ExecutionLimit);
+    assert.throws(() => exportReplay(record, () => true, { steps: 8 }), ExecutionLimit);
     assert.deepEqual(visits, [0, 1]);
   });
 

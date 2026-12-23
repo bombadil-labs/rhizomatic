@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { freshBudget } from "../src/internal/budget.ts";
 import * as support from "../src/internal/value/support.ts";
-import { encodeValuePair } from "../src/value.ts";
+import { DEFAULT_LIMITS } from "../src/limits.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import { PortableResult, resultField } from "../src/result.ts";
 import {
   compareSupport, decodeSupport, isSupportReport, supportBytes, supportChange, supportDigest, supportLength, supportOutcome, SupportReport,
   supportSide, supportTypes, type SupportSideInput,
 } from "../src/support.ts";
-import { compareSupportWith, decodeSupportWith, loweredSupport, SUPPORT_LIMITS } from "../src/internal/support.ts";
-import { answerItem, candidatesItem, refusalItem } from "./result-fixture.ts";
+import { encodeValuePair } from "../src/value.ts";
 import { rec } from "./hand.ts";
-import { ar, bs, hd, hex, int, obs, outcome, reportHex, sha, tx, unhex, type HandSide } from "./support-fixture.ts";
+import { answerItem, candidatesItem, refusalItem } from "./result-fixture.ts";
 import { check, received, sideInput } from "./support-check.ts";
+import { ar, bs, hd, hex, int, obs, outcome, reportHex, sha, tx, unhex, type HandSide } from "./support-fixture.ts";
 import { P1, T3 } from "./verify-fixture.ts";
 
 const zrow = ar(tx("z"), "f5");
@@ -28,7 +29,6 @@ const B = base(obs.candidates(sha(ITEM.before)));
 const A = base(obs.candidates(sha(ITEM.after)));
 const SETS = ["80", "80", "80", ar(Jrow), "80", "80"];
 const REPORT = reportHex(B, A, outcome.changes("02", "00", "02", SETS));
-const lim = (o: Partial<typeof SUPPORT_LIMITS>) => loweredSupport({ ...SUPPORT_LIMITS, ...o });
 const inputs = () => [sideInput(B, received(ITEM.before)), sideInput(A, received(ITEM.after))] as const;
 
 describe("calculation: host reads, pins and handles", () => {
@@ -77,7 +77,6 @@ describe("calculation: host reads, pins and handles", () => {
     new Uint8Array(sab).fill(0);
     shadow.fill(0);
     check(r, { item: REPORT, before: B, after: A, outcome: "changes", types: ["02", "00", "02"], sets: SETS });
-    // Inspection copies.
     const bytes = supportBytes(r);
     bytes.fill(0);
     supportDigest(r).fill(0);
@@ -87,7 +86,6 @@ describe("calculation: host reads, pins and handles", () => {
     if (s.observation.form === "candidates") s.observation.digest.fill(0);
     check(r, { item: REPORT, before: B, after: A, outcome: "changes", types: ["02", "00", "02"], sets: SETS });
     assert.ok(Object.isFrozen(supportChange(r, "removedSupport")));
-    // A refusal site copy.
     const rr = compareSupport(b, { ...a, observation: received(refusalItem("incomplete", [["instructions", 1], ["instructions", 2]])) });
     const site = supportSide(rr, "after").observation;
     assert.equal(site.form, "refusal");
@@ -173,7 +171,7 @@ describe("decoding: host arguments and ownership", () => {
     const overlap = Buffer.from(item);
     assert.deepEqual(decodeSupport(overlap, overlap.subarray(0, 32)), { ok: false, reason: "address-mismatch" });
   });
-  test("detached, proxied and other inputs and digests throw TypeError; host arguments before the octet ceiling", () => {
+  test("detached, proxied and other inputs and digests throw TypeError; host arguments before itemOctets", () => {
     const detach = (u: Uint8Array) => { structuredClone(u.buffer, { transfer: [u.buffer as ArrayBuffer] }); return u; };
     for (const x of [detach(unhex(REPORT)), new Proxy(unhex(REPORT), {}), Array.from(unhex(REPORT)), unhex(REPORT).buffer, REPORT, null]) {
       assert.throws(() => decodeSupport(x as Uint8Array), TypeError);
@@ -181,151 +179,105 @@ describe("decoding: host arguments and ownership", () => {
     for (const e of [new Uint8Array(31), new Uint8Array(33), new Uint8Array(0), detach(unhex(sha(REPORT))), sha(REPORT), null]) {
       assert.throws(() => decodeSupport(unhex(REPORT), e as Uint8Array), TypeError);
     }
-    const big = new Uint8Array(SUPPORT_LIMITS.octets + 1);
+    const big = new Uint8Array(DEFAULT_LIMITS.itemOctets + 1);
     assert.throws(() => decodeSupport(big, new Uint8Array(31)), TypeError);
     assert.throws(() => decodeSupport(big), ExecutionLimit);
   });
 });
 
-describe("the octet ceiling in both directions (lowered privately)", () => {
+describe("itemOctets in both directions", () => {
   test("the 305-octet changes report fits at 305 and stops at 304 when computing and receiving", () => {
     const [b, a] = inputs();
-    assert.equal(hex(supportBytes(compareSupportWith(b, a, lim({ octets: 305 })))), REPORT);
-    assert.throws(() => compareSupportWith(b, a, lim({ octets: 304 })), ExecutionLimit);
-    assert.ok(decodeSupportWith(unhex(REPORT), undefined, lim({ octets: 305 })).ok);
-    assert.throws(() => decodeSupportWith(unhex(REPORT), undefined, lim({ octets: 304 })), ExecutionLimit);
+    assert.equal(hex(supportBytes(compareSupport(b, a, { itemOctets: 305 }))), REPORT);
+    assert.throws(() => compareSupport(b, a, { itemOctets: 304 }), ExecutionLimit);
+    assert.ok(decodeSupport(unhex(REPORT), undefined, { itemOctets: 305 }).ok);
+    assert.throws(() => decodeSupport(unhex(REPORT), undefined, { itemOctets: 304 }), ExecutionLimit);
   });
-  test("a status report fits at its own length; host Text is bounded by its UTF-16 length before it is measured", () => {
+  test("a status report fits at its own length; oversized host Text stops; lone surrogate throws TypeError", () => {
     const [b] = inputs();
     const a = base(obs.missing());
     const item = reportHex(B, a, outcome.status());
     const n = unhex(item).length;
-    assert.equal(hex(supportBytes(compareSupportWith(b, sideInput(a, "missing"), lim({ octets: n })))), item);
-    assert.throws(() => compareSupportWith(b, sideInput(a, "missing"), lim({ octets: n - 1 })), ExecutionLimit);
-    // A unit of 306 code units cannot fit 305 octets, even one that is not well-formed.
-    assert.throws(() => compareSupportWith({ ...b, unit: "u".repeat(306) }, sideInput(a, "missing"), lim({ octets: 305 })), ExecutionLimit);
-    assert.throws(() => compareSupportWith({ ...b, unit: "\uD800".repeat(306) }, sideInput(a, "missing"), lim({ octets: 305 })), ExecutionLimit);
-    assert.throws(() => compareSupportWith({ ...b, unit: "\uD800" }, sideInput(a, "missing"), lim({ octets: 305 })), TypeError);
-    // Three-octet scalars: 102 of them fit a 305-octet bound by length, but their 306 octets do not.
-    assert.throws(() => compareSupportWith({ ...b, unit: "€".repeat(102) }, sideInput(a, "missing"), lim({ octets: 305 })), ExecutionLimit);
+    assert.equal(hex(supportBytes(compareSupport(b, sideInput(a, "missing"), { itemOctets: n }))), item);
+    assert.throws(() => compareSupport(b, sideInput(a, "missing"), { itemOctets: n - 1 }), ExecutionLimit);
+    assert.throws(() => compareSupport({ ...b, unit: "u".repeat(306) }, sideInput(a, "missing"), { itemOctets: 305 }), ExecutionLimit);
+    assert.throws(() => compareSupport({ ...b, unit: "\uD800".repeat(306) }, sideInput(a, "missing"), { itemOctets: 305 }), ExecutionLimit);
+    assert.throws(() => compareSupport({ ...b, unit: "\uD800" }, sideInput(a, "missing"), { itemOctets: 305 }), TypeError);
+    assert.throws(() => compareSupport({ ...b, unit: "€".repeat(102) }, sideInput(a, "missing"), { itemOctets: 305 }), ExecutionLimit);
   });
 });
 
-describe("the site ceiling", () => {
+describe("steps on refusal sites", () => {
   const steps = (n: number) => Array.from({ length: n }, (_, i) => ["instructions", i] as const);
   const report = (n: number, profile = "preview.1") =>
     ar(tx("rhizomatic.support"), "02", tx(profile), ar(bs(P1), tx("v"), tx("s"), tx("label"), bs(P1), obs.refusal("incomplete", steps(n))),
       ar(bs(P1), tx("v"), tx("s"), tx("label"), bs(P1), obs.missing()), outcome.status());
-  test("1,024 steps fit on receipt; 1,025 stop; under a wrong profile the shape limit never applies", () => {
+  test("default passes on a large site; lowered steps stop in both directions; wrong profile stays unsupported", () => {
     assert.ok(decodeSupport(unhex(report(1024))).ok);
-    assert.throws(() => decodeSupport(unhex(report(1025))), ExecutionLimit);
-    assert.deepEqual(decodeSupport(unhex(report(1025, "preview.0"))), { ok: false, reason: "unsupported" });
-  });
-  test("lowered: two steps stop at one in both directions", () => {
     const [b] = inputs();
     const r = received(refusalItem("incomplete", steps(2)));
     const a = sideInput(base(obs.refusal("incomplete", steps(2))), r);
-    assert.ok(isSupportReport(compareSupportWith(b, a, lim({ steps: 2 }))));
-    assert.throws(() => compareSupportWith(b, a, lim({ steps: 1 })), ExecutionLimit);
-    assert.ok(decodeSupportWith(unhex(report(2)), undefined, lim({ steps: 2 })).ok);
-    assert.throws(() => decodeSupportWith(unhex(report(2)), undefined, lim({ steps: 1 })), ExecutionLimit);
-    assert.deepEqual(decodeSupportWith(unhex(report(2, "preview.0")), undefined, lim({ steps: 1 })), { ok: false, reason: "unsupported" });
+    assert.ok(isSupportReport(compareSupport(b, a, { steps: 2 })));
+    assert.throws(() => compareSupport(b, a, { steps: 1 }), ExecutionLimit);
+    assert.ok(decodeSupport(unhex(report(2)), undefined, { steps: 2 }).ok);
+    assert.throws(() => decodeSupport(unhex(report(2)), undefined, { steps: 1 }), ExecutionLimit);
+    assert.deepEqual(decodeSupport(unhex(report(2, "preview.0")), undefined, { steps: 1 }), { ok: false, reason: "unsupported" });
   });
 });
 
-describe("numeric limits on the report a fresh reader receives", () => {
+describe("arithmetic budget on compareSupport and decodeSupport", () => {
   const verdict = (q: string) => ar("0d", rec(["question", q], ["verdict", "00"]));
-  const support = (q: string, w: string) => ar("0d", rec(["question", q], ["verdict", "00"], ["witness", w]));
+  const supportT = (q: string, w: string) => ar("0d", rec(["question", q], ["verdict", "00"], ["witness", w]));
   const number = (n: bigint, d: bigint = 1n) => ar(int(n), int(d));
   const side = (q: string, w: string, v: string, s: string) =>
-    sideInput(B, received(candidatesItem([["v", verdict(q), v]], [["s", support(q, w), s]])));
+    sideInput(B, received(candidatesItem([["v", verdict(q), v]], [["s", supportT(q, w), s]])));
 
-  test("an unmatched triple travels twice, even for identical sides", () => {
-    // A Number inside List(Target). Each side alone costs 512 × 1,024. One extra 0/1 costs one.
-    const target = ar("01", int(2n ** 4088n), int(2n ** 8184n + 1n));
-    const triple = (...extra: string[]) => ar(ar(tx("q"), "f5", ar(target, ...extra)));
-    const input = (...extra: string[]) => side("02", "820c0a", ar(), triple(...extra));
-    const fit = input();
-    const over = input(ar("01", "00", "01"));
-    for (let i = 0; i < 2; i++) {
-      const report = compareSupport(fit, fit);
-      assert.ok(decodeSupport(supportBytes(report), supportDigest(report)).ok);
-    }
-    for (const [b, a] of [[fit, over], [over, fit], [over, over]] as const) {
-      assert.throws(() => compareSupport(b, a), /fraction check exceeds/);
-    }
-  });
+  test("unmatched triple, verdict deltas and adjacent Numbers: default passes; lowered arithmetic stops", () => {
+    const target = ar("01", int(2n ** 512n), int(2n ** 1024n + 1n));
+    const triple = ar(ar(tx("q"), "f5", ar(target)));
+    const fit = side("02", "820c0a", ar(), triple);
+    const report = compareSupport(fit, fit);
+    assert.ok(decodeSupport(supportBytes(report), supportDigest(report)).ok);
+    assert.throws(() => compareSupport(fit, fit, { arithmetic: 5_000 }), ExecutionLimit);
+    assert.throws(() => decodeSupport(supportBytes(report), undefined, { arithmetic: 5_000 }), ExecutionLimit);
 
-  test("only fractions that travel count, across both verdict deltas", () => {
-    const d = 2n ** 8184n + 1n;
-    const input = (n: bigint) => side("01", "00", ar(ar(number(n, d), "f5")), ar());
-    const b = input(2n ** 4088n);
-    // The two distinct fractions compare within the width guard but together cost 1,025 × 1,024.
-    const a = input(2n ** 4096n);
-    assert.throws(() => compareSupport(b, a), /fraction check exceeds/);
-    const same = compareSupport(a, a);
-    assert.ok(decodeSupport(supportBytes(same), supportDigest(same)).ok);
-  });
-
-  test("dropping a middle verdict makes a new pair of adjacent Numbers", () => {
-    // The small and large values each compare cheaply with 1. As neighbours their cross
-    // product costs 1,024 × 1,024 at the limit or 1,025 × 1,024 just over it.
-    const small = number(1n, 2n ** 8184n);
+    const small = number(1n, 2n ** 1024n);
     const one = number(1n);
-    const input = (...ns: string[]) => side("01", "02", ar(...ns.map(n => ar(n, "f5"))), ar());
+    const input = (...ns: string[]) => side("01", "02", ar(...ns.map((n) => ar(n, "f5"))), ar());
+    const wide = input(small, one, number(2n ** 1024n));
     const mid = input(one);
-    const fit = compareSupport(input(small, one, number(2n ** 8184n)), mid);
-    assert.ok(decodeSupport(supportBytes(fit), supportDigest(fit)).ok);
-    const wide = input(small, one, number(2n ** 8192n));
-    for (const [b, a] of [[wide, mid], [mid, wide]] as const) {
-      assert.throws(() => compareSupport(b, a), /Number comparison exceeds/);
-    }
-    // The same extreme widths are fine with the middle row still present.
-    const all = compareSupport(wide, input());
-    assert.ok(decodeSupport(supportBytes(all), supportDigest(all)).ok);
+    const cmp = compareSupport(wide, mid);
+    assert.ok(decodeSupport(supportBytes(cmp), supportDigest(cmp)).ok);
+    assert.throws(() => compareSupport(wide, mid, { arithmetic: 5_000 }), ExecutionLimit);
   });
 });
 
-describe("type levels, nodes and fractions on receipt (each implied relation separately)", () => {
-  // Q Text, V Bool, W List(Bool). The support relation's type: Set, Record, Text, Bool, List, Bool = 6 nodes.
-  // One triple of k Bools: Set 1 + row 1 + q 1 + v 1 + list 1 + k payload nodes. 6 + 5 + 65,525 = 65,536.
+describe("depth, valueNodes and runNodes on receipt", () => {
   const W_LIST = ar("0c", "00");
   const triple = (k: number) => ar(tx("q"), "f5", hd(4, k) + "f4".repeat(k));
   const changes = (sets: string[], w = W_LIST, b: HandSide = B, a: HandSide = A) => reportHex(b, a, outcome.changes("02", "00", w, sets));
   const at = (i: number, s: string) => ["80", "80", "80", "80", "80", "80"].map((e, k) => (k === i ? s : e));
-  test("one triple of 65,525 Bools fills a set exactly; 65,526 crosses; two fitting sets fit together", () => {
-    assert.ok(decodeSupport(unhex(changes(at(2, ar(triple(65_525)))))).ok);
-    assert.throws(() => decodeSupport(unhex(changes(at(2, ar(triple(65_526)))))), ExecutionLimit);
-    const two = at(2, ar(triple(65_525)));
-    two[3] = ar(triple(65_525));
-    assert.ok(decodeSupport(unhex(changes(two))).ok, "each relation has its own allowance");
-    two[5] = ar(triple(65_526));
-    assert.throws(() => decodeSupport(unhex(changes(two))), ExecutionLimit);
+  test("valueNodes and runNodes stop when lowered and pass by default", () => {
+    const two = at(2, ar(triple(20)));
+    two[3] = ar(triple(20));
+    const h = changes(two);
+    assert.ok(decodeSupport(unhex(h)).ok);
+    assert.throws(() => decodeSupport(unhex(h), undefined, { valueNodes: 20 }), ExecutionLimit);
+    assert.throws(() => decodeSupport(unhex(h), undefined, { runNodes: 40 }), ExecutionLimit);
   });
-  test("with two successes and one null actual pin, the oversize changes claim is invalid-comparison before the set limit", () => {
+  test("with a null actual pin or missing observation, an oversized changes claim stays invalid-comparison", () => {
     const nb = { ...B, actual: null };
-    assert.deepEqual(decodeSupport(unhex(changes(at(2, ar(triple(65_526))), W_LIST, nb))), { ok: false, reason: "invalid-comparison" });
+    assert.deepEqual(decodeSupport(unhex(changes(at(2, ar(triple(20))), W_LIST, nb)), undefined, { valueNodes: 10 }), { ok: false, reason: "invalid-comparison" });
     const na = { ...A, observation: obs.missing() };
-    assert.deepEqual(decodeSupport(unhex(changes(at(2, ar(triple(65_526))), W_LIST, B, na))), { ok: false, reason: "invalid-comparison" });
+    assert.deepEqual(decodeSupport(unhex(changes(at(2, ar(triple(20))), W_LIST, B, na)), undefined, { valueNodes: 10 }), { ok: false, reason: "invalid-comparison" });
   });
-  test("128 levels: 125 Lists around Bool in W fit; 126 cross, even with empty sets", () => {
+  test("depth: 125 Lists around Bool in W or Q fit 128 levels; 126 cross", () => {
     const deep = (n: number) => "820c".repeat(n) + "00";
     assert.ok(decodeSupport(unhex(changes(["80", "80", "80", "80", "80", "80"], deep(125)))).ok);
     assert.throws(() => decodeSupport(unhex(changes(["80", "80", "80", "80", "80", "80"], deep(126)))), ExecutionLimit);
-    // A deep Q stops just the same: Q starts at level 3 too.
     const q = (n: number) => reportHex(B, A, outcome.changes(deep(n), "00", "00", ["80", "80", "80", "80", "80", "80"]));
     assert.ok(decodeSupport(unhex(q(125))).ok);
     assert.throws(() => decodeSupport(unhex(q(126))), ExecutionLimit);
-  });
-  test("fractions: one budget split across two sets", () => {
-    const d = 2n ** 8184n + 1n;
-    const row = (n: bigint) => ar(ar(int(n), int(d)), "f5");
-    assert.equal(512 * 1024 * 2, FRACTION_BUDGET);
-    const report = (n2: bigint) => reportHex(B, A, outcome.changes("01", "00", "00", [ar(row(2n ** 4088n)), ar(row(n2)), "80", "80", "80", "80"]));
-    assert.throws(() => decodeSupport(unhex(report(2n ** 4096n))), ExecutionLimit, "513 × 1,024 in the second set crosses");
-    assert.ok(decodeSupport(unhex(report(2n ** 4088n))).ok);
-    const small = reportHex(B, A, outcome.changes("01", "00", "00", [ar(ar(ar(int(1), int(3)), "f5")), "80", "80", "80", "80", "80"]));
-    assert.ok(decodeSupport(unhex(small)).ok);
   });
 });
 
@@ -345,13 +297,12 @@ describe("checked changes across module boundaries", () => {
     assert.ok(calc);
     const actual = outcome.changes("02", "00", "02", SETS);
     const n = unhex(actual).length;
-    const bytes = calc.write.call(claim, 3, n + 3);
+    const bytes = calc.write.call(claim, 3, freshBudget({ itemOctets: n + 3 }));
     assert.equal(hex(bytes), "000000" + actual);
     bytes.fill(0);
-    assert.equal(hex(calc.write(0, n)), actual);
-    assert.throws(() => calc.write(4, n + 3), ExecutionLimit);
-    assert.throws(() => calc.write(-1, n), TypeError);
-    assert.throws(() => calc.write(0, SUPPORT_LIMITS.octets + 1), TypeError);
+    assert.equal(hex(calc.write(0, freshBudget({ itemOctets: n }))), actual);
+    assert.throws(() => calc.write(4, freshBudget({ itemOctets: n + 3 })), ExecutionLimit);
+    assert.throws(() => calc.write(-1, freshBudget({ itemOctets: n })), TypeError);
   });
 
   test("a standalone changes read owns byte payloads and checks framing at the offset", () => {

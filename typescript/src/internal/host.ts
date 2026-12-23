@@ -15,15 +15,3 @@ export function arrayLength(array: readonly unknown[]): number {
   if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 0xffff_ffff) throw new TypeError("invalid array length");
   return n;
 }
-
-export function lowerLimits<T extends object>(defaults: T, limits: unknown, what = "a private limit"): T {
-  if (limits === defaults) return defaults;
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const [k, max] of Object.entries(defaults) as [string, number][]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > max) throw new TypeError(`${what} can only be lowered`);
-    out[k] = n;
-  }
-  return Object.freeze(out) as T;
-}

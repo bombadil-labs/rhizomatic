@@ -4,12 +4,12 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { Point } from "@noble/ed25519";
 import {
-  type Candidates, Coverage, decideCoverage, inspectCoverage, isCoverage, type Lookup, MAX_CANDIDATE_OCTETS, MAX_CANDIDATES, MAX_FOLLOWED, MAX_ROSTER, type RosterEntry,
+  type Candidates, Coverage, decideCoverage, inspectCoverage, isCoverage, type Lookup, type RosterEntry,
 } from "../src/coverage.ts";
 import { run as traverse } from "../src/internal/coverage.ts";
 import { verifyProof } from "../src/proof.ts";
 import { decodeRequest, type Request } from "../src/request.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import {
   ar, bs, CBOR, clean, COVERAGE, hex, int, J, K, NULL, OBSERVATION, observation, privateKey, receipt, request, sha, tx, unhex,
 } from "./hand.ts";
@@ -1140,19 +1140,17 @@ describe("work", () => {
 });
 
 describe("local ceilings", () => {
-  test("roster: 1,024 entries fit; 1,025 stop before any entry is read", () => {
-    assert.equal(MAX_ROSTER, 1_024);
+  test("roster: 1,024 entries fit; 1,025 stop under lowered steps before any entry is read", () => {
     const roster = (n: number) =>
       Array.from({ length: n }, (_, i) => ({ issuer: unhex(i.toString(16).padStart(64, "0")), pin: null }));
     const never: Lookup = () => assert.fail("no lookup");
     assert.deepEqual(decideCoverage(qa, roster(1_024), never), { ok: false, reason: "incomplete" });
     const over = roster(1_025);
     Object.defineProperty(over, 0, { get: () => assert.fail("read after the count") });
-    assert.throws(() => decideCoverage(qa, over, never), ExecutionLimit);
+    assert.throws(() => decideCoverage(qa, over, never, { steps: 1_024 }), ExecutionLimit);
   });
 
-  test("candidates: P and Z with 4,092 empty proofs fit; one more stops before Z's entries are read", () => {
-    assert.equal(MAX_CANDIDATES, 4_096);
+  test("candidates: P and Z with 4,092 empty proofs fit; one more stops under lowered candidates before Z's entries are read", () => {
     const empties = (n: number) => Array.from({ length: n }, () => new Uint8Array(0));
     const fits = deliver([P, Z], []);
     fits.get(z)!.proofs.push(...empties(4_092));
@@ -1164,28 +1162,27 @@ describe("local ceilings", () => {
       Object.defineProperty(bodies, 0, { get: () => assert.fail("read Z's entries") });
       return { bodies, proofs: [PROOF_Z, ...empties(4_093)] };
     };
-    assert.throws(() => decideCoverage(qa, [entry(K, [J, P])], lookup), ExecutionLimit);
+    assert.throws(() => decideCoverage(qa, [entry(K, [J, P])], lookup, { candidates: 4_096 }), ExecutionLimit);
   });
 
-  test("octets: a last malformed proof of 16,777,216 − 899 octets fits; one more stops", () => {
-    assert.equal(MAX_CANDIDATE_OCTETS, 16_777_216);
+  test("octets: a last malformed proof of 16,777,216 − 899 octets fits; one more stops under lowered suppliedOctets", () => {
+    const cap = 16_777_216;
     for (const extra of [0, 1]) {
-      const big = new Uint8Array(MAX_CANDIDATE_OCTETS - 899 + extra);
+      const big = new Uint8Array(cap - 899 + extra);
       const held = deliver([P, Z]);
       held.get(z)!.proofs.push(big); // last
       if (extra === 0) {
         const r = decide([entry(K, [J, P])], held, qa);
         assert.ok(r.result.ok);
       } else {
-        assert.throws(() => decide([entry(K, [J, P])], held, qa), ExecutionLimit);
+        const lookup: Lookup = (ref) => held.get(hex(ref)) ?? null;
+        assert.throws(() => decideCoverage(qa, [entry(K, [J, P])], lookup, { suppliedOctets: cap }), ExecutionLimit);
       }
     }
   });
 
-  test("members: eligible lists of 1 and 65,535 absent Refs fit; 1 and 65,536 stop before the second list", () => {
-    assert.equal(MAX_FOLLOWED, 65_536);
+  test("members: eligible lists of 1 and 65,535 absent Refs fit; 1 and 65,536 stop under lowered steps before the second list", () => {
     const member = (i: number) => i.toString(16).padStart(64, "0");
-    // J's list (first in Key order), by observer K: one absent Ref above every listed integer.
     const one = wrap(K, OBSERVATION, observation(QA, J, "41", ["ff".repeat(32)]));
     for (const n of [65_535, 65_536]) {
       const many = wrap(J, OBSERVATION, observation(QA, K, "42", Array.from({ length: n }, (_, i) => member(i))));
@@ -1201,13 +1198,13 @@ describe("local ceilings", () => {
         assert.deepEqual(decideCoverage(qa, roster, lookup), { ok: false, reason: "incomplete" });
         assert.equal(lookups, 2 + 1 + 65_535);
       } else {
-        assert.throws(() => decideCoverage(qa, roster, lookup), ExecutionLimit);
-        assert.equal(lookups, 3); // J's pin, its one member, K's pin; no member of K's list
+        assert.throws(() => decideCoverage(qa, roster, lookup, { steps: 65_540 }), ExecutionLimit);
+        assert.equal(lookups, 3);
       }
     }
   });
 
-  test("fraction budget: q inside the observation spends 1,048,576 units; inside the receipt it stops", () => {
+  test("fraction budget: q inside the observation spends 1,048,576 units; inside the receipt it stops under lowered arithmetic", () => {
     const x = 1n << 8184n;
     const tREC = (...fields: [string, string][]) => ar("0e", ar(...fields.map(([n, t]) => ar(tx(n), t))));
     const q = ar(
@@ -1224,7 +1221,7 @@ describe("local ceilings", () => {
       calls.push(hex(ref));
       return held.get(hex(ref)) ?? null;
     };
-    assert.throws(() => decideCoverage(expected.request, [entry(K, [J, obs])], lookup), ExecutionLimit);
+    assert.throws(() => decideCoverage(expected.request, [entry(K, [J, obs])], lookup, { arithmetic: 1_048_576 }), ExecutionLimit);
     assert.deepEqual(calls, [sha(obs), sha(rcpt)]);
   });
 });

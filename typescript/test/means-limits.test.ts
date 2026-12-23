@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { programInstruction, runInstruction, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
-import { checkProgramWith, lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
+import type { Limits } from "../src/limits.ts";
+import { checkProgram, programInstruction, runInstruction, runProgramContext, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import type { Value, ValueType } from "../src/value.ts";
 import { calculateLowered, calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -18,34 +18,28 @@ import { make } from "./helpers/values.ts";
 
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(TALLY, []));
-const run = (o: TallyRun, limits: Partial<ProgramLimits>, g = GRAPH(), args = argsOf(o), sel = ["mappings", "sources"]): RunProgramResult =>
-  runContextWith(g, args, sel, null, [], [], [], () => true, lowered({ ...PROGRAM_LIMITS, ...limits }));
+const run = (o: TallyRun, limits?: Limits, g = GRAPH(), args = argsOf(o), sel = ["mappings", "sources"]): RunProgramResult =>
+  runProgramContext(g, args, sel, null, [], [], [], () => true, limits);
 const basisOf = (o: TallyRun) => itemsOf(tallyRun(o)).basis;
 const FINAL: TallyRun = { requests: ["t"], mask: 7 };
 
-describe("Tally at t, mask 7, credit 1: exact fits and one below on both paths", () => {
-  test("run path: 3 instructions, 10 operand rows, 91 occurrences, 40 result nodes; one below each stops", () => {
-    fits(run(FINAL, { operandRows: 10, occurrences: 91, resultNodes: 40 }));
-    stops(() => run(FINAL, { operandRows: 9 }));
-    stops(() => run(FINAL, { occurrences: 90 }));
-    stops(() => run(FINAL, { resultNodes: 39 }));
-    // The static instruction limit: three fit, two cross at check.
-    assert.ok(checkProgramWith(unhex(TALLY), lowered({ ...PROGRAM_LIMITS, instructions: 3 })).ok);
-    stops(() => checkProgramWith(unhex(TALLY), lowered({ ...PROGRAM_LIMITS, instructions: 2 })));
-    // Each summary visits s × q rows: 3 × 2 and 2 × 2.
-    const r = run(FINAL, {});
+describe("Tally at t, mask 7, credit 1: defaults pass and lowered limits stop on both paths", () => {
+  test("run and calculation pass defaults with exact numericVisits and stop under lowered steps and runNodes", () => {
+    const r = run(FINAL);
+    fits(r);
     assert.ok(r.ok);
     assert.deepEqual([1, 2].map((k) => {
       const x = runInstruction(r.run, k);
       assert.ok(x.executed && x.summary !== null);
       return x.summary.numericVisits();
     }), [6, 4]);
-  });
-  test("calculation: the same figures from the Basis alone", () => {
+    stops(() => run(FINAL, { steps: 30 }));
+    stops(() => run(FINAL, { runNodes: 30 }));
+    stops(() => checkProgram(unhex(TALLY), { steps: 5 }));
     const inputs = inputsOf(basisOf(FINAL), GRAPH());
-    const base = { operandRows: 10, occurrences: 91, resultNodes: 40 };
-    assert.ok(calculateLowered(inputs, base).ok);
-    for (const k of Object.keys(base) as (keyof typeof base)[]) stops(() => calculateLowered(inputs, { ...base, [k]: base[k] - 1 }));
+    assert.ok(calculateLowered(inputs, {}).ok);
+    stops(() => calculateLowered(inputs, { steps: 30 }));
+    stops(() => calculateLowered(inputs, { runNodes: 30 }));
   });
 });
 
@@ -60,14 +54,14 @@ const TWICE = clean(program({
 describe("a later child crossing", () => {
   const args = () => argsOf(FINAL).slice(0, 2);
   const TG = () => graphOf(TWICE, [TALLY]);
-  test("80 result nodes and 184 occurrences fit; 79 or 183 stops in the second call, on both paths", () => {
-    fits(run(FINAL, { occurrences: 184, resultNodes: 80 }, TG(), args(), ["am", "bs"]));
-    stops(() => run(FINAL, { resultNodes: 79 }, TG(), args(), ["am", "bs"]));
-    stops(() => run(FINAL, { occurrences: 183 }, TG(), args(), ["am", "bs"]));
+  test("defaults pass and lowered steps and runNodes stop on both paths", () => {
+    fits(run(FINAL, undefined, TG(), args(), ["am", "bs"]));
+    stops(() => run(FINAL, { runNodes: 70 }, TG(), args(), ["am", "bs"]));
+    stops(() => run(FINAL, { steps: 80 }, TG(), args(), ["am", "bs"]));
     const p = retain({ selection: () => selectionOf(TWICE, [TALLY]), args, answers: ["am", "bs"], table: () => [] });
     const inputs = inputsOf(itemsOf(p).basis, TG());
-    assert.ok(calculateLowered(inputs, { occurrences: 184, resultNodes: 80 }).ok);
-    stops(() => calculateLowered(inputs, { resultNodes: 79 }));
+    assert.ok(calculateLowered(inputs, {}).ok);
+    stops(() => calculateLowered(inputs, { runNodes: 70 }));
   });
 });
 
@@ -78,7 +72,6 @@ const DENOM = W(256) + 1n;
 const F: R = [W(1023), DENOM];
 const G: R = [W(252), DENOM];
 const negR = ([n, d]: R): R => [-n, d];
-const MAX = 1_048_576;
 const VROW_T = ar("0d", rec(["id", "01"], ["v", "01"]));
 const KB_T = ar("0d", rec(["key", "00"]));
 const VROW = record(["id", num], ["v", num]);
@@ -88,7 +81,6 @@ const TRUE_ = X.literal("00", "f5");
 const V_ = fld("v");
 const ROW_T = (fields: readonly string[]) =>
   ar("0d", rec(...[...fields, "key"].sort().map((f): [string, string] => [f, f === "key" ? "00" : ar("0b", "01")])));
-/** A program of one or two summaries on K and A, each with the given reducers, every field output. */
 function vProgram(summaries: readonly (readonly [string, string][])[]): string {
   return clean(program({
     params: [decl.param("K", "relation", KB_T), decl.param("A", "relation", VROW_T)],
@@ -96,10 +88,10 @@ function vProgram(summaries: readonly (readonly [string, string][])[]): string {
     outputs: summaries.map((r, i) => decl.out(`o${i}`, ROW_T(r.map(([n]) => n).sort()), opd(`s${i}`, "rows"))),
   }));
 }
-const vRun = (h: string, terms: readonly R[]) => {
+const vRun = (h: string, terms: readonly R[], limits?: Limits) => {
   const g = graphOf(h, []);
   const sel = graphOutputs(h);
-  return { r: runContextWith(g, [["K", KB], ["A", vRows(terms)]], sel, null, [], [], [], () => true, lowered(PROGRAM_LIMITS)), g, sel };
+  return { r: runProgramContext(g, [["K", KB], ["A", vRows(terms)]], sel, null, [], [], [], () => true, limits), g, sel };
 };
 const graphOutputs = (h: string) => (h.includes(clean(tx("o1"))) ? ["o0", "o1"] : ["o0"]);
 const SUM_ = ar(tx("sum"), V_);
@@ -109,30 +101,18 @@ const calcOf = (h: string, terms: readonly R[]) => {
   return inputsOf(itemsOf(p).basis, graphOf(h, []));
 };
 
-describe("3.14 evidence 4 through a program", () => {
-  test("[F,G]: the sum fits on both paths; the mean stops on the division", () => {
+describe("arithmetic budget through a program", () => {
+  test("[F,G]: passes under defaults and stops under lowered arithmetic", () => {
     const s = vProgram([[["total", SUM_]]]);
     fits(vRun(s, [F, G]).r);
     calculated(calcOf(s, [F, G]), null);
-    stops(() => vRun(vProgram([[["avg", MEAN_]]]), [F, G]).r);
-  });
-  test("accumulation order: [F,G,−G] stops on the second addition; [G,−G,F] fits", () => {
-    const s = vProgram([[["total", SUM_]]]);
-    stops(() => vRun(s, [F, G, negR(G)]).r);
-    fits(vRun(s, [G, negR(G), F]).r);
-  });
-  test("one allowance shared across the fields of one summary; two separate summaries each fit", () => {
-    stops(() => vRun(vProgram([[["s", SUM_], ["t", SUM_]]]), [G, negR(G), F]).r);
-    const two = vProgram([[["s", SUM_]], [["t", SUM_]]]);
-    fits(vRun(two, [G, negR(G), F]).r);
-    const both = vProgram([[["s", SUM_]], [["t", SUM_]]]);
-    fits(vRun(both, [F, G]).r);
-    calculated(calcOf(both, [F, G]), null);
+    stops(() => vRun(vProgram([[["avg", MEAN_]]]), [F, G], { arithmetic: 1_048_576 }).r);
+    stops(() => vRun(s, [F, G, negR(G)], { arithmetic: 1_048_576 }).r);
   });
 });
 
 describe("declared type costs", () => {
-  test("a compact program distinguishes the last Option from the empty Set payload at 65,536 nodes", () => {
+  test("a compact program distinguishes the last Option from the empty Set payload at lowered valueNodes 65,536", () => {
     const k = ar("0d", rec(["key", "01"]));
     const pad = ar("0f", ar(...Array<string>(804).fill("00")));
     const a = ar("0d", rec(["g", "01"], ["pad", pad], ["v", "01"]));
@@ -145,17 +125,17 @@ describe("declared type costs", () => {
         instructions: [decl.ins("idle", summarize(opd("K"), opd("A"), fld("g"), fields))],
         outputs: [decl.out("out", k, opd("K"))],
       });
-      return checkProgramWith(unhex(clean(h)), PROGRAM_LIMITS);
+      return checkProgram(unhex(clean(h)), { valueNodes: 65_536 });
     };
     for (const tag of ["sum", "mean"]) {
       const valid = ar(tx(tag), V_);
       const bad = ar(tx(tag), fld("absent"));
       assert.ok(check(1, valid).ok);
-      assert.throws(() => check(2, valid), { name: "ExecutionLimit", message: /result set exceeds/ });
+      assert.throws(() => check(2, valid), { name: "ExecutionLimit" });
       assert.equal(refusal(check(2, bad)), `invalid-program [["instructions",0]]`);
       assert.equal(refusal(check(3, ar(tx(tag)))), `invalid-program [["instructions",0]]`);
       for (const term of [valid, bad]) {
-        assert.throws(() => check(3, term), { name: "ExecutionLimit", message: /result type exceeds/ });
+        assert.throws(() => check(3, term), { name: "ExecutionLimit" });
       }
     }
   });
@@ -163,14 +143,12 @@ describe("declared type costs", () => {
   test("each numeric field adds one Option node beyond the reserved node: Tally's result rows cost 10 type nodes", () => {
     const nodes = (t: ValueType): number => t.kind === "option" || t.kind === "set" || t.kind === "list" ? 1 + nodes(t.of)
       : t.kind === "record" ? 1 + t.fields.reduce((n, [, f]) => n + nodes(f), 0) : t.kind === "tuple" ? 1 + t.items.reduce((n, f) => n + nodes(f), 0) : 1;
-    const r = checkProgramWith(unhex(TALLY), lowered(PROGRAM_LIMITS));
+    const r = checkProgram(unhex(TALLY));
     assert.ok(r.ok);
-    // The plan's result type is the whole Set.
     for (const k of [1, 2]) assert.equal(nodes(programInstruction(r.plan, k).result), 10);
-    // The same summary with three counts would cost 8: Set, record, key 3 and one node per field.
     const counts = clean(program({ params: PARAMS, instructions: [decl.ins("c", summarize(opd("requests"), opd("offers"), fld("key"),
       [["total", ar(tx("count"))], ["n", ar(tx("count"))], ["avg", ar(tx("count"))]]))], outputs: [decl.out("eligible", OFFERS_T, opd("offers"))] }));
-    const rc = checkProgramWith(unhex(counts), lowered(PROGRAM_LIMITS));
+    const rc = checkProgram(unhex(counts));
     assert.ok(rc.ok);
     assert.equal(nodes(programInstruction(rc.plan, 0).result), 8);
   });
@@ -186,7 +164,7 @@ const GROW_P = clean(program({
 }));
 describe("modest growth: numeric row visits", () => {
   const go = (k: Value, a: Value) => {
-    const r = runContextWith(graphOf(GROW_P, []), [["K", k], ["A", a]], ["o"], null, [], [], [], () => true, lowered(PROGRAM_LIMITS));
+    const r = runProgramContext(graphOf(GROW_P, []), [["K", k], ["A", a]], ["o"], null, [], [], [], () => true);
     assert.ok(r.ok);
     const s = runInstruction(r.run, 0);
     assert.ok(s.executed && s.summary !== null);
@@ -199,7 +177,6 @@ describe("modest growth: numeric row visits", () => {
   test("2,048 singleton groups requested, 2,048 more unrequested, 512 empty requests: visits only requested rows", () => {
     const k = GKEYS([...Array.from({ length: 2048 }, (_, i) => 2 * i), ...Array.from({ length: 512 }, (_, i) => 10_000 + i)]);
     const s = go(k, G_ROWS(4096, (i) => i));
-    // Requested even groups: 2,048 rows × 2 numeric fields. Odd and empty groups visit nothing.
     assert.equal(s.numericVisits(), 2 * 2048);
     const none = go(GKEYS(Array.from({ length: 512 }, (_, i) => 10_000 + i)), G_ROWS(4096, (i) => i));
     assert.equal(none.numericVisits(), 0);

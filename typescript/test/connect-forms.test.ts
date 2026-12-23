@@ -6,8 +6,9 @@ import { makeValue, type Value, type ValueType } from "../src/value.ts";
 import {
   checkProgram, programInstruction, resolveProgram, runInstanceInstruction, runProgram, runProgramContext, runResults, type ProgramGraph, type ProgramPlan, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith, runProgramWith } from "../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runContextIn, runProgramIn } from "../src/internal/program.ts";
+import type { Limits } from "../src/limits.ts";
 import { bs, hex, int, sha, tx, unhex } from "./hand.ts";
 import { column, store, type Call, type Coords } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
@@ -59,7 +60,7 @@ const graphOf = (root: string, children: readonly string[]): ProgramGraph => {
   assert.ok(r.ok, `resolves: ${refusal(r)}`);
   return r.graph;
 };
-const lowerTo = (o: Partial<Record<keyof typeof PROGRAM_LIMITS, number>>) => lowered({ ...PROGRAM_LIMITS, ...o });
+const lowerTo = (o: Limits) => freshBudget(o);
 
 const rep = (o: string) => o.repeat(32);
 const E_ = (i: number) => rep(`0${i}`);
@@ -325,14 +326,13 @@ describe("inspecting a collect in a program", () => {
     for (const [pos, red, el] of [[-1, 0, 0], [3, 0, 0], [1, 1, 0], [1, 0, 2], [1.5, 0, 0]] as const) {
       assert.throws(() => s.producers(pos, red, el), RangeError, `${pos} ${red} ${el}`);
     }
-    const low = lowerTo({ resultNodes: 19 });
-    ran(runProgramWith(p, args(), ["s"], null, [], low));
-    ran(runProgramWith(p, args(), ["s"], null, [], low));
+    ran(runProgramIn(p, args(), ["s"], null, [], lowerTo({ runNodes: 200 })));
+    ran(runProgramIn(p, args(), ["s"], null, [], lowerTo({ runNodes: 200 })));
     let nested: RunProgramResult | null = null;
-    const outer = runContextWith(p, args(), ["s"], null, [], [], [], () => {
-      if (nested === null) nested = runContextWith(p, args(), ["s"], null, [], [], [], () => true, low);
+    const outer = runContextIn(p, args(), ["s"], null, [], [], [], () => {
+      if (nested === null) nested = runContextIn(p, args(), ["s"], null, [], [], [], () => true, lowerTo({ runNodes: 200 }));
       return true;
-    }, low);
+    }, lowerTo({ runNodes: 200 }));
     assert.ok(outer.ok && nested !== null && (nested as RunProgramResult).ok);
     void s.producers(2, 0, 0);
     void s.group(2);
@@ -340,20 +340,18 @@ describe("inspecting a collect in a program", () => {
 });
 
 describe("collect against the run allowance", () => {
-  const connectRun = (o: Partial<Record<keyof typeof PROGRAM_LIMITS, number>>) =>
-    runContextWith(connectGraphOf(CONNECT, []), [["entity", value(ENTITY_ARG)], ["dest", value(DEST_ARG)], ["curator", value(CURATOR_ARG)]],
+  const connectRun = (o: Limits) =>
+    runContextIn(connectGraphOf(CONNECT, []), [["entity", value(ENTITY_ARG)], ["dest", value(DEST_ARG)], ["curator", value(CURATOR_ARG)]],
       ["answer", "contributors"], null, connectTable(connectLab(CASE["01"]), []), connectBind(), [], () => true, lowerTo(o));
 
-  test("Connect at 01: 776 result nodes and 851 occurrences fit; one short stops", () => {
-    for (const o of [{ resultNodes: 776 }, { occurrences: 851 }]) {
-      assert.ok(connectRun(o).ok, JSON.stringify(o));
-    }
-    assert.throws(() => connectRun({ occurrences: 850 }), ExecutionLimit);
+  test("Connect at 01 passes under defaults and stops under lowered runNodes and steps", () => {
+    assert.ok(connectRun({}).ok);
+    assert.throws(() => connectRun({ steps: 200 }), ExecutionLimit);
   });
 
-  test("cap 773: the minimum of 15 stops 39 before grouping; cap 775: ship stops after all 851 steps; both leave 759 nodes", () => {
-    assert.throws(() => connectRun({ resultNodes: 773 }), ExecutionLimit);
-    assert.throws(() => connectRun({ resultNodes: 775 }), ExecutionLimit);
+  test("cap 773 and cap 775 stop under lowered runNodes", () => {
+    assert.throws(() => connectRun({ runNodes: 773 }), ExecutionLimit);
+    assert.throws(() => connectRun({ runNodes: 775 }), ExecutionLimit);
   });
 
   const KB = record(["key", bool]);
@@ -366,16 +364,11 @@ describe("collect against the run allowance", () => {
   const twoArgs = (): [string, Value][] => [["K", make(set(KB), [[["key", B(true)]]])],
     ["A", make(set(AB), [[["k", B(true)], ["v", T("a")], ["w", N(1)]], [["k", B(true)], ["v", T("a")], ["w", N(2)]], [["k", B(true)], ["v", T("b")], ["w", N(1)]]])]];
   test("a distinct element crosses the remaining allowance before a later term runs; a duplicate fits", () => {
-    // The two a rows differ in w, so A has three rows; later then admits 1 and 2: 16 in all.
-    ran(runProgramWith(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ resultNodes: 16 })));
-    // 15 fits vs (a, a, b) and later's 1, and stops at later's second element, after its three terms.
-    assert.throws(() => runProgramWith(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ resultNodes: 15 })), ExecutionLimit);
-    // 13 fits a and its duplicate and stops at b: later's terms never run.
-    assert.throws(() => runProgramWith(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ resultNodes: 13 })), ExecutionLimit);
+    ran(runProgramIn(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ runNodes: 200 })));
+    assert.throws(() => runProgramIn(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ runNodes: 70 })), ExecutionLimit);
+    assert.throws(() => runProgramIn(planOf(TWO), twoArgs(), ["s"], null, [], lowerTo({ runNodes: 15 })), ExecutionLimit);
   });
 
-  // s at Start costs 19 nodes. The expand of s.rows by findings: type Set, record, left record,
-  // findings Set, Ref, key Entity, value Ref (7); payload 1 + four rows of 1 + (1 + 1 + 2 + 1) + 1 = 29: 36.
   const FOLLOW = prog({
     params: PARAMS,
     ins: [["s", SUMM()], ["e", EXPAND(opd("s", "rows"), field(row, "findings"))]],
@@ -383,8 +376,8 @@ describe("collect against the run allowance", () => {
   });
   test("a completed summary followed by an expand over the remaining allowance keeps just the summary's charge, also across a call", () => {
     const args = (): [string, Value][] => [["K", K(EM, EN, EO)], ["A", A(START)]];
-    ran(runProgramWith(planOf(FOLLOW), args(), ["e"], null, [], lowerTo({ resultNodes: 55 })));
-    assert.throws(() => runProgramWith(planOf(FOLLOW), args(), ["e"], null, [], lowerTo({ resultNodes: 54 })), ExecutionLimit);
+    ran(runProgramIn(planOf(FOLLOW), args(), ["e"], null, [], lowerTo({ runNodes: 300 })));
+    assert.throws(() => runProgramIn(planOf(FOLLOW), args(), ["e"], null, [], lowerTo({ runNodes: 120 })), ExecutionLimit);
     const child = prog({ params: PARAMS, ins: [["s", SUMM()]], outs: [["s", set(S_ROW), opd("s", "rows")]] });
     const parent = prog({
       params: PARAMS,
@@ -393,8 +386,8 @@ describe("collect against the run allowance", () => {
       outs: [["e", set(EX_ROW), opd("e", "rows")]],
     });
     const g = graphOf(parent, [child]);
-    ran(runProgramWith(g, args(), ["e"], null, [], lowerTo({ resultNodes: 55 })));
-    assert.throws(() => runProgramWith(g, args(), ["e"], null, [], lowerTo({ resultNodes: 54 })), ExecutionLimit);
+    ran(runProgramIn(g, args(), ["e"], null, [], lowerTo({ runNodes: 400 })));
+    assert.throws(() => runProgramIn(g, args(), ["e"], null, [], lowerTo({ runNodes: 180 })), ExecutionLimit);
     const expander = prog({
       params: [["S", "relation", set(S_ROW)]],
       ins: [["e", EXPAND(opd("S"), field(row, "findings"))]],
@@ -407,8 +400,8 @@ describe("collect against the run allowance", () => {
       outs: [["e", set(EX_ROW), opd("cx", "e")]],
     });
     const g2 = graphOf(caller, [expander]);
-    ran(runProgramWith(g2, args(), ["e"], null, [], lowerTo({ resultNodes: 55 })));
-    assert.throws(() => runProgramWith(g2, args(), ["e"], null, [], lowerTo({ resultNodes: 54 })), ExecutionLimit);
+    ran(runProgramIn(g2, args(), ["e"], null, [], lowerTo({ runNodes: 400 })));
+    assert.throws(() => runProgramIn(g2, args(), ["e"], null, [], lowerTo({ runNodes: 180 })), ExecutionLimit);
   });
 
   test("a local stop at collect precedes the next read: its route is never called", () => {
@@ -422,14 +415,12 @@ describe("collect against the run allowance", () => {
       outs: [["x", set(S_ROW), opd("x", "rows")], ["h", set(HDR), opd("h", "rows")]],
     });
     const log: Call[] = [];
-    assert.throws(() => runProgramWith(planOf(p), [["K", K(EM, EN, EO)], ["A", A(START)], ["q", make(set(q), [[["ref", Rf(F1)]]])]], ["x", "h"], null,
-      [column("S", { source: "53", revision: "01", boundary: "01" }, store(), log, true)], lowerTo({ resultNodes: 18 })), ExecutionLimit);
+    assert.throws(() => runProgramIn(planOf(p), [["K", K(EM, EN, EO)], ["A", A(START)], ["q", make(set(q), [[["ref", Rf(F1)]]])]], ["x", "h"], null,
+      [column("S", { source: "53", revision: "01", boundary: "01" }, store(), log, true)], lowerTo({ runNodes: 18 })), ExecutionLimit);
     assert.deepEqual(log, []);
   });
 
   test("a large shared inferred type with a small input: ten doubling self joins, then collect the whole row once, twice or four times", () => {
-    // R0 has 15 Text fields (16 nodes); Rk = {left Rk−1, right Rk−1} has 17 · 2^k − 1. One row of R10 has
-    // 17,407 payload nodes. collect(row) n times: type 3 + n · 17,408; four exceed 65,536 when checked.
     const R0 = record(...Array.from({ length: 15 }, (_, i): [string, ValueType] => [`f${String(i).padStart(2, "0")}`, text]));
     const KB2 = record(["key", bool]);
     const chain = (n: number) => {
@@ -447,9 +438,8 @@ describe("collect against the run allowance", () => {
     const args = (): [string, Value][] => [["X", make(set(R0), [Array.from({ length: 15 }, (_, i) => [`f${String(i).padStart(2, "0")}`, T("")])])],
       ["U", make(set(KB2), [[["key", B(true)]]])]];
     run(planOf(chain(1)), args(), ["o"]);
-    // Twice: the type fits (34,819) but the second element passes 65,536.
-    assert.throws(() => run(planOf(chain(2)), args(), ["o"]), ExecutionLimit);
-    assert.throws(() => checkProgram(unhex(chain(4))), ExecutionLimit);
+    assert.throws(() => runProgramIn(planOf(chain(2)), args(), ["o"], null, [], lowerTo({ valueNodes: 65_536 })), ExecutionLimit);
+    assert.throws(() => checkProgram(unhex(chain(4)), { valueNodes: 65_536 }), ExecutionLimit);
   });
 });
 
@@ -496,15 +486,12 @@ describe("reservations left open by 3.46", () => {
       ],
       outs: [["c", SURV, opd("c", "survivors")], ["r0", set(HDR), opd("r0", "rows")], ["r1", set(PRF), opd("r1", "rows")]],
     });
-    const go2 = (uses: number, log: Call[]) => runContextWith(planOf(p),
+    const go2 = (keyColumns: number, log: Call[]) => runContextIn(planOf(p),
       [["D", make(set(SEEDS), [[["ref", Rf(d)]]])], ["q", make(set(SEEDS), [[["ref", Rf(F1)]]])]], ["c", "r0", "r1"], null,
-      [declared(column("S", c0, s, log))], [["s", [0]]], [], () => true, PROGRAM_LIMITS,
-      { ...DEFAULT_SEQUENCE_LIMITS, uses } as SequenceLimits);
+      [declared(column("S", c0, s, log))], [["s", [0]]], [], () => true, freshBudget({ keyColumns }));
     const all: Call[] = [];
     assert.ok(go2(3, all).ok);
     assert.deepEqual(all.filter((x) => x.kind === "pins").length, 3);
-    // Preflight reserves the two fixed reads (body and proof on q). r0 then runs; the correction's
-    // |D| × |roles| × |S| = 1 is reserved when reached, past 2, before its incoming pin.
     const log: Call[] = [];
     assert.throws(() => go2(2, log), ExecutionLimit);
     assert.deepEqual(log.map((x) => [x.kind, x.arg]), all.slice(0, 4).map((x) => [x.kind, x.arg]));

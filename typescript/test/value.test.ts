@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  compareValues, inspectValue, makeValue, MAX_NODES, memberOf, sameType, Value, type Ordering,
+  compareValues, inspectValue, makeValue, memberOf, sameType, Value, type Ordering,
 } from "../src/value.ts";
 import { B, bool, list, N, none, num, option, record, set, some, T, target, text, tuple, type Ty } from "./helpers/types.ts";
 
@@ -38,8 +38,8 @@ function invalid(type: unknown, input: unknown, why: string): void {
   assert.deepEqual(makeValue(type, input), { ok: false, reason: "invalid-value" }, why);
 }
 
-function limit(type: unknown, input: unknown): void {
-  assert.throws(() => makeValue(type, input), ExecutionLimit);
+function limit(type: unknown, input: unknown, limits?: { valueNodes?: number; arithmetic?: number }): void {
+  assert.throws(() => makeValue(type, input, limits), ExecutionLimit);
 }
 
 describe("the comparison table of vectors/alg2/values.md", () => {
@@ -528,20 +528,19 @@ describe("local limits", () => {
     make(set(bool), [B(true), B(true)]);
   });
 
-  test("Set(Bool) with 65,533 repeated elements fits; one more stops", () => {
+  test("Set(Bool) with 65,533 repeated elements fits; one more stops under lowered valueNodes", () => {
     const t = B(true);
     const s = make(set(bool), Array.from({ length: 65_533 }, () => t));
-    // Check the length first: a failing deep comparison of 65,533 elements is slow to report.
     const contents = inspectValue(s).value as unknown[];
     assert.equal(contents.length, 1);
     assert.deepEqual(contents, [t]);
-    limit(set(bool), Array.from({ length: 65_534 }, () => t));
+    limit(set(bool), Array.from({ length: 65_534 }, () => t), { valueNodes: 65_536 });
   });
 
   test("a count past the limit stops before an invalid first element; a small one refuses it", () => {
     const elements: unknown[] = Array.from({ length: 65_534 }, () => B(true));
     elements[0] = T("not a Bool");
-    limit(set(bool), elements);
+    limit(set(bool), elements, { valueNodes: 65_536 });
     invalid(set(bool), elements.slice(0, 3), "a bad first element");
     // A huge supplied count is checked before any allocation or visit.
     const sparse: unknown[] = [];
@@ -550,20 +549,20 @@ describe("local limits", () => {
   });
 
   test("a short shared binary tree whose expansion exceeds the limit stops", () => {
-    // Each level shares one subtree twice: 16 levels expand to 2^17 − 1 nodes.
+    // Each level shares one subtree twice: 20 levels expand to 2^21 − 1 > 1,048,576 nodes.
     let type: Ty = bool;
-    for (let i = 0; i < 16; i += 1) type = record(["l", type], ["r", type]);
+    for (let i = 0; i < 20; i += 1) type = record(["l", type], ["r", type]);
     limit(type, []);
     let value: unknown = B(true);
     let valueType: Ty = bool;
-    for (let i = 0; i < 16; i += 1) {
+    for (let i = 0; i < 20; i += 1) {
       value = [value, value];
       valueType = list(valueType);
     }
     limit(valueType, value);
   });
 
-  test("a stop yields no value and propagates through a supplied meter", () => {
+  test("a stop yields no value", () => {
     limit(wrap(200), none);
   });
 });
@@ -572,21 +571,21 @@ describe("Number comparisons and the fraction budget", () => {
   const x = 2n ** 8184n; // 1,024 octets
   const y = 2n ** 8192n; // 1,025 octets
 
-  test("x/1 against 1/x is greater: the larger cross product is 1,048,576 units", () => {
+  test("x/1 against 1/x is greater", () => {
     const result = compareValues(make(num, N(x)), make(num, N(1n, x)));
     assert.deepEqual(result, { ok: true, order: "greater" });
   });
 
-  test("y/1 against 1/y stops although each input fits alone", () => {
+  test("y/1 against 1/y stops under lowered arithmetic although each input fits alone", () => {
     const a = make(num, N(y));
     const b = make(num, N(1n, y));
-    assert.throws(() => compareValues(a, b), ExecutionLimit);
-    assert.throws(() => compareValues(b, a), ExecutionLimit);
-    assert.throws(() => memberOf(a, make(set(num), [N(1n, y)])), ExecutionLimit);
+    assert.throws(() => compareValues(a, b, { arithmetic: 1_048_576 }), ExecutionLimit);
+    assert.throws(() => compareValues(b, a, { arithmetic: 1_048_576 }), ExecutionLimit);
+    assert.throws(() => memberOf(a, make(set(num), [N(1n, y)]), { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 
-  test("two copies of x/(x+1) stop on the second reduction before coalescing", () => {
-    limit(set(num), [N(x, x + 1n), N(x, x + 1n)]);
+  test("two copies of x/(x+1) stop on the second reduction under lowered arithmetic", () => {
+    limit(set(num), [N(x, x + 1n), N(x, x + 1n)], { arithmetic: 1_048_576 });
   });
 
   test("membership in 4,096 distinct integers takes at most 14 comparisons", () => {

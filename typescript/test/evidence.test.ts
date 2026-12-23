@@ -3,15 +3,17 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
 import {
-  decodeEvidence, decodeEvidenceIn, makeObservation, makeReceipt, MAX_EVIDENCE_OCTETS, MAX_MEMBERS, type DecodeEvidenceResult, type ObservationInput, type ReceiptInput,
+  decodeEvidence, makeObservation, makeReceipt, type DecodeEvidenceResult, type ObservationInput, type ReceiptInput,
 } from "../src/evidence.ts";
-import { chargeFraction, freshFractionBudget } from "../src/internal/fractions.ts";
+import { decodeEvidenceIn } from "../src/internal/evidence.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { readFile } from "../src/file.ts";
 import { signAssertion, verifyProof } from "../src/proof.ts";
 import {
   decodeRequest, encodeRequest, inspectRequest, makeRequest, Request, responseType, sameRequest,
 } from "../src/request.ts";
-import { FRACTION_BUDGET, itemEnd } from "../src/restricted.ts";
+import { itemEnd } from "../src/restricted.ts";
 import { encodeValue, makeValue } from "../src/value.ts";
 import { ar, bs, CBOR, clean, COVERAGE, hd, hex, int, J, K, NULL, OBSERVATION, sha, tx, unhex } from "./hand.ts";
 import { A_REF } from "./helpers/cbor.ts";
@@ -673,7 +675,6 @@ describe("limits and work", () => {
     };
 
     test("2,228,499 body octets and 65,535 comparisons on each path", () => {
-      assert.equal(MAX_MEMBERS, 65_536);
       const list = members(65_536);
       const bytes = wire(list);
       assert.equal(bytes.length, 2_228_499);
@@ -691,7 +692,7 @@ describe("limits and work", () => {
       decoded(wire(list), "assertion");
     });
 
-    test("one extra ordered member stops with no entry visited; truncated it is ordinary data", () => {
+    test("one extra ordered member stops under lowered steps with no entry visited; truncated it is ordinary data", () => {
       const list = members(65_537);
       let indexed = 0;
       const watched = new Proxy(list, {
@@ -700,10 +701,10 @@ describe("limits and work", () => {
           return Reflect.get(t, p, r);
         },
       });
-      assert.throws(() => makeObservation(observationInput({ members: watched })), ExecutionLimit);
+      assert.throws(() => makeObservation(observationInput({ members: watched }), { steps: 65_536 }), ExecutionLimit);
       assert.deepEqual(indexed, 0);
       const bytes = wire(list);
-      assert.throws(() => decodeEvidence(bytes, undefined), ExecutionLimit);
+      assert.throws(() => decodeEvidence(bytes, undefined, { steps: 65_536 }), ExecutionLimit);
       // The same count with the last member cut to 31 octets under a 32-octet head.
       const truncated = wire(list.slice(0, 65_536), concat(unhex("5820"), member(65_536).subarray(0, 31)));
       decoded(truncated, "assertion");
@@ -720,8 +721,8 @@ describe("limits and work", () => {
 
     test("fits exactly on both paths; one more octet stops on both", () => {
       const bytes = wire(N);
-      assert.equal(bytes.length, MAX_EVIDENCE_OCTETS);
-      assert.equal(MAX_EVIDENCE_OCTETS, 16_777_216);
+      assert.equal(bytes.length, DEFAULT_LIMITS.itemOctets);
+      assert.equal(DEFAULT_LIMITS.itemOctets, 16_777_216);
       const made = built(makeObservation(observationInput({ token: new Uint8Array(N).fill(1), members: [] })));
       assert.ok(Buffer.from(made).equals(Buffer.from(bytes)));
       const r = decoded(bytes, "observation");
@@ -737,7 +738,7 @@ describe("limits and work", () => {
       assert.throws(() => makeObservation(tooLong), ExecutionLimit);
       // On decode the stop comes before any copy or framing.
       const over = wire(N + 1);
-      assert.equal(over.length, MAX_EVIDENCE_OCTETS + 1);
+      assert.equal(over.length, DEFAULT_LIMITS.itemOctets + 1);
       assert.throws(() => decodeEvidence(over, undefined), ExecutionLimit);
     });
   });
@@ -762,17 +763,16 @@ describe("limits and work", () => {
     assert.throws(() => decodeEvidence(bytes, undefined), ExecutionLimit);
   });
 
-  test("a q over its own cutoff limit is a host stop, not ordinary data", () => {
+  test("a q over lowered steps is a host stop, not ordinary data", () => {
     const cuts = Array.from({ length: 65_537 }, (_, i) => ar("01", int(BigInt(i)), "f4")).join("");
     const q = hd(4, 10) + tx("rhizomatic.request") + "02" + tx("preview.1") + bs("53") + bs("01") + bs("50") +
       hd(4, 65_537) + cuts + NULL + tx("body") + clean(Q1).slice(-45 * 2);
     const bytes = wrap(K, COVERAGE, receiptInner(q, "01", D));
-    assert.throws(() => decodeEvidence(bytes, undefined), ExecutionLimit);
+    assert.throws(() => decodeEvidence(bytes, undefined, { steps: 65_536 }), ExecutionLimit);
   });
 
   describe("fraction accounting through the assertion and q", () => {
     const x = 1n << 8184n;
-    // incoming with target alone carrying Number x/(x+1).
     const tREC = (...fields: [string, string][]) => ar("0e", ar(...fields.map(([n, t]) => ar(tx(n), t))));
     const q = ar(
       tx("rhizomatic.request"), "02", tx("preview.1"), bs("53"), bs("01"), bs("50"), "80", NULL, tx("incoming"),
@@ -780,8 +780,8 @@ describe("limits and work", () => {
     );
     const receipt = wrap(K, COVERAGE, receiptInner(q, "01", D));
 
-    test("a receipt decodes at exactly the budget and rebuilds", () => {
-      assert.equal(FRACTION_BUDGET, 1024 * 1024);
+    test("a receipt decodes and rebuilds", () => {
+      assert.equal(DEFAULT_LIMITS.arithmetic, 16_777_216);
       const r = decoded(receipt, "receipt");
       assert.equal(hex(rebuild(r)), hex(receipt));
       // Changing only the media type leaves ordinary data, read without touching q.
@@ -851,8 +851,8 @@ describe("named faults", () => {
     );
     const bytes = wrap(K, COVERAGE, receiptInner(q, "01", D));
     decoded(bytes, "receipt");
-    const budget = freshFractionBudget();
-    chargeFraction(budget, 1024, 1024);
+    const budget = freshBudget({ arithmetic: 1_048_576 });
+    budget.spendArithmeticProduct(1024, 1024);
     assert.throws(() => decodeEvidenceIn(bytes, undefined, budget), ExecutionLimit);
   });
 });

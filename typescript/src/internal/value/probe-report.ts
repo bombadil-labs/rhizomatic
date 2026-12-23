@@ -1,12 +1,10 @@
 // Checked names and probe report relations: spec/alg2/04-coverage.md §4.
 
-import { MAX_REPORTS } from "../probe.ts";
-import { ExecutionLimit } from "../../restricted.ts";
+import { Budget } from "../budget.ts";
 import {
   construct, open, type P, payloadNodes, RECORD, SCALARS, SET, type Ty, typeLevels, typeNodes,
   type Value,
 } from "./rep.ts";
-import { resultLimit, typeLevelsFit } from "./budget.ts";
 import { compareText, element, typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { mergeSort } from "./group.ts";
@@ -46,15 +44,15 @@ export function textNames(names: TextNames): string[] {
   return [...openNames(names).names];
 }
 
-export function readTextNames(input: unknown): TextNames {
+export function readTextNames(input: unknown, budget: Budget = new Budget()): TextNames {
   if (!Array.isArray(input)) throw new TypeError("the component names must be an array");
   const count: unknown = input.length;
   if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 0xffff_ffff) {
     throw new TypeError("invalid array length");
   }
   if (count === 0) throw new TypeError("a slot names at least one component");
-  if (count > MAX_REPORTS) throw new ExecutionLimit(`a slot has more than ${MAX_REPORTS} components`);
-  const b = new Build();
+  budget.checkKeyColumns(count);
+  const b = new Build(budget);
   const names: string[] = [];
   for (let i = 0; i < count; i += 1) {
     if (!Object.hasOwn(input, i)) throw new TypeError("a component name is missing");
@@ -114,6 +112,7 @@ export function buildReports(
   keys: Value,
   names: TextNames,
   supplied: Uint8Array,
+  budget: Budget = new Budget(),
 ): { readonly value: Value; readonly demands: Uint32Array; readonly nodes: number } {
   const s = open(keys);
   const n = openNames(names);
@@ -122,9 +121,7 @@ export function buildReports(
   const items = s.payload as readonly P[];
   const k = items.length;
   const c = n.names.length;
-  // This helper is callable on its own. Bound the copy by the real view length and
-  // check the extra type level even for Sets outside the seven index schemas.
-  if (k * c > MAX_REPORTS) throw new ExecutionLimit(`a probe reports more than ${MAX_REPORTS} demands`);
+  budget.checkKeyColumns(k * c);
   if (extent(supplied) !== k * c) throw new TypeError("one code per demand");
   const codes = new Uint8Array(k * c);
   codes.set(supplied);
@@ -132,11 +129,11 @@ export function buildReports(
     if ((codes[d]! & 3) > 2 || codes[d]! > 6) throw new TypeError("an invalid report code");
   }
   const ty = reportType(keyTy);
-  typeLevelsFit(typeLevels(ty));
+  budget.checkDepth(typeLevels(ty), "result type");
   let perComponent = 0;
   for (const key of items) perComponent += 4 + payloadNodes(keyTy, key);
   const nodes = typeNodes(ty) + 1 + c * perComponent;
-  resultLimit(nodes);
+  budget.checkValueNodes(nodes, "result set");
 
   const rows: P[] = new Array(k * c);
   const demands = new Uint32Array(k * c);

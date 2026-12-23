@@ -1,16 +1,10 @@
 // Standing traversal and judgment over decided pairs: spec/alg2/08-discovery.md §§3, 5 and 6.
 import { isUint8Array } from "node:util/types";
-import { ExecutionLimit } from "../restricted.ts";
-import { inspectValue, makeValue, MAX_NODES, type Value, type ValueInput, type ValueType } from "../value.ts";
+import { inspectValue, type Value, type ValueInput, type ValueType } from "../value.ts";
+import { makeValueIn } from "./value/construct.ts";
+import { Budget } from "./budget.ts";
 import { seedRefs } from "./value/discovery.ts";
 import { realLength, realView } from "./octets.ts";
-
-export interface StandingLimits {
-  readonly pairs: number;
-  readonly nodes: number;
-}
-
-export const LIMITS: StandingLimits = Object.freeze({ pairs: 65_536, nodes: MAX_NODES });
 
 /** A decided pair as the lookup supplies it. A null disposition is a missing required input. */
 export interface DecidedPair {
@@ -62,16 +56,10 @@ function copyRef(x: unknown): Uint8Array {
   return new Uint8Array(realView(x, 32));
 }
 
-export function runStanding(candidates: Value, lookup: GroupLookup, limits: StandingLimits): RunStandingResult {
-  const seeds = seedRefs(candidates); // the handle, then the exact schema Set({ref Ref})
+export function runStanding(candidates: Value, lookup: GroupLookup, budget: Budget = new Budget()): RunStandingResult {
+  const seeds = seedRefs(candidates);
   if (typeof lookup !== "function") throw new TypeError("the lookup must be a function");
-  const { pairs, nodes } = limits;
-  if (!Number.isSafeInteger(pairs) || pairs < 0 || pairs > LIMITS.pairs ||
-      !Number.isSafeInteger(nodes) || nodes < 0 || nodes > LIMITS.nodes) {
-    throw new TypeError("private limits can only be lowered");
-  }
 
-  // Reached vertices in visit order; D first, in Set order.
   const refs: Uint8Array[] = [];
   const index = new Map<string, number>();
   for (const ref of seeds) {
@@ -83,8 +71,7 @@ export function runStanding(candidates: Value, lookup: GroupLookup, limits: Stan
   const pairSource: Uint8Array[] = [];
   const pairKey: string[] = [];
   const pairCode: number[] = [];
-  const seenAt = new Map<string, number>(); // source key → last target vertex holding it
-  let remaining = pairs;
+  const seenAt = new Map<string, number>();
 
   for (let t = 0; t < refs.length; t += 1) {
     const reply: unknown = Reflect.apply(lookup, undefined, [new Uint8Array(refs[t]!)]);
@@ -94,8 +81,7 @@ export function runStanding(candidates: Value, lookup: GroupLookup, limits: Stan
     if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 0xffff_ffff) {
       throw new TypeError("invalid array length");
     }
-    if (count > remaining) throw new ExecutionLimit(`a call supplies more than ${pairs} pairs`);
-    remaining -= count;
+    budget.step(count);
     for (let i = 0; i < count; i += 1) {
       if (!Object.hasOwn(reply, i)) throw new TypeError("a group entry is missing");
       const entry: unknown = reply[i];
@@ -190,12 +176,13 @@ export function runStanding(candidates: Value, lookup: GroupLookup, limits: Stan
   let survivorsCount = 0;
   for (let x = 0; x < seeds.length; x++) survivorsCount += standing[x]!;
   const sizes = [4 + 2 * survivorsCount, 8 + 4 * v + e, 7 + 5 * p] as const;
-  if (sizes.some((n) => n > nodes)) throw new ExecutionLimit(`a standing output exceeds ${nodes} expanded nodes`);
+  for (const n of sizes) {
+    budget.checkValueNodes(n, "standing output");
+    budget.spendRunNodes(n, "standing output");
+  }
 
-  // Use the ordinary checked constructor for every result. Its payloads never
-  // alias the graph arrays that the internal runner returns for linking.
   const survivors = relation([["ref", REF]],
-    seeds.filter((_, x) => standing[x] === 1).map((r) => [["ref", ref(r)]]));
+    seeds.filter((_, x) => standing[x] === 1).map((r) => [["ref", ref(r)]]), budget);
   const disputes: ValueInput[][] = Array.from({ length: v }, () => []);
   const suppressors: ValueInput[][] = Array.from({ length: v }, () => []);
   const byPair = new Map<string, number>();
@@ -214,10 +201,10 @@ export function runStanding(candidates: Value, lookup: GroupLookup, limits: Stan
     ]);
   }
   const causes = relation([["disputes", REF_SET], ["suppressors", REF_SET], ["target", REF]],
-    refs.map((r, x) => [["disputes", disputes[x]!], ["suppressors", suppressors[x]!], ["target", ref(r)]]));
+    refs.map((r, x) => [["disputes", disputes[x]!], ["suppressors", suppressors[x]!], ["target", ref(r)]]), budget);
   const decisions = relation([
     ["disposition", { kind: "text" }], ["effective", { kind: "bool" }], ["source", REF], ["target", REF],
-  ], decisionRows);
+  ], decisionRows, budget);
 
   // Recover the actual Set order once. For a fixed target, disposition and
   // effective flag, decisions are already in the element order of the cause set.
@@ -244,8 +231,8 @@ const REF = { kind: "ref" } as const;
 const REF_SET = { kind: "set", of: REF } as const;
 const ref = (address: Uint8Array) => ({ kind: "ref", address } as const);
 
-function relation(fields: [string, ValueType][], rows: ValueInput[]): Value {
-  const result = makeValue({ kind: "set", of: { kind: "record", fields } }, rows);
+function relation(fields: [string, ValueType][], rows: ValueInput[], budget: Budget): Value {
+  const result = makeValueIn({ kind: "set", of: { kind: "record", fields } }, rows, budget);
   if (!result.ok) throw new Error("invalid standing relation");
   return result.value;
 }

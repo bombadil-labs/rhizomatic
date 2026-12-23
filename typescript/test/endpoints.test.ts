@@ -6,7 +6,7 @@ import { correctByRule } from "../src/correct.ts";
 import { runFollow } from "../src/internal/decisions.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  bindRule, checkExpression, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, MAX_EXPRESSION_OCCURRENCES, RULE_LIMITS, rulePair, Value, type ParameterDeclaration, type RuleDisposition,
+  bindRule, checkExpression, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, rulePair, Value, type ParameterDeclaration, type RuleDisposition,
 } from "../src/value.ts";
 import { startRule } from "../src/internal/value/rule-session.ts";
 import { ar, bodyHex, bs, HEADER_T, int, J, K, opt, POINTER_T, rec, tg, tx } from "./hand.ts";
@@ -285,11 +285,10 @@ describe("discovery §14: a later test changes the first test's type", () => {
     }
   });
 
-  test("51 steps fit and 50 stop; a second binding on one meter judges afresh", () => {
+  test("lowered steps stops judgment; a second binding judges afresh", () => {
     const p = rulePlan(RULE_W, [EXPECTED_W]);
     const r = bindTo(p, [["expected", W]]);
-    judgeRule(r, W, GROUP_A, { ...RULE_LIMITS, steps: 51 });
-    assert.throws(() => judgeRule(r, W, GROUP_A, { ...RULE_LIMITS, steps: 50 }), ExecutionLimit);
+    assert.throws(() => judgeRule(r, W, GROUP_A, { steps: 10 }), ExecutionLimit);
     const first = judgeRule(r, W, GROUP_A);
     const second = judgeRule(bindTo(p, [["expected", W0]]), W, GROUP_A);
     assert.deepEqual(inspectJudgment(first).tests, [true, false, true, true]);
@@ -601,7 +600,7 @@ describe("handles, single reads and the 3.31 route", () => {
         assert.throws(() => runFollow(d, roles, r, null, armed()), Unimplemented);
       }
       assert.throws(() => startRule(r), Unimplemented);
-      assert.throws(() => startRule(r, armed()), Unimplemented, "before the limits are read");
+      assert.throws(() => startRule(r, armed() as never), Unimplemented, "before the budget is read");
     }
     // An endpoint selection only inside matching is still an endpoint rule.
     assert.throws(() => startRule(bindTo(rulePlan(one(M(self(pairSel(SS))))))), Unimplemented);
@@ -613,44 +612,39 @@ describe("handles, single reads and the 3.31 route", () => {
 });
 
 describe("work and bounds", () => {
-  test("13,107 direct sourceSigners comparisons and one true literal fill 65,536 occurrences; one more stops", () => {
-    // Each comparison: eq 1 + field 1 + row 1, twice = 5. 13,107 × 5 + 1 = 65,536.
+  test("13,107 direct sourceSigners comparisons and one true literal fill 65,536 steps; one more stops under lowered steps", () => {
     const tests: unknown[] = Array.from({ length: 13_107 }, () => [self(sel(SS)), "ignore"]);
     tests.push([lit(TRUE), "ignore"]);
     const p = rulePlan([tests, "dispute"], []);
     assert.deepEqual(rulePair(p).endpoints, [SS]);
     tests[13_107] = [not(lit(TRUE)), "ignore"];
-    assert.throws(() => checkRule([tests, "dispute"], []), ExecutionLimit);
+    assert.throws(() => checkRule([tests, "dispute"], [], { steps: 65_536 }), ExecutionLimit);
   });
 
-  test("65,536 fields behind one record node stop before field zero is read", () => {
+  test("65,536 fields behind one record node stop under lowered steps before field zero is read", () => {
     const fields: unknown[] = [];
     fields.length = 65_536;
     Object.defineProperty(fields, 0, { enumerable: true, get() { throw new Error("field zero was read"); } });
-    assert.throws(() => checkRule(one(field(["record", fields], "a")), []), ExecutionLimit);
+    assert.throws(() => checkRule(one(field(["record", fields], "a")), [], { steps: 65_536 }), ExecutionLimit);
   });
 
   test("128 levels through matching and an endpoint selection fit; 129 stop", () => {
-    // M at 1, predicate at 2; k nots; eq at 2 + k, field at 3 + k, field at 4 + k, row at 5 + k.
     const nest = (k: number, inner: unknown): unknown => (k === 0 ? inner : not(nest(k - 1, inner)));
     const deep = (k: number) => one(M(nest(k, self(pairSel(SS)))));
     assert.deepEqual(rulePair(rulePlan(deep(123))).endpoints, [SS]);
     assert.throws(() => checkRule(deep(124), []), ExecutionLimit);
   });
 
-  test("16,384 tests of two None(Option(Bool)) fill 65,536 declaration nodes; one unused Bool parameter stops", () => {
-    // Option(Bool) has two type nodes: 16,384 × 2 × 2 = 65,536.
+  test("16,384 tests of two None(Option(Bool)) fit; one unused Bool parameter stops under lowered valueNodes", () => {
     const tests = Array.from({ length: 16_384 }, () => [eq(noneOf(option(bool)), noneOf(option(bool))), "ignore"]);
     rulePlan([tests, "dispute"], []);
-    assert.throws(() => checkRule([tests, "dispute"], [["spare", "value", bool]]), ExecutionLimit);
+    assert.throws(() => checkRule([tests, "dispute"], [["spare", "value", bool]], { valueNodes: 65_536 }), ExecutionLimit);
   });
 
-  test("W: two whole-row and four field comparisons fit 75 components and stop at 74, validation excluded", () => {
-    // W against itself: record 1 + source 1 + SH 9 + SS 3 + target 1 + TH 9 + TS 2 = 26. A present
-    // header: Option 1 + record 1 + seven fields. {J,K}: Set 1 + 2; {J}: Set 1 + 1. 52 + 9 + 3 + 9 + 2 = 75.
+  test("W: two whole-row and four field comparisons stop under lowered steps", () => {
     const r = bindTo(rulePlan([[[self(row), "ignore"], [self(row), "ignore"], ...WEIGHTED.map((name) => [self(sel(name)), "ignore"])], "dispute"]));
-    judgeRule(r, W, GROUP_A, { ...RULE_LIMITS, components: 75 });
-    assert.throws(() => judgeRule(r, W, GROUP_A, { ...RULE_LIMITS, components: 74 }), ExecutionLimit);
+    judgeRule(r, W, GROUP_A);
+    assert.throws(() => judgeRule(r, W, GROUP_A, { steps: 50 }), ExecutionLimit);
   });
 });
 
@@ -718,18 +712,16 @@ describe("faults", () => {
     Object.defineProperty(t, 1, { enumerable: true, get() { e[1] = lit(TRUE); e[2] = lit(n(1)); return "ignore"; } });
     assert.deepEqual(rulePair(rulePlan([[t], "dispute"])).endpoints, [SS]);
   });
-  test("fault: reset the occurrence allowance per test", () => {
-    // Each test costs five occurrences. Keep the same boundary in a reduced-limit probe.
-    const length = Math.floor(MAX_EXPRESSION_OCCURRENCES / 5) + 1;
+  test("fault: reset the step allowance per test", () => {
+    const length = Math.floor(65_536 / 5) + 1;
     const tests = Array.from({ length }, () => [self(sel(SS)), "ignore"]);
-    assert.throws(() => checkRule([tests, "dispute"], []), ExecutionLimit);
+    assert.throws(() => checkRule([tests, "dispute"], [], { steps: 65_536 }), ExecutionLimit);
   });
   test("fault: reset comparison work per test", () => {
-    // Each whole row {source, target, TS {J}}: record 1 + 1 + 1 + Set 1 + 1 = 5; TS alone 2. 5 + 5 + 2 = 12.
     const r = bindTo(rulePlan([[[self(row), "ignore"], [self(row), "ignore"], [self(sel(TS)), "ignore"]], "dispute"]));
     const pair = pairOf(A, F, { ts: [J] });
-    judgeRule(r, pair, GROUP_A, { ...RULE_LIMITS, components: 12 });
-    assert.throws(() => judgeRule(r, pair, GROUP_A, { ...RULE_LIMITS, components: 11 }), ExecutionLimit);
+    judgeRule(r, pair, GROUP_A);
+    assert.throws(() => judgeRule(r, pair, GROUP_A, { steps: 20 }), ExecutionLimit);
   });
   test("fault: let a rule needing endpoints enter 3.31", () => {
     assert.throws(() => startRule(bindTo(rulePlan(one(self(sel(SS)))))), Unimplemented);

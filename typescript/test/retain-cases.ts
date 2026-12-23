@@ -7,10 +7,8 @@ import { R_PROGRAM } from "./produce-fixture.ts";
 import { rootHex, type RootSpec } from "./invocation-fixture.ts";
 import { C_BODY, C_REF, G, H_PAIR, O_BODY, O_REF, Q, TWO_SPEC, X, Y, type EvaluationSpec } from "./replay-fixture.ts";
 import { emptyContext, type RetainInputs } from "./retain-fixture.ts";
-import { runReplayFor } from "../src/internal/calls.ts";
-import { REPLAY_LIMITS, type ReplayLimits } from "../src/internal/replay.ts";
-import { BASIS_LIMITS } from "../src/internal/basis.ts";
-import { ROOT_LIMITS, type RootLimits } from "../src/internal/root.ts";
+import { runReplay } from "../src/retain.ts";
+import type { Limits } from "../src/limits.ts";
 import { makeValue, type Value } from "../src/value.ts";
 import type { Decision } from "../src/program.ts";
 import { ar, clean, INCOMING_T, POINTER_T, qHex, response, tg, tx } from "./hand.ts";
@@ -89,15 +87,13 @@ export const nineSpec = (order: "z,aa" | "aa,z", both: boolean, z: readonly stri
 };
 export const HA_SILENCE = [J, K, SILENCE_REF] as const;
 
-export const lowered = (over: Partial<ReplayLimits>): ReplayLimits => ({ ...REPLAY_LIMITS, ...over });
-
-/** The Replay entry through the driver, with private limits. Routes and decisions close afterwards. */
-export function drive(o: RetainInputs, limits: ReplayLimits = REPLAY_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, context?: unknown) {
+/** The Replay entry with optional limits. */
+export function drive(o: RetainInputs, limits?: Limits, context?: unknown) {
   const log: unknown[] = [];
   return {
-    r: runReplayFor(o.selection(), o.args(), o.answers, o.candidates ?? [], "replay", o.batch ?? false, o.clock ?? null, o.table(log),
-      o.assignments ?? [], o.restrictions ?? [], (d: Decision) => (o.decide === undefined ? true : o.decide(d)),
-      context === undefined ? (o.context?.() ?? emptyContext()) : context, limits, BASIS_LIMITS, rootLimits),
+    r: runReplay(o.selection(), o.args() as never, o.answers, o.candidates ?? [], "replay", o.batch ?? false, o.clock ?? null, o.table(log) as never,
+      (o.assignments ?? []) as never, (o.restrictions ?? []) as never, (d: Decision) => (o.decide === undefined ? true : o.decide(d)),
+      (context === undefined ? (o.context?.() ?? emptyContext()) : context) as Value, limits),
     log,
   };
 }

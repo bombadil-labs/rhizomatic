@@ -10,7 +10,7 @@ import { bindRoot, rootBindingBytes, type RootColumn } from "../src/root.ts";
 import {
   compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type RunCallsResult,
 } from "../src/calls.ts";
-import { runCallsFor } from "../src/internal/calls.ts";
+import { runCallsIn } from "../src/internal/calls.ts";
 import type { Value } from "../src/value.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
@@ -90,7 +90,7 @@ function againstRunner(o: Both): { r: RunCallsResult; old: ObservedResult } {
   const sel = o.selection();
   const old = runProgramObserved(selectionGraph(sel), o.args(), o.answers, lowLevel, o.clock ?? null, o.table(oldLog) as ContextColumn[], (o.assignments ?? []) as Assignment[],
     (o.restrictions ?? []) as Restriction[], (d) => (oldSeen.push(d), true), o.candidates ?? []);
-  const r = runCallsFor(o.selection(), o.args(), o.answers, o.candidates ?? [], o.level, o.batch ?? false, o.clock ?? null, o.table(newLog),
+  const r = runCallsIn(o.selection(), o.args(), o.answers, o.candidates ?? [], o.level, o.batch ?? false, o.clock ?? null, o.table(newLog),
     o.assignments ?? [], o.restrictions ?? [], (d: Decision) => (newSeen.push(d), true));
   assert.equal(siteOf(r.outcome as never), siteOf(old as never));
   assert.deepEqual(newLog, oldLog, "request order");
@@ -208,7 +208,7 @@ describe("invocations §8: Window, restrictions as given and reversed, under bot
     assert.deepEqual([unhex(COMPARE1).length, sha(COMPARE1)], [EIGHT.compare1.octets, EIGHT.compare1.digest]);
   });
   const reversed = RESTRICT.slice().reverse();
-  const run = (answers: string[], restrictions: Restriction[], seen: Decision[]) => runCallsFor(
+  const run = (answers: string[], restrictions: Restriction[], seen: Decision[]) => runCallsIn(
     selectionOf(WINDOW, [PARENT, COMPARE]), ARGS(), answers, [], "replay", false, null, fiveTable(five(), []), WINDOW_BIND,
     restrictions, (d: Decision) => (seen.push(d), true));
   test("identical decisions and bytes for each permutation; entries [2], [2,0], [2,1] or none", () => {
@@ -451,7 +451,7 @@ describe("designations, projections and the execution decision", () => {
     const log: Logged[] = [];
     const a = arm();
     const { decide, seen } = decider(a, o.deny);
-    const r = runCallsFor(selectionOf(SCAN, [ECHO16]), [["keys", KEYS()]], o.answers ?? ["repeated"], o.candidates ?? ["original"], o.level ?? "answer",
+    const r = runCallsIn(selectionOf(SCAN, [ECHO16]), [["keys", KEYS()]], o.answers ?? ["repeated"], o.candidates ?? ["original"], o.level ?? "answer",
       o.batch ?? false, null, [ctxColumn("C", 2, catalogStore("C", 2), log, a)], [["catalog", [0]]], [], decide);
     a.on = true;
     return { r, log, seen };
@@ -502,7 +502,7 @@ describe("designations, projections and the execution decision", () => {
     }
     // A publication: C with K's publication of P at [0], then the same graph supplied directly.
     const withPub = () => selectionOf(hex(H), [hex(P)], [choiceOf([0n], BODY.KP, PIN.P)]);
-    const run = (sel: ReturnType<typeof selectionOf>, deny: (d: Decision) => boolean) => runCallsFor(sel, [["r", pairValue(R_ARG)]], ["keep"], [], "answer",
+    const run = (sel: ReturnType<typeof selectionOf>, deny: (d: Decision) => boolean) => runCallsIn(sel, [["r", pairValue(R_ARG)]], ["keep"], [], "answer",
       false, null, [], [], [], (d: Decision) => !deny(d));
     const pub = run(withPub(), () => false);
     const direct = run(selectionOf(hex(H), [hex(P)]), () => false);

@@ -13,8 +13,6 @@ export class ExecutionLimit extends Error {
   override name = "ExecutionLimit";
 }
 
-export const FRACTION_BUDGET = 1_048_576;
-
 /** 02 §4: an encoding of at least 2^61 octets lies outside the SHA-256 message domain. */
 export const MAX_OCTETS = 2 ** 61;
 const TWO_64 = 1n << 64n;
@@ -24,11 +22,19 @@ const utf8 = new TextEncoder();
 export class Writer {
   private readonly chunks: Uint8Array[] = [];
   private size = 0;
+  private readonly maxOctets: number | undefined;
+
+  constructor(maxOctets?: number) {
+    this.maxOctets = maxOctets;
+  }
 
   private push(chunk: Uint8Array): this {
     this.chunks.push(chunk);
     this.size += chunk.length;
     if (this.size >= MAX_OCTETS) throw new ExecutionLimit("the encoding reaches 2^61 octets");
+    if (this.maxOctets !== undefined && this.size > this.maxOctets) {
+      throw new ExecutionLimit(`the encoding exceeds ${this.maxOctets} octets`);
+    }
     return this;
   }
 

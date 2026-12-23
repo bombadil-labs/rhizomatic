@@ -3,6 +3,7 @@
 import type { Target } from "../assertion.ts";
 import { inspectRequest, requestScope, type Request } from "../request.ts";
 import { inspectValue, type ValueInput } from "../value.ts";
+import type { Budget } from "./budget.ts";
 import type { KeptBody, State } from "./response.ts";
 import { latin1 } from "./octets.ts";
 
@@ -94,27 +95,28 @@ export interface Answer {
 }
 
 /** Checks S ⊇ I in each scope; an excess (S ⊄ I) cannot occur and indicates an internal bug. */
-export function implied(answers: readonly Answer[]): boolean {
+export function implied(answers: readonly Answer[], budget?: Budget): boolean {
   const uses: Use[] = [];
   for (const { request, state } of answers) {
     if (state === null) continue; // a probe: no rows, no witnesses, no question to answer here
     const { scope, question } = requestScope(request);
     uses.push({ scope, question, state });
   }
+  budget?.step(uses.length);
   // Group by scope, then by question: n log n string comparisons, each until the first difference.
   uses.sort((x, y) => order(x.scope, y.scope) || order(x.question, y.question));
 
   for (let start = 0; start < uses.length;) {
     let end = start + 1;
     while (end < uses.length && uses[end]!.scope === uses[start]!.scope) end += 1;
-    if (!scope(uses.slice(start, end))) return false;
+    if (!scope(uses.slice(start, end), budget)) return false;
     start = end;
   }
   return true;
 }
 
 /** The test within one scope. Its uses are sorted by question. */
-function scope(uses: readonly Use[]): boolean {
+function scope(uses: readonly Use[], budget?: Budget): boolean {
   // Distinct questions, each read once from its checked request.
   const questions: Question[] = [];
   const of: number[] = []; // the question of each use
@@ -217,6 +219,7 @@ function scope(uses: readonly Use[]): boolean {
     };
     const anyIncoming = shapes.target || shapes.role || shapes.context || shapes.both;
     for (const b of bodies.values()) {
+      budget?.step(b.body.pointers.length);
       for (const p of b.body.pointers) {
         if (anyIncoming) {
           const tk = targetKey(p.target);

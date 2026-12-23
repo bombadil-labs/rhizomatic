@@ -4,10 +4,11 @@ import { registerHooks } from "node:module";
 const at = (path: string) => new URL(path, import.meta.url).href;
 const IDENTITY = at("../src/internal/identity.ts");
 const STANDING = at("../src/standing.ts");
+const STANDING_HANDLE = at("../src/internal/standing-handle.ts");
 /** [importer, imported, forwarding module] */
 const EDGES = [
   [at("../src/internal/decisions.ts"), IDENTITY, at("./symbolic-encounters.ts")],
-  [at("../src/internal/correct.ts"), STANDING, at("./symbolic-standing.ts")],
+  [at("../src/internal/correct.ts"), STANDING_HANDLE, at("./symbolic-standing.ts")],
 ] as const;
 
 const redirected: string[] = [];

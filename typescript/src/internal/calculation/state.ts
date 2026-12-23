@@ -108,7 +108,7 @@ export interface CorrectionRun {
   readonly roles: Value;
   readonly relations: readonly Value[];
   readonly rule: CheckedRule;
-  readonly parameters: readonly Binding[];
+  readonly parameters: () => [string, Value][];
   /** The first flat site of each test, then the total. */
   readonly base: readonly number[];
   /** Reached Refs in traversal order, D first; the first seedCount are the seeds. */

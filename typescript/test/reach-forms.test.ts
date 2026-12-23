@@ -424,7 +424,7 @@ describe("API misuse and copies", () => {
 
 describe("fresh processes", () => {
   test("whichever changed module loads first, a walk checks, runs and is calculated alike", () => {
-    for (const first of ["value", "program", "calculation", "internal/limits", "internal/program", "internal/calculation"]) {
+    for (const first of ["value", "program", "calculation", "limits", "internal/budget", "internal/program", "internal/calculation"]) {
       const probe = spawnSync(process.execPath, ["--max-old-space-size=1500", "--input-type=module", "-e", `
         import assert from "node:assert/strict";
         const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));

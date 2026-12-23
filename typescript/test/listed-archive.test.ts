@@ -260,7 +260,7 @@ describe("the restored 21-entry cases", () => {
       return roster(column, q);
     };
     const never: Holdings = { get: () => { throw new Error("a body lookup"); } };
-    for (const limits of [undefined, { rosters: 1 }]) {
+    for (const limits of [undefined, { steps: 1 }]) {
       calls = 0;
       roster = STIPULATED(k, j, { wrongAt: 0 });
       const c = check(d, armed, never, limits === undefined ? {} : { limits });
@@ -268,7 +268,7 @@ describe("the restored 21-entry cases", () => {
     }
     const last = check(d, STIPULATED(k, j, { wrongAt: 20 }), never);
     assert.deepEqual(last.r, { ok: false });
-    assert.throws(() => check(d, STIPULATED(k, j), never, { limits: { rosters: 1 } }), ExecutionLimit);
+    assert.throws(() => check(d, STIPULATED(k, j), never, { limits: { steps: 1 } }), ExecutionLimit);
   });
 
   test("a valid description is sealed", () => {

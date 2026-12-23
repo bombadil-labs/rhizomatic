@@ -26,6 +26,7 @@
     "./file": "./src/file.ts",
     "./inputs": "./src/inputs.ts",
     "./invocation": "./src/invocation.ts",
+    "./limits": "./src/limits.ts",
     "./listed": "./src/listed.ts",
     "./observation": "./src/observation.ts",
     "./probe": "./src/probe.ts",

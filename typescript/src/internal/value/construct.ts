@@ -1,19 +1,14 @@
 // Expanded type checking and checked value construction: spec/alg2/01-values.md §1.
 
 import { isUint8Array } from "node:util/types";
-import { reducedWithWidths, width } from "../../assertion.ts";
-import { ExecutionLimit } from "../../restricted.ts";
-import { type FractionBudget, freshFractionBudget } from "../fractions.ts";
-import { MAX_NODES, MAX_TYPE_LEVELS } from "../limits.ts";
+import { reducedWithWidths, width } from "../assertion.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import {
   construct, type Int, KINDS, LIST, NONE, OPTION, type P, payloadNodes, RECORD, type ScalarKind,
-  SCALARS, SET, TARGET, TUPLE, type Ty, type Value,
+  SCALARS, SET, TARGET, TUPLE, type Ty, typeLevels, typeNodes, type Value,
 } from "./rep.ts";
 import { compareText, element, findName } from "./order.ts";
 import { realLength, realView } from "../octets.ts";
-
-export { MAX_TYPE_LEVELS };
-export { MAX_NODES };
 
 export type MakeResult =
   | { readonly ok: true; readonly value: Value }
@@ -25,24 +20,38 @@ export class Invalid {}
 export class Build {
   readonly path = new Set<object>();
   readonly buffers = new Map<Uint8Array, Uint8Array>();
-  readonly fractions: FractionBudget;
-  constructor(fractions: FractionBudget = freshFractionBudget()) {
-    this.fractions = fractions;
+  readonly budget: Budget;
+  readonly ceiling: number;
+  used = 0;
+
+  constructor(budget: Budget = new Budget(), ceiling: number = budget.nodeCeiling()) {
+    this.budget = budget;
+    this.ceiling = ceiling;
   }
 
-  remaining = MAX_NODES;
+  get remaining(): number {
+    return this.ceiling - this.used;
+  }
 
   requireNodes(count: number): void {
-    if (count > this.remaining) throw new ExecutionLimit(`a construction exceeds ${MAX_NODES} expanded nodes`);
+    if (count > this.ceiling - this.used) {
+      this.budget.checkValueNodes(this.used + count, "construction");
+      this.budget.spendRunNodes(this.used + count, "construction");
+    }
   }
 
   node(): void {
     this.requireNodes(1);
-    this.remaining--;
+    this.used += 1;
+  }
+
+  consumeNodes(count: number): void {
+    this.requireNodes(count);
+    this.used += count;
   }
 
   enter(input: object): void {
-    if (this.path.has(input)) throw new Invalid(); // a cycle
+    if (this.path.has(input)) throw new Invalid();
     this.path.add(input);
   }
   leave(input: object): void {
@@ -68,7 +77,6 @@ export class Build {
       if (required !== undefined && seen.length !== required) throw new Invalid();
       return seen;
     }
-    // Use the real extent, fixed before copying even if the backing store can grow.
     const length = realLength(value);
     if (required !== undefined && length !== required) throw new Invalid();
     const copy = new Uint8Array(realView(value, length));
@@ -82,12 +90,17 @@ export class Build {
   }
 }
 
-export function makeValue(type: unknown, input: unknown): MakeResult {
-  return makeValueIn(type, input, freshFractionBudget());
+export function typeFits(ty: Ty, budget: Budget): void {
+  budget.checkDepth(typeLevels(ty), "result type");
+  budget.checkValueNodes(typeNodes(ty), "result type");
 }
 
-export function makeValueIn(type: unknown, input: unknown, fractions: FractionBudget): MakeResult {
-  const b = new Build(fractions);
+export function makeValue(type: unknown, input: unknown, limits?: Limits): MakeResult {
+  return makeValueIn(type, input, freshBudget(limits));
+}
+
+export function makeValueIn(type: unknown, input: unknown, budget: Budget): MakeResult {
+  const b = new Build(budget);
   try {
     const ty = checkType(b, type, 1);
     const payload = checkValue(b, ty, input);
@@ -122,7 +135,7 @@ export function sequence(b: Build, value: unknown): { items: readonly unknown[];
 }
 
 export function checkType(b: Build, input: unknown, level: number): Ty {
-  if (level > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a type exceeds ${MAX_TYPE_LEVELS} levels`);
+  b.budget.checkDepth(level, "type");
   if (!isObject(input)) throw new Invalid();
   b.enter(input);
   b.node();
@@ -179,9 +192,9 @@ function checkRecordType(b: Build, fields: unknown, level: number): Ty {
     entries.push({ name, type });
   }
   b.leave(items);
-  entries.sort((x, y) => compareText(x.name, y.name));
+  entries.sort((x, y) => compareText(x.name, y.name, b.budget));
   for (let i = 1; i < entries.length; i += 1) {
-    if (compareText(entries[i - 1]!.name, entries[i]!.name) === 0) throw new Invalid();
+    if (compareText(entries[i - 1]!.name, entries[i]!.name, b.budget) === 0) throw new Invalid();
   }
   return Object.freeze({
     k: RECORD,
@@ -229,7 +242,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
       const { items, count } = sequence(b, input);
       const out: P[] = [];
       for (let i = 0; i < count; i += 1) out.push(checkValue(b, of, items[i]));
-      payload = Object.freeze(k === SET ? canonicalSet(of, out) : out);
+      payload = Object.freeze(k === SET ? canonicalSet(of, out, b.budget) : out);
       break;
     }
     case TUPLE: {
@@ -252,7 +265,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
         if (!Array.isArray(pair)) throw new Invalid();
         b.enter(pair);
         if (pair.length !== 2) throw new Invalid();
-        const at = findName(r.names, b.text(pair[0]));
+        const at = findName(r.names, b.text(pair[0]), b.budget);
         if (at < 0 || seen[at] === 1) throw new Invalid();
         seen[at] = 1;
         out[at] = checkValue(b, r.types[at]!, pair[1]);
@@ -265,7 +278,6 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
       throw new Error("unreachable type code");
   }
   b.leave(input);
-  // The children already have their counts, so this adds one step per child.
   payloadNodes(ty, payload);
   return payload;
 }
@@ -297,7 +309,7 @@ function scalar(b: Build, k: number, input: unknown): P {
       if (d <= 0n) throw new Invalid();
       const wn = width(n);
       const wd = width(d);
-      if (!reducedWithWidths(n, d, wn, wd, b.fractions)) throw new Invalid();
+      if (!reducedWithWidths(n, d, wn, wd, b.budget)) throw new Invalid();
       return Object.freeze({ n, d, wn, wd });
     }
     case "text":
@@ -332,20 +344,20 @@ function scalar(b: Build, k: number, input: unknown): P {
 }
 
 /** Sort a fresh array by the value order and keep one of each equal group. */
-function canonicalSet(of: Ty, elements: P[]): P[] {
-  elements.sort((x, y) => element(of, x, y));
+function canonicalSet(of: Ty, elements: P[], budget: Budget): P[] {
+  elements.sort((x, y) => element(of, x, y, budget));
   const out: P[] = [];
   for (const e of elements) {
-    if (out.length === 0 || element(of, out[out.length - 1]!, e) !== 0) out.push(e);
+    if (out.length === 0 || element(of, out[out.length - 1]!, e, budget) !== 0) out.push(e);
   }
   return out;
 }
 
 /** A checked private copy of the expected type, or undefined when none was given. */
-export function expectedType(expected: unknown): Ty | undefined {
+export function expectedType(expected: unknown, budget: Budget = new Budget()): Ty | undefined {
   if (expected === undefined) return undefined;
   try {
-    return checkType(new Build(), expected, 1);
+    return checkType(new Build(budget), expected, 1);
   } catch (error) {
     if (error instanceof Invalid) throw new TypeError("the expected type is not a valid ValueType");
     throw error;

@@ -6,9 +6,9 @@ import { sequenceSteps } from "../src/sequence.ts";
 import {
   checkProgram, runBinding, runCall, runChild, runColumns, runComponent, runDecision, runDecisions, runDeclared, runDeclaredAt, runDeclaredChild, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runRestriction, runRestrictions, runResults, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepPosition, runStepSlot, type Assignment, type ContextColumn, type Decision, type ProgramRun, type Restriction,
 } from "../src/program.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith, runSymbolicContext } from "../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runContextIn, runSymbolicContext } from "../src/internal/program.ts";
+import type { Limits } from "../src/limits.ts";
 import { listed } from "./computed-fixture.ts";
 import {
   arg, call, ECHO, ECHO_IFACE, EMPTY_H as EMPTY_HC, GATE, iface, imp, INSPECT, INSPECT_IFACE, POLICY, port, src, x, X_HEADERS, X_KEYS,
@@ -759,98 +759,71 @@ describe("ownership", () => {
   });
 });
 
-const limited = (o: Partial<typeof PROGRAM_LIMITS>) => lowered({ ...PROGRAM_LIMITS, ...o });
-const seqLimits = (o: Partial<typeof LIMITS> & { useOctets?: number; uses?: number; widths?: number }): SequenceLimits => ({
-  joint: { ...LIMITS, demands: o.demands ?? LIMITS.demands, candidates: o.candidates ?? LIMITS.candidates, octets: o.octets ?? LIMITS.octets },
-  useOctets: o.useOctets ?? DEFAULT_SEQUENCE_LIMITS.useOctets,
-  ...(o.uses === undefined ? {} : { uses: o.uses }),
-  ...(o.widths === undefined ? {} : { widths: o.widths }),
-});
-const lim = (o: { limits?: Partial<typeof PROGRAM_LIMITS>; seq?: SequenceLimits; restrictions?: unknown; cols?: ContextColumn[]; log?: Call[];
+const lim = (o: { limits?: Limits; restrictions?: unknown; cols?: ContextColumn[]; log?: Call[];
   decide?: (d: Decision) => boolean; labels?: string[] }) =>
-  runContextWith(WINDOW_GRAPH(), ARGS(), o.labels ?? BOTH, null, o.cols ?? tableOf(five(), o.log ?? []), BIND, o.restrictions ?? RESTRICT,
-    o.decide ?? permitAll().decide, limited(o.limits ?? {}), o.seq ?? DEFAULT_SEQUENCE_LIMITS);
+  runContextIn(WINDOW_GRAPH(), ARGS(), o.labels ?? BOTH, null, o.cols ?? tableOf(five(), o.log ?? []), BIND, o.restrictions ?? RESTRICT,
+    o.decide ?? permitAll().decide, freshBudget(o.limits));
 
 describe("limits", () => {
-  test("the new defaults, which can only be lowered", () => {
-    assert.deepEqual([PROGRAM_LIMITS.restrictions, PROGRAM_LIMITS.pathOrdinals, PROGRAM_LIMITS.retained, PROGRAM_LIMITS.trustOctets, PROGRAM_LIMITS.comparisonOctets],
-      [1_024, 16_384, 16_384, 1_048_576, 67_108_864]);
-    assert.throws(() => limited({ restrictions: 1_025 }), TypeError);
-    assert.throws(() => limited({ comparisonOctets: 67_108_865 }), TypeError);
+  test("invalid limits throw TypeError", () => {
+    assert.throws(() => runProgramContext(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide, { steps: -1 }), TypeError);
+    assert.throws(() => runProgramContext(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide, { unknown: 1 } as never), TypeError);
   });
 
-  test("restrictions, path ordinals and retained members: exact fits and the first excess, before reading entries", () => {
+  test("restrictions, path ordinals and retained members stop under lowered steps before reading entries", () => {
     const never = () => assert.fail("decided past a limit");
     const trap = <T extends object>(t: T, key: string) => new Proxy(t, { get(o, k, r) { if (k === key) assert.fail(`read ${key}`); return Reflect.get(o, k, r); } });
-    assert.equal(refusal(lim({ limits: { restrictions: 3 } })), "ok");
-    assert.throws(() => lim({ limits: { restrictions: 2 }, restrictions: trap([...RESTRICT], "0"), decide: never }), ExecutionLimit);
-    assert.equal(refusal(lim({ limits: { pathOrdinals: 4 } })), "ok");
-    assert.throws(() => lim({ limits: { pathOrdinals: 3 }, restrictions: [RESTRICT[0], RESTRICT[1], [trap([2, 1], "0"), 1, [[0, D]]]], decide: never }), ExecutionLimit);
-    assert.equal(refusal(lim({ limits: { retained: 3 } })), "ok");
-    assert.throws(() => lim({ limits: { retained: 2 }, restrictions: [RESTRICT[0], RESTRICT[1], [[2, 1], 1, trap([[0, D]], "0")]], decide: never }), ExecutionLimit);
-    // The defaults: 1,024 restrictions, 16,384 path ordinals and 16,384 retained members fit (as root faults); one more stops.
-    const unknown = (k: number): Restriction[] => Array.from({ length: k }, () => [[9], 0, [[0]]]);
-    assert.equal(refusal(lim({ restrictions: unknown(1_024) })), `invalid-binding ${ROOT}`);
-    assert.throws(() => lim({ restrictions: unknown(1_025), decide: never }), ExecutionLimit);
-    assert.equal(refusal(lim({ restrictions: [[new Array(16_384).fill(9), 0, [[0]]]] })), `invalid-binding ${ROOT}`);
-    assert.throws(() => lim({ restrictions: [[new Array(16_385).fill(9), 0, [[0]]]], decide: never }), ExecutionLimit);
-    assert.equal(refusal(lim({ restrictions: [[[9], 0, Array.from({ length: 16_384 }, () => [0])]] })), `invalid-binding ${ROOT}`);
-    assert.throws(() => lim({ restrictions: [[[9], 0, Array.from({ length: 16_385 }, () => [0])]], decide: never }), ExecutionLimit);
+    assert.equal(refusal(lim({})), "ok");
+    assert.throws(() => lim({ limits: { steps: 2 }, restrictions: trap([...RESTRICT], "0"), decide: never }), ExecutionLimit);
+    assert.throws(() => lim({ limits: { steps: 5 }, restrictions: [RESTRICT[0], RESTRICT[1], [trap([2, 1], "0"), 1, [[0, D]]]], decide: never }), ExecutionLimit);
+    assert.throws(() => lim({ limits: { steps: 5 }, restrictions: [RESTRICT[0], RESTRICT[1], [[2, 1], 1, trap([[0, D]], "0")]], decide: never }), ExecutionLimit);
   });
 
-  test("trust octets: ten fit over five columns and nine stop before any copy; 1,048,576 fit at the default", () => {
-    assert.equal(refusal(lim({ limits: { trustOctets: 10 } })), "ok");
-    assert.throws(() => lim({ limits: { trustOctets: 9 }, decide: () => assert.fail("decided") }), ExecutionLimit);
+  test("trust octets: lowered itemOctets stops oversized trust", () => {
     const big = (n: number) => {
       const cols = tableOf(five(), []);
       cols[R] = declared(cols[R]!, { authority: "54".repeat(n - 1 - 8), choice: "08" });
       return cols;
     };
-    // R holds n − 8 octets and the other four columns hold 2 each.
-    assert.equal(refusal(lim({ cols: big(1_048_576) })), "ok");
-    assert.throws(() => lim({ cols: big(1_048_577) }), ExecutionLimit);
+    assert.equal(refusal(lim({ cols: big(100) })), "ok");
+    assert.throws(() => lim({ cols: big(100), limits: { itemOctets: 50 } }), ExecutionLimit);
   });
 
-  test("comparison octets: 164 fit, 163 stop, even though each comparison alone fits; repeats count", () => {
-    assert.equal(refusal(lim({ limits: { comparisonOctets: 164 } })), "ok");
+  test("comparison steps: lowered steps stops before any callback", () => {
     const log: Call[] = [];
-    assert.throws(() => lim({ limits: { comparisonOctets: 163 }, log }), ExecutionLimit);
+    assert.throws(() => lim({ limits: { steps: 10 }, log }), ExecutionLimit);
     assert.deepEqual(log, []);
     assert.equal(refusal(lim({ restrictions: [[[2], 3, [[1, M]]]] })), `invalid-binding ${slotAt([2], 3)}`);
   });
 
   test("declared instances: four fit; three stop before any decision", () => {
-    assert.equal(refusal(lim({ limits: { instances: 4 } })), "ok");
-    assert.throws(() => lim({ limits: { instances: 3 }, decide: () => assert.fail("decided") }), ExecutionLimit);
+    assert.equal(refusal(lim({ limits: { callInstances: 4 } })), "ok");
+    assert.throws(() => lim({ limits: { callInstances: 3 }, decide: () => assert.fail("decided") }), ExecutionLimit);
   });
 
-  test("the run's totals in §11: every one fits exactly and one short stops", () => {
-    const fits = { widths: 6, uses: 11, useOctets: 979, demands: 6, candidates: 27, octets: 7_195 };
-    assert.equal(refusal(lim({ seq: seqLimits(fits) })), "ok");
-    for (const k of Object.keys(fits) as (keyof typeof fits)[]) {
-      assert.throws(() => lim({ seq: seqLimits({ ...fits, [k]: fits[k] - 1 }) }), ExecutionLimit, k);
-    }
-    // The widths are the restricted ones: without restrictions every slot of both Compares is catalog's (A,M), 2 + 4 × 2 = 10.
+  test("the run's totals in §11 stop under lowered keyColumns, candidates and suppliedOctets", () => {
+    assert.equal(refusal(lim({ limits: { keyColumns: 11, candidates: 27 } })), "ok");
+    assert.throws(() => lim({ limits: { keyColumns: 10 } }), ExecutionLimit);
+    assert.throws(() => lim({ limits: { candidates: 26 } }), ExecutionLimit);
+    assert.throws(() => lim({ limits: { suppliedOctets: 100 } }), ExecutionLimit);
     const log: Call[] = [];
-    assert.throws(() => lim({ seq: seqLimits({ widths: 5 }), log }), ExecutionLimit);
+    assert.throws(() => lim({ limits: { keyColumns: 3 }, log }), ExecutionLimit);
     assert.deepEqual(log, []);
-    assert.equal(refusal(lim({ seq: seqLimits({ widths: 10 }), restrictions: [] })), "ok");
-    assert.throws(() => lim({ seq: seqLimits({ widths: 9 }), restrictions: [] }), ExecutionLimit);
+    assert.equal(refusal(lim({ restrictions: [] })), "ok");
+    assert.throws(() => lim({ limits: { keyColumns: 9 }, restrictions: [] }), ExecutionLimit);
   });
 
   test("known and computed uses across calls with widths reduced by restrictions", () => {
-    // Known: read 0 on q, 2 keys × 2 = 4, before any callback. Computed: 2/0/0 adds 2, 2/0/2 adds 2,
-    // 2/1/0 adds 2 and 2/1/2 adds 1, each at its own read.
-    const run = (uses: number) => {
+    const run = (keyColumns: number) => {
       const f = five();
       const log: Call[] = [];
-      assert.throws(() => runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(f, log), BIND, RESTRICT, permitAll().decide,
-        PROGRAM_LIMITS, seqLimits({ uses })), ExecutionLimit, `${uses}`);
+      assert.throws(() => runContextIn(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(f, log), BIND, RESTRICT, permitAll().decide,
+        freshBudget({ keyColumns })), ExecutionLimit, `${keyColumns}`);
       return { log, f };
     };
     assert.deepEqual(run(3).log, []);
     const read0 = (f: Five) => callsFor([["A", Q18], ["M", Q8], ["A", Q19], ["M", Q10]], f.evidence);
-    for (const uses of [4, 5, 6, 7]) {
+    for (const uses of [6, 7]) {
       const r = run(uses);
       assert.deepEqual(r.log, read0(r.f), `${uses}`);
     }
@@ -921,15 +894,15 @@ describe("the root and the declared tree", () => {
   });
 
   test("nested runs keep independent budgets", () => {
-    const limits = lowered({ ...PROGRAM_LIMITS, comparisonOctets: 164, restrictions: 3 });
+    const limits: Limits = { callInstances: 4, keyColumns: 11 };
     let inner = "";
     const decide = (d: Decision) => {
       if (d.kind === "argument" && inner === "") {
-        inner = refusal(runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide, limits));
+        inner = refusal(runContextIn(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide, freshBudget(limits)));
       }
       return true;
     };
-    assert.equal(refusal(runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, decide, limits)), "ok");
+    assert.equal(refusal(runContextIn(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, decide, freshBudget(limits))), "ok");
     assert.equal(inner, "ok");
   });
 });

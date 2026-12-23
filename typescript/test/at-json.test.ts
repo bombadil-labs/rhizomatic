@@ -839,8 +839,8 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
       const checked = checkJsonCarrier(recordOf(FIB));
       assert.ok(checked.ok);
       assert.deepEqual(checked.candidate, FIB);
-      assert.throws(() => inspectJsonDelivery(recordOf(FIB)), ExecutionLimit);
-      assert.throws(() => prepareJsonRecord(FIB), ExecutionLimit);
+      assert.throws(() => inspectJsonDelivery(recordOf(FIB), { arithmetic: 1_048_576 }), ExecutionLimit);
+      assert.throws(() => prepareJsonRecord(FIB, { arithmetic: 1_048_576 }), ExecutionLimit);
     });
 
     test("two JSON records each using the exact budget both pass with fresh budgets", () => {
@@ -856,7 +856,7 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
       const a = inspectJsonDelivery(deliver(A_JSON, A_REF, A_CID));
       const p = inspectJsonDelivery(deliver(P_JSON, P_KEY, P_CID));
       assert.ok(a.ok && p.ok);
-      assert.throws(() => inspectJsonDelivery(recordOf(FIB)), ExecutionLimit);
+      assert.throws(() => inspectJsonDelivery(recordOf(FIB), { arithmetic: 1_048_576 }), ExecutionLimit);
       const result = receiveClaim([encodeFile([a.member, p.member]).bytes], h(A_REF));
       assert.ok(result.ok);
       assert.deepEqual(result.signers, [h(K)]);

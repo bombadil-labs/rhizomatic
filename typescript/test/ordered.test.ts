@@ -243,10 +243,10 @@ describe("static faults", () => {
     const wide = (f: number): Ty => record(...Array.from({ length: f }, (_, i) => [`f${String(i).padStart(5, "0")}`, bool] as [string, Ty]));
     const decls = (f: number) => [["K", "relation", set(record(["key", bool]))], ["A", "relation", set(wide(f))]] as ParameterDeclaration[];
     const two = [["a", firstOf([])], ["b", firstOf([])]];
-    assert.ok(checkSummary(summarize("K", "A", LIT_TRUE, two), decls(32764)).ok);
+    assert.ok(checkSummary(summarize("K", "A", LIT_TRUE, two), decls(32764), { valueNodes: 65_536 }).ok);
     const poison = new Proxy([], { get() { throw new Error("the order was read"); } });
-    assert.throws(() => checkSummary(summarize("K", "A", LIT_TRUE, [["a", firstOf([])], ["b", firstOf(poison)]]), decls(32765)), ExecutionLimit);
-    assert.ok(checkSummary(summarize("K", "A", LIT_TRUE, [["a", firstOf([])]]), decls(32765)).ok);
+    assert.throws(() => checkSummary(summarize("K", "A", LIT_TRUE, [["a", firstOf([])], ["b", firstOf(poison)]]), decls(32765), { valueNodes: 65_536 }), ExecutionLimit);
+    assert.ok(checkSummary(summarize("K", "A", LIT_TRUE, [["a", firstOf([])]]), decls(32765), { valueNodes: 65_536 }).ok);
   });
 });
 

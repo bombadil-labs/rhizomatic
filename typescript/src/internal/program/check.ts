@@ -3,20 +3,22 @@
 import { isUint8Array } from "node:util/types";
 import { sha256 } from "../../assertion.ts";
 import { isIndexName, keySetResponseType } from "../../request.ts";
-import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
-import { makeValue, type MatchMode, type Value, type ValueType } from "../../value.ts";
+import { Unimplemented } from "../../restricted.ts";
+import { type MatchMode, type Value, type ValueType } from "../../value.ts";
+import { Budget } from "../budget.ts";
 import { decodeValuePairIn, readTypeItem } from "../value/bytes.ts";
+import { makeValueIn } from "../value/construct.ts";
 import {
   checkProgramExpression, expressionHasType, expressionParameters,
 } from "../value/expression.ts";
 import { checkProgramOperation, operationParameters } from "../value/operation.ts";
-import { makeProgramContext, type ProgramDeclaration, ProgramType } from "../value/plan.ts";
+import {
+  type Declarations, makeProgramContext, makeValueDeclarations, ProgramType, withRelations,
+} from "../value/plan.ts";
 import { checkProgramValues, valuesParameters } from "../value/relation.ts";
 import { checkProgramRule, ruleParameters } from "../value/rule.ts";
 import { checkProgramSummary, summaryParameters, summaryProgramType } from "../value/summary.ts";
-import { freshFractionBudget, type FractionBudget } from "../fractions.ts";
 import { framedItems } from "../framing.ts";
-import { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./limits.ts";
 import {
   type CallArgument, type CheckProgramResult, constructPlan, type DiscoverMode,
   type ExpectedInterface, type ExpressionSpan, type ImportDecl, type Instruction, type Link,
@@ -144,29 +146,28 @@ export interface ImportHook {
   descend(k: number, target: number): void;
 }
 
-export function checkProgramWith(
+export function checkProgramBytes(
   bytes: unknown,
-  limits: ProgramLimits,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): CheckProgramResult {
-  if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
   if (!isUint8Array(bytes)) throw new TypeError("the program must be a Uint8Array");
   // The intrinsic extent, even on a view whose own properties shadow it.
   const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
-  if (length > limits.octets) throw new ExecutionLimit(`a program exceeds ${limits.octets} octets`);
+  budget.checkItemOctets(length, "program");
   const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
   const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
   const owned = new Uint8Array(new Uint8Array(buffer, offset, length));
 
   const items = framedItems(owned);
   if (items === null) return { ok: false, reason: "invalid-encoding" };
-  if (items > limits.items) throw new ExecutionLimit(`a program exceeds ${limits.items} framed items`);
+  budget.checkValueNodes(items, "program");
+  budget.spendRunNodes(items, "program");
   const tree = decodeTree(owned);
   const root = tree.root;
   if (!Array.isArray(root) || root.length === 0 || root[0] !== DOMAIN) return { ok: false, reason: "invalid-encoding" };
   if (root.length < 3 || root[1] !== GENERATION || root[2] !== PROFILE) return { ok: false, reason: "unsupported", site: ROOT };
   try {
-    const { state } = checkTree(root, owned, tree.spans, null, limits, null, fractions);
+    const { state } = checkTree(root, owned, tree.spans, null, budget, null);
     return { ok: true, plan: constructPlan(state) };
   } catch (error) {
     if (error instanceof Fault) return { ok: false, reason: "invalid-program", site: error.site };
@@ -179,9 +180,8 @@ export function checkTree(
   owned: Uint8Array,
   spans: WeakMap<object, readonly [number, number]>,
   knownPin: Uint8Array | null,
-  limits: ProgramLimits,
+  budget: Budget,
   hook: ImportHook | null,
-  fractions: FractionBudget,
 ): { state: PlanState; targets: number[] } {
   // The program root first: exact arity, five section arrays and at least one output.
   if (root.length !== 8) throw new Fault(ROOT);
@@ -189,30 +189,26 @@ export function checkTree(
   for (const s of sections) if (!Array.isArray(s)) throw new Fault(ROOT);
   const [params, slots, imports, instructions, outputs] = sections as unknown[][];
   if (outputs!.length === 0) throw new Fault(ROOT);
-  if (params!.length > limits.parameters) throw new ExecutionLimit(`a program exceeds ${limits.parameters} parameters`);
-  if (slots!.length > limits.slots) throw new ExecutionLimit(`a program exceeds ${limits.slots} slots`);
-  if (imports!.length > limits.imports) throw new ExecutionLimit(`a program exceeds ${limits.imports} imports`);
-  if (instructions!.length > limits.instructions) throw new ExecutionLimit(`a program exceeds ${limits.instructions} instructions`);
-  if (outputs!.length > limits.outputs) throw new ExecutionLimit(`a program exceeds ${limits.outputs} outputs`);
+  budget.step(params!.length + slots!.length + imports!.length + instructions!.length + outputs!.length);
 
   /** One type item of the tree under the shared strict reader, or null. */
   const typeOf = (item: unknown): ValueType | null => {
     if (typeof item === "number") {
       // A scalar code below 24 is a single octet.
-      return Number.isInteger(item) && item >= 0 && item < 24 ? readTypeItem(Uint8Array.of(item)) : null;
+      return Number.isInteger(item) && item >= 0 && item < 24 ? readTypeItem(Uint8Array.of(item), budget) : null;
     }
     if (!Array.isArray(item)) return null;
     const span = spans.get(item)!;
-    return readTypeItem(owned.subarray(span[0], span[1]));
+    return readTypeItem(owned.subarray(span[0], span[1]), budget);
   };
   const literalOf = (pair: readonly unknown[]): Value | null => {
     const span = spans.get(pair);
     if (span === undefined) return null;
-    const decoded = decodeValuePairIn(owned.subarray(span[0], span[1]), undefined, fractions);
+    const decoded = decodeValuePairIn(owned.subarray(span[0], span[1]), undefined, budget);
     return decoded.ok ? decoded.value : null;
   };
   const emptyOf = (type: ValueType): Value => {
-    const made = makeValue(type, []);
+    const made = makeValueIn(type, [], budget);
     if (!made.ok) throw new Error("a checked Set type has an empty value");
     return made.value;
   };
@@ -231,7 +227,7 @@ export function checkTree(
       if (!isRelation(type)) return null;
       empty = emptyOf(type);
     }
-    const checkedType = empty === null ? ProgramType.fromType(type) : ProgramType.ofValue(empty);
+    const checkedType = empty === null ? ProgramType.fromType(type, budget) : ProgramType.ofValue(empty);
     return Object.freeze({ name, kind, type, empty, checked: checkedType });
   };
 
@@ -278,9 +274,7 @@ export function checkTree(
     if (!Array.isArray(iface) || iface.length !== 3) throw new Fault(site);
     const [ps, ss, os] = iface as [unknown, unknown, unknown];
     if (!Array.isArray(ps) || !Array.isArray(ss) || !Array.isArray(os)) throw new Fault(site);
-    if (ps.length > limits.parameters) throw new ExecutionLimit(`an interface exceeds ${limits.parameters} parameters`);
-    if (ss.length > limits.slots) throw new ExecutionLimit(`an interface exceeds ${limits.slots} slots`);
-    if (os.length > limits.outputs) throw new ExecutionLimit(`an interface exceeds ${limits.outputs} ports`);
+    budget.step(ps.length + ss.length + os.length);
     const names = new Map<string, true>();
     const distinct = (name: string) => {
       if (names.has(name)) throw new Fault(site);
@@ -353,8 +347,9 @@ export function checkTree(
     if (Array.isArray(e) && e.length === 2 && isName(e[0])) namespace.push(e[0]);
   }
   const context = makeProgramContext(namespace, literalOf, typeOf);
-  const valueDecls = (): ProgramDeclaration[] =>
-    valueParameters.map((i) => [parameters[i]!.name, "value", parameters[i]!.checked] as const);
+  const { decls: valueDecls, order: valueOrder } = makeValueDeclarations(
+    valueParameters.map((i) => [parameters[i]!.name, parameters[i]!.checked, i] as const),
+  );
 
   const checked: Instruction[] = [];
   const earlier = new Map<string, number>();
@@ -394,7 +389,6 @@ export function checkTree(
   const linkName = (link: Link): string =>
     link.kind === "parameter" ? parameters[link.parameter]!.name : checked[link.instruction]!.name;
 
-  let reads = 0;
   for (let k = 0; k < instructions!.length; k += 1) {
     const site = at("instructions", k);
     const e = instructions![k];
@@ -406,8 +400,6 @@ export function checkTree(
     const tag = op[0];
     let instruction: Instruction;
     if (tag === "read" || tag === "probe" || tag === "correct" || tag === "discover") {
-      reads += 1;
-      if (reads > limits.reads) throw new ExecutionLimit(`a program exceeds ${limits.reads} reads, discoveries and corrections`);
       instruction = tag === "read" || tag === "probe" ? checkRead(op, tag, name, site)
         : tag === "correct" ? checkCorrect(op, name, site) : checkDiscover(op, name, site);
     } else if (tag === "values") {
@@ -480,7 +472,7 @@ export function checkTree(
       links.push(link);
       return linkType(link);
     };
-    const result = checkProgramRule(op[6], valueDecls(), context, resolveA);
+    const result = checkProgramRule(op[6], valueDecls, context, resolveA, budget);
     if (!result.ok) throw new Fault(site);
     const used = ruleParameters(result.plan);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
@@ -517,7 +509,7 @@ export function checkTree(
 
   function checkValuesItem(op: unknown[], name: string, site: Site): Instruction {
     // Only the value parameters are declared: no relation operand supplies a row.
-    const result = checkProgramValues(op, valueDecls(), context);
+    const result = checkProgramValues(op, valueDecls, context, budget);
     if (!result.ok) throw new Fault(site);
     const used = valuesParameters(result.values);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
@@ -550,14 +542,14 @@ export function checkTree(
     const item = tag === "match" ? [tag, [names[0]], [names[1]], op[3], op[4], op[5]]
       : bare ? [tag, [names[0]], [names[1]]]
       : paired ? [tag, [names[0]], [names[1]], op[3], op[4]] : [tag, [names[0]], op[2]];
-    const result = checkProgramOperation(item, decls, context);
+    const result = checkProgramOperation(item, decls, context, budget);
     if (!result.ok) throw new Fault(site);
     const used = operationParameters(result.operation);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const paths = bare ? [] : paired ? [3, 4] : [2];
     return Object.freeze({
       ...base(name, tag), mode, operands: Object.freeze(links), parameters: Object.freeze(positions),
-      result: ProgramType.ofOperation(result.operation),
+      result: ProgramType.ofOperation(result.operation, budget),
       expressions: Object.freeze(paths.map((p) => {
         const span = spans.get(op[p] as object)!;
         return Object.freeze({ path: Object.freeze([p]), start: span[0], end: span[1] });
@@ -566,22 +558,22 @@ export function checkTree(
     }) satisfies Instruction;
   }
 
-  /** Assigns operands private local names disjoint from value parameters so two ports of one call stay distinct. */
-  function privateDeclarations(links: readonly Link[], name: string): { decls: ProgramDeclaration[]; names: string[] } {
-    const decls = valueDecls();
+  /** Assigns operands private local names disjoint from value parameters without copying value declarations. */
+  function privateDeclarations(links: readonly Link[], name: string): { decls: Declarations; names: string[] } {
     const self = links.length === 2 && sameLink(links[0]!, links[1]!);
     const names = links.map(linkName);
     if (links.length === 2 && !self && names[0] === names[1]) names[1] = name;
     const distinct = self ? 1 : links.length;
-    for (let j = 0; j < distinct; j += 1) decls.push([names[j]!, "relation", linkType(links[j]!)]);
-    return { decls, names };
+    const rels: [string, ProgramType][] = [];
+    for (let j = 0; j < distinct; j += 1) rels.push([names[j]!, linkType(links[j]!)]);
+    return { decls: withRelations(valueDecls, rels), names };
   }
 
   function checkSummaryItem(op: unknown[], name: string, site: Site): Instruction {
     if (op.length !== 5) throw new Fault(site);
     const links = [operand(op[1], site), operand(op[2], site)];
     const { decls, names } = privateDeclarations(links, name);
-    const result = checkProgramSummary(["summarize", [names[0]], [names[1]], op[3], op[4]], decls, context);
+    const result = checkProgramSummary(["summarize", [names[0]], [names[1]], op[3], op[4]], decls, context, budget);
     if (!result.ok) throw new Fault(site);
     const used = summaryParameters(result.summary);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
@@ -609,7 +601,7 @@ export function checkTree(
     }
     return Object.freeze({
       ...base(name, "summarize"), operands: Object.freeze(links), parameters: Object.freeze(positions),
-      result: summaryProgramType(result.summary),
+      result: summaryProgramType(result.summary, budget),
       expressions: Object.freeze(expressions),
       bindingNames: Object.freeze(names),
       checkedSummary: result.summary, reducers: Object.freeze(result.summary.reducers()), reducerTags: Object.freeze(tags),
@@ -642,7 +634,7 @@ export function checkTree(
         continue;
       }
       // A value argument: an expression with no current row in the caller, under its own allowances.
-      const result = checkProgramExpression(x, valueDecls(), context);
+      const result = checkProgramExpression(x, valueDecls, context, budget);
       if (!result.ok || !expressionHasType(result.expression, formal.checked)) throw new Fault(site);
       const names = expressionParameters(result.expression);
       const positions = names.map((p) => parameterIndex.get(p)!).sort((a, b) => a - b);
@@ -732,6 +724,8 @@ export function checkTree(
       slotIndex,
       outputIndex,
       valueParameters: Object.freeze(valueParameters),
+      valueDecls,
+      valueOrder,
     }),
     targets,
   };

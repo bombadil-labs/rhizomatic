@@ -3,6 +3,7 @@
 import type { Correction } from "./correct.ts";
 import type { DemandEntry, Demands } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
 import { KINDS, openSharedRun, runShared, sealSharedRun, type SharedRun, type SharedStep } from "./internal/shared.ts";
 import type { IndexName, Request } from "./request.ts";
 import type { StrictRead } from "./strict.ts";
@@ -97,8 +98,9 @@ export function acquireShared(
   at: bigint | null,
   columns: readonly Column[],
   steps: readonly SharedStep[],
+  limits?: Limits,
 ): SharedResult {
-  const r = runShared(at, columns, steps);
+  const r = runShared(at, columns, steps, null, freshBudget(limits));
   if (!r.ok) return { ok: false, reason: r.reason, step: r.step };
   if (r.state === null) throw new Error("a run without a label returns its state");
   return { ok: true, run: sealSharedRun(r.state) };

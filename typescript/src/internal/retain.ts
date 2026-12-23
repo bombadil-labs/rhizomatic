@@ -2,23 +2,18 @@
 
 import type { DemandEntry } from "../demands.ts";
 import { prefixRevision, type ColumnPrefix } from "../request.ts";
-import { ExecutionLimit, Writer } from "../restricted.ts";
-import { MAX_NODES, MAX_TYPE_LEVELS, type Value } from "../value.ts";
-import { MAX_AGGREGATE_NODES, sizeSegments, type Segment } from "./value/bytes.ts";
+import { Writer } from "../restricted.ts";
+import type { Value } from "../value.ts";
+import { Budget } from "./budget.ts";
+import { sizeSegments, type Segment } from "./value/bytes.ts";
 import { basisDigest, type BasisItem } from "./basis.ts";
 import { coverageAuthorities } from "./decisions.ts";
 import type { BasisLinks, Prepared } from "./produce.ts";
-import { decodeReplayWith, loweredReplay, replayItemDigest, type ReplayItem, type ReplayLimits } from "./replay.ts";
+import { decodeReplayIn, replayItemDigest, type ReplayItem } from "./replay.ts";
 import type { RootBinding } from "./root.ts";
 import { envelope } from "./wire.ts";
 import { compareOctets, orderOctets } from "./octets.ts";
 import { position } from "./host.ts";
-
-export type RetainLimits = ReplayLimits;
-/** Default is read at call time to tolerate circular load order with ./replay.ts. */
-export function loweredRetain(limits: unknown): RetainLimits {
-  return loweredReplay(limits);
-}
 
 export type ProofRole = "observation" | "receipt";
 
@@ -184,10 +179,10 @@ export function orderNames(
   return { names, order };
 }
 
-export function assembleReplay(parts: ReplayParts, limits: RetainLimits): ReplayRecord {
+export function assembleReplay(parts: ReplayParts, budget: Budget): ReplayRecord {
   // Revisions: one per distinct bound name, from the root slots and every changed list.
   const used = boundColumns(parts.columns.length, parts.slots, parts.changed);
-  if (used.length > limits.revisions) throw new ExecutionLimit(`an evaluation exceeds ${limits.revisions} revisions`);
+  budget.step(used.length);
   const { names, order: byName } = orderNames(parts.columns, used);
   const revisions: { readonly name: Uint8Array; readonly revision: Uint8Array }[] = [];
   for (let i = 0; i < byName.length; i += 1) {
@@ -197,7 +192,7 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits): Replay
 
   // Requests in table order, each with every accepted issuer of its decided coverage.
   const n = parts.order.length;
-  if (n > limits.requests) throw new ExecutionLimit(`an evaluation exceeds ${limits.requests} requests`);
+  budget.step(n);
   const entries: { readonly entry: number; readonly demand: DemandEntry }[] = [];
   const authorities: ReturnType<typeof coverageAuthorities>[] = [];
   const issuerStart = new Int32Array(n + 1);
@@ -206,8 +201,7 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits): Replay
     const e = parts.order[p]!.entry;
     const { demand } = parts.entry(e);
     const list = coverageAuthorities(demand.coverage);
-    if (list.length > limits.authorities) throw new ExecutionLimit(`an evaluation request exceeds ${limits.authorities} authorities`);
-    if (list.length > limits.authorityAppearances - total) throw new ExecutionLimit(`an evaluation exceeds ${limits.authorityAppearances} authority appearances`);
+    budget.step(list.length);
     total += list.length;
     issuerStart[p + 1] = issuerStart[p]! + list.length;
     entries.push(Object.freeze({ entry: e, demand }));
@@ -253,16 +247,16 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits): Replay
     }
     occurrenceProof[o] = distinct.length - 1;
   }
-  if (distinct.length > limits.authentications) throw new ExecutionLimit(`an evaluation exceeds ${limits.authentications} authentications`);
+  budget.step(distinct.length);
   starts.push(byProof.length);
 
   // The evaluation, in order: raw octets and typed pieces.
   const segments: Segment[] = [];
-  let w = new Writer();
+  let w = new Writer(budget.limits.itemOctets);
   const flush = () => {
     const bytes = w.finish();
     if (bytes.length > 0) segments.push(bytes);
-    w = new Writer();
+    w = new Writer(budget.limits.itemOctets);
   };
   const append = (b: Segment) => {
     flush();
@@ -298,15 +292,13 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits): Replay
   }
   flush();
 
-  const sized = sizeSegments(segments, {
-    octets: limits.octets, levels: MAX_TYPE_LEVELS, pairNodes: MAX_NODES, aggregates: [MAX_AGGREGATE_NODES, limits.keyNodes],
-  }, "evaluation");
+  const sized = sizeSegments(segments, budget, "evaluation");
   const bytes = sized.write();
-  const evaluation = decodeReplayWith("evaluation", bytes, undefined, limits);
+  const evaluation = decodeReplayIn("evaluation", bytes, undefined, new Budget(budget.limits));
   if (!evaluation.ok) throw new Error(`an assembled evaluation gave ${evaluation.reason}`);
 
   // The Replay: the evaluation digest, then the Basis digest.
-  if (REPLAY_OCTETS > limits.octets) throw new ExecutionLimit(`a Replay exceeds ${limits.octets} octets`);
+  budget.checkItemOctets(REPLAY_OCTETS, "Replay");
   const replayBytes = new Uint8Array(REPLAY_OCTETS);
   replayBytes.set(REPLAY_ENVELOPE, 0);
   let at = REPLAY_ENVELOPE.length;
@@ -317,7 +309,7 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits): Replay
     replayBytes.set(digest, at + 2);
     at += 34;
   }
-  const replay = decodeReplayWith("replay", replayBytes, undefined, limits);
+  const replay = decodeReplayIn("replay", replayBytes, undefined, new Budget(budget.limits));
   if (!replay.ok) throw new Error(`an assembled Replay gave ${replay.reason}`);
 
   // The links: each occurrence to its authentication, each authentication to its occurrences.

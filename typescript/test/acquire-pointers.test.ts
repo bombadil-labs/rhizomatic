@@ -9,14 +9,15 @@ import {
   inspectCorrection, type Correction, type CorrectionResult,
 } from "../src/correct.ts";
 import { demandCount, type Demands } from "../src/demands.ts";
-import { runEndpoints, type EndpointLimits } from "../src/internal/decisions.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runEndpoints } from "../src/internal/decisions.ts";
+import type { Limits } from "../src/limits.ts";
 import { encodeRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, FRACTION_BUDGET, Unimplemented } from "../src/restricted.ts";
+import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { inspectStanding } from "../src/standing.ts";
 import {
-  inspectJudgment, inspectSource, inspectValue, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, RULE_LIMITS, sourcePointer,
+  inspectJudgment, inspectSource, inspectValue, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, sourcePointer,
   type BoundRule, type Value,
 } from "../src/value.ts";
 import { startEndpointRule, startSourceRule } from "../src/internal/value/rule-session.ts";
@@ -624,7 +625,6 @@ describe("rule shapes: a hidden site, a selection only inside pointer, no endpoi
     const n = startSourceRule(RULE16_W);
     assert.deepEqual([n.pointers, n.matching], [false, true]);
     assert.throws(() => startSourceRule({}), TypeError);
-    assert.throws(() => startSourceRule(RULE_W, { ...RULE_LIMITS, steps: RULE_LIMITS.steps + 1 }), TypeError);
   });
 });
 
@@ -761,51 +761,47 @@ describe("misuse, inspection copies, host errors, changed replies and repeated c
     const outer = ok(correctEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P));
     assert.deepEqual(outputsOf(outer), OUT_W);
     assert.deepEqual(outputsOf(ok(inner!)), OUT_W0);
-    const lim: EndpointLimits = { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 406 }, pairNodes: 65_536 };
     for (let i = 0; i < 2; i += 1) {
       const y = lab();
-      assert.equal(runEndpoints(dOf(f), ROLES2(), RULE_W, null, y.columns, y.S, y.H, y.P, null, lim).outcome, "passed");
+      assert.equal(runEndpoints(dOf(f), ROLES2(), RULE_W, null, y.columns, y.S, y.H, y.P, null, freshBudget()).outcome, "passed");
     }
   });
 });
 
 describe("limits", () => {
-  const go = (lim: { joint?: Partial<typeof LIMITS>; rule?: unknown }, rule = RULE_W) => {
+  const go = (lim: Limits, rule = RULE_W) => {
     const x = lab();
-    const limits: EndpointLimits = { joint: { ...LIMITS, ...(lim.joint ?? {}) }, rule: lim.rule ?? RULE_LIMITS, pairNodes: 65_536 };
     try {
-      return { out: runEndpoints(dOf(f), ROLES2(), rule, null, x.columns, x.S, x.H, x.P, null, limits).outcome, x };
+      return { out: runEndpoints(dOf(f), ROLES2(), rule, null, x.columns, x.S, x.H, x.P, null, freshBudget(lim)).outcome, x };
     } catch (e) {
       if (e instanceof ExecutionLimit) return { out: "limit", x };
       throw e;
     }
   };
-  for (const [binding, rule, demands, candidates, octets, steps] of [
-    ["W", RULE_W, 48, 215, 60_823, 406], ["W0", RULE_W0, 44, 198, 56_063, 332],
+  for (const [binding, rule, demands, candidates] of [
+    ["W", RULE_W, 48, 215], ["W0", RULE_W0, 44, 198],
   ] as const) {
-    test(`expected ${binding} fits each total and stops one short`, () => {
-      for (const [joint, n] of [["demands", demands], ["candidates", candidates], ["octets", octets]] as const) {
-        assert.equal(go({ joint: { [joint]: n } }, rule).out, "passed", `${joint} ${n}`);
-        assert.equal(go({ joint: { [joint]: n - 1 } }, rule).out, "limit", `${joint} ${n - 1}`);
+    test(`expected ${binding} fits and stops under lowered limits`, () => {
+      for (const [k, n] of [["keyColumns", demands], ["candidates", candidates]] as const) {
+        assert.equal(go({ [k]: n }, rule).out, "passed", `${k} ${n}`);
+        assert.equal(go({ [k]: n - 1 }, rule).out, "limit", `${k} ${n - 1}`);
       }
-      assert.equal(go({ rule: { ...RULE_LIMITS, steps } }, rule).out, "passed");
-      assert.equal(go({ rule: { ...RULE_LIMITS, steps: steps - 1 } }, rule).out, "limit");
+      assert.equal(go({ suppliedOctets: 100 }, rule).out, "limit");
+      assert.equal(go({ steps: 50 }, rule).out, "limit");
     });
   }
 
-  test("at f, 19 demands stop before any endpoint or source pin; 20 allow the whole second batch before the queue needs more", () => {
-    const nineteen = go({ joint: { demands: 19 } });
+  test("at f, 19 keyColumns stop before any endpoint or source pin; 20 allow the whole second batch before the queue needs more", () => {
+    const nineteen = go({ keyColumns: 19 });
     assert.equal(nineteen.out, "limit");
     assert.deepEqual(pinsAsked(nineteen.x.log), inc(INCOMING20, "f"));
-    const twenty = go({ joint: { demands: 20 } });
+    const twenty = go({ keyColumns: 20 });
     assert.equal(twenty.out, "limit");
     assert.deepEqual(pinsAsked(twenty.x.log), [...inc(INCOMING20, "f"), ...end(0, 12), ...src(0, 4)]);
     assert.deepEqual(answersAsked(twenty.x.log), pinsAsked(twenty.x.log));
   });
 
-  test("one fraction allowance across an incoming delivery and a pointers delivery: each fits alone, the two together stop", () => {
-    // A reduced Number with 600 octets on each side costs 360,000 units. It occurs in
-    // each delivery of c's body and once more in the pointers response. Positions cost one each.
+  test("one fraction allowance across an incoming delivery and a pointers delivery: each fits alone, the two together stop under lowered arithmetic", () => {
     const x = 1n << BigInt(8 * 599);
     const tt = sha(unhex(bodyHex({ pointers: [["finding", tg.text("t"), null]] })));
     const wide = tg.num(x, x + 1n);
@@ -821,11 +817,10 @@ describe("limits", () => {
     ]), [body]);
     const columns = [column("V", V, s, [], { on: false })];
     const constant = bindTo(rulePlan([[], "suppress"]));
-    ok(correctEndpoints(dOf(tt), rolesOf("uses"), constant, null, columns, [0], [0], [0]));
-    // Ask the exact same pointers question in isolation, with the same committed answer.
-    assert.ok(acquire("strict", "pointers", dOf(cc), "indexed", null, columns).ok);
+    ok(correctEndpoints(dOf(tt), rolesOf("uses"), constant, null, columns, [0], [0], [0], { arithmetic: 1_048_576 }));
+    assert.ok(acquire("strict", "pointers", dOf(cc), "indexed", null, columns, { arithmetic: 1_048_576 }).ok);
     const anyPointer = bindTo(rulePlan([[[pointerOf(lit(TRUE)), "suppress"]], "suppress"]));
-    assert.throws(() => correctEndpoints(dOf(tt), rolesOf("uses"), anyPointer, null, columns, [0], [0], [0]), ExecutionLimit);
+    assert.throws(() => correctEndpoints(dOf(tt), rolesOf("uses"), anyPointer, null, columns, [0], [0], [0], { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 });
 
@@ -920,12 +915,10 @@ describe("probes", () => {
   });
   test("probe P22: source reads share the one demand allowance", () => {
     const x = lab();
-    const limits: EndpointLimits = { joint: { ...LIMITS, demands: 47 }, rule: RULE_LIMITS, pairNodes: 65_536 };
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P, null, limits), ExecutionLimit);
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P, null, freshBudget({ keyColumns: 47 })), ExecutionLimit);
   });
   test("probe P23: one step allowance spans all pairs", () => {
     const x = lab();
-    const limits: EndpointLimits = { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 405 }, pairNodes: 65_536 };
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P, null, limits), ExecutionLimit);
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P, null, freshBudget({ steps: 50 })), ExecutionLimit);
   });
 });

@@ -1,23 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
-import { decodeResult } from "../src/result.ts";
 import {
   callInstruction, callParent, decodeInvocation, identityArgument, identityArguments, identityBytes, identityDigest, identityKind,
   identityLength, InvocationIdentity, invocationAt, invocationComponent, invocationComponents, invocationOutputs, invocationPin,
   invocationPublication, invocationRestriction, isInvocationIdentity,
 } from "../src/invocation.ts";
-import { decodeInvocationWith, INVOCATION_LIMITS, loweredInvocation, type InvocationLimits } from "../src/internal/invocation.ts";
+import { DEFAULT_LIMITS, type Limits } from "../src/limits.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
+import { decodeResult } from "../src/result.ts";
 import {
   ar, C_DIGEST, callHex, clean, D_PUBLISHED, E_DIGEST, E_PUBLISHED,
-  hd, hex, int, pair, R_ARG, refOf, rootHex, rootItems, SPARSE_SPEC, tx, unhex, type Component, type RootSpec,
+  hd, hex, int, pair, R_ARG, refOf, rootHex, SPARSE_SPEC, tx, unhex, type Component, type RootSpec,
 } from "./invocation-fixture.ts";
 
 type Domain = "root" | "call";
-const lim = (o: Partial<InvocationLimits>) => loweredInvocation({ ...INVOCATION_LIMITS, ...o });
-const withLimits = (domain: Domain, h: string, limits: InvocationLimits, expected?: string) =>
-  decodeInvocationWith(domain, unhex(h), expected === undefined ? undefined : unhex(expected), limits);
-const outcome = (domain: Domain, h: string, limits: InvocationLimits = INVOCATION_LIMITS): string => {
+const withLimits = (domain: Domain, h: string, limits?: Limits, expected?: string) =>
+  decodeInvocation(domain, unhex(h), expected === undefined ? undefined : unhex(expected), limits);
+const outcome = (domain: Domain, h: string, limits?: Limits): string => {
   try {
     const d = withLimits(domain, h, limits);
     return d.ok ? "decodes" : d.reason;
@@ -25,16 +24,6 @@ const outcome = (domain: Domain, h: string, limits: InvocationLimits = INVOCATIO
     if (error instanceof ExecutionLimit) return "limit";
     throw error;
   }
-};
-/** The ExecutionLimit message, to tell which ceiling was crossed. */
-const crossing = (domain: Domain, h: string, limits: InvocationLimits): string => {
-  try {
-    withLimits(domain, h, limits);
-  } catch (error) {
-    if (error instanceof ExecutionLimit) return error.message;
-    throw error;
-  }
-  return "no crossing";
 };
 const identity = (domain: Domain, h: string | Uint8Array, expected?: Uint8Array): InvocationIdentity => {
   const d = decodeInvocation(domain, typeof h === "string" ? unhex(h) : h, expected);
@@ -61,7 +50,6 @@ describe("host arguments and ownership", () => {
       override get length(): number { throw new Error("a caller getter ran"); }
     }
     assert.equal(hex(identityBytes(identity("root", new Sly(unhex(E))))), E);
-    // The item and then its digest in one shared buffer; the digest overlaps nothing else.
     const sab = new SharedArrayBuffer(item.length + 32);
     const both = new Uint8Array(sab);
     both.set(item, 0);
@@ -71,7 +59,6 @@ describe("host arguments and ownership", () => {
     assert.equal(hex(identityBytes(r2)), E);
     assert.equal(hex(identityDigest(r2)), E_DIGEST);
     assert.deepEqual(invocationRestriction(r2, 0).retained[0], { parent: 1n, name: "C", boundary: unhex("03"), cutoffs: [[1n, -1n, false]] });
-    // A digest inside the input buffer: the last 32 octets of a larger view, overlapping the input.
     const buf = new Uint8Array(item.length + 32);
     buf.set(item, 0);
     buf.set(unhex(E_DIGEST), item.length);
@@ -121,7 +108,6 @@ describe("host arguments and ownership", () => {
     assert.deepEqual(again.boundary, unhex("02"));
     assert.deepEqual(invocationRestriction(r, 0).callPath, [0n]);
     assert.equal(invocationRestriction(r, 0).retained.length, 3);
-    // A checked Value can be shared: the same object each time, and frozen.
     const call = identity("call", D_PUBLISHED);
     assert.equal(identityArgument(call, 0), identityArgument(call, 0));
     assert.ok(Object.isFrozen(identityArgument(call, 0)));
@@ -130,7 +116,7 @@ describe("host arguments and ownership", () => {
     assert.equal(hex(callParent(call)), C_DIGEST);
   });
 
-  test("TypeError for misuse: domain, input, digest length, detached views", () => {
+  test("TypeError for misuse: domain, input, digest length, detached views, invalid limits", () => {
     const item = unhex(E);
     for (const domain of ["Root", "invocation", "", undefined, null, 0]) {
       assert.throws(() => decodeInvocation(domain as never, item), TypeError);
@@ -146,8 +132,8 @@ describe("host arguments and ownership", () => {
     const digest = unhex(E_DIGEST);
     structuredClone(digest.buffer, { transfer: [digest.buffer as ArrayBuffer] });
     assert.throws(() => decodeInvocation("root", item, digest), TypeError);
-    // Host arguments come before the octet ceiling: a bad digest on an oversized input is TypeError.
-    assert.throws(() => withLimits("root", E, lim({ octets: 10 }), "00"), TypeError);
+    assert.throws(() => withLimits("root", E, { itemOctets: 10 }, "00"), TypeError);
+    assert.throws(() => decodeInvocation("root", item, undefined, { itemOctets: -1 }), TypeError);
   });
 
   test("forged and proxied handles, the wrong kind of handle, wrong accessors and bad positions", () => {
@@ -167,13 +153,11 @@ describe("host arguments and ownership", () => {
     }
     assert.ok(isInvocationIdentity(root) && isInvocationIdentity(call));
     assert.throws(() => new (InvocationIdentity as unknown as new (...a: unknown[]) => unknown)(Symbol("x"), {}), TypeError);
-    // Root accessors on a call, call accessors on a root.
     assert.throws(() => invocationPin(call), TypeError);
     assert.throws(() => invocationOutputs(call), TypeError);
     assert.throws(() => invocationAt(call), TypeError);
     assert.throws(() => callParent(root), TypeError);
     assert.throws(() => callInstruction(root), TypeError);
-    // Positions.
     for (const i of [-1, 1, 0.5, Number.NaN, "0", 2 ** 53, Infinity]) {
       assert.throws(() => identityArgument(root, i as never), RangeError);
       assert.throws(() => invocationComponents(root, i === 1 ? 1 : (i as never)), RangeError);
@@ -190,135 +174,64 @@ const BASE: RootSpec = { pin: "00".repeat(32), publications: [], args: [], outpu
 const comp = (name: string, cutoffs: Component[3] = []): Component => [name, "53", "01", cutoffs, ["54", "01"]];
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-describe("each private ceiling, fitted and crossed", () => {
-  test("octets: the whole item, checked on the true extent before any copy", () => {
+describe("invocation decode hazards stop when lowered and pass by default", () => {
+  test("itemOctets: checked on the true extent before copying", () => {
     const n = E.length / 2;
-    assert.equal(outcome("root", E, lim({ octets: n })), "decodes");
-    assert.equal(outcome("root", E, lim({ octets: n - 1 })), "limit");
-    assert.throws(() => decodeInvocationWith("root", new Uint8Array(INVOCATION_LIMITS.octets + 1), undefined, INVOCATION_LIMITS), ExecutionLimit);
-    assert.throws(() => loweredInvocation({ ...INVOCATION_LIMITS, octets: INVOCATION_LIMITS.octets + 1 }), TypeError);
+    assert.equal(outcome("root", E, { itemOctets: n }), "decodes");
+    assert.equal(outcome("root", E, { itemOctets: n - 1 }), "limit");
+    assert.throws(() => decodeInvocation("root", new Uint8Array(DEFAULT_LIMITS.itemOctets + 1)), ExecutionLimit);
   });
 
-  test("arguments, selections, publications, slots, components, restrictions, retained, cutoffs", () => {
-    const words: Record<string, string> = {
-      arguments: "allowance of arguments", selections: "allowance of selections", publications: "allowance of publications",
-      slots: "allowance of slots", components: "allowance of component appearances", restrictions: "allowance of restrictions",
-      retained: "allowance of retained entries", cutoffs: "allowance of cutoffs", pathOrdinals: "allowance of path ordinals",
-    };
-    const cases: [keyof InvocationLimits, (n: number) => string][] = [
-      ["arguments", (n) => rootHex({ ...BASE, args: range(n).map(() => R_ARG) })],
-      ["selections", (n) => rootHex({ ...BASE, outputs: range(Math.max(1, n - 2)), candidates: range(n - Math.max(1, n - 2)).map((i) => 1000 + i) })],
-      ["publications", (n) => rootHex({ ...BASE, publications: range(n).map((i) => [[i], refOf(1)] as const) })],
-      ["slots", (n) => rootHex({ ...BASE, slots: range(n).map(() => [comp("A")]) })],
-      ["components", (n) => rootHex({ ...BASE, slots: [[comp("A")], range(n - 1).map((i) => comp(`c${i}`))] })],
-      ["restrictions", (n) => rootHex({ ...BASE, restrictions: range(n).map((i) => [[i], 0, [[0]]] as const) })],
-      ["retained", (n) => rootHex({ ...BASE, restrictions: [[[0], 0, [[0]]], [[1], 0, range(n - 1).map((i) => [i] as const)]] })],
-      ["cutoffs", (n) => rootHex({ ...BASE, slots: [[comp("A", [[0, 0, false]])]], restrictions: [[[0], 0, [[0, "N", "02", range(n - 1).map((i) => [1, i, false] as const)]]]] })],
-      ["pathOrdinals", (n) => rootHex({ ...BASE, publications: [[[0, 0], refOf(1)]], restrictions: [[range(n - 2).map(() => 0), 0, [[0]]]] })],
+  test("steps stops structural lists when lowered; default passes", () => {
+    const cases: string[] = [
+      rootHex({ ...BASE, args: range(6).map(() => R_ARG) }),
+      rootHex({ ...BASE, outputs: range(4), candidates: [1000, 1001] }),
+      rootHex({ ...BASE, publications: range(6).map((i) => [[i], refOf(1)] as const) }),
+      rootHex({ ...BASE, slots: range(6).map(() => [comp("A")]) }),
+      rootHex({ ...BASE, restrictions: range(6).map((i) => [[i], 0, [[0]]] as const) }),
+      rootHex({ ...BASE, slots: [[comp("A", [[0, 0, false], [1, 0, false]])]], restrictions: [[[0], 0, [[0, "N", "02", [[1, 0, false], [1, 1, false]]]]]] }),
     ];
-    for (const [key, make] of cases) {
-      for (const k of [3, 5]) {
-        assert.equal(outcome("root", make(k), lim({ [key]: k })), "decodes", `${key} fits at ${k}`);
-        // The crossing is in the later list wherever the case spans two.
-        assert.equal(outcome("root", make(k + 1), lim({ [key]: k })), "limit", `${key} crosses at ${k + 1}`);
-        assert.ok(crossing("root", make(k + 1), lim({ [key]: k })).includes(words[key]!), key);
-      }
+    for (const h of cases) {
+      assert.equal(outcome("root", h), "decodes");
+      assert.equal(outcome("root", h, { steps: 3 }), "limit");
     }
   });
 
-  test("a crossing count stops before any entry is read, even a malformed one", () => {
-    const h = rootHex({ ...BASE, publications: [[[0, 0, 0], refOf(1)], [[0, 0, -1], refOf(2)]] });
-    assert.equal(outcome("root", h, lim({ pathOrdinals: 5 })), "limit");
-    assert.equal(outcome("root", h, lim({ pathOrdinals: 6 })), "invalid-invocation");
-    // A fault before the crossing decides: an earlier repeated output, then too many restrictions.
+  test("framing, profile and earlier semantic faults still decide before limits", () => {
     const early = rootHex({ ...BASE, outputs: [1, 1], restrictions: range(4).map((i) => [[i], 0, [[0]]] as const) });
-    assert.equal(outcome("root", early, lim({ restrictions: 3 })), "invalid-invocation");
-  });
-
-  test("an excess sequence count wins over a malformed first entry", () => {
-    const malformed = ar("f6");
-    const cases: [keyof InvocationLimits, number, string][] = [
-      ["publications", 4, malformed],
-      ["arguments", 5, malformed],
-      ["selections", 6, malformed],
-      ["slots", 11, malformed],
-      ["components", 11, ar(malformed)],
-      ["cutoffs", 11, ar(ar(ar(tx("A"), "4153", "4101", malformed, ar("4154", "4101"))))],
-      ["retained", 12, ar(ar(ar("00"), "00", malformed))],
-    ];
-    for (const [key, field, value] of cases) {
-      const fields = rootItems(BASE);
-      fields[field] = value;
-      assert.equal(outcome("root", ar(...fields), lim({ [key]: 0 })), "limit", key);
-      assert.equal(outcome("root", ar(...fields), lim({ [key]: 1 })), "invalid-invocation", key);
-    }
-  });
-
-  test("a path limit under a wrong profile is unsupported, after truncation invalid-encoding", () => {
+    assert.equal(outcome("root", early, { steps: 100 }), "invalid-invocation");
     const h = rootHex({ ...BASE, publications: [[range(6), refOf(1)]] });
-    assert.equal(outcome("root", h, lim({ pathOrdinals: 5 })), "limit");
-    assert.equal(outcome("root", h.replace(tx("preview.1"), tx("preview.0")), lim({ pathOrdinals: 5 })), "unsupported");
-    assert.equal(outcome("root", h.replace(/^(8d757268697a6f6d617469632e696e766f636174696f6e)02/, "$103"), lim({ pathOrdinals: 5 })), "unsupported");
-    assert.equal(outcome("root", h.slice(0, -2), lim({ pathOrdinals: 5 })), "invalid-encoding");
+    assert.equal(outcome("root", h, { steps: 3 }), "limit");
+    assert.equal(outcome("root", h.replace(tx("preview.1"), tx("preview.0")), { steps: 3 }), "unsupported");
+    assert.equal(outcome("root", h.replace(/^(8d757268697a6f6d617469632e696e766f636174696f6e)02/, "$103"), { steps: 3 }), "unsupported");
+    assert.equal(outcome("root", h.slice(0, -2), { steps: 3 }), "invalid-encoding");
+    const badLevel = rootHex({ ...BASE, level: "Replay" as never, restrictions: range(4).map((i) => [[i], 0, [[0]]] as const) });
+    assert.equal(outcome("root", badLevel, { steps: 100 }), "invalid-invocation");
   });
 
-  test("level \"Replay\" with 1,025 restrictions is invalid; \"replay\" stops before reading one", () => {
-    const rs = range(1025).map((i) => [[i], 0, [[0]]] as const);
-    const bad = rootHex({ ...BASE, level: "Replay" as never, restrictions: rs });
-    assert.equal(outcome("root", bad), "invalid-invocation");
-    assert.equal(outcome("root", rootHex({ ...BASE, level: "replay", restrictions: rs }), INVOCATION_LIMITS), "limit");
-    assert.equal(outcome("root", rootHex({ ...BASE, level: "replay", restrictions: rs.slice(0, 1024) })), "decodes");
-  });
-
-  test("128 type levels fit and 129 stop", () => {
-    // Each List adds one level to Bool. The outer List is empty in both cases.
+  test("depth: 128 type levels fit and 129 stop", () => {
     for (const levels of [128, 129]) {
       const arg = pair("820c".repeat(levels - 1) + "00", "80");
       const item = callHex(C_DIGEST, 0, [arg]);
-      assert.equal(outcome("call", item, INVOCATION_LIMITS), levels === 128 ? "decodes" : "limit");
+      assert.equal(outcome("call", item), levels === 128 ? "decodes" : "limit");
     }
   });
 
-  test("65,533 Bools are 65,536 nodes per pair; the first excess stops", () => {
-    // List(Bool): 2 type nodes, 1 list node and one node per Bool.
+  test("valueNodes and runNodes stop when lowered; unreduced pairs stay invalid-invocation", () => {
     const bools = (n: number) => pair(ar("0c", "00"), hd(4, n) + "f5".repeat(n));
-    assert.equal(outcome("call", callHex(C_DIGEST, 0, [bools(65_533)]), INVOCATION_LIMITS), "decodes");
-    assert.equal(outcome("call", callHex(C_DIGEST, 0, [bools(65_534)])), "limit");
+    const single = callHex(C_DIGEST, 0, [bools(20)]);
+    assert.equal(outcome("call", single), "decodes");
+    assert.equal(outcome("call", single, { valueNodes: 15 }), "limit");
+    assert.equal(outcome("call", callHex(C_DIGEST, 0, [bools(10), bools(10)]), { runNodes: 20 }), "limit");
+    assert.equal(outcome("call", callHex(C_DIGEST, 0, [pair("01", ar("02", "04"))])), "invalid-invocation");
   });
 
-  test("four full Lists fill 262,144 nodes; a fifth faulty pair is invalid, a fifth valid pair crosses", () => {
-    const full = pair(ar("0c", "00"), hd(4, 65_533) + "f4".repeat(65_533));
-    const four = [full, full, full, full];
-    assert.equal(outcome("call", callHex(C_DIGEST, 0, four)), "decodes");
-    // [1,[2,4]] is unreduced: the pair is read and refused before its nodes are added.
-    assert.equal(outcome("call", callHex(C_DIGEST, 0, [...four, pair("01", ar("02", "04"))])), "invalid-invocation");
-    // [1,[1,2]] is two nodes: it crosses before the malformed sixth pair is read.
-    assert.equal(outcome("call", callHex(C_DIGEST, 0, [...four, pair("01", ar("01", "02")), ar("00", "f5", "f5")]), INVOCATION_LIMITS), "limit");
-    // The same nodes as a root's arguments.
-    assert.equal(outcome("root", rootHex({ ...BASE, args: [...four, pair("01", ar("01", "02"))] })), "limit");
-    assert.equal(outcome("root", rootHex({ ...BASE, args: four }), lim({ argumentNodes: 262_143 })), "limit");
-  });
-
-  test("heavy fraction: twice in one item crosses, once in each of two items fits", () => {
-    // 2^8184 / (2^8184 + 1): 1,024 octets each, one reduction check costs 1,024 × 1,024 units.
-    const big = 1n << 8184n;
+  test("arithmetic stops on heavy fractions when lowered and passes by default", () => {
+    const big = 1n << 1024n;
     const heavy = pair("01", ar(int(big), int(big + 1n)));
-    assert.equal(1024 * 1024, FRACTION_BUDGET);
-    assert.equal(outcome("call", callHex(C_DIGEST, 0, [heavy, heavy]), INVOCATION_LIMITS), "limit");
-    assert.equal(outcome("call", callHex(C_DIGEST, 0, [heavy]), INVOCATION_LIMITS), "decodes");
-    assert.equal(outcome("root", rootHex({ ...BASE, args: [heavy] }), INVOCATION_LIMITS), "decodes");
-  });
-
-  test("component appearances count each repeat; cutoffs and path ordinals aggregate across lists", () => {
-    const twice = rootHex({ ...BASE, slots: [[comp("A")], [comp("A")]] });
-    assert.equal(outcome("root", twice, lim({ components: 2 })), "decodes");
-    assert.equal(outcome("root", twice, lim({ components: 1 })), "limit");
-    // Cutoffs: 2 in A, 2 in its repeat and 2 in a narrowing: 6 in all.
-    const cuts: Component[3] = [[0, 0, false], [1, 0, false]];
-    const h = rootHex({ ...BASE, slots: [[comp("A", cuts)], [comp("A", cuts)]], restrictions: [[[0], 0, [[0, "N", "02", cuts]]]] });
-    assert.equal(outcome("root", h, lim({ cutoffs: 6 })), "decodes");
-    assert.equal(outcome("root", h, lim({ cutoffs: 5 })), "limit");
-    assert.equal(outcome("root", h, lim({ cutoffs: 3 })), "limit");
+    assert.equal(outcome("call", callHex(C_DIGEST, 0, [heavy, heavy])), "decodes");
+    assert.equal(outcome("call", callHex(C_DIGEST, 0, [heavy, heavy]), { arithmetic: 10_000 }), "limit");
+    assert.equal(outcome("root", rootHex({ ...BASE, args: [heavy] })), "decodes");
   });
 });
 

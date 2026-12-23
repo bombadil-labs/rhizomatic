@@ -1,12 +1,9 @@
 // Union of strict responses: spec/alg2/04-coverage.md §4.
 
-import { MAX_REPORTS } from "../probe.ts";
-import { LIMITS as DEMAND_LIMITS } from "../totals.ts";
-import { ExecutionLimit } from "../../restricted.ts";
+import { Budget } from "../budget.ts";
 import {
   isChecked, open, type P, payloadNodes, RECORD, SET, type Ty, typeNodes, type Value,
 } from "./rep.ts";
-import { resultLimit } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { resultSet } from "./group.ts";
 import { receivedRows } from "./union.ts";
@@ -33,6 +30,7 @@ export function buildUnion(
   empty: Value,
   responses: readonly Value[],
   components: number,
+  budget: Budget = new Budget(),
 ): BuiltUnion {
   const ks = open(keys);
   const es = open(empty);
@@ -52,15 +50,13 @@ export function buildUnion(
   const items = ks.payload as readonly P[];
   const k = items.length;
   const c = components;
-  if (c > MAX_REPORTS || k * c > MAX_REPORTS) throw new ExecutionLimit(`a strict read has more than ${MAX_REPORTS} demands`);
+  budget.checkKeyColumns(Math.max(c, k * c));
 
-  // The responses: the length once, then each entry once.
   if (!Array.isArray(responses)) throw new TypeError("the responses must be an array");
   const count: unknown = responses.length;
   if (count !== k * c) throw new TypeError("one response per key and component");
   const sets: (readonly P[])[] = new Array(k * c);
   const sizes = new Uint32Array(k * c);
-  let s = 0;
   for (let d = 0; d < k * c; d += 1) {
     if (!Object.hasOwn(responses, d)) throw new TypeError("a response is missing");
     const x: unknown = responses[d];
@@ -70,14 +66,12 @@ export function buildUnion(
     const rows = r.payload as readonly P[];
     sets[d] = rows;
     sizes[d] = rows.length;
-    s += rows.length;
-    // Each real response row carries at least a 34-octet Ref; bound contributor arrays by that lower bound before allocation.
-    if (s * 34 > DEMAND_LIMITS.octets) throw new ExecutionLimit("too many received rows for a strict read");
+    budget.step(rows.length);
   }
 
-  const received = receivedRows(sizes, (d, r) => sets[d]![r]!, (a, b) => element(rowTy, a, b));
+  const received = receivedRows(sizes, (d, r) => sets[d]![r]!, (a, b) => element(rowTy, a, b, budget));
   let total = typeNodes(ty) + 1;
-  resultLimit(total);
+  budget.checkValueNodes(total, "result set");
   const output: P[] = [];
   const heads: number[] = [];
   const ranges = new Uint32Array(k + 1);
@@ -86,14 +80,14 @@ export function buildUnion(
     const groups = received.merged(i * c, (i + 1) * c);
     if (groups.length > 0) {
       if (last !== undefined) {
-        if (element(rowTy, last, received.at(groups[0]!)) >= 0) {
+        if (element(rowTy, last, received.at(groups[0]!), budget) >= 0) {
           throw new TypeError("the rows of a later key must follow those of an earlier key");
         }
       }
       for (const g of groups) {
         const payload = received.at(g);
         total += payloadNodes(rowTy, payload);
-        resultLimit(total);
+        budget.checkValueNodes(total, "result set");
         output.push(payload);
         heads.push(g);
       }

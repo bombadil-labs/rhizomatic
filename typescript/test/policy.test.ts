@@ -12,7 +12,6 @@ import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
 import {
   checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, ProgramPlan, runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction, type CheckProgramResult, type RunProgramResult,
 } from "../src/program.ts";
-import { checkProgramWith, lowered, PROGRAM_LIMITS } from "../src/internal/program.ts";
 import {
   a, A, A_SPEC, ar, b, B, B_SPEC, bs, C, clean, hex, J, K, O1, o1, O1_PROOF, O1_SPEC, P as PROOF_P, P2, PROOF_T, Q as PROOF_Q,
   REF_KEY_T, rec, sha, tx, unhex,
@@ -998,25 +997,21 @@ describe("host inputs: views, ownership, hostile inputs and handles", () => {
 });
 
 describe("local limits", () => {
-  test("64 instructions fit and 65 stop", () => {
+  test("many instructions, parameters, outputs and reads pass by default; lowered steps stop checkProgram", () => {
     const n = (k: number) => program({ params: P_PARAMS, instructions: Array.from({ length: k }, (_, i) => decl.ins(`f${i}`, I_.where(opd("r"), OK_FIELD))),
       outputs: [decl.out("keep", OK_T, opd("f0", "rows"))] });
-    assert.equal(check(n(64)), "ok");
-    assert.throws(() => checkProgram(unhex(n(65))), ExecutionLimit);
-  });
-  test("64 parameters and 64 outputs fit; 65 stop", () => {
+    assert.equal(check(n(65)), "ok");
+    assert.throws(() => checkProgram(unhex(n(65)), { steps: 10 }), ExecutionLimit);
     const params = (k: number) => program({ params: Array.from({ length: k }, (_, i) => decl.param(`r${i}`, "relation", OK_T)), outputs: [decl.out("o", OK_T, opd("r0"))] });
-    assert.equal(check(params(64)), "ok");
-    assert.throws(() => checkProgram(unhex(params(65))), ExecutionLimit);
+    assert.equal(check(params(65)), "ok");
+    assert.throws(() => checkProgram(unhex(params(65)), { steps: 10 }), ExecutionLimit);
     const outs = (k: number) => program({ params: P_PARAMS, outputs: Array.from({ length: k }, (_, i) => decl.out(`o${i}`, OK_T, opd("r"))) });
-    assert.equal(check(outs(64)), "ok");
-    assert.throws(() => checkProgram(unhex(outs(65))), ExecutionLimit);
-  });
-  test("16 reads fit and the 17th stops", () => {
-    const n = (k: number) => program({ params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
+    assert.equal(check(outs(65)), "ok");
+    assert.throws(() => checkProgram(unhex(outs(65)), { steps: 10 }), ExecutionLimit);
+    const reads = (k: number) => program({ params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
       instructions: Array.from({ length: k }, (_, i) => decl.ins(`h${i}`, I_.read("s", "body", opd("q")))), outputs: [decl.out("o", H_T, opd("h0", "rows"))] });
-    assert.equal(check(n(16)), "ok");
-    assert.throws(() => checkProgram(unhex(n(17))), ExecutionLimit);
+    assert.equal(check(reads(17)), "ok");
+    assert.throws(() => checkProgram(unhex(reads(17)), { steps: 10 }), ExecutionLimit);
   });
   test("128 expression levels fit and 129 stop", () => {
     // field(row, ok) has two levels; each not adds one.
@@ -1028,14 +1023,14 @@ describe("local limits", () => {
     assert.equal(check(nots(126)), "ok");
     assert.throws(() => checkProgram(unhex(nots(127))), ExecutionLimit);
   });
-  test("arguments and selection: 128 entries fit, 129 stop before any entry", () => {
+  test("arguments and selection stop under lowered steps", () => {
     const plan = checked(PROGRAM_P);
     const rows = R_ARG("80");
     const many = (k: number): [string, Value][] => [["r", rows], ...Array.from({ length: k - 1 }, (_, i) => [`x${i}`, rows] as [string, Value])];
-    assert.equal(refusal(runProgram(plan, many(128), ["keep"], null, [])), `invalid-binding ${ROOT}`);
-    assert.throws(() => runProgram(plan, many(129), ["keep"], null, []), ExecutionLimit);
-    assert.equal(refusal(runProgram(plan, [["r", rows]], Array.from({ length: 128 }, () => "keep"), null, [])), `invalid-binding ${ROOT}`);
-    assert.throws(() => runProgram(plan, [["r", rows]], Array.from({ length: 129 }, () => "keep"), null, []), ExecutionLimit);
+    assert.equal(refusal(runProgram(plan, many(129), ["keep"], null, [])), `invalid-binding ${ROOT}`);
+    assert.throws(() => runProgram(plan, many(129), ["keep"], null, [], { steps: 10 }), ExecutionLimit);
+    assert.equal(refusal(runProgram(plan, [["r", rows]], Array.from({ length: 129 }, () => "keep"), null, [])), `invalid-binding ${ROOT}`);
+    assert.throws(() => runProgram(plan, [["r", rows]], Array.from({ length: 129 }, () => "keep"), null, [], { steps: 10 }), ExecutionLimit);
   });
   test("one shared acquisition bound: 1,024 uses over both reads fit, 1,026 stop before any callback", () => {
     // Two reads of k keys over one column: 2k logical uses. With empty rosters the exact fit
@@ -1052,21 +1047,16 @@ describe("local limits", () => {
     assert.equal(refusal(runProgram(plan, argsOf(qValue(refs(512)), G[1]), ["verdicts"], null, [open])), `incomplete ${site("instructions", 0)}`);
     assert.equal(calls, 1_024);
     calls = 0;
-    assert.throws(() => runProgram(plan, argsOf(qValue(refs(513)), G[1]), ["verdicts"], null, [open]), ExecutionLimit);
+    assert.throws(() => runProgram(plan, argsOf(qValue(refs(513)), G[1]), ["verdicts"], null, [open], { keyColumns: 1_024 }), ExecutionLimit);
     assert.equal(calls, 0);
   });
-  test("lowered private bounds for octets and framed items: exact fit and one over", () => {
-    // P is 110 octets and 44 framed items, by hand: the root and its three fixed items (4); T is
-    // [13, R] with R = [14, [["ok", 0]]], 8 items; parameters [[r, relation, T]] 3 + 8 = 11 + 1;
-    // the empty slots and imports 2; instructions [[f, [where, [r], [field, [row], ok]]]] 12;
-    // outputs [[keep, T, [f, rows]]] 1 + 1 + 1 + 8 + 3 = 14.
-    const items = 4 + 12 + 2 + 12 + 14;
-    assert.ok(checkProgramWith(unhex(PROGRAM_P), PROGRAM_LIMITS).ok);
-    const limits = (octets: number, n: number) => lowered({ ...PROGRAM_LIMITS, octets, items: n });
-    assert.ok(checkProgramWith(unhex(PROGRAM_P), limits(110, items)).ok);
-    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), limits(109, items)), ExecutionLimit);
-    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), limits(110, items - 1)), ExecutionLimit);
-    assert.throws(() => lowered({ ...PROGRAM_LIMITS, octets: PROGRAM_LIMITS.octets + 1 }), TypeError);
+  test("lowered bounds for itemOctets and steps stop checkProgram", () => {
+    const bytes = unhex(PROGRAM_P);
+    assert.ok(checkProgram(bytes).ok);
+    assert.ok(checkProgram(bytes, { itemOctets: bytes.length }).ok);
+    assert.throws(() => checkProgram(bytes, { itemOctets: bytes.length - 1 }), ExecutionLimit);
+    assert.throws(() => checkProgram(bytes, { steps: 1 }), ExecutionLimit);
+    assert.throws(() => checkProgram(bytes, { itemOctets: -1 }), TypeError);
   });
   test("an excessive declared length in a short truncated item fails framing with no large allocation", () => {
     const head = clean(DOMAIN_HEAD + "02" + tx("preview.1"));
@@ -1077,9 +1067,8 @@ describe("local limits", () => {
 });
 
 describe("program ownership at module and host boundaries", () => {
-  test("the private check validates the actual limits supplied to it", () => {
-    const raised = { ...PROGRAM_LIMITS, items: PROGRAM_LIMITS.items + 1 };
-    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), raised), TypeError);
+  test("checkProgram validates the supplied limits", () => {
+    assert.throws(() => checkProgram(unhex(PROGRAM_P), { steps: -1 }), TypeError);
   });
 
   test("a later argument getter cannot replace an earlier argument", () => {
@@ -1159,14 +1148,14 @@ describe("shared instruction types", () => {
     const doubling = (n: number) => program({
       params: [decl.param("r", "relation", t)], instructions: chain(n), outputs: [decl.out("o", t, opd("r"))],
     });
-    checked(doubling(14));
-    assert.throws(() => checked(doubling(15)), /result set exceeds 65536 expanded nodes/);
+    assert.ok(checkProgram(unhex(doubling(14)), { valueNodes: 65_536 }).ok);
+    assert.throws(() => checkProgram(unhex(doubling(15)), { valueNodes: 65_536 }), ExecutionLimit);
   });
-  test("two shared types still exceed the declaration limit together", () => {
+  test("two shared types still exceed a lowered valueNodes limit together", () => {
     const k = X.literal("00", "f5");
-    // 49,152 + 24,576 expanded nodes, each separately within the limit.
+    // 49,152 + 24,576 expanded nodes, each separately within 65,536.
     const match = I_.match(opd("p13", "rows"), opd("p12", "rows"), k, k, "present");
-    assert.throws(() => checked(withChain([...chain(14), decl.ins("m", match)])), /construction exceeds 65536 expanded nodes/);
+    assert.throws(() => checkProgram(unhex(withChain([...chain(14), decl.ins("m", match)])), { valueNodes: 65_536 }), ExecutionLimit);
   });
 });
 

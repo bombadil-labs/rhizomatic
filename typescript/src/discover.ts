@@ -3,15 +3,16 @@
 import { type Demands, demandAt, demandCount } from "./demands.ts";
 import { compareDiscovery, compareDiscoveryParts } from "./internal/comparison.ts";
 import type { Column } from "./internal/acquire.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
 import { responseValue } from "./internal/decisions.ts";
-import { makeValue, setSize, type Value } from "./value.ts";
+import { setSize, type Value } from "./value.ts";
+import { makeValueIn } from "./internal/value/construct.ts";
 import { buildPointerUnion, reachedRefs } from "./internal/value/discovery.ts";
 import { namedPosition } from "./internal/host.ts";
 import { type Contribution, contributionsOf } from "./internal/links.ts";
 import { POINTER_SET } from "./internal/discover.ts";
 
 export type { Contribution } from "./internal/links.ts";
-export { MAX_DISCOVERY_COLUMNS } from "./internal/discover.ts";
 
 interface State {
   readonly seeds: Value;
@@ -99,13 +100,15 @@ export function discover(
   roles: Value,
   at: bigint | null,
   slot: readonly Column[],
+  limits?: Limits,
 ): DiscoveryResult {
-  const compared = compareDiscovery(seeds, roles, at, slot);
+  const budget = freshBudget(limits);
+  const compared = compareDiscovery(seeds, roles, at, slot, budget);
   if (!compared.ok) return compared;
   const d = compared.discovery;
 
   // The union of every valid response's value fields, sized before each row is admitted.
-  const empty = makeValue(POINTER_SET, []);
+  const empty = makeValueIn(POINTER_SET, [], budget);
   if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
   const count = demandCount(d.demands);
   const responses: Value[] = new Array(count);
@@ -114,8 +117,8 @@ export function discover(
     if (entry.mode !== "strict") throw new Error("checked strict demands");
     responses[p] = responseValue(entry.response).value;
   }
-  const built = buildPointerUnion(empty.value, responses);
-  const reached = reachedRefs(d.seeds, d.found);
+  const built = buildPointerUnion(empty.value, responses, budget);
+  const reached = reachedRefs(d.seeds, d.found, budget);
 
   let missCount = 0;
   for (let p = 0; p < count; p += 1) if (built.sizes[p] === 0) missCount += 1;
@@ -271,8 +274,10 @@ export function discoverParts(
   roles: Value,
   at: bigint | null,
   slot: readonly Column[],
+  limits?: Limits,
 ): PartsDiscoveryResult {
-  const compared = compareDiscoveryParts(seeds, roles, at, slot);
+  const budget = freshBudget(limits);
+  const compared = compareDiscoveryParts(seeds, roles, at, slot, budget);
   if (!compared.ok) return compared;
   const d = compared.discovery;
   const r = setSize(d.roles);
@@ -332,12 +337,12 @@ export function discoverParts(
   }
   targetStarts[x] = w;
 
-  const empty = makeValue(POINTER_SET, []);
+  const empty = makeValueIn(POINTER_SET, [], budget);
   if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
-  const built = buildPointerUnion(empty.value, incoming);
+  const built = buildPointerUnion(empty.value, incoming, budget);
   const pairDemands = built.demands;
   for (let w = 0; w < pairDemands.length; w += 1) pairDemands[w] = numbers[pairDemands[w]!]!;
-  const reached = reachedRefs(d.seeds, d.found);
+  const reached = reachedRefs(d.seeds, d.found, budget);
 
   let missCount = 0;
   for (let p = 0; p < count; p += 1) if (sizes[p] === 0) missCount += 1;

@@ -1,20 +1,15 @@
 // Individual response check: spec/alg2/04-coverage.md §4.
-import { decodeAssertionIn, GENERATION, PROFILE, type AssertionBody, type Target } from "../assertion.ts";
+import { decodeAssertionIn, GENERATION, PROFILE, type AssertionBody, type Target } from "./assertion.ts";
 import type { Coverage, CoverageFields } from "./decisions.ts";
 import { checkProof } from "../proof.ts";
 import { inspectRequest, responseType, sameRequest, type Request } from "../request.ts";
-import { equal, ExecutionLimit } from "../restricted.ts";
-import { inspectValue, MAX_ITEM_OCTETS, type Value, type ValueInput } from "../value.ts";
+import { equal } from "../restricted.ts";
+import { inspectValue, type Value, type ValueInput } from "../value.ts";
 import { decodeValueIn } from "./value/bytes.ts";
-import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
+import { Budget } from "./budget.ts";
 import { Encounters } from "./identity.ts";
-import type { Totals } from "./totals.ts";
 import { extent, latin1, owned } from "./octets.ts";
 import { arrayLength } from "./host.ts";
-
-export const MAX_RESPONSE_CANDIDATES = 4_096;
-export const MAX_RESPONSE_CANDIDATE_OCTETS = 16_777_216;
-export const MAX_RESPONSE_OCTETS = MAX_ITEM_OCTETS;
 
 const PROOF_MEDIA = "application/cbor";
 
@@ -174,34 +169,26 @@ export interface Supplied {
 export function snapshotResponse(
   response: unknown,
   readCandidates: () => unknown,
-  totals: Totals | null,
+  budget: Budget,
 ): Supplied {
   let input: Uint8Array | null = null;
   if (response !== null) {
     const length = extent(response);
     if (length === null) throw new TypeError("the response must be a Uint8Array or an explicit null");
-    if (length > MAX_RESPONSE_OCTETS) throw new ExecutionLimit(`a response exceeds ${MAX_RESPONSE_OCTETS} octets`);
-    totals?.octets(length);
+    budget.checkItemOctets(length, "response");
+    budget.spendSuppliedOctets(length);
     input = owned(response, length);
   }
   const candidates = readCandidates();
   if (!Array.isArray(candidates)) throw new TypeError("the candidates must be an array");
   const count = arrayLength(candidates);
-  if (count > MAX_RESPONSE_CANDIDATES) {
-    throw new ExecutionLimit(`a response check reads more than ${MAX_RESPONSE_CANDIDATES} candidates`);
-  }
-  totals?.candidates(count);
+  budget.spendCandidates(count);
   const copies: Uint8Array[] = [];
-  let octets = 0;
   for (let i = 0; i < count; i += 1) {
     const entry: unknown = candidates[i];
     const length = extent(entry);
     if (length === null) throw new TypeError("each candidate must be a Uint8Array");
-    octets += length;
-    if (octets > MAX_RESPONSE_CANDIDATE_OCTETS) {
-      throw new ExecutionLimit(`a response check reads more than ${MAX_RESPONSE_CANDIDATE_OCTETS} candidate octets`);
-    }
-    totals?.octets(length);
+    budget.spendSuppliedOctets(length);
     copies.push(owned(entry, length));
   }
   return { input, copies };
@@ -215,10 +202,10 @@ export interface Accepted {
 }
 
 /** Each copy decoded once under chapter 02. A refused candidate supplies nothing. */
-export function decodeCandidates(copies: readonly Uint8Array[], fractions: FractionBudget = freshFractionBudget()): Accepted[] {
+export function decodeCandidates(copies: readonly Uint8Array[], budget: Budget = new Budget()): Accepted[] {
   const accepted: Accepted[] = [];
   for (const copy of copies) {
-    const decoded = decodeAssertionIn(copy, undefined, fractions);
+    const decoded = decodeAssertionIn(copy, undefined, budget);
     if (!decoded.ok) continue;
     accepted.push({ ref: decoded.ref, bytes: copy, body: decoded.body });
   }
@@ -232,7 +219,7 @@ export function check(
   input: Uint8Array | null,
   accepted: readonly Accepted[],
   label: ((ref: Uint8Array) => Uint8Array) | null,
-  fractions: FractionBudget = freshFractionBudget(),
+  budget: Budget = new Budget(),
 ): Outcome {
   // Encountered identity: every accepted candidate and every pinned coverage body, one
   // representative per address. Symbolic labels file bodies for this comparison only.
@@ -257,7 +244,7 @@ export function check(
   if (!sameRequest(request, fields.request)) return INCOMPLETE;
   if (fields.disposition !== "complete" || fields.digest === null) return INCOMPLETE;
   if (input === null) return INCOMPLETE;
-  const decoded = decodeValueIn(input, responseType(request), fractions);
+  const decoded = decodeValueIn(input, responseType(request), budget);
   if (!decoded.ok) return INCOMPLETE;
   if (!equal(decoded.digest, fields.digest)) return INCOMPLETE;
 

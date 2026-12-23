@@ -4,10 +4,10 @@ import {
   decodeAssertion,
   encodeAssertion,
   ExecutionLimit,
-  FRACTION_BUDGET,
   type AssertionBody,
   type Pointer,
 } from "../src/assertion.ts";
+import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { exportClaim, inspectFile, inspectMember, readFile, receiveClaim } from "../src/file.ts";
 import { signAssertion, verifyProof } from "../src/proof.ts";
 import { corpusRows, runner, suite, write, type Row } from "./claim-corpus.ts";
@@ -56,9 +56,13 @@ function fibonacci(k: number): string {
 const F12000 = fibonacci(12000);
 const F12001 = fibonacci(12001);
 const FIB = one(big(F12000), big(F12001));
+const F48000 = fibonacci(48000);
+const F48001 = fibonacci(48001);
+const FIB_HUGE = one(big(F48000), big(F48001));
 /** FIB with generation 3 in place of 2. */
 const FIB_GEN3 = h(`${headFor("03", 1)} ${pointer(X, big(F12000), big(F12001))}`);
 const HALF = one(big(power(511)), big(power(1023, 1))); // (2^4088, x+1)
+const ARITH_CAP = { arithmetic: 1_048_576 };
 
 const TWO_POW = (bits: bigint): bigint => 1n << bits;
 const typed = (...pointers: [string, bigint, bigint][]): AssertionBody => ({
@@ -107,8 +111,8 @@ describe("the charge for one pair, decoding and encoding", () => {
     },
   ];
 
-  test("the budget is 1,048,576 units", () => {
-    assert.equal(FRACTION_BUDGET, 1_048_576);
+  test("the default arithmetic budget is 16,777,216 units", () => {
+    assert.equal(DEFAULT_LIMITS.arithmetic, 16_777_216);
   });
 
   for (const c of cases) {
@@ -134,24 +138,24 @@ describe("the charge for one pair, decoding and encoding", () => {
     assert.equal(hex(encoded.ref), EXACT_REF);
   });
 
-  test("an over-budget unreduced pair stops with no invalid-body result", () => {
+  test("an over-budget unreduced pair stops with no invalid-body result under lowered arithmetic", () => {
     assert.equal(OVER_GCD2.length, 78 - 3 + 2 + 2 * (4 + 1025));
     for (const encode of [false, true]) {
       const run = encode
-        ? () => encodeAssertion(typed(["x", TWO_POW(8192n), TWO_POW(8192n) + 2n]))
-        : () => decodeAssertion(OVER_GCD2);
+        ? () => encodeAssertion(typed(["x", TWO_POW(8192n), TWO_POW(8192n) + 2n]), ARITH_CAP)
+        : () => decodeAssertion(OVER_GCD2, undefined, ARITH_CAP);
       limited(run);
     }
   });
 
-  test("(F(12000), F(12001)) stops in both directions", () => {
+  test("(F(12000), F(12001)) stops in both directions under lowered arithmetic", () => {
     assert.equal(F12000.length / 2, 1042);
     assert.equal(F12001.length / 2, 1042);
     assert.equal(FIB.length, 2169);
     for (const encode of [false, true]) {
       const run = encode
-        ? () => encodeAssertion(typed(["x", BigInt(`0x${F12000}`), BigInt(`0x${F12001}`)]))
-        : () => decodeAssertion(FIB);
+        ? () => encodeAssertion(typed(["x", BigInt(`0x${F12000}`), BigInt(`0x${F12001}`)]), ARITH_CAP)
+        : () => decodeAssertion(FIB, undefined, ARITH_CAP);
       limited(run);
     }
   });
@@ -174,46 +178,46 @@ describe("the charge for one pair, decoding and encoding", () => {
 });
 
 describe("one budget across pointers, members and files", () => {
-  test("a (1,1) pointer after the exact-budget pair stops", () => {
+  test("a (1,1) pointer after the exact-budget pair stops under lowered arithmetic", () => {
     const bytes = bodyOf(pointer(X, big(x), big(power(1023, 1))), pointer(X, "01", "01"));
-    limited(() => decodeAssertion(bytes));
-    limited(() => encodeAssertion(typed(["x", TWO_POW(8184n), TWO_POW(8184n) + 1n], ["x", 1n, 1n])));
+    limited(() => decodeAssertion(bytes, undefined, ARITH_CAP));
+    limited(() => encodeAssertion(typed(["x", TWO_POW(8184n), TWO_POW(8184n) + 1n], ["x", 1n, 1n]), ARITH_CAP));
   });
 
   const UNIT_Y = bodyOf(pointer(Y, "01", "01"));
   const UNIT_X = one("01", "01");
 
-  test('two members of one file, the (1,1) body with role "y" second, stop', () => {
+  test('two members of one file, the (1,1) body with role "y" second, stop under lowered arithmetic', () => {
     assert.ok(Buffer.compare(EXACT, UNIT_Y) < 0);
     const file = fileOf(EXACT, UNIT_Y);
-    limited(() => inspectFile(file));
-    limited(() => receiveClaim([file], h(A_REF)));
+    limited(() => inspectFile(file, undefined, ARITH_CAP));
+    limited(() => receiveClaim([file], h(A_REF), ARITH_CAP));
   });
 
-  test('two members of one file, the (1,1) body with role "x" first, stop', () => {
+  test('two members of one file, the (1,1) body with role "x" first, stop under lowered arithmetic', () => {
     assert.ok(Buffer.compare(UNIT_X, EXACT) < 0);
     const file = fileOf(UNIT_X, EXACT);
-    limited(() => inspectFile(file));
-    limited(() => receiveClaim([file], h(A_REF)));
+    limited(() => inspectFile(file, undefined, ARITH_CAP));
+    limited(() => receiveClaim([file], h(A_REF), ARITH_CAP));
   });
 
-  test("separate files, the exact-budget body first: the receive of an unrelated A stops", () => {
-    limited(() => receiveClaim([fileOf(EXACT), fileOf(UNIT_X), fileOf(P, A)], h(A_REF)));
+  test("separate files, the exact-budget body first: the receive of an unrelated A stops under lowered arithmetic", () => {
+    limited(() => receiveClaim([fileOf(EXACT), fileOf(UNIT_X), fileOf(P, A)], h(A_REF), ARITH_CAP));
   });
 
-  test("two deliveries of the same body cost exactly the budget; one more unit stops the batch", () => {
+  test("two deliveries of the same body fit; one more unit stops under lowered arithmetic", () => {
     assert.equal(HALF.length, 78 - 3 + 2 + (4 + 512) + (4 + 1024));
-    const result = receiveClaim([fileOf(HALF), fileOf(HALF), fileOf(P, A)], h(A_REF));
+    const result = receiveClaim([fileOf(HALF), fileOf(HALF), fileOf(P, A)], h(A_REF), ARITH_CAP);
     assert.ok(result.ok);
     assert.equal(hex(result.body!), hex(A));
     assert.deepEqual(result.verified.map(hex), [hex(P)]);
     assert.equal(result.author, true);
 
-    limited(() => receiveClaim([fileOf(HALF), fileOf(HALF), fileOf(UNIT_X), fileOf(P, A)], h(A_REF)));
+    limited(() => receiveClaim([fileOf(HALF), fileOf(HALF), fileOf(UNIT_X), fileOf(P, A)], h(A_REF), ARITH_CAP));
   });
 
   test("an independent call still recovers A after a prior stop", () => {
-    limited(() => receiveClaim([fileOf(EXACT), fileOf(UNIT_X)], h(A_REF)));
+    limited(() => receiveClaim([fileOf(EXACT), fileOf(UNIT_X)], h(A_REF), ARITH_CAP));
     const fresh = receiveClaim([fileOf(UNIT_X), fileOf(P, A)], h(A_REF));
     assert.ok(fresh.ok);
     assert.equal(hex(fresh.body!), hex(A));
@@ -223,14 +227,14 @@ describe("one budget across pointers, members and files", () => {
 
 describe("every operation propagates the stop with no result", () => {
   const operations: [string, () => unknown][] = [
-    ["decode", () => decodeAssertion(FIB)],
-    ["sign as author", () => signAssertion(FIB, "author", SEED_K)],
-    ["co-sign", () => signAssertion(FIB, "co-sign", SEED_K)],
-    ["verify", () => verifyProof(FIB, P)],
-    ["export", () => exportClaim(FIB, [P])],
-    ["inspect a member", () => inspectMember(FIB)],
-    ["inspect a file", () => inspectFile(fileOf(P, FIB))],
-    ["receive", () => receiveClaim([fileOf(P, A), fileOf(FIB)], h(A_REF))],
+    ["decode", () => decodeAssertion(FIB_HUGE)],
+    ["sign as author", () => signAssertion(FIB_HUGE, "author", SEED_K)],
+    ["co-sign", () => signAssertion(FIB_HUGE, "co-sign", SEED_K)],
+    ["verify", () => verifyProof(FIB_HUGE, P)],
+    ["export", () => exportClaim(FIB_HUGE, [P])],
+    ["inspect a member", () => inspectMember(FIB_HUGE)],
+    ["inspect a file", () => inspectFile(fileOf(P, FIB_HUGE))],
+    ["receive", () => receiveClaim([fileOf(P, A), fileOf(FIB_HUGE)], h(A_REF))],
   ];
   for (const [name, run] of operations) {
     test(name, () => {
@@ -238,21 +242,21 @@ describe("every operation propagates the stop with no result", () => {
     });
   }
 
-  const hexOf = hex(FIB);
+  const hexOf = hex(FIB_HUGE);
   const fibRows: Row[] = [
     ["fib-body", "body", [hexOf, null], "invalid-body"],
     ["fib-sign", "sign", [hexOf, "author", "K"], "author-mismatch"],
     ["fib-verify", "verify", [hexOf, hex(P)], "invalid-proof"],
-    ["fib-file", "file", [hex(fileOf(FIB)), null], ["ok", ["invalid-body"]]],
+    ["fib-file", "file", [hex(fileOf(FIB_HUGE)), null], ["ok", ["invalid-body"]]],
     ["fib-export", "export", [hexOf, [hex(P)]], "unavailable"],
-    ["fib-receive", "receive", [[hex(fileOf(FIB))], A_REF], ["ok", [], [], null]],
+    ["fib-receive", "receive", [[hex(fileOf(FIB_HUGE))], A_REF], ["ok", [], [], null]],
   ];
   for (const row of fibRows) {
     test(`the runner exits 2 with no rows after a valid first row: ${row[1]}`, () => {
       const run = runner(write(`${row[0]}.json`, suite([corpusRows[0]!, row])));
       assert.equal(run.status, 2);
       assert.equal(run.stdout, "");
-      assert.match(run.stderr, new RegExp(`^host error in ${row[0]}: a fraction check exceeds the budget`, "m"));
+      assert.match(run.stderr, new RegExp(`^host error in ${row[0]}: run exceeds ${DEFAULT_LIMITS.arithmetic} arithmetic units`, "m"));
     });
   }
 });

@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { inspectCoverage, isCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
 import {
-  compareDemands, type Demand, DEMAND_LIMITS, demandAt, demandCount, Demands, isDemands,
+  compareDemands, type Demand, demandAt, demandCount, Demands, isDemands,
 } from "../src/demands.ts";
+import { freshBudget } from "../src/internal/budget.ts";
 import { runJoint as joint, type Joint } from "../src/internal/decisions.ts";
-import type { Limits } from "../src/internal/totals.ts";
 import { inspectResponse, isIndividualResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import {
   ar, author, bodyHex, bs, CBOR, clean, COVERAGE, hd, HEADER_T, hex, int, J, K, NULL, OBSERVATION, observation, POINTER_T, rec,
   receipt, REF_KEY_T, request, response, row, sha, tx, unhex, type BodySpec,
@@ -474,7 +474,7 @@ describe("coverage §7 how far a conflict travels", () => {
       const s = vSpec(Y2, [Y2], [author(Y2)]);
       s.h.held.set(sha(U2), { bodies, proofs: [author(U2)] });
       const seam = { position: 1, label: (ref: Uint8Array) => (hex(ref) === sha(U1) ? unhex(sha(U2)) : new Uint8Array(ref)) };
-      const r = joint([D(), V(Y2, s)], null, DEMAND_LIMITS, seam);
+      const r = joint([D(), V(Y2, s)], null, freshBudget(), seam);
       assert.equal(r.outcome, "identity-conflict");
       assert.deepEqual(r.positions, []);
     }
@@ -788,7 +788,7 @@ describe("ownership, handles and host failures", () => {
       ...D(), mode: "strict", response: unhex(H),
       get candidates(): never { throw new Error("read past the limit"); },
     };
-    assert.throws(() => joint([input], null, { ...DEMAND_LIMITS, octets: 89 }), ExecutionLimit);
+    assert.throws(() => compareDemands([input], { suppliedOctets: 10 }), ExecutionLimit);
   });
 
   test("a lookup changing later pins and response bytes, and replies changed later, change nothing", () => {
@@ -887,21 +887,17 @@ describe("aggregate limits", () => {
   };
   const missing = (n: number, from = 0): RosterEntry[] => Array.from({ length: n }, (_, i) => ({ issuer: key(from + i), pin: null }));
 
-  test("the published limits", () => {
-    assert.deepEqual({ ...DEMAND_LIMITS }, { demands: 1_024, rosters: 4_096, members: 65_536, candidates: 4_096, octets: 16_777_216 });
-  });
-
-  test("demands: 1,024 fit; 1,025 stop before any entry is read", () => {
+  test("demands: 1,024 fit; 1,025 stop under lowered keyColumns before any entry is read", () => {
     assert.equal(outcome(Array.from({ length: 1_024 }, () => empty())), "incomplete");
     let read = false;
     const over = new Proxy(Array.from({ length: 1_025 }, () => empty()), {
       get(t, k, r) { if (k === "0") read = true; return Reflect.get(t, k, r); },
     });
-    assert.throws(() => compareDemands(over), ExecutionLimit);
+    assert.throws(() => compareDemands(over, { keyColumns: 1_024 }), ExecutionLimit);
     assert.equal(read, false);
   });
 
-  test("roster entries: 4 × 1,024 missing pins fit; one more stops before the fifth roster's entries", () => {
+  test("roster entries: 4 × 1,024 missing pins fit; one more stops under lowered steps before the fifth roster's entries", () => {
     const rosters = (last: number) => [0, 1, 2, 3, 4].slice(0, last === 0 ? 4 : 5).map((i): Demand => ({
       mode: "probe", request: request(QV), roster: missing(i === 4 ? last : 1_024, i * 2_000), lookup: () => assert.fail(),
     }));
@@ -909,11 +905,10 @@ describe("aggregate limits", () => {
     const demands = rosters(1);
     let read = false;
     demands[4] = { ...demands[4]!, roster: new Proxy(missing(1, 9_000), { get(t, k, r) { if (k === "0") read = true; return Reflect.get(t, k, r); } }) };
-    assert.throws(() => compareDemands(demands), ExecutionLimit);
+    assert.throws(() => compareDemands(demands, { steps: 4_096 }), ExecutionLimit);
     assert.equal(read, false);
   });
 
-  // An eligible observation listing n absent Refs, with its own pin and holdings.
   function listing(n: number, token: string): { demand: Demand; calls: string[] } {
     const refs = Array.from({ length: n }, (_, i) => hex(key(i + 1)));
     const o = wrap(J, OBSERVATION, observation(QV, K, token, refs));
@@ -921,17 +916,17 @@ describe("aggregate limits", () => {
     return { demand: probe({ q: QV, roster: [pin(K, J, o)], h }), calls: h.calls };
   }
 
-  test("members: lists of 1 and 65,535 fit; 1 and 65,536 stop before following the second list", () => {
+  test("members: lists of 1 and 65,535 fit; 1 and 65,536 stop under lowered steps before following the second list", () => {
     const first = listing(1, "a1");
     const fits = listing(65_535, "a2");
     assert.equal(outcome([first.demand, fits.demand]), "incomplete");
     const again = listing(1, "a3");
     const over = listing(65_536, "a4");
-    assert.throws(() => compareDemands([again.demand, over.demand]), ExecutionLimit);
-    assert.equal(over.calls.length, 1); // only the observation itself
+    assert.throws(() => compareDemands([again.demand, over.demand], { steps: 65_540 }), ExecutionLimit);
+    assert.equal(over.calls.length, 1);
   });
 
-  test("candidates: 2,048 strict and 2,048 coverage proofs fit; one more stops before the reply's entries", () => {
+  test("candidates: 2,048 strict and 2,048 coverage proofs fit; one more stops under lowered candidates before the reply's entries", () => {
     const run = (proofs: number) => {
       let read = false;
       const reply = { bodies: [] as Uint8Array[], proofs: new Proxy(Array.from({ length: proofs }, () => new Uint8Array(0)),
@@ -945,38 +940,35 @@ describe("aggregate limits", () => {
     };
     assert.equal(outcome(run(2_048).demands), "incomplete");
     const over = run(2_049);
-    assert.throws(() => compareDemands(over.demands), ExecutionLimit);
+    assert.throws(() => compareDemands(over.demands, { candidates: 4_096 }), ExecutionLimit);
     assert.equal(over.read(), false);
   });
 
-  test("octets: a strict candidate and a coverage body fill 16,777,216 with both q; one more octet stops before the copy", () => {
-    const qs = unhex(QD).length + unhex(QV).length;
+  test("octets: a strict candidate and a coverage body fill 16,777,216; one more octet stops under lowered suppliedOctets", () => {
     const first = 8_000_000;
     const run = (rest: number) => [
       { mode: "strict", request: request(QD), roster: [pin(K, J, null)], lookup: () => assert.fail(), response: null,
         candidates: [new Uint8Array(first)] },
       { mode: "probe", request: request(QV), roster: [pin(K, J, Y2)], lookup: () => ({ bodies: [new Uint8Array(rest)], proofs: [] }) },
     ] as Demand[];
-    assert.equal(outcome(run(16_777_216 - qs - first)), "incomplete");
-    assert.throws(() => compareDemands(run(16_777_216 - qs - first + 1)), ExecutionLimit);
+    assert.equal(outcome(run(16_777_216 - first)), "incomplete");
+    assert.throws(() => compareDemands(run(16_777_216 - first + 1), { suppliedOctets: 16_777_216 }), ExecutionLimit);
   });
 
-  // X(w) = 256^(w−1) has w magnitude octets. The pair is reduced: a power of two over an odd number.
   const XW = (w: number) => 1n << BigInt(8 * (w - 1));
   const wide = (wn: number, wd: number) => unhex(bodyHex({ pointers: [["x", tg.num(XW(wn), XW(wd) + 1n), null]] }));
   const uncovered = (body: Uint8Array): Demand =>
     ({ mode: "strict", request: request(QD), roster: [pin(K, J, null)], lookup: () => assert.fail(), response: null, candidates: [body] });
 
-  test("fraction budget: 1,023 × 1,025 in a separate uncovered demand leaves one unit for H in D; 1,024 × 1,024 stops", () => {
+  test("fraction budget: 1,023 × 1,025 in a separate uncovered demand leaves one unit for H in D; 1,024 × 1,024 stops under lowered arithmetic", () => {
     assert.equal(outcome([uncovered(wide(1_023, 1_025)), D()]), "incomplete");
     const r = joint([uncovered(wide(1_023, 1_025)), D()]);
     assert.deepEqual(summary(r), [["strict", "incomplete", "incomplete"], ["strict", "complete", "valid"]]);
-    assert.throws(() => compareDemands([uncovered(wide(1_024, 1_024)), D()]), ExecutionLimit);
+    assert.throws(() => compareDemands([uncovered(wide(1_024, 1_024)), D()], { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 });
 
 describe("named faults", () => {
-  const tiny = (over: Partial<Limits>): Limits => ({ ...DEMAND_LIMITS, ...over });
   const missing2 = (from: number): RosterEntry[] => [0, 1].map((i) => {
     const k = new Uint8Array(32);
     k[31] = from + i;
@@ -1063,39 +1055,35 @@ describe("named faults", () => {
     assert.equal(outcome([strict(covered(qd, "02", sha(H)), H, [A]), vv]), "passed");
   });
 
-  test("fault: resetting the joint roster count between demands", () => {
-    const limits = tiny({ rosters: 3 });
+  test("fault: resetting the joint step count between demands", () => {
     const demands: Demand[] = [0, 2].map((from) => ({ mode: "probe", request: request(QV), roster: missing2(from), lookup: () => assert.fail() }));
-    assert.throws(() => joint(demands, null, limits), ExecutionLimit);
+    assert.throws(() => compareDemands(demands, { steps: 3 }), ExecutionLimit);
   });
 
   test("fault: resetting the joint member count between demands", () => {
-    const limits = tiny({ members: 3 });
     const list = (token: string) => {
       const o = wrap(J, OBSERVATION, observation(QV, K, token, [hex(new Uint8Array(32).fill(1)), hex(new Uint8Array(32).fill(2))]));
       return probe({ q: QV, roster: [pin(K, J, o)], h: holdings([o]) });
     };
-    assert.throws(() => joint([list("b1"), list("b2")], null, limits), ExecutionLimit);
+    assert.throws(() => compareDemands([list("b1"), list("b2")], { steps: 3 }), ExecutionLimit);
   });
 
   test("fault: resetting the joint candidate count between demands", () => {
-    const limits = tiny({ candidates: 3 });
     const two = (): Demand => ({ mode: "strict", request: request(QD), roster: [], lookup: () => assert.fail(), response: null,
       candidates: [new Uint8Array(0), new Uint8Array(0)] });
-    assert.throws(() => joint([two(), two()], null, limits), ExecutionLimit);
+    assert.throws(() => compareDemands([two(), two()], { candidates: 3 }), ExecutionLimit);
   });
 
   test("fault: resetting the joint octet count between demands", () => {
-    const limits = tiny({ octets: 89 + 93 + 10 });
     const one = (q: string): Demand => ({ mode: "strict", request: request(q), roster: [], lookup: () => assert.fail(), response: null,
       candidates: [new Uint8Array(6)] });
-    assert.throws(() => joint([one(QD), one(QV)], null, limits), ExecutionLimit);
+    assert.throws(() => compareDemands([one(QD), one(QV)], { suppliedOctets: 10 }), ExecutionLimit);
   });
 
   test("fault: resetting fraction work between demands", () => {
     const body = unhex(bodyHex({ pointers: [["x", tg.num(1n << 8184n, (1n << 8184n) + 1n), null]] }));
     const uncovered: Demand = { mode: "strict", request: request(QD), roster: [], lookup: () => assert.fail(), response: null, candidates: [body] };
-    assert.throws(() => compareDemands([uncovered, D()]), ExecutionLimit);
+    assert.throws(() => compareDemands([uncovered, D()], { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 
   const single = (q: string, resp: string, cands: Uint8Array[]) =>

@@ -26,10 +26,10 @@ export function traverseDiscovery(
   const visits: DiscoveryVisit[] = [];
   const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds), () => {
     acq.target(perVisit);
-  });
+  }, xs.budget);
   let failed = false;
   for (let t = frontier.next(); t !== null; t = frontier.next()) {
-    const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t));
+    const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, xs.budget));
     if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
     const positions = acq.ask([{ kind: "discovery", first: visits.length * perVisit, binding, keys: r, slot: S }]);
     visits.push(Object.freeze({ ref: t, positions: Object.freeze(positions) }));
@@ -64,7 +64,7 @@ export function traverseDiscoveryParts(
   const visits: PartsVisitRun[] = [];
   const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds), () => {
     acq.target(perRef);
-  });
+  }, xs.budget);
   let failed = false;
   let next = 0;
   for (let t = frontier.next(); t !== null; t = frontier.next()) {
@@ -85,7 +85,7 @@ export function traverseDiscoveryParts(
     // Batch 2: incoming at Ref(t), then at Occurrence(t, i) for each exposed i in increasing order.
     const parts: BatchPart[] = [];
     for (let i = -1; i < exposed.length; i += 1) {
-      const keys = incomingTargetKeys(plan.roles, t, i < 0 ? null : exposed[i]!);
+      const keys = incomingTargetKeys(plan.roles, t, i < 0 ? null : exposed[i]!, xs.budget);
       const binding = bindKeys("incoming", keys);
       if (binding === null) throw new Error("incoming keys of a target have an exact key schema");
       parts.push({ kind: "discovery", first: first + w + (i + 1) * r * w, binding, keys: r, slot: S });

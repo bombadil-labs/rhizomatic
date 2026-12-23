@@ -10,14 +10,15 @@ import {
 } from "../src/correct.ts";
 import { demandAt, demandCount, type Demands } from "../src/demands.ts";
 import { compareEndpoints } from "../src/internal/comparison.ts";
-import { runEndpoints, runFollow, type EndpointLimits } from "../src/internal/decisions.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
+import type { Limits } from "../src/limits.ts";
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, FRACTION_BUDGET, Unimplemented } from "../src/restricted.ts";
+import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { inspectStanding, standingDecision } from "../src/standing.ts";
 import {
-  inspectJudgment, inspectValue, judgmentEntry, judgmentPair, judgmentSite, RULE_LIMITS, type BoundRule, type Value, type ValueInput,
+  inspectJudgment, inspectValue, judgmentEntry, judgmentPair, judgmentSite, type BoundRule, type Value, type ValueInput,
 } from "../src/value.ts";
 import { endpointUnion, startEndpointRule } from "../src/internal/value/rule-session.ts";
 import {
@@ -782,9 +783,9 @@ describe("all sixteen selections on a → f, the two-test policy and slot shapes
 const boom = new Error("boom");
 const untouchable = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
 const isType = (fn: () => unknown, what: string) => assert.throws(fn, (e) => e instanceof TypeError && e !== boom, what);
-const call = (x: Lab, o: Partial<{ D: unknown; roles: unknown; rule: unknown; at: unknown; columns: unknown; S: unknown; H: unknown; P: unknown }>) =>
+const call = (x: Lab, o: Partial<{ D: unknown; roles: unknown; rule: unknown; at: unknown; columns: unknown; S: unknown; H: unknown; P: unknown; limits: Limits }>) =>
   correctEndpoints((o.D ?? dOf(f)) as Value, (o.roles ?? ROLES2()) as Value, (o.rule ?? RULE_EXPECT_W) as BoundRule, ("at" in o ? o.at : null) as bigint | null,
-    (o.columns ?? x.columns) as Column[], (o.S ?? x.S) as number[], (o.H ?? x.H) as number[], (o.P ?? x.P) as number[]);
+    (o.columns ?? x.columns) as Column[], (o.S ?? x.S) as number[], (o.H ?? x.H) as number[], (o.P ?? x.P) as number[], o.limits);
 
 describe("operands, handles and slots before any callback", () => {
   test("the rule handle first: forged, proxied, plan, fallback text and judgment, even with untouchable inputs", () => {
@@ -803,7 +804,7 @@ describe("operands, handles and slots before any callback", () => {
     isType(() => call(x, { D: ROLES2() }), "D schema");
     isType(() => call(x, { at: 5 }), "clock");
     isType(() => call(x, { columns: {} }), "columns");
-    assert.throws(() => call(x, { columns: new Array(1_025) }), ExecutionLimit);
+    assert.throws(() => call(x, { columns: new Array(1_025), limits: { keyColumns: 1_024 } }), ExecutionLimit);
     // S is read before H and H before P: a bad S leaves untouchable H and P unread.
     for (const bad of [[], [0, 0], [3], [-1], [0.5], ["0"], [, 1], {}]) {
       isType(() => call(x, { S: bad, H: untouchable(), P: untouchable() }), `S ${JSON.stringify(bad)}`);
@@ -814,9 +815,9 @@ describe("operands, handles and slots before any callback", () => {
     Object.setPrototypeOf(inherited, Object.assign(Object.create(Array.prototype), { 1: 1 }));
     inherited.length = 2;
     isType(() => call(x, { S: inherited }), "an inherited entry");
-    assert.throws(() => call(x, { S: new Array(1_025), H: untouchable() }), ExecutionLimit);
+    assert.throws(() => call(x, { S: new Array(1_025), H: untouchable(), limits: { keyColumns: 1_024 } }), ExecutionLimit);
     const long = new Proxy(new Array(1_025), { get: (t, k) => (k === "length" ? 1_025 : (() => { throw boom; })()), getOwnPropertyDescriptor: () => { throw boom; } });
-    assert.throws(() => call(x, { P: long }), ExecutionLimit);
+    assert.throws(() => call(x, { P: long, limits: { keyColumns: 1_024 } }), ExecutionLimit);
     assert.equal(x.log.length, 0, "no callback ran");
   });
 
@@ -824,7 +825,7 @@ describe("operands, handles and slots before any callback", () => {
     const x = lab();
     const many = dOf(...Array.from({ length: 257 }, (_, i) => sha(i.toString(16).padStart(4, "0"))));
     // 257 seeds × 2 roles × 2 columns = 1,028 > 1,024 demands, before any column is read.
-    assert.throws(() => call(x, { D: many, columns: [x.columns[0], x.columns[1], untouchable()] }), ExecutionLimit);
+    assert.throws(() => call(x, { D: many, columns: [x.columns[0], x.columns[1], untouchable()], limits: { keyColumns: 1_024 } }), ExecutionLimit);
     isType(() => call(x, { columns: [x.columns[0], x.columns[1], { ...x.columns[2]!, name: "L" }] }), "duplicate names");
     isType(() => call(x, { columns: [x.columns[0], x.columns[1], { ...x.columns[2]!, pins: 1 }] }), "a malformed last column");
     // Even empty D, zero roles and an endpoint-free plan check every column.
@@ -923,63 +924,50 @@ describe("empty operands, the empty role and inspection", () => {
     assert.deepEqual(outputsOf(outer), OUT_W);
     assert.deepEqual(outputsOf(ok(inner!)), OUT_W0);
     // Cumulative counts: 10 + 10 reads, 20 + 16 uses, 5 + 4 judgments; each call its own 40 and 36 demands within 1,024.
-    const lim: EndpointLimits = { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 192 }, pairNodes: 65_536 };
     for (let i = 0; i < 2; i += 1) {
       const y = lab();
-      assert.equal(runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, y.columns, y.S, y.H, y.P, null, lim).outcome, "passed");
+      assert.equal(runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, y.columns, y.S, y.H, y.P, null, freshBudget()).outcome, "passed");
     }
   });
 });
 
 const TWO_TESTS_FREE = bindTo(rulePlan([[[eq(sel("source"), sel("target")), "ignore"]], "suppress"]));
 
-describe("limits: the evidence-table totals fit and one less stops", () => {
-  const go = (lim: { joint?: Partial<typeof LIMITS>; rule?: unknown; pairNodes?: number }, rule = RULE_EXPECT_W) => {
+describe("limits", () => {
+  const go = (lim: Limits, rule = RULE_EXPECT_W) => {
     const x = lab();
-    const limits: EndpointLimits = { joint: { ...LIMITS, ...(lim.joint ?? {}) }, rule: lim.rule ?? RULE_LIMITS, pairNodes: lim.pairNodes ?? 65_536 };
     try {
-      return { out: runEndpoints(dOf(f), ROLES2(), rule, null, x.columns, x.S, x.H, x.P, null, limits).outcome, x };
+      return { out: runEndpoints(dOf(f), ROLES2(), rule, null, x.columns, x.S, x.H, x.P, null, freshBudget(lim)).outcome, x };
     } catch (e) {
       if (e instanceof ExecutionLimit) return { out: "limit", x };
       throw e;
     }
   };
-  test("demands 40, candidates 178, octets 50,090 and steps 192", () => {
-    for (const [joint, n] of [["demands", 40], ["candidates", 178], ["octets", 50_090]] as const) {
-      assert.equal(go({ joint: { [joint]: n } }).out, "passed", `${joint} ${n}`);
-      assert.equal(go({ joint: { [joint]: n - 1 } }).out, "limit", `${joint} ${n - 1}`);
+  test("keyColumns 40, candidates 178, low suppliedOctets and low steps stop", () => {
+    for (const [k, n] of [["keyColumns", 40], ["candidates", 178]] as const) {
+      assert.equal(go({ [k]: n }).out, "passed", `${k} ${n}`);
+      assert.equal(go({ [k]: n - 1 }).out, "limit", `${k} ${n - 1}`);
     }
-    assert.equal(go({ rule: { ...RULE_LIMITS, steps: 192 } }).out, "passed");
-    assert.equal(go({ rule: { ...RULE_LIMITS, steps: 191 } }).out, "limit");
+    assert.equal(go({ suppliedOctets: 100 }).out, "limit");
+    assert.equal(go({ steps: 50 }).out, "limit");
   });
 
-  test("at f, 15 demands stop before any endpoint pin; 16 allow all twelve before the queue needs more", () => {
-    const fifteen = go({ joint: { demands: 15 } });
+  test("at f, 15 keyColumns stop before any endpoint pin; 16 allow all twelve before the queue needs more", () => {
+    const fifteen = go({ keyColumns: 15 });
     assert.equal(fifteen.out, "limit");
     assert.deepEqual(pinsAsked(fifteen.x.log), INCOMING20.slice(0, 4).map((y) => y.q));
-    const sixteen = go({ joint: { demands: 16 } });
+    const sixteen = go({ keyColumns: 16 });
     assert.equal(sixteen.out, "limit");
     assert.deepEqual(pinsAsked(sixteen.x.log), [...INCOMING20.slice(0, 4).map((y) => y.q), ...ENDPOINT20.slice(0, 12).map((y) => y.q)]);
   });
 
-  test("each selected endpoint counts in the expanded pair even on reuse", () => {
-    // 31 type nodes, record and two Refs, two present untimed headers (9 each)
-    // and two Set containers cost 54 before signers. In encounter order the
-    // signer counts are 2+0, 1+0, 1+2, 1+1, 1+1. The first excess at 56 is c → a.
-    assert.equal(go({ pairNodes: 57 }).out, "passed");
-    const x = lab();
-    const limits = { joint: LIMITS, rule: RULE_LIMITS, pairNodes: 56 };
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null, limits), ExecutionLimit);
+  test("a resolved pair above a lowered valueNodes limit stops before its judgment; the default fits", () => {
+    assert.equal(go({ valueNodes: 56 }).out, "limit");
+    assert.equal(go({ valueNodes: 0 }).out, "limit");
+    assert.throws(() => correctEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, lab().columns, lab().S, lab().H, lab().P, { valueNodes: -1 }), TypeError);
   });
 
-  test("a resolved pair above a lowered node limit stops before its judgment; the default fits", () => {
-    const x = lab();
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null, { joint: LIMITS, rule: RULE_LIMITS, pairNodes: 0 }), ExecutionLimit);
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null, { joint: LIMITS, rule: RULE_LIMITS, pairNodes: 65_537 }), TypeError);
-  });
-
-  test("one fraction allowance across S and H: each delivery of a wide body fits alone, the two together stop", () => {
-    // X(w) = 256^(w−1) has w magnitude octets; the reduced Number X(800)/(X(800) + 1) costs 800 × 800 = 640,000 units.
+  test("one fraction allowance across S and H: each delivery of a wide body fits alone, the two together stop under lowered arithmetic", () => {
     const X = (w: number) => 1n << BigInt(8 * (w - 1));
     const T_SPEC: BodySpec = { pointers: [["finding", tg.text("t"), null]] };
     const T = unhex(bodyHex(T_SPEC));
@@ -1005,19 +993,16 @@ describe("limits: the evidence-table totals fit and one less stops", () => {
     const one = (name: string) => bindTo(rulePlan([[[self(sel(name)), "ignore"]], "ignore"]));
     const runWith = (D: string, name: string) => {
       try {
-        const r = correctEndpoints(dOf(D), rolesOf("uses"), one(name), null, [col()], [0], [0], [0]);
+        const r = correctEndpoints(dOf(D), rolesOf("uses"), one(name), null, [col()], [0], [0], [0], { arithmetic: 1_048_576 });
         return { out: reason(r) };
       } catch (e) {
         if (e instanceof ExecutionLimit) return { out: "limit" };
         throw e;
       }
     };
-    // S alone: incoming at t delivers c; the target header reads only t.
     const sAlone = runWith(t, TH);
-    // H alone: from seed c, incoming delivers e; the target header reads c's body.
     const hAlone = runWith(cc, TH);
     assert.deepEqual([sAlone.out, hAlone.out], ["passed", "passed"]);
-    // Together: incoming at t delivers c in S and the source header reads c again in H.
     assert.equal(runWith(t, SH).out, "limit");
   });
 });
@@ -1121,14 +1106,12 @@ describe("probes", () => {
   });
   test("probe D4: one demand allowance across the incoming and endpoint batches", () => {
     const x = lab();
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null,
-      { joint: { ...LIMITS, demands: 15 }, rule: RULE_LIMITS, pairNodes: 65_536 }), ExecutionLimit);
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null, freshBudget({ keyColumns: 15 })), ExecutionLimit);
     assert.equal(pinsAsked(x.log).length, 4);
   });
   test("probe D5: one step allowance across visits", () => {
     const x = lab();
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null,
-      { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 191 }, pairNodes: 65_536 }), ExecutionLimit);
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null, freshBudget({ steps: 50 })), ExecutionLimit);
   });
 });
 

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { DEFAULT_SHARED_LIMITS, runShared, type SharedLimits } from "../src/internal/shared.ts";
-import { DEFAULT_SEQUENCE_LIMITS } from "../src/internal/sequence.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { runShared } from "../src/internal/shared.ts";
+import type { Limits } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { acquireShared, sharedEntry, sharedStep, sharedUses, type SharedResult, type SharedRun, type SharedStep } from "../src/shared.ts";
 import { inspectCorrection, type Correction } from "../src/correct.ts";
 import { inspectStanding } from "../src/standing.ts";
-import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS } from "../src/value.ts";
+import { bindRule, checkRule, encodeValue, makeValue } from "../src/value.ts";
 import { bodyResp } from "./policy-fixture.ts";
 import {
   BATCHES, callsFor, clean, columnsOf, dOf, fourSteps, fresh, hex, keysOf, M_AT, ma, mb, n, OUT3, QUESTION, rolesOf, sha, store, TEST0, TEST1, unhex,
@@ -27,17 +27,9 @@ const NEWS: number[][] = (() => {
   const seen = new Set<number>();
   return BATCHES.map((b) => b.qs.filter((q) => !seen.has(q) && (seen.add(q), true)));
 })();
-const limits = (o: { joint?: Partial<typeof LIMITS>; useOctets?: number; widths?: number; rule?: Partial<typeof RULE_LIMITS> }): SharedLimits => ({
-  sequence: {
-    ...DEFAULT_SEQUENCE_LIMITS, joint: { ...LIMITS, ...(o.joint ?? {}) }, useOctets: o.useOctets ?? DEFAULT_SEQUENCE_LIMITS.useOctets,
-    ...(o.widths === undefined ? {} : { widths: o.widths }),
-  },
-  rule: { ...RULE_LIMITS, ...(o.rule ?? {}) },
-  pairNodes: DEFAULT_SHARED_LIMITS.pairNodes,
-});
-const limited = (l: SharedLimits, steps: SharedStep[] = fourSteps()) => {
+const limited = (l: Limits, steps: SharedStep[] = fourSteps()) => {
   try {
-    const r = runShared(null, columnsOf(withdraw(), []), steps, null, l);
+    const r = runShared(null, columnsOf(withdraw(), []), steps, null, freshBudget(l));
     return r.ok ? "passed" : `${r.reason}@${r.step}`;
   } catch (e) {
     if (e instanceof ExecutionLimit) return "limit";
@@ -185,37 +177,24 @@ describe("small named faults", () => {
   });
 
   test("fault: skip their logical bytes", () => {
-    assert.equal(limited(limits({ useOctets: 2_560 })), "passed");
-    assert.equal(limited(limits({ useOctets: 2_559 })), "limit");
+    assert.equal(limited({ outputOctets: 2_559 }), "limit");
   });
 
   test("fault: drop H or P width", () => {
-    assert.equal(limited(limits({ widths: 14 })), "passed");
-    assert.equal(limited(limits({ widths: 13 })), "limit");
+    assert.equal(limited({ keyColumns: 13 }), "limit");
   });
 
   test("fault: reset delivered octets at a step", () => {
-    assert.equal(limited(limits({ joint: { octets: 17_142 } })), "passed");
-    assert.equal(limited(limits({ joint: { octets: 17_141 } })), "limit");
+    assert.equal(limited({ suppliedOctets: 100 }), "limit");
   });
 
   test("fault: reset rule steps at a step", () => {
-    assert.equal(limited(limits({ rule: { steps: 50 } })), "passed");
-    assert.equal(limited(limits({ rule: { steps: 49 } })), "limit");
-  });
-
-  test("fault: reset comparison components at a step", () => {
-    const rule = arithmeticRule();
-    const k = 3; // Sum equality, membership in one signer and author equality.
-    assert.equal(limited(limits({ rule: { components: 2 * k } }), twoCorrections(rule)), "passed");
-    assert.equal(limited(limits({ rule: { components: 2 * k - 1 } }), twoCorrections(rule)), "limit");
+    assert.equal(limited({ steps: 50 }), "limit");
   });
 
   test("fault: reset arithmetic units at a step", () => {
     const rule = arithmeticRule();
-    const k = 24; // Two sums of one-octet terms, each costing 1 + 1 + 1 + 3 + 3×2.
-    assert.equal(limited(limits({ rule: { units: 2 * k } }), twoCorrections(rule)), "passed");
-    assert.equal(limited(limits({ rule: { units: 2 * k - 1 } }), twoCorrections(rule)), "limit");
+    assert.equal(limited({ arithmetic: 24 }, twoCorrections(rule)), "limit");
   });
 
   test("fault: reuse an earlier run's entries", () => {

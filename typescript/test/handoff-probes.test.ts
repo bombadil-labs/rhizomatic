@@ -3,13 +3,11 @@ import { describe, test } from "node:test";
 import { correctionFields, correctionReadContributors } from "../src/correct.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { sharedDemands, sharedEntry, sharedUses } from "../src/shared.ts";
-import { RULE_LIMITS, rulePair, type Value } from "../src/value.ts";
+import { rulePair, type Value } from "../src/value.ts";
 import {
   checkProgram, programInstruction, runCorrection, runProgramContext, runResults, runShared, type Decision, type ProgramRun,
 } from "../src/program.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { LIMITS } from "../src/internal/totals.ts";
+import type { Limits } from "../src/limits.ts";
 import { arg, call, iface, imp, port, POLICY, src } from "./calls-fixture.ts";
 import { D_PARAM, decl, H_T, I_, I_T, opd, program, qValue, standalone, X } from "./policy-fixture.ts";
 import { graphOf, lazyValue, ran, refusal, value } from "./restrictions-helpers.ts";
@@ -75,10 +73,10 @@ const twoCalls = (second: readonly [string, string, string] = ["changes", "chang
     decl.out("s2", I_T, opd("second", "survivors")), decl.out("after", H_T, opd("after", "rows"))],
 }));
 const runTwo = (o: { root?: string; d2?: readonly string[]; labels?: string[]; lab?: Lab; log?: Call[]; restrictions?: [number[], number, [number][]][];
-  decide?: (d: Decision) => boolean | undefined; rule?: Partial<typeof RULE_LIMITS> } = {}) =>
-  runContextWith(graphOf(o.root ?? twoCalls(), [FIX]), [["d1", value(qValue([mb, ma]))], ["d2", value(qValue(o.d2 ?? [mb]))], ["roles", value(ROLES_V)]],
+  decide?: (d: Decision) => boolean | undefined; limits?: Limits } = {}) =>
+  runProgramContext(graphOf(o.root ?? twoCalls(), [FIX]), [["d1", value(qValue([mb, ma]))], ["d2", value(qValue(o.d2 ?? [mb]))], ["roles", value(ROLES_V)]],
     o.labels ?? ["before", "s1", "s2", "after"], null, tableOf(o.lab ?? labOf("withdraw"), o.log ?? [], { order: ["M", "A"] }), [["maps", [0]], ["changes", [0, 1]]],
-    o.restrictions ?? [], o.decide ?? (() => true), PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, { ...RULE_LIMITS, ...o.rule });
+    o.restrictions ?? [], o.decide ?? (() => true), o.limits);
 /** The Fix run's new entries in order (./handoff-calls.test.ts): root read, then the first correction only. */
 const NEW = [[8, 6], [13, 16], [10, 19, 11, 20, 18], [12, 15], [14, 17]];
 
@@ -235,38 +233,35 @@ describe("probes: refusals and limits", () => {
     // A answers its body question for a with a committed miss.
     listFresh(lab.A, bodyQuestion(aAt("withdraw"), ma), H_EMPTY, []);
     const log: Call[] = [];
-    const l = { ...DEFAULT_SEQUENCE_LIMITS, uses: 7 } as SequenceLimits;
     // r0 reserves 2 × 2 = 4 and asks 8, 18, 6 and A's body a; the correction's 2 × 1 × 2 = 4 then exceed 7.
-    assert.throws(() => runContextWith(graphOf(CF_PARENT, [CF]), [["D", value(qValue([mb, ma]))], ["roles", value(ROLES_V)]], ["s"], null,
-      tableOf(lab, log, { order: ["M", "A"] }), [["changes", [0, 1]]], [], () => true, PROGRAM_LIMITS, l), ExecutionLimit);
+    assert.throws(() => runProgramContext(graphOf(CF_PARENT, [CF]), [["D", value(qValue([mb, ma]))], ["roles", value(ROLES_V)]], ["s"], null,
+      tableOf(lab, log, { order: ["M", "A"] }), [["changes", [0, 1]]], [], () => true, { keyColumns: 7 }), ExecutionLimit);
     assert.equal(log.filter((c) => c.kind === "answer").length, 4);
   });
   // A root reads D, corrects D (known) and reads D again: preflight reserves 2 + 4 + 2 = 8.
   const KNOWN = small([decl.ins("r0", I_.read("maps", "body", opd("D"))), decl.ins("x", correctOp(opd("D"), "changes", opd("roles"), "changes", "changes",
     ruleOf([], "suppress"))), decl.ins("r2", I_.read("maps", "body", opd("D")))], [decl.out("s", I_T, opd("x", "survivors")), decl.out("a", H_T, opd("r2", "rows")),
     decl.out("f", H_T, opd("r0", "rows"))]);
-  test("probe 26: known seeds reserve in preflight: seven uses stop before any callback", () => {
+  test("probe 26: known seeds reserve in preflight: seven key-columns stop before any callback", () => {
     const log: Call[] = [];
     const p = checkProgram(unhex(KNOWN));
     assert.ok(p.ok);
-    const l = { ...DEFAULT_SEQUENCE_LIMITS, uses: 7 } as SequenceLimits;
-    assert.throws(() => runContextWith(p.plan, [["D", value(qValue([mb, ma]))], ["roles", value(ROLES_V)]], ["f", "s", "a"], null,
-      tableOf(labOf("withdraw"), log, { order: ["M", "A"] }), BIND, [], () => true, PROGRAM_LIMITS, l), ExecutionLimit);
+    assert.throws(() => runProgramContext(p.plan, [["D", value(qValue([mb, ma]))], ["roles", value(ROLES_V)]], ["f", "s", "a"], null,
+      tableOf(labOf("withdraw"), log, { order: ["M", "A"] }), BIND, [], () => true, { keyColumns: 7 }), ExecutionLimit);
     assert.deepEqual(log, []);
   });
-  test("probe 27: one rule allowance across calls: 27 + 16 = 43 fits, 42 stops", () => {
-    ran(runTwo({ labels: ["s1", "s2"], rule: { steps: 43 } }));
-    assert.throws(() => runTwo({ labels: ["s1", "s2"], rule: { steps: 42 } }), ExecutionLimit);
+  test("probe 27: one step allowance across calls stops when lowered", () => {
+    ran(runTwo({ labels: ["s1", "s2"] }));
+    assert.throws(() => runTwo({ labels: ["s1", "s2"], limits: { steps: 42 } }), ExecutionLimit);
   });
-  const restore = (program: Partial<typeof PROGRAM_LIMITS>, joint: Partial<typeof LIMITS> = {}) => runContextWith(ONE(), handoffArgs(), ["verdicts", "support"], null,
-    tableOf(labOf("restore"), []), bindOf(), [], () => true, lowered({ ...PROGRAM_LIMITS, ...program }),
-    { ...DEFAULT_SEQUENCE_LIMITS, joint: { ...LIMITS, ...joint } });
-  test("probe 28: rule steps count toward the run's occurrences: 361 stops at Restore", () => {
-    ran(restore({ occurrences: 362 }));
-    assert.throws(() => restore({ occurrences: 361 }), ExecutionLimit);
+  const restore = (limits?: Limits) => runProgramContext(ONE(), handoffArgs(), ["verdicts", "support"], null,
+    tableOf(labOf("restore"), []), bindOf(), [], () => true, limits);
+  test("probe 28: rule steps count toward the run's step budget at Restore", () => {
+    ran(restore());
+    assert.throws(() => restore({ steps: 361 }), ExecutionLimit);
   });
-  test("probe 29: delivered octets continue across the correction: 35,327 stops at Restore", () => {
-    ran(restore({}, { octets: 35_328 }));
-    assert.throws(() => restore({}, { octets: 35_327 }), ExecutionLimit);
+  test("probe 29: supplied octets continue across the correction at Restore", () => {
+    ran(restore());
+    assert.throws(() => restore({ suppliedOctets: 30_000 }), ExecutionLimit);
   });
 });

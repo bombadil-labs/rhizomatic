@@ -1,19 +1,22 @@
 // Values item checking and execution: spec/alg2/07-relations.md §§1–2 and 6.
 
 import { Unimplemented } from "../../restricted.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { construct, type P, SET, type Ty, typeNodes, type Value, type ValueType } from "./rep.ts";
-import { freshBudget, type ProgramOccurrences, resultLimit, typeFits } from "./budget.ts";
 import { typeEqual } from "./order.ts";
-import { checkType, Invalid } from "./construct.ts";
+import { checkType, Invalid, typeFits } from "./construct.ts";
 import { at, showType } from "./inspect.ts";
 import {
-  type Binding, type CheckedValues, makeValues, openContext, openValues, type ParameterDeclaration,
-  type ProgramContext, type ProgramDeclaration, type ProgramState, type Vals,
+  type Binding, type CheckedValues, type Declarations, makeValues, openContext, openValues,
+  type ParameterDeclaration, type ProgramContext, type ProgramDeclaration, type ProgramState,
+  type SharedBindings, type Vals,
 } from "./plan.ts";
 import {
-  checkSyntax, Compile, compile, declarations, instruction, isRowType, parametersRead,
+  checkSyntax, Compile, compile, declared, instruction, isRowType, parametersRead,
 } from "./expression.ts";
-import { bindParameters, type Env, evaluate, presentBindings } from "./evaluate.ts";
+import {
+  bindParameters, bindSharedValues, type Env, evaluate, isSharedBindings, presentBindings,
+} from "./evaluate.ts";
 import { resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
 import { coalesce } from "./operation-run.ts";
@@ -45,25 +48,28 @@ export function valuesType(values: CheckedValues): ValueType {
 export function checkValues(
   item: unknown,
   parameters: readonly ParameterDeclaration[],
+  limits?: Limits,
 ): CheckValuesResult {
-  return checkValuesIn(item, parameters, undefined);
+  return checkValuesIn(item, parameters, undefined, freshBudget(limits));
 }
 
 export function checkProgramValues(
   item: unknown,
-  parameters: readonly ProgramDeclaration[],
+  parameters: readonly ProgramDeclaration[] | Declarations,
   context: ProgramContext,
+  budget: Budget = new Budget(),
 ): CheckValuesResult {
-  return checkValuesIn(item, parameters, openContext(context));
+  return checkValuesIn(item, parameters, openContext(context), budget);
 }
 
 function checkValuesIn(
   syntax: unknown,
-  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
+  parameters: readonly (ParameterDeclaration | ProgramDeclaration)[] | Declarations,
   context: ProgramState | undefined,
+  budget: Budget,
 ): CheckValuesResult {
   return checkSyntax<CheckValuesResult>((b) => {
-    const decls = declarations(b, parameters, context !== undefined);
+    const decls = declared(b, parameters, context !== undefined);
     const { item, tag, length } = instruction(syntax);
     if (tag !== "values") {
       if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
@@ -81,16 +87,15 @@ function checkValuesIn(
     const row = checkType(b, rowInput, 1);
     if (!isRowType(row)) throw new Invalid();
     const result: Ty = Object.freeze({ k: SET, of: row });
-    typeFits(result);
-    // One allowance of occurrences, visits and supplied type nodes for the whole sequence.
+    typeFits(result, b.budget);
     const c = new Compile(b, undefined, decls, context);
     const roots = c.items(item[2], (x) => {
       const root = compile(c, x, 1);
-      if (!typeEqual(row, root.ty, c.visits)) throw new Invalid();
+      if (!typeEqual(row, root.ty, c.b.budget)) throw new Invalid();
       return root;
     });
     return { ok: true, values: makeValues(Object.freeze({ decls, row, result, roots: Object.freeze(roots) })) };
-  });
+  }, budget);
 }
 
 const valuesRun = Symbol("values run");
@@ -158,27 +163,29 @@ export class ValuesRun {
 export function runValues(
   values: CheckedValues,
   bindings: readonly Binding[],
+  limits?: Limits,
 ): RunValuesResult {
-  return runProgramValues(values, bindings, undefined);
+  return runProgramValues(values, bindings, freshBudget(limits));
 }
 
 export function runProgramValues(
   values: CheckedValues,
-  bindings: readonly Binding[],
-  program: ProgramOccurrences | undefined,
+  bindings: readonly Binding[] | SharedBindings,
+  budget: Budget,
   sparse = false,
 ): RunValuesResult {
   const vals = openValues(values);
-  const bound = bindParameters(bindings, vals.decls, sparse ? vals.roots : undefined);
+  const bound = isSharedBindings(bindings)
+    ? bindSharedValues(bindings, vals.decls, sparse ? vals.roots : undefined)
+    : bindParameters(bindings, vals.decls, sparse ? vals.roots : undefined);
   if (bound === undefined) return { ok: false, reason: "invalid-binding" };
   const { params } = bound;
-  resultLimit(typeNodes(vals.result) + 1);
-  const budget = freshBudget(program);
-  // No current row. Each Some arm pops its own binding, so one environment serves every expression.
-  const env: Env = { row: undefined, params, locals: [], budget, arithmetic: budget };
+  budget.checkValueNodes(typeNodes(vals.result) + 1, "result set");
+  const env: Env = { row: undefined, params, locals: [], budget };
   const rows: P[] = [];
   for (const root of vals.roots) rows.push(evaluate(env, root));
   const { output, contributors, total } = coalesce(vals.row, vals.result, rows, budget);
+  budget.spendRunNodes(total, "run");
   const { payload, result } = resultSet(vals.result, output, total);
   return {
     ok: true,

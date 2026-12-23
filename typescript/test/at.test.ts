@@ -723,8 +723,8 @@ describe("the fraction budget per record (2-1-fractions.md)", () => {
     const checked = checkCarrier(delivery);
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, FIB);
-    assert.throws(() => inspectDelivery(delivery), ExecutionLimit);
-    assert.throws(() => prepareRecord(FIB), ExecutionLimit);
+    assert.throws(() => inspectDelivery(delivery, { arithmetic: 1_048_576 }), ExecutionLimit);
+    assert.throws(() => prepareRecord(FIB, { arithmetic: 1_048_576 }), ExecutionLimit);
   });
 
   test("two records each using the exact budget both pass with fresh budgets", () => {
@@ -740,7 +740,7 @@ describe("the fraction budget per record (2-1-fractions.md)", () => {
     const a = inspectDelivery(deliver(A_RECORD, A_REF, A_CID));
     const p = inspectDelivery(deliver(P_RECORD, P_KEY, P_CID));
     assert.ok(a.ok && p.ok);
-    assert.throws(() => inspectDelivery(recordOf(FIB)), ExecutionLimit);
+    assert.throws(() => inspectDelivery(recordOf(FIB), { arithmetic: 1_048_576 }), ExecutionLimit);
     const again = inspectDelivery(deliver(A_RECORD, A_REF, A_CID));
     assert.ok(again.ok);
     const result = receiveClaim([encodeFile([a.member, p.member]).bytes], h(A_REF));

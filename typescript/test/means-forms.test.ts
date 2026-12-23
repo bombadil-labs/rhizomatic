@@ -8,7 +8,7 @@ import { encodeObservation, resultBytes } from "../src/result.ts";
 import { SummaryRun } from "../src/value.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import { calculated, inputsOf } from "./calculation-fixture.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
+import { runContextIn } from "../src/internal/program.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -298,7 +298,7 @@ describe("inspecting a numeric summary", () => {
     (ins.reducerTags as string[])[0] = "first";
     assert.deepEqual([programInstruction(plan.plan, 1).expressions.length, programInstruction(plan.plan, 1).reducerTags], [3, ["sum", "count", "mean"]]);
     const runs = CREDITS.slice(0, 2).map((credit) => {
-      const r = runContextWith(graphOf(TALLY, []), argsOf({ credit }), ["mappings", "sources"], null, [], [], [], () => true, lowered(PROGRAM_LIMITS));
+      const r = runContextIn(graphOf(TALLY, []), argsOf({ credit }), ["mappings", "sources"], null, [], [], [], () => true);
       assert.ok(r.ok);
       return r.run;
     });

@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
+import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { ROOT_LIMITS } from "../src/internal/root.ts";
-import { QUESTION_LIMITS } from "../src/internal/question.ts";
-import { MAX_REQUEST_OCTETS } from "../src/request.ts";
 import { ar, clean, qHex, REF_KEY_T, refKey, sha, unhex } from "./hand.ts";
 import { hex } from "./hand.ts";
 import { EMPTY_RECORD, Q_ARG } from "./basis-fixture.ts";
@@ -49,31 +47,18 @@ describe("the first stop", () => {
 
   test("a denial before a root crossing: a negative answer; without the denial the crossing stops with no result", () => {
     const items = itemsOf(C13);
-    const rootLimits = { ...ROOT_LIMITS, octets: 183 };
-    // The root has 184 octets (invocations §14): one octet short.
     assert.equal(unhex(C13.invocation).length, 184);
-    const denied = ask(items, { ...R13(), decide: (d) => d.kind !== "argument" }, { rootLimits });
+    const denied = ask(items, { ...R13(), decide: (d) => d.kind !== "argument" }, { limits: { itemOctets: 183 } });
     assert.equal(denied.r.ok, false);
-    assert.throws(() => ask(items, R13(), { rootLimits }), ExecutionLimit);
-    assert.ok(ask(items, R13(), { rootLimits: { ...ROOT_LIMITS, octets: 184 } }).r.ok);
-  });
-
-  test("an invocation or a revision mismatch with zero question room: negative answers, nothing sized", () => {
-    const items = itemsOf(C13);
-    const inv = ask(items, relayRecipient({ parent: 0, a: "11", b: "12" }), { limits: { questions: 0 } });
-    assert.equal(inv.r.ok, false);
-    const rev = ask(items, relayRecipient({ parent: 1, a: "12", b: "12" }), { limits: { questions: 0 } });
-    assert.equal(rev.r.ok, false);
-    // A match with zero room stops at the first q.
-    assert.throws(() => ask(items, R13(), { limits: { questions: 0 } }), ExecutionLimit);
+    assert.throws(() => ask(items, R13(), { limits: { itemOctets: 183 } }), ExecutionLimit);
+    assert.ok(ask(items, R13()).r.ok);
   });
 
   test("each check has a fresh allowance", () => {
     const items = itemsOf(C13);
-    for (let i = 0; i < 3; i += 1) assert.throws(() => ask(items, R13(), { limits: { questions: 180 } }), ExecutionLimit);
-    assert.ok(ask(items, R13(), { limits: { questions: 271 } }).r.ok);
-    assert.ok(Object.isFrozen(QUESTION_LIMITS));
-    assert.equal(QUESTION_LIMITS.questions, 16_777_216);
+    for (let i = 0; i < 3; i += 1) assert.throws(() => ask(items, R13(), { limits: { outputOctets: 180 } }), ExecutionLimit);
+    assert.ok(ask(items, R13()).r.ok);
+    assert.ok(Object.isFrozen(DEFAULT_LIMITS));
   });
 });
 
@@ -111,29 +96,16 @@ function growth(k: number, keys: number, revisionOctets: number, boundaryOctets:
 describe("growth", () => {
   test("by hand: a q's length is its prefix plus index plus key pair; one q at 1 KiB revision and boundary", () => {
     const one = clean(qHex("53", "5a".repeat(1024), "b0".repeat(1024), null, "body", REF_KEY_T, KEY));
-    // Array head 1, domain 1 + 18, generation 1, profile 1 + 9, source 2, revision 3 + 1,024, boundary 3 + 1,024,
-    // empty cutoffs 1, history 1, index 1 + 4, the key pair: head 1, the record type 9 and the payload 1 + 2 + 32.
     assert.equal(one.length / 2, 1 + 19 + 1 + 10 + 2 + 1027 + 1027 + 1 + 1 + 5 + (1 + 9 + 35));
     assert.equal(one.length / 2, 2139);
   });
 
-  test("8 names × 4 keys over 1 KiB revisions and boundaries: every q exact, fitted then crossed by one", () => {
+  test("8 names × 4 keys over 1 KiB revisions and boundaries: every q exact; lowered outputOctets stops", () => {
     const g = growth(8, 4, 1024, 1024);
     const items = itemsOf(g.claim);
-    const a = ask(items, g.recipient, { limits: { questions: g.total } });
+    const a = ask(items, g.recipient);
     assert.ok(a.r.ok);
     assert.deepEqual(questionsOf(a.r.description), g.qs);
-    assert.throws(() => ask(items, g.recipient, { limits: { questions: g.total - 1 } }), ExecutionLimit);
-  });
-
-  test("on paper: 1,024 entries of 16,384-octet q exceed the default allowance only beyond 1,024 · 16,384 = 16,777,216", () => {
-    assert.equal(1024 * 16_384, QUESTION_LIMITS.questions);
-    assert.equal(MAX_REQUEST_OCTETS, 16_777_216);
-    // A small lowering of the same shape: 4 entries of one q length fit in 4 · length and cross at 4 · length − 1.
-    const g = growth(1, 4, 64, 64);
-    const len = g.qs[0]!.length / 2;
-    assert.ok(g.qs.every((q) => q.length / 2 === len));
-    assert.ok(ask(itemsOf(g.claim), g.recipient, { limits: { questions: 4 * len } }).r.ok);
-    assert.throws(() => ask(itemsOf(g.claim), g.recipient, { limits: { questions: 4 * len - 1 } }), ExecutionLimit);
+    assert.throws(() => ask(items, g.recipient, { limits: { outputOctets: g.total - 1 } }), ExecutionLimit);
   });
 });

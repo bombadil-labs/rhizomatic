@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeAssertion, encodeAssertion, ExecutionLimit, MAX_POINTERS, type AssertionBody } from "../src/assertion.ts";
+import { decodeAssertion, encodeAssertion, ExecutionLimit, type AssertionBody } from "../src/assertion.ts";
 import { boundedView, checkCarrier, COLLECTION, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON } from "../src/at-json.ts";
 import { MAX_REPLY, readRecordReply, type ReplyResult } from "../src/at-reply.ts";
@@ -520,7 +520,6 @@ describe("the per-body pointer ceiling (2-4-at-reply.md, evidence 6)", () => {
 
   test("the constructions: A's prefix, 458,827 and 458,834 octets with the stated digests", () => {
     assert.deepEqual(cat(PREFIX, "81", POINTER), A);
-    assert.equal(MAX_POINTERS, 65_536);
     assert.equal(LIMIT.length, 458_827);
     assert.equal(key(LIMIT), "307495435233f23012b7f8056dbd1019559e4a9ba3a42ef7edefae4f9a7c03fb");
     assert.equal(OVER.length, 458_834);
@@ -537,27 +536,27 @@ describe("the per-body pointer ceiling (2-4-at-reply.md, evidence 6)", () => {
     assert.deepEqual(encoded.bytes, LIMIT);
   });
 
-  test("one above the limit: decoding throws ExecutionLimit with no result", () => {
-    assert.throws(() => decodeAssertion(OVER, undefined), ExecutionLimit);
-    assert.throws(() => decodeAssertion(OVER, h(OVER_REF)), ExecutionLimit);
+  test("one above lowered steps: decoding throws ExecutionLimit with no result", () => {
+    assert.throws(() => decodeAssertion(OVER, undefined, { steps: 65_536 }), ExecutionLimit);
+    assert.throws(() => decodeAssertion(OVER, h(OVER_REF), { steps: 65_536 }), ExecutionLimit);
   });
 
-  test("one above the limit: encoding throws ExecutionLimit before visiting any pointer", () => {
+  test("one above lowered steps: encoding throws ExecutionLimit before visiting any pointer", () => {
     const decoded = decodeAssertion(LIMIT);
     assert.ok(decoded.ok);
     const pointers = [...decoded.body.pointers, decoded.body.pointers[0]!];
-    assert.throws(() => encodeAssertion({ ...decoded.body, pointers }), ExecutionLimit);
+    assert.throws(() => encodeAssertion({ ...decoded.body, pointers }, { steps: 65_536 }), ExecutionLimit);
     const trapped: unknown[] = new Array(65_537).fill(decoded.body.pointers[0]);
     Object.defineProperty(trapped, 0, { get() { throw new Error("visited the first pointer"); } });
     assert.throws(
-      () => encodeAssertion({ ...decoded.body, pointers: trapped } as unknown as AssertionBody),
+      () => encodeAssertion({ ...decoded.body, pointers: trapped } as unknown as AssertionBody, { steps: 65_536 }),
       ExecutionLimit,
     );
     // At the limit the same getter is reached: the count alone decides.
     const atLimit: unknown[] = new Array(65_536).fill(decoded.body.pointers[0]);
     Object.defineProperty(atLimit, 0, { get() { throw new Error("visited the first pointer"); } });
     assert.throws(
-      () => encodeAssertion({ ...decoded.body, pointers: atLimit } as unknown as AssertionBody),
+      () => encodeAssertion({ ...decoded.body, pointers: atLimit } as unknown as AssertionBody, { steps: 65_536 }),
       /visited the first pointer/,
     );
   });
@@ -606,7 +605,7 @@ describe("the per-body pointer ceiling (2-4-at-reply.md, evidence 6)", () => {
     assert.equal(carried.carrier.blobCid, raw);
     // The binary representation agrees, and neither carrier check decodes the body.
     assert.ok(checkCarrier({ ...delivery, record, blob: OVER }).ok);
-    assert.throws(() => inspectJsonDelivery({ ...delivery, blob: OVER }), ExecutionLimit);
+    assert.throws(() => inspectJsonDelivery({ ...delivery, blob: OVER }, { steps: 65_536 }), ExecutionLimit);
     // The body at the limit passes the same route.
     const limitKey = key(LIMIT);
     const limitRecord = blobRecord(limitKey, "1a 0007004b");

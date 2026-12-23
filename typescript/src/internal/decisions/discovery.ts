@@ -2,15 +2,13 @@
 
 import { askAnswer, askPins } from "../acquire.ts";
 import {
-  bindKeys, buildQuestion, type KeyBinding, MAX_REQUEST_OCTETS, questionOctets, type Request,
-} from "../../request.ts";
-import { ExecutionLimit } from "../../restricted.ts";
+  bindKeys, buildQuestion, type KeyBinding, questionOctets, type Request,
+} from "../request.ts";
 import { type Value } from "../../value.ts";
 import { citingRefs, incomingRefKeys, seedRefs } from "../value/discovery.ts";
 import { Frontier, type prepareDiscovery, sortPositions } from "../discover.ts";
 import type { Entry } from "../coverage.ts";
 import type { Supplied } from "../response.ts";
-import { type Limits, LIMITS } from "../totals.ts";
 import { type IndividualResponse, openResponse, runImplied } from "./response.ts";
 import { checkAt, decideAt, type Failure, type Position } from "./position.ts";
 import type { Acquirer } from "../decisions.ts";
@@ -34,16 +32,6 @@ export type DiscoveryRun =
   }
   | { readonly outcome: Failure };
 
-export function boundsOf(limits: Limits): Limits {
-  const bounds = { ...LIMITS };
-  for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
-    const n = limits[k];
-    if (!Number.isInteger(n) || n < 0 || n > LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    bounds[k] = n;
-  }
-  return bounds;
-}
-
 export interface Batch {
   readonly questions: Request[];
   readonly columns: number[];
@@ -53,10 +41,10 @@ export const newBatch = (): Batch => ({ questions: [], columns: [] });
 export function buildBatch(x: Traverse, binding: KeyBinding, keys: number, out: Batch): void {
   for (let j = 0; j < keys; j += 1) {
     for (let k = 0; k < x.c; k += 1) {
-      const octets = questionOctets(x.prefixes[k]!, binding, j);
-      if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
-      x.totals.octets(octets);
-      out.questions.push(buildQuestion(x.prefixes[k]!, binding, j));
+      const octets = questionOctets(x.prefixes[k]!, binding, j, x.budget);
+      x.budget.checkItemOctets(octets, "request");
+      x.budget.spendOutputOctets(octets, "discovery questions");
+      out.questions.push(buildQuestion(x.prefixes[k]!, binding, j, x.budget));
       out.columns.push(k);
     }
   }
@@ -66,18 +54,18 @@ export function askBatch(x: Traverse, batch: Batch): Position[] {
   const { questions, columns } = batch;
   const rosters: Entry[][] = [];
   for (let d = 0; d < questions.length; d += 1) {
-    rosters.push(askPins(x.routes[columns[d]!]!.pins, questions[d]!, x.totals));
+    rosters.push(askPins(x.routes[columns[d]!]!.pins, questions[d]!, x.budget));
   }
   const supplied: Supplied[] = [];
   for (let d = 0; d < questions.length; d += 1) {
     const answer = x.routes[columns[d]!]!.answer;
     if (answer === null) throw new Error("a discovery column has an answer function");
-    supplied.push(askAnswer(answer, questions[d]!, x.totals));
+    supplied.push(askAnswer(answer, questions[d]!, x.budget));
   }
   const positions: Position[] = [];
   for (let d = 0; d < questions.length; d += 1) {
-    const decided = decideAt(questions[d]!, rosters[d]!, x.routes[columns[d]!]!.lookup, null, x.totals, x.fractions);
-    const strict = checkAt(questions[d]!, decided.coverage, supplied[d]!, x.fractions);
+    const decided = decideAt(questions[d]!, rosters[d]!, x.routes[columns[d]!]!.lookup, null, x.budget);
+    const strict = checkAt(questions[d]!, decided.coverage, supplied[d]!, x.budget);
     x.comparison.encounter(decided.encountered);
     x.comparison.encounter(strict.accepted);
     x.comparison.inventory(questions[d]!, decided.coverage);
@@ -110,17 +98,15 @@ export function walkWhole(
   x: Traverse,
   onRows: (positions: readonly Position[], frontier: Frontier, visit: number) => void,
 ): DiscoveryRun {
-  const { r, c, totals } = plan;
+  const { r, c, budget } = plan;
 
-  // Zero roles or zero seeds: no visits and no requests. The seeds are the reached set.
   const visits: DiscoveryVisit[] = [];
   const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds), () => {
-    totals.demands(r * c);
-  });
+    budget.spendKeyColumns(r * c);
+  }, budget);
   let failed = false;
   for (let t = frontier.next(); t !== null; t = frontier.next()) {
-    // Every q of this Ref, sized and built before its first callback: role order, then slot order.
-    const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t));
+    const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, budget));
     if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
     const batch = newBatch();
     buildBatch(x, binding, r, batch);

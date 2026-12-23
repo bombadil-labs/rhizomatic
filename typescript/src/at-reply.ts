@@ -3,6 +3,7 @@
 import { isUtf8 } from "node:buffer";
 import { boundedView, COLLECTION, validKey, type Delivery } from "./at.ts";
 import { ExecutionLimit, stableBytes } from "./restricted.ts";
+import { resolveLimits, type Limits } from "./internal/budget.ts";
 
 export const MAX_REPLY = 1_048_576;
 
@@ -14,13 +15,15 @@ export type ReplyResult =
 const UNAVAILABLE: ReplyResult = Object.freeze({ ok: false, reason: "unavailable" });
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-export function readRecordReply(did: string, key: string, reply: Uint8Array): ReplyResult {
+export function readRecordReply(did: string, key: string, reply: Uint8Array, limits?: Limits): ReplyResult {
+  const resolved = resolveLimits(limits);
   if (typeof did !== "string" || did === "") throw new TypeError("the DID must be a nonempty string");
   if (typeof key !== "string" || !validKey(key)) throw new TypeError("the record key must be 64 lowercase hex digits");
   if (!(reply instanceof Uint8Array)) throw new TypeError("the reply must be a Uint8Array");
   // Step 1: fix the extent once and bound it before any copy or parse.
-  const view = boundedView(reply, 0, MAX_REPLY);
-  if (!view) throw new ExecutionLimit(`a getRecord reply above the local ceiling of ${MAX_REPLY} octets`);
+  const maxReply = Math.min(MAX_REPLY, resolved.itemOctets);
+  const view = boundedView(reply, 0, maxReply);
+  if (!view) throw new ExecutionLimit(`a getRecord reply above the local ceiling of ${maxReply} octets`);
   const bytes = stableBytes(view);
   // Step 2: one complete UTF-8 JSON object with exactly uri, cid and value.
   if (!isUtf8(bytes)) return UNAVAILABLE;

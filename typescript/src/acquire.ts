@@ -2,12 +2,13 @@
 
 import { compareAcquisition } from "./internal/comparison.ts";
 import type { Access, Column } from "./internal/acquire.ts";
-import { assembleReports, type ProbeReports } from "./probe.ts";
+import { freshBudget, type Limits } from "./internal/budget.ts";
+import { assembleReportsIn, type ProbeReports } from "./internal/probe.ts";
 import type { IndexName } from "./request.ts";
-import { assembleStrict, type StrictRead } from "./strict.ts";
+import { assembleStrictIn, type StrictRead } from "./internal/strict.ts";
 import type { Value } from "./value.ts";
 
-export { MAX_COLUMNS, MAX_POSITIONS, type Access, type Column, type StrictAnswer } from "./internal/acquire.ts";
+export { type Access, type Column, type StrictAnswer } from "./internal/acquire.ts";
 
 export type ProbeAcquisition =
   | { readonly ok: true; readonly reports: ProbeReports }
@@ -18,13 +19,13 @@ export type StrictAcquisition =
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
 
 export function acquire(
-  mode: "probe", index: IndexName, keys: Value, access: Access, at: bigint | null, slot: readonly Column[],
+  mode: "probe", index: IndexName, keys: Value, access: Access, at: bigint | null, slot: readonly Column[], limits?: Limits,
 ): ProbeAcquisition;
 export function acquire(
-  mode: "strict", index: IndexName, keys: Value, access: Access, at: bigint | null, slot: readonly Column[],
+  mode: "strict", index: IndexName, keys: Value, access: Access, at: bigint | null, slot: readonly Column[], limits?: Limits,
 ): StrictAcquisition;
 export function acquire(
-  mode: "probe" | "strict", index: IndexName, keys: Value, access: Access, at: bigint | null, slot: readonly Column[],
+  mode: "probe" | "strict", index: IndexName, keys: Value, access: Access, at: bigint | null, slot: readonly Column[], limits?: Limits,
 ): ProbeAcquisition | StrictAcquisition;
 export function acquire(
   mode: "probe" | "strict",
@@ -33,9 +34,11 @@ export function acquire(
   access: Access,
   at: bigint | null,
   slot: readonly Column[],
+  limits?: Limits,
 ): ProbeAcquisition | StrictAcquisition {
-  const compared = compareAcquisition({ mode, index, keys, access, at, slot });
+  const budget = freshBudget(limits);
+  const compared = compareAcquisition({ mode, index, keys, access, at, slot }, budget);
   if (!compared.ok) return compared;
-  if (mode === "probe") return { ok: true, reports: assembleReports(index, keys, compared.names, compared.demands) };
-  return assembleStrict(index, keys, compared.names, compared.demands);
+  if (mode === "probe") return { ok: true, reports: assembleReportsIn(index, keys, compared.names, compared.demands, budget) };
+  return assembleStrictIn(index, keys, compared.names, compared.demands, budget);
 }

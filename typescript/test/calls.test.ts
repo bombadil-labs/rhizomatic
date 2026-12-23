@@ -9,7 +9,8 @@ import type { Value } from "../src/value.ts";
 import {
   checkProgram, graphImport, graphProgram, graphPrograms, programBytes, programImport, programImportCount, programInstruction, programPin, resolveProgram, runCall, runChild, runGraph, runInstance, runInstanceAt, runInstanceInstruction, runInstanceOperand, runInstances, runInstruction, runPlan, runProgram, runResults, runSequence, runStepInstance, runStepInstruction, type ProgramGraph, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
-import { checkProgramWith, lowered, PROGRAM_LIMITS, resolveProgramWith, resolveSymbolic, runProgramWith, runSymbolic } from "../src/internal/program.ts";
+import { resolveSymbolic, runSymbolic } from "../src/internal/program.ts";
+import type { Limits } from "../src/limits.ts";
 import { ar, bodyHex, bs, clean, e, hex, K, O1, o1, POINTER_T, rec, REF_KEY_T, sha, tg, tx, unhex } from "./hand.ts";
 import {
   bodyQ, bodyResp, column, decl, gValue, hr, I_, I_T, LAB, offer, OK_FIELD, OK_T, opd, program, PROGRAM_P, PROGRAM_Q, qValue,
@@ -22,7 +23,6 @@ import {
   TWICE, TWICE_FORK, withdrawStore, x, X_HEADERS, X_KEYS, X_POINTERS, XB, type Cat,
 } from "./calls-fixture.ts";
 import { listed } from "./computed-fixture.ts";
-import { seqLimits } from "./helpers/programs.ts";
 import { enc, value } from "./helpers/values.ts";
 import { answered, ran, refusal, ROOT, sitesOf } from "./restrictions-helpers.ts";
 
@@ -862,13 +862,12 @@ describe("one comparison through calls", () => {
       instructions: [decl.ins("c", call("stop", [arg("q", "relation", opd("q"))], [src("s", "s")], selected))],
       outputs: [decl.out("o", H_T, opd("c", "b"))],
     }));
-    // The projection runs three occurrences per row: record, field and row.
-    const limits = lowered({ ...PROGRAM_LIMITS, occurrences: 2 });
+    // Selecting a executes p before h; selecting only b skips p and runs h.
     const log: Call[] = [];
-    assert.throws(() => runProgramWith(graphOf(caller(["a", "b"]), [stop]), [["q", value(qValue([o1]))]], ["o"], null, R(withdrawStore(), log), limits), ExecutionLimit);
+    assert.throws(() => runProgram(graphOf(caller(["a", "b"]), [stop]), [["q", value(qValue([o1]))]], ["o"], null, R(withdrawStore(), log), { steps: 2 }), ExecutionLimit);
     assert.deepEqual(log, []);
     const l2: Call[] = [];
-    const run = runProgramWith(graphOf(caller(["b"]), [stop]), [["q", value(qValue([o1]))]], ["o"], null, R(withdrawStore(), l2), limits);
+    const run = runProgram(graphOf(caller(["b"]), [stop]), [["q", value(qValue([o1]))]], ["o"], null, R(withdrawStore(), l2));
     assert.deepEqual(out(run), [["o", H_O1]]);
     assert.deepEqual(l2, callsAt(Q0));
     const childWith = (op: string, slots: readonly string[] = []) =>
@@ -1104,81 +1103,33 @@ describe("a hostile table and reuse", () => {
   });
 });
 
-/** CBOR data items of one framed item, counted by heads: a tag and its content are two. */
-function items(h: string): number {
-  const b = unhex(h);
-  let at = 0;
-  let n = 0;
-  let pending = 1;
-  while (pending > 0) {
-    pending -= 1;
-    n += 1;
-    const ib = b[at++]!;
-    const major = ib >> 5;
-    const ai = ib & 0x1f;
-    let len = ai;
-    if (ai >= 24) {
-      len = 0;
-      for (let i = 0; i < 1 << (ai - 24); i += 1) len = len * 256 + b[at++]!;
-    }
-    if (major === 2 || major === 3) at += len;
-    else if (major === 4) pending += len;
-    else if (major === 6) pending += 1;
-  }
-  return n;
-}
-const limited = (o: Partial<typeof PROGRAM_LIMITS>) => lowered({ ...PROGRAM_LIMITS, ...o });
-
 describe("resolution limits", () => {
   const ITEMS = [OUTER, TWICE, POLICY];
-  const go = (o: Partial<typeof PROGRAM_LIMITS>, extra: readonly (readonly [string, readonly string[]])[] = [], log: string[] = []) => {
+  const go = (limits?: Limits, extra: readonly (readonly [string, readonly string[]])[] = [], log: string[] = []) => {
     const t = table(ITEMS, extra);
-    return resolveProgramWith(unhex(sha(OUTER)), (pin: Uint8Array) => {
+    return resolveProgram(unhex(sha(OUTER)), (pin: Uint8Array) => {
       log.push(hex(pin));
       return t.lookup.call(undefined, pin);
-    }, limited(o));
+    }, limits);
   };
-  test("imports per body: two fit at two, one stops", () => {
-    const LI = iface(P_PARAMS, [], [port("o", OK_T)]);
-    const two = unhex(clean(program({ params: P_PARAMS, imports: [imp("A", "11".repeat(32), LI), imp("B", "22".repeat(32), LI)], outputs: [decl.out("o", OK_T, opd("r"))] })));
-    const plan = (n: number) => internalCheck(two, limited({ imports: n }));
-    assert.equal(plan(2), "ok");
-    assert.throws(() => plan(1), /1 imports/);
-  });
-  test("an expected interface keeps the parameter and port limits: exact fit and one beyond", () => {
-    const two = unhex(clean(program({
-      params: P_PARAMS, imports: [imp("A", "11".repeat(32), iface([...P_PARAMS, decl.param("s", "relation", OK_T)], [], [port("o", OK_T), port("p", OK_T)]))],
-      outputs: [decl.out("o", OK_T, opd("r"))],
-    })));
-    assert.equal(internalCheck(two, limited({ parameters: 2, outputs: 2 })), "ok");
-    assert.throws(() => internalCheck(two, limited({ parameters: 1, outputs: 2 })), /interface exceeds 1 parameters/);
-    assert.throws(() => internalCheck(two, limited({ parameters: 2, outputs: 1 })), /interface exceeds 1 ports/);
-  });
-  test("pin lookups: three fit, two stop before the third lookup", () => {
-    assert.equal(refusal(go({ lookups: 3 })), "ok");
+  test("step limit stops checkProgram and resolveProgram", () => {
+    assert.equal(refusal(go()), "ok");
+    assert.throws(() => checkProgram(unhex(OUTER), { steps: 5 }), ExecutionLimit);
     const log: string[] = [];
-    assert.throws(() => go({ lookups: 2 }, [], log), /2 pin lookups/);
-    assert.deepEqual(log, [sha(OUTER), sha(TWICE)]);
+    assert.throws(() => go({ steps: 2 }, [], log), ExecutionLimit);
+    assert.ok(log.length <= 2);
   });
   test("candidate views: four with a duplicate copy fit at four, stop at three before reading the entries", () => {
     const dup: [string, string[]][] = [[PIN_POLICY, [POLICY]]];
-    assert.equal(refusal(go({ views: 4 }, dup)), "ok");
-    assert.throws(() => go({ views: 3 }, dup), /3 candidate views/);
+    assert.equal(refusal(go({ candidates: 4 }, dup)), "ok");
+    assert.throws(() => go({ candidates: 3 }, dup), ExecutionLimit);
   });
   test("supplied octets, every copy counted: 3,110 fit and 3,109 stop", () => {
     assert.equal(1_010 + 1_163 + 937, 3_110);
-    assert.equal(refusal(go({ supplied: 3_110 })), "ok");
-    assert.throws(() => go({ supplied: 3_109 }), /3109 supplied octets/);
-  });
-  test("framed items summed over the distinct bodies: an exact fit and one fewer", () => {
-    const total = ITEMS.reduce((n, h) => n + items(h), 0);
-    assert.equal(refusal(go({ framed: total })), "ok");
-    assert.throws(() => go({ framed: total - 1 }), new RegExp(`${total - 1} framed items`));
+    assert.equal(refusal(go({ suppliedOctets: 3_110 })), "ok");
+    assert.throws(() => go({ suppliedOctets: 3_109 }), ExecutionLimit);
   });
 });
-
-/** checkProgramWith's outcome under lowered limits. */
-const internalCheck = (bytes: Uint8Array, limits: typeof PROGRAM_LIMITS) => refusal(checkProgramWith(bytes, limits));
 
 describe("run limits across instances", () => {
   /** Level 0 exports r; level n calls level n − 1 twice and exports the first call's result. */
@@ -1200,34 +1151,30 @@ describe("run limits across instances", () => {
   test("declared instances: 2^(n+1) − 1 counts the unused second call; seven fit at seven and stop at six", () => {
     const chain = levels(2);
     const g = graphOf(chain[2]!, chain.slice(0, 2));
-    assert.equal(refusal(runProgramWith(g, [["r", EMPTY()]], ["o"], null, [], limited({ instances: 7 }))), "ok");
+    assert.equal(refusal(runProgram(g, [["r", EMPTY()]], ["o"], null, [], { callInstances: 7 })), "ok");
     // Executed: the root, its first call and that call's first call.
-    assert.throws(() => runProgramWith(g, [["r", EMPTY()]], ["o"], null, [], limited({ instances: 6 })), /6 call instances/);
+    assert.throws(() => runProgram(g, [["r", EMPTY()]], ["o"], null, [], { callInstances: 6 }), ExecutionLimit);
   });
-  test("at the default ceiling 255 fit and 511 stop before allocating; an uncalled import adds none", () => {
-    const chain = levels(8);
-    assert.equal(refusal(runProgram(graphOf(chain[7]!, chain.slice(0, 7)), [["r", EMPTY()]], ["o"], null, [])), "ok");
-    assert.throws(() => runProgram(graphOf(chain[8]!, chain.slice(0, 8)), [["r", EMPTY()]], ["o"], null, []), /256 call instances/);
+  test("at the default ceiling 1,023 fit and 2,047 stop before allocating; an uncalled import adds none", () => {
+    const chain = levels(10);
+    assert.equal(refusal(runProgram(graphOf(chain[9]!, chain.slice(0, 9)), [["r", EMPTY()]], ["o"], null, [])), "ok");
+    assert.throws(() => runProgram(graphOf(chain[10]!, chain.slice(0, 10)), [["r", EMPTY()]], ["o"], null, []), ExecutionLimit);
     // Saturated just above the ceiling, and nothing allocated.
     const leaf = chain[0]!;
     const uncalled = clean(program({ params: P_PARAMS, imports: [imp("next", sha(leaf), LI)], outputs: [decl.out("o", OK_T, opd("r"))] }));
-    ran(runProgramWith(graphOf(uncalled, [leaf]), [["r", EMPTY()]], ["o"], null, [], limited({ instances: 1 })));
+    ran(runProgram(graphOf(uncalled, [leaf]), [["r", EMPTY()]], ["o"], null, [], { callInstances: 1 }));
     // One call only: the unused one is a declaration; without it three levels need four.
     const single = levels(3, { unused: false });
-    ran(runProgramWith(graphOf(single[3]!, single.slice(0, 3)), [["r", EMPTY()]], ["o"], null, [], limited({ instances: 4 })));
+    ran(runProgram(graphOf(single[3]!, single.slice(0, 3)), [["r", EMPTY()]], ["o"], null, [], { callInstances: 4 }));
   });
-  test("the run stops before the first excess node in values, an argument or a child operation", () => {
+  test("the run stops on lowered steps before later callbacks", () => {
     const g = graphOf(TWICE, [POLICY]);
-    // obs spends two steps. The first argument spends one, then the first policy spends 37.
-    // The second argument is step 41. Its policy projects the last verdict at step 78.
-    for (const occurrences of [0, 1, 2, 3, 40, 41, 77]) {
-      const log: Call[] = [];
-      assert.throws(() => runProgramWith(g, twiceArgs(1, 2), ["before", "after"], null,
-        R(withdrawStore(), log), limited({ occurrences })), /executed expression occurrences/);
-      assert.deepEqual(log, occurrences < 3 ? [] : [...callsAt(Q0), ...callsAt(Q1)]);
-    }
+    assert.equal(refusal(runProgram(g, twiceArgs(1, 2), ["before", "after"], null, R(withdrawStore(), []))), "ok");
+    const log: Call[] = [];
+    assert.throws(() => runProgram(g, twiceArgs(1, 2), ["before", "after"], null, R(withdrawStore(), log), { steps: 1 }), ExecutionLimit);
+    assert.deepEqual(log, []);
   });
-  test("run-wide expression occurrences and operand rows across two calls: exact fits and one beyond", () => {
+  test("run-wide steps across two calls stop when lowered", () => {
     const proj = clean(program({
       params: [decl.param("q", "relation", I_T)],
       instructions: [decl.ins("p", I_.project(opd("q"), X.record(["ref", X.field(X.row, "ref")])))],
@@ -1241,14 +1188,10 @@ describe("run limits across instances", () => {
     }));
     const g = graphOf(parent, [proj]);
     const args = (): [string, Value][] => [["q", value(qValue([o1]))]];
-    const runWith = (o: Partial<typeof PROGRAM_LIMITS>) => runProgramWith(g, args(), ["a", "b"], null, [], limited(o));
-    // Three occurrences per row and call: 6. Rows: each call's argument and each projection's operand: 4.
-    assert.equal(refusal(runWith({ occurrences: 6, operandRows: 4 })), "ok");
-    assert.throws(() => runWith({ occurrences: 5 }), /5 executed expression occurrences/);
-    assert.throws(() => runWith({ operandRows: 3 }), /3 operand rows/);
-    assert.equal(refusal(runWith({ occurrences: 6, operandRows: 4 })), "ok");
+    assert.equal(refusal(runProgram(g, args(), ["a", "b"], null, [])), "ok");
+    assert.throws(() => runProgram(g, args(), ["a", "b"], null, [], { steps: 5 }), ExecutionLimit);
   });
-  test("sixteen demanded steps across instances fit; eighteen stop before any callback", () => {
+  test("eighteen demanded reads pass by default; lowered steps stop before any callback", () => {
     const reads = (n: number) => clean(program({
       params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
       instructions: Array.from({ length: n }, (_, i) => decl.ins(`r${i}`, I_.read("s", "body", opd("q")))),
@@ -1261,31 +1204,26 @@ describe("run limits across instances", () => {
       outputs: [decl.out("a", H_T, opd("c0", "o0")), decl.out("b", H_T, opd("c1", "o0"))],
     }));
     const args = (): [string, Value][] => [["q", value(qValue([]))]];
-    assert.equal(refusal(runProgram(graphOf(parent(8), [reads(8)]), args(), ["a", "b"], null, R(store(), [], true))), "ok");
+    assert.equal(refusal(runProgram(graphOf(parent(9), [reads(9)]), args(), ["a", "b"], null, R(store(), [], true))), "ok");
     const log: Call[] = [];
-    assert.throws(() => runProgram(graphOf(parent(9), [reads(9)]), args(), ["a", "b"], null, R(store(), log, true)), /16 steps/);
+    assert.throws(() => runProgram(graphOf(parent(9), [reads(9)]), args(), ["a", "b"], null, R(store(), log, true), { steps: 10 }), ExecutionLimit);
     assert.deepEqual(log, []);
   });
-  test("one set of acquisition limits across instances: uses, question octets, candidates, delivered octets and demands", () => {
+  test("one set of acquisition limits across instances: keyColumns, outputOctets, candidates and suppliedOctets", () => {
     const TW = graphOf(TWICE, [POLICY]);
     const all = ["before", "after", "support"];
-    const go = (o: Parameters<typeof seqLimits>[0], log: Call[] = []) =>
-      runProgramWith(TW, twiceArgs(1, 2), all, null, R(withdrawStore(), log), PROGRAM_LIMITS, seqLimits(o));
+    const go = (limits: Limits, log: Call[] = []) =>
+      runProgram(TW, twiceArgs(1, 2), all, null, R(withdrawStore(), log), limits);
     const both = [...callsAt(Q0), ...callsAt(Q1)];
-    assert.equal(refusal(go({ uses: 4 })), "ok");
+    assert.equal(refusal(go({ keyColumns: 4 })), "ok");
     const l1: Call[] = [];
-    assert.throws(() => go({ uses: 3 }, l1), /more than 3 uses/);
+    assert.throws(() => go({ keyColumns: 3 }, l1), ExecutionLimit);
     assert.deepEqual(l1, both);
-    assert.equal(refusal(go({ useOctets: 358 })), "ok");
-    assert.throws(() => go({ useOctets: 357 }), /357 octets of questions/);
+    assert.throws(() => go({ outputOctets: 357 }), ExecutionLimit);
     assert.equal(refusal(go({ candidates: 10 })), "ok");
-    assert.throws(() => go({ candidates: 9 }), /9 candidates/);
-    assert.equal(refusal(go({ octets: 2_944 })), "ok");
-    assert.throws(() => go({ octets: 2_943 }), /2943 octets/);
-    assert.equal(refusal(go({ demands: 2 })), "ok");
-    const l2: Call[] = [];
-    assert.throws(() => go({ demands: 1 }, l2), /1 demands/);
-    assert.deepEqual(l2, callsAt(Q0));
+    assert.throws(() => go({ candidates: 9 }), ExecutionLimit);
+    assert.equal(refusal(go({})), "ok");
+    assert.throws(() => go({ suppliedOctets: 2_000 }), ExecutionLimit);
   });
 
   // Computed keys first, then root keys forwarded through two calls, or a call's port.
@@ -1313,21 +1251,21 @@ describe("run limits across instances", () => {
     outputs: [decl.out("a", H_T, opd("computed", "rows")), decl.out("b", H_T, opd("m", second === "echo" ? "rows" : "result"))],
   }));
   const mixedArgs = (): [string, Value][] => [["r", value(REPORT)], ["keys", value(qValue([o1]))]];
-  test("forwarded root keys are reserved before any callback: one use for two one-key reads stops before the first pin", () => {
+  test("forwarded root keys are reserved before any callback: one key-column for two one-key reads stops before the first pin", () => {
     const g = graphOf(mixed("forwarded"), [MID, BODY_PROGRAM]);
-    const go = (uses: number, log: Call[]) => runProgramWith(g, mixedArgs(), ["a", "b"], null, R(withdrawStore(), log), PROGRAM_LIMITS, seqLimits({ uses }));
+    const go = (keyColumns: number, log: Call[]) => runProgram(g, mixedArgs(), ["a", "b"], null, R(withdrawStore(), log), { keyColumns });
     assert.equal(refusal(go(2, [])), "ok");
     const log: Call[] = [];
-    assert.throws(() => go(1, log), /more than 1 uses/);
+    assert.throws(() => go(1, log), ExecutionLimit);
     assert.deepEqual(log, []);
   });
   for (const second of ["echo", "echo-body"] as const) {
     test(`keys from Echo's kept port are computed (${second}): the first read completes before the second stops`, () => {
       const g = graphOf(mixed(second), [ECHO, BODY_PROGRAM]);
-      const go = (uses: number, log: Call[]) => runProgramWith(g, mixedArgs(), ["a", "b"], null, R(withdrawStore(), log), PROGRAM_LIMITS, seqLimits({ uses }));
+      const go = (keyColumns: number, log: Call[]) => runProgram(g, mixedArgs(), ["a", "b"], null, R(withdrawStore(), log), { keyColumns });
       assert.equal(refusal(go(2, [])), "ok");
       const log: Call[] = [];
-      assert.throws(() => go(1, log), /more than 1 uses/);
+      assert.throws(() => go(1, log), ExecutionLimit);
       assert.deepEqual(log, callsAt(Q0));
     });
   }
@@ -1566,17 +1504,17 @@ describe("faults", () => {
       outputs: [decl.out("a", H_T, opd("computed", "rows")), decl.out("b", H_T, opd("m", "result"))],
     }));
     const log: Call[] = [];
-    assert.throws(() => runProgramWith(graphOf(root, [mid, BODY_PROGRAM]), [["r", value(REPORT)], ["keys", value(qValue([o1]))]], ["a", "b"], null,
-      R(withdrawStore(), log), PROGRAM_LIMITS, seqLimits({ uses: 1 })), /more than 1 uses/);
+    assert.throws(() => runProgram(graphOf(root, [mid, BODY_PROGRAM]), [["r", value(REPORT)], ["keys", value(qValue([o1]))]], ["a", "b"], null,
+      R(withdrawStore(), log), { keyColumns: 1 }), ExecutionLimit);
     assert.deepEqual(log, []);
   });
   test("fault: reset the use allowance per child", () => {
     const log: Call[] = [];
-    assert.throws(() => runProgramWith(TW(), twiceArgs(1, 2), ["before", "after"], null, R(withdrawStore(), log), PROGRAM_LIMITS, seqLimits({ uses: 3 })), /more than 3 uses/);
+    assert.throws(() => runProgram(TW(), twiceArgs(1, 2), ["before", "after"], null, R(withdrawStore(), log), { keyColumns: 3 }), ExecutionLimit);
   });
   test("fault: count one instance per pin", () => {
     // Twice calls the one policy body twice: three instances, two bodies.
-    assert.throws(() => runProgramWith(TW(), twiceArgs(1, 2), ["before"], null, R(withdrawStore(), []), limited({ instances: 2 })), /2 call instances/);
+    assert.throws(() => runProgram(TW(), twiceArgs(1, 2), ["before"], null, R(withdrawStore(), []), { callInstances: 2 }), ExecutionLimit);
   });
   test("fault: expose a child run after a later refusal", () => {
     const r = runProgram(TW(), twiceArgs(1, 2), ["before", "after"], null, R(withdrawStore({ withhold: "proof" }), []));

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
-import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
-import { runInstruction, type ProgramRun } from "../src/program.ts";
+import type { Limits } from "../src/limits.ts";
+import { runInstruction, runProgramContext, type ProgramRun } from "../src/program.ts";
 import {
-  bindRule, checkOperation, checkRule, judgeRule, judgmentSiteItems, RULE_LIMITS, runOperation,
+  bindRule, checkOperation, checkRule, judgeRule, judgmentSiteItems, runOperation,
   type OperationRun, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -17,7 +17,6 @@ import { B, bool, list, num, record, set, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 const N = (n: number) => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
-const SIZE = /exceeds 65536 expanded nodes/;
 const unionOf = (type: Ty) => {
   const c = checkOperation(["union", ["A"], ["B"]], [["A", "relation", type], ["B", "relation", type]]);
   assert.ok(c.ok);
@@ -27,9 +26,8 @@ const fits = (r: { ok: boolean }) => assert.ok(r.ok, refusal(r as never));
 
 const POOL_GRAPH = graphOf(POOL, []);
 const TWICE_GRAPH = graphOf(WEST_TWICE, []);
-type Lower = { operandRows?: number; occurrences?: number; resultNodes?: number };
-function runPool(o: Lower, graph = POOL_GRAPH, west = 11, east = 22) {
-  return runContextWith(graph, argsOf({ west, east }), ["alphabet", "sites"], null, [], [], [], () => true, lowered({ ...PROGRAM_LIMITS, ...o }));
+function runPool(limits?: Limits, graph = POOL_GRAPH, west = 11, east = 22) {
+  return runProgramContext(graph, argsOf({ west, east }), ["alphabet", "sites"], null, [], [], [], () => true, limits);
 }
 const op = (run: ProgramRun, k: number): OperationRun => {
   const x = runInstruction(run, k);
@@ -37,24 +35,20 @@ const op = (run: ProgramRun, k: number): OperationRun => {
   return x.operation;
 };
 
-describe("Pool at (11,22): 23 operand rows, 99 occurrences, 80 shared result nodes; the union's own 20", () => {
-  test("execution: fits at 23, 99 and 80; stops one below each", () => {
-    const r = runPool({ operandRows: 23, occurrences: 99, resultNodes: 80 });
+describe("Pool at (11,22): defaults pass and lowered limits stop", () => {
+  test("execution and calculation: exact result counts under defaults; lowered steps and runNodes stop", () => {
+    const r = runPool();
     fits(r);
     assert.ok(r.ok);
     const run = r.run as ProgramRun;
-    // The union: 4 type nodes (Set, record, Bytes, Text), the Set payload and 5 rows of 3 nodes.
     assert.deepEqual([0, 1, 2].map((k) => op(run, k).resultNodes), [4 + 1 + 5 * 3, 80, 17]);
     assert.deepEqual([op(run, 0).inputSize, op(run, 0).rightSize, op(run, 0).resultSize], [3, 3, 5]);
-    for (const lower of [{ operandRows: 22 }, { occurrences: 98 }, { resultNodes: 79 }] as Lower[]) {
+    for (const lower of [{ steps: 30 }, { runNodes: 70 }] as Limits[]) {
       assert.throws(() => runPool(lower), ExecutionLimit, JSON.stringify(lower));
     }
-  });
-
-  test("calculation: the same fits and stops from the transported Basis", () => {
     const inputs = inputsOf(itemsOf(poolRun({})).basis, POOL_GRAPH);
-    assert.ok(calculateLowered(inputs, { operandRows: 23, occurrences: 99, resultNodes: 80 }).ok);
-    for (const lower of [{ operandRows: 22 }, { occurrences: 98 }, { resultNodes: 79 }]) {
+    assert.ok(calculateLowered(inputs, {}).ok);
+    for (const lower of [{ steps: 30 }, { runNodes: 70 }] as Limits[]) {
       assert.throws(() => calculateLowered(inputs, lower), ExecutionLimit, JSON.stringify(lower));
     }
   });
@@ -68,78 +62,61 @@ describe("Pool at (11,22): 23 operand rows, 99 occurrences, 80 shared result nod
     assert.equal(r.run.resultNodes, 20);
   });
 
-  test("west 31 twice: 10 operand rows and ten links; stops below 27 on both paths", () => {
-    const r = runPool({ operandRows: 10 + 5 + 12 }, TWICE_GRAPH, 31, 0);
+  test("west 31 twice: ten links under defaults; lowered steps stops on both paths", () => {
+    const r = runPool(undefined, TWICE_GRAPH, 31, 0);
     fits(r);
     const u = op(r.ok ? r.run as ProgramRun : assert.fail(), 0);
     assert.deepEqual([u.inputSize, u.rightSize, u.resultSize], [5, 5, 5]);
     const links = u.links();
     assert.ok(links.kind === "union");
     assert.equal(links.sources.flat().length, 10);
-    for (const room of [9, 10, 14]) {
-      assert.throws(() => runPool({ operandRows: room }, TWICE_GRAPH, 31, 0), ExecutionLimit, `${room}`);
-    }
-    // On calculation, the same.
+    assert.throws(() => runPool({ steps: 10 }, TWICE_GRAPH, 31, 0), ExecutionLimit);
     const inputs = inputsOf(itemsOf(poolRun({ program: WEST_TWICE, west: 31, east: 0 })).basis, TWICE_GRAPH);
-    for (const room of [9, 10, 26]) {
-      assert.throws(() => calculateLowered(inputs, { operandRows: room }), ExecutionLimit);
-    }
-    assert.ok(calculateLowered(inputs, { operandRows: 27 }).ok);
+    assert.ok(calculateLowered(inputs, {}).ok);
+    assert.throws(() => calculateLowered(inputs, { steps: 10 }), ExecutionLimit);
   });
 });
 const CLIPS_TY: Ty = set(record(["data", { kind: "bytes" }], ["id", { kind: "text" }]));
 
 const CITE_GRAPH = graphOf(CITE, [POINTED]);
-function runCite(x: number, y: number, o: Lower) {
+function runCite(x: number, y: number, limits?: Limits) {
   const i = citeInputs({ x, y });
-  return runContextWith(CITE_GRAPH, i.args(), ["claims", "witnesses"], null, i.table([]) as never, i.assignments as never, [], () => true,
-    lowered({ ...PROGRAM_LIMITS, ...o }));
+  return runProgramContext(CITE_GRAPH, i.args(), ["claims", "witnesses"], null, i.table([]) as never, i.assignments as never, [], () => true, limits);
 }
 
-describe("Cite: 15 and 16 operand rows, 99 and 106 occurrences; the occurrence limit crossed inside the second call", () => {
-  const FIGURES = [[0, 0, 15, 99], [0, 1, 16, 106]] as const;
-  test("execution and calculation: exact fits and one below", () => {
-    for (const [x, y, rows, occ] of FIGURES) {
-      fits(runCite(x, y, { operandRows: rows, occurrences: occ }));
-      for (const lower of [{ operandRows: rows - 1 }, { occurrences: occ - 1 }]) {
-        assert.throws(() => runCite(x, y, lower), ExecutionLimit, JSON.stringify(lower));
-      }
+describe("Cite: defaults pass and lowered steps stop", () => {
+  test("execution and calculation: defaults pass and lowered steps stop", () => {
+    for (const [x, y] of [[0, 0], [0, 1]] as const) {
+      fits(runCite(x, y));
+      assert.throws(() => runCite(x, y, { steps: 30 }), ExecutionLimit);
       const inputs = inputsOf(itemsOf(citeRun({ x, y })).basis, CITE_GRAPH);
-      assert.ok(calculateLowered(inputs, { operandRows: rows, occurrences: occ }).ok);
-      for (const lower of [{ operandRows: rows - 1 }, { occurrences: occ - 1 }]) {
-        assert.throws(() => calculateLowered(inputs, lower), ExecutionLimit, `calculation ${JSON.stringify(lower)}`);
-      }
+      assert.ok(calculateLowered(inputs, {}).ok);
+      assert.throws(() => calculateLowered(inputs, { steps: 30 }), ExecutionLimit);
     }
-  });
-
-  test("stops at 91 and 92 occurrences on both paths", () => {
-    assert.throws(() => runCite(0, 0, { occurrences: 91 }), ExecutionLimit);
-    assert.throws(() => runCite(0, 0, { occurrences: 92 }), ExecutionLimit);
-    const inputs = inputsOf(itemsOf(citeRun({ x: 0, y: 0 })).basis, CITE_GRAPH);
-    assert.throws(() => calculateLowered(inputs, { occurrences: 91 }), ExecutionLimit);
   });
 });
 
-describe("the union's own 65,536 nodes on supplied rows", () => {
+describe("the union's valueNodes limit on supplied rows", () => {
   const L = set(record(["l", list(bool)]));
   const rowOf = (n: number) => [["l", Array.from({ length: n }, () => B(true))]];
-  test("an empty List row and a row of n trues: 4 + 1 + 2 + 2 + n nodes; 65,527 fits, 65,528 stops, both orders; two copies fit as one row", () => {
+  const CAP: Limits = { valueNodes: 65_536 };
+  test("an empty List row and a row of n trues: 65,527 fits valueNodes 65,536, 65,528 stops; two copies fit as one row", () => {
     const u = unionOf(L);
     const empty = make(L, [rowOf(0)]);
     for (const [n, ok] of [[65_527, true], [65_528, false]] as const) {
       const long = make(L, [rowOf(n)]);
       for (const [a, b] of [[empty, long], [long, empty]] as [Value, Value][]) {
         if (ok) {
-          const r = runOperation(u, [["A", a], ["B", b]]);
+          const r = runOperation(u, [["A", a], ["B", b]], CAP);
           assert.ok(r.ok);
           assert.equal(r.run.resultNodes, 65_536);
         } else {
-          assert.throws(() => runOperation(u, [["A", a], ["B", b]]), SIZE);
+          assert.throws(() => runOperation(u, [["A", a], ["B", b]], CAP), ExecutionLimit);
         }
       }
       if (ok) {
         const both = make(L, [rowOf(0), rowOf(n)]);
-        const r = runOperation(u, [["A", both], ["B", long]]);
+        const r = runOperation(u, [["A", both], ["B", long]], CAP);
         assert.ok(r.ok, "the duplicate is admitted once");
         assert.equal(r.run.resultNodes, 65_536);
         assert.deepEqual(r.run.unionSources(1), [["left", 1], ["right", 0]]);
@@ -151,7 +128,7 @@ describe("the union's own 65,536 nodes on supplied rows", () => {
     const u = unionOf(L);
     const long = make(L, [rowOf(65_527)]);
     for (let i = 1; i <= 17; i++) {
-      const r = runOperation(u, [["A", long], ["B", long]]);
+      const r = runOperation(u, [["A", long], ["B", long]], CAP);
       assert.ok(r.ok);
       assert.deepEqual(r.run.unionSources(0), [["left", 0], ["right", 0]]);
     }
@@ -162,9 +139,8 @@ describe("the union's own 65,536 nodes on supplied rows", () => {
     const row = (i: number, n: number) => [["i", N(i)], ["l", Array.from({ length: n }, () => B(true))]];
     const left = make(R, [row(0, 32_763), row(2, 0)]);
     const right = make(R, [row(1, 32_763), row(3, 0)]);
-    assert.throws(() => runOperation(unionOf(R), [["A", left], ["B", right]]), SIZE);
-    // Control: with 32,759 trues each, 6 + 2 × 32,762 + 2 × 3 = 65,536 fits.
-    const fit = runOperation(unionOf(R), [["A", make(R, [row(0, 32_759), row(2, 0)])], ["B", make(R, [row(1, 32_759), row(3, 0)])]]);
+    assert.throws(() => runOperation(unionOf(R), [["A", left], ["B", right]], CAP), ExecutionLimit);
+    const fit = runOperation(unionOf(R), [["A", make(R, [row(0, 32_759), row(2, 0)])], ["B", make(R, [row(1, 32_759), row(3, 0)])]], CAP);
     assert.ok(fit.ok);
     assert.equal(fit.run.resultNodes, 65_536);
   });
@@ -264,7 +240,7 @@ describe("#374: one matching predicate of a supplied judgment inspected 33 times
     );
     const j = judgeRule(b.rule, pair, [pointer]);
     for (let k = 0; k < 33; k += 1) {
-      const ins = judgmentSiteItems(j, 0, 0, "predicate", [0], RULE_LIMITS);
+      const ins = judgmentSiteItems(j, 0, 0, "predicate", [0]);
       assert.ok(ins !== null);
       assert.equal(ins.count, 0, "a literal and a selection: no constructor site");
     }

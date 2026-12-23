@@ -5,7 +5,7 @@ import { type Demand, demandAt, Demands } from "../src/demands.ts";
 import { assembleReports, inspectReports } from "../src/probe.ts";
 import { encodeRequest, type IndexName } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import {
   assembleStrict, contributorsAt, inspectStrict, isStrictRead, StrictRead, strictDemand, strictMisses, strictRange,
   strictValue, type StrictResult,
@@ -13,6 +13,7 @@ import {
 import {
   checkOperation, decodeValue, inspectValue, makeValue, runOperation, type Value, type ValueInput, type ValueType,
 } from "../src/value.ts";
+import { freshBudget } from "../src/internal/budget.ts";
 import { buildUnion } from "../src/internal/value/strict-union.ts";
 import {
   A, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, B, B_SPEC, bodyHex, bs, C, C1, C2, clean, COVERAGE, ctxP,
@@ -786,7 +787,7 @@ describe("the union constructor on direct calls", () => {
       row(refKey(a), pointer(null, i, a, "x", tg.ref(b)))));
     const responses = Array<Value>(988).fill(repeated);
     Object.defineProperty(responses, 987, { get() { throw new Error("read past the bound"); } });
-    assert.throws(() => buildUnion(KA(), rowsOf(REF_KEY_T, POINTER_T), responses, 988), ExecutionLimit);
+    assert.throws(() => buildUnion(KA(), rowsOf(REF_KEY_T, POINTER_T), responses, 988, freshBudget({ steps: 493_000 })), ExecutionLimit);
   });
 
   test("forged handles, result types and response arrays", () => {
@@ -811,8 +812,8 @@ describe("the union constructor on direct calls", () => {
     const refs = Array.from({ length: 33 }, (_, i) => refK((i + 1).toString(16).padStart(64, "0")));
     const reads: string[] = [];
     const responses = new Proxy([] as Value[], { get: (x, key) => { reads.push(String(key)); return Reflect.get(x, key); } });
-    assert.throws(() => buildUnion(keys(SCHEMA.ref, refs), EMPTY(), responses, 32), ExecutionLimit);
-    assert.throws(() => buildUnion(keys(SCHEMA.ref, []), EMPTY(), responses, 1_025), ExecutionLimit);
+    assert.throws(() => buildUnion(keys(SCHEMA.ref, refs), EMPTY(), responses, 32, freshBudget({ keyColumns: 1_024 })), ExecutionLimit);
+    assert.throws(() => buildUnion(keys(SCHEMA.ref, []), EMPTY(), responses, 1_025, freshBudget({ keyColumns: 1_024 })), ExecutionLimit);
     assert.deepEqual(reads, []);
   });
 });
@@ -871,7 +872,7 @@ describe("limits and work", () => {
 
     const Y5 = entityBody(3_640, "y", (i) => i < 3);
     const d = passed([entityDemand("X", X), entityDemand("Y", Y5)]);
-    assert.throws(() => assembleStrict("incoming", KEYS_E(), ["X", "Y"], d), ExecutionLimit);
+    assert.throws(() => assembleStrict("incoming", KEYS_E(), ["X", "Y"], d, { valueNodes: 65_536 }), ExecutionLimit);
   });
 
   test("a third name supplying the first response again: 10,920 contributor pairs and still 65,536 nodes", () => {

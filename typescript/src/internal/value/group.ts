@@ -1,7 +1,7 @@
 // Row grouping by key and ordered result sets: spec/alg2/07-relations.md §§3–4.
 
 import { construct, type P, sized, type Ty, typeNodes, type Value } from "./rep.ts";
-import type { RunBudget } from "./budget.ts";
+import type { Budget } from "../budget.ts";
 import { element } from "./order.ts";
 
 /** Groups of equal keys for match, join, attach and summarize. */
@@ -12,7 +12,7 @@ export interface KeyGroups {
 }
 
 /** One index for keyed operations and summaries. Group g occupies sorted[starts[g]..starts[g+1]). */
-export function groupPositions(keyTy: Ty, keys: readonly P[], budget: RunBudget): KeyGroups {
+export function groupPositions(keyTy: Ty, keys: readonly P[], budget: Budget): KeyGroups {
   // Stable, so each group lists its input positions in ascending order.
   const sorted = mergeSort(keys.map((_, j) => j), (i, j) => element(keyTy, keys[i]!, keys[j]!, budget));
   const groupKeys: P[] = [];
@@ -33,7 +33,7 @@ export function groupPositions(keyTy: Ty, keys: readonly P[], budget: RunBudget)
 }
 
 /** The index of the group whose key equals the needle, or -1. Binary search of ascending keys. */
-export function findGroup(of: Ty, keys: readonly P[], needle: P, budget: RunBudget): number {
+export function findGroup(of: Ty, keys: readonly P[], needle: P, budget: Budget): number {
   let lo = 0;
   let hi = keys.length;
   while (lo < hi) {
