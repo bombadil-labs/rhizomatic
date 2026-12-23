@@ -1,5 +1,4 @@
 import type { StrictAnswer } from "../src/acquire.ts";
-import { boundedView } from "../src/at.ts";
 import type { Candidates, RosterEntry } from "../src/coverage.ts";
 import { decodeEvidence } from "../src/evidence.ts";
 import type { InspectedMember } from "../src/file.ts";
@@ -114,11 +113,10 @@ export function admit(deliveries: readonly Delivery[], work: ForkWork, limits: F
   if (count > files) return { ok: false, reason: `more than ${files} files` };
   const fixed: Delivery[] = [];
   for (let i = 0; i < count; i += 1) {
-    const { handle, bytes } = deliveries[i]!; // one read of each
-    const view = boundedView(bytes, 0, octets);
-    if (view === null) return { ok: false, reason: `more than ${octets} octets in one file` };
+    const { handle, bytes } = deliveries[i]!;
+    if (bytes.length > octets) return { ok: false, reason: `more than ${octets} octets in one file` };
     if (fixed.some((d) => d.handle === handle)) return { ok: false, reason: "one handle for two deliveries" };
-    fixed.push({ handle, bytes: view });
+    fixed.push({ handle, bytes });
   }
   const arrivals = new Map<string, Arrival>();
   for (const { handle, bytes } of fixed) {
@@ -182,7 +180,7 @@ export function forkOffline(deliveries: readonly Delivery[], c: ForkChoice, work
   if (!sameBytes(c.grant.program, c.run.pins[0]!)) return end("grant", "another program is authorized");
   const routes = openRoutes(verified, arrivals, c, work);
   if (typeof routes === "string") return end("choices", routes);
-  const program = boundedView(c.program, 0, octets);
+  const program = c.program.length <= octets ? c.program : null;
   const selected = selectPublications(c.run.pins[0]!, (pin) => (program !== null && sameBytes(pin, c.run.pins[0]!) ? [program] : []), []);
   if (!selected.ok) return end("selection", "the supplied program does not resolve at the recipient's pin");
   const n = c.run;

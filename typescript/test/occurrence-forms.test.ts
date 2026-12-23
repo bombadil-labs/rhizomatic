@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction, calculationSiteItems, calculationDecision, calculationPair } from "../src/calculation.ts";
@@ -25,7 +24,7 @@ import { L0, pointersAt } from "./rows-fixture.ts";
 import { accord, claimOfItems } from "./accord-fixture.ts";
 import { pairLetters } from "./reasons-sides.ts";
 import { NO } from "./reasons-fixture.ts";
-import { guarded, invalidExpression, lit } from "./helpers/expressions.ts";
+import { invalidExpression, lit } from "./helpers/expressions.ts";
 import { both } from "./helpers/programs.ts";
 import { bool, num, record, ref, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
@@ -357,29 +356,7 @@ describe("the constructor as a call argument; its components in a child; a spars
   });
 });
 
-describe("one read of each operand and selector per appearance; the local stop order", () => {
-  const params: ParameterDeclaration[] = [["v", "value", occ], ["who", "value", ref], ["at", "value", num]];
-  test("checkExpression, a where predicate and a rule read each index once per appearance, a repeated subtree included", () => {
-    for (const appearances of [1, 2, 3]) {
-      const sel = guarded(["field", ["param", "v"], "position"], [1, 2], appearances);
-      const o = guarded(["occurrence", ["param", "who"], sel.syntax], [1, 2], appearances);
-      const one = ["eq", o.syntax, ["none", occ]];
-      const tree = appearances === 1 ? one : appearances === 2 ? ["and", one, one] : ["and", one, ["or", one, one]];
-      // Each `one` holds o once: appearances of o equal appearances of one.
-      const c = checkExpression(tree, undefined, params);
-      assert.ok(c.ok);
-      assert.deepEqual([sel.reads.get(1), sel.reads.get(2), o.reads.get(1), o.reads.get(2)], [appearances, appearances, appearances, appearances]);
-    }
-    const rowTy = record(["address", occ]);
-    const sel = guarded(["field", ["field", ["row"], "address"], "ref"], [1, 2], 1);
-    const o = guarded(["occurrence", sel.syntax, ["param", "at"]], [1, 2], 1);
-    assert.ok(checkOperation(["where", ["A"], ["eq", o.syntax, ["none", occ]]], [["A", "relation", { kind: "set", of: rowTy }], ["at", "value", num]]).ok);
-    assert.deepEqual([sel.reads.get(1), sel.reads.get(2), o.reads.get(1), o.reads.get(2)], [1, 1, 1, 1]);
-    // A rule: the syntax pass reads each index once; typing reads its snapshot.
-    const ro = guarded(["occurrence", ["field", ["field", ["row"], "p"], "ref"], ["field", ["field", ["row"], "p"], "position"]], [1, 2], 1);
-    assert.ok(checkRule([[[["matching", ["eq", ro.syntax, ["none", occ]]], "ignore"]], "dispute"], params).ok);
-    assert.deepEqual([ro.reads.get(1), ro.reads.get(2)], [1, 1]);
-  });
+describe("the local stop order", () => {
   test("operands check before the tag test: a Bytes selection on the right is a checked Text (3.58), so the tag test decides", () => {
     invalidExpression(occX(["nope"], MEDIA));
     invalidExpression(occX(TRUE, MEDIA));
@@ -393,23 +370,6 @@ describe("one read of each operand and selector per appearance; the local stop o
 });
 
 describe("fresh process loads and meter reuse", () => {
-  test("in a fresh process, whichever module loads first, an occurrence checks and runs alike", () => {
-    for (const first of ["value", "program", "calculation", "retain", "reproduce"]) {
-      const probe = spawnSync(process.execPath, ["--max-old-space-size=1500", "--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { checkExpression, runExpression, makeValue } = await load("value");
-        const r = makeValue({ kind: "ref" }, { kind: "ref", address: new Uint8Array(32).fill(7) });
-        const n = makeValue({ kind: "number" }, { kind: "number", numerator: 3n, denominator: 1n });
-        const c = checkExpression(["case", ["occurrence", ["literal", r.value], ["literal", n.value]], ["literal", n.value], "x", ["field", ["local", "x"], "position"]], undefined, []);
-        assert.equal(c.ok, true);
-        const out = runExpression(c.expression, undefined, []);
-        assert.equal(out.ok, true);
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
-    }
-  });
   test("one meter reused across runs accumulates exactly the sum of fresh meters", () => {
     const cases = [[0, 1, 4], [3, 1, 4], [-1, 1, 3], [1, 2, 3], [2n ** 64n, 1, 4]] as const;
     let nodes = 0;

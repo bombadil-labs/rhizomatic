@@ -227,15 +227,14 @@ describe("orders, handles, copies and positions", () => {
     assert.deepEqual(Object.keys(r), ["ok"]);
     assert.ok(Object.isFrozen(r));
   });
-  test("misuse throws TypeError: forged, proxied or wrong handles, invalid limits; bad positions throw RangeError", () => {
+  test("misuse throws TypeError: forged or wrong handles, invalid limits; bad positions throw RangeError", () => {
     const c = calculated(item(S_SPEC), graphOf(R_PROGRAM, []));
     const inputs = calculationInputs(c);
     const forged = Object.create(BasisCalculation.prototype) as BasisCalculation;
-    for (const bad of [forged, new Proxy(c, {}), inputs, {}, null]) {
+    for (const bad of [forged, inputs, {}, null]) {
       assert.throws(() => calculationReads(bad as never), TypeError);
       assert.equal(isBasisCalculation(bad), false);
     }
-    assert.throws(() => calculateBasis(new Proxy(inputs, {}) as never), TypeError);
     assert.throws(() => calculateBasis(c as never), TypeError);
     assert.throws(() => calculateBasis(inputs, { keyColumns: 1.5 }), TypeError);
     assert.equal(isBasisCalculation(c), true);

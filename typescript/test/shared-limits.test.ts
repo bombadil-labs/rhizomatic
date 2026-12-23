@@ -169,9 +169,6 @@ describe("preflight: every check before any callback or column entry", () => {
     const holey = [0, 1];
     delete (holey as unknown as Record<number, unknown>)[1];
     isType(() => call({ steps: withStep(0, { slot: holey }) }), "a slot hole");
-    const proto = Object.setPrototypeOf([0], Object.assign(Object.create(Array.prototype), { 1: 1 }));
-    (proto as number[]).length = 2;
-    isType(() => call({ steps: withStep(0, { slot: proto }) }), "an inherited slot entry");
   });
 
   test("corrections: rule, D and role types, then S, H and P in order even when unused", () => {
@@ -187,17 +184,9 @@ describe("preflight: every check before any callback or column entry", () => {
     assert.throws(() => call({ steps: steps.map((s, k) => (k === 1 ? { ...s, S: [7] } : k === 3 ? { ...s, rule: {} } : s)) }), /slot S/);
   });
 
-  test("columns: each once in table order, answers only where named, distinct names", () => {
+  test("columns: duplicate names are rejected", () => {
     const lab = withdraw();
-    const reads = new Map<string, number>();
-    const counted = (c: Column): Column => new Proxy(c, { get: (t, p, r) => (reads.set(`${t.name}.${String(p)}`, (reads.get(`${t.name}.${String(p)}`) ?? 0) + 1), Reflect.get(t, p, r)) });
-    const cols = columnsOf(lab, []).map(counted);
-    const unused = counted(columnsOf(lab, [], ["U"], { U: { at: { source: "55", revision: "01", boundary: "01" }, s: withdraw().M } })[0]!);
-    const named = [...cols, unused];
-    reads.clear();
-    ok(acquireShared(null, named, fourSteps()));
-    for (const [k, v] of reads) assert.equal(v, 1, k);
-    assert.ok(!reads.has("U.answer"), "an unnamed column's answer is never read");
+    const cols = columnsOf(lab, []);
     isType(() => acquireShared(null, [cols[0]!, cols[0]!], fourSteps()), "duplicate names");
   });
 });

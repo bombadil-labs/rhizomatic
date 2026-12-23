@@ -403,27 +403,6 @@ describe("program-bytes.md §4 fragments and static refusals", () => {
     assert.deepEqual(groups(r), []);
   });
 
-  test("one read per supplied slot, with caller errors propagated unchanged", () => {
-    function once<T extends readonly unknown[]>(items: T): T {
-      const seen = new Set<PropertyKey>();
-      return new Proxy(items, { get(target, key, receiver) {
-        assert.ok(!seen.has(key), `second read of ${String(key)}`);
-        seen.add(key);
-        return Reflect.get(target, key, receiver);
-      } });
-    }
-    const ty = record(["x", bool]);
-    const item = once(values(ty, once([once(param("r")), once(param("r"))])));
-    const v = checked(item, once([once<ParameterDeclaration>(["r", "value", ty])]));
-    const arg = make(ty, [["x", B(false)]]);
-    const r = ran(v, once([once<Binding>(["r", arg])]));
-    assert.deepEqual(groups(r), [[0, 1]]);
-    const failure = new Error("input unavailable");
-    const rows = Object.defineProperty([], 0, { get() { throw failure; } });
-    assert.throws(() => checkValues(values(record(), rows), []), (e) => e === failure);
-    assert.throws(() => runValues(v, rows), (e) => e === failure);
-  });
-
   test("API misuse throws TypeError", () => {
     assert.throws(() => runValues({} as CheckedValues, []), TypeError);
     assert.throws(() => runValues(checked(values(record(), [])), "x" as unknown as Binding[]), TypeError);

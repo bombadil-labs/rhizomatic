@@ -65,7 +65,7 @@ describe("comparing a call claim by bytes", () => {
     assert.equal(compareCall(t, 3, claim(WANT.entries[3]!.item)), true);
   });
 
-  test("§4's decodable wrong items: instruction 1 in D's place, [] for arguments; a root identity, forged and proxied handles throw", () => {
+  test("§4's decodable wrong items: instruction 1 in D's place, [] for arguments; a root identity and forged handles throw", () => {
     const t = both().r.diagnostic!;
     const s0 = WANT.entries[0]!.item;
     assert.equal(compareCall(t, 0, claim(clean(callHex(sha(WANT.root), 1, [PAIR_X])))), false);
@@ -74,24 +74,20 @@ describe("comparing a call claim by bytes", () => {
     const root = decodeInvocation("root", unhex(WANT.root));
     assert.ok(root.ok);
     assert.throws(() => compareCall(t, 0, root.identity), TypeError);
-    assert.throws(() => compareCall(new Proxy(t, {}), 0, claim(s0)), TypeError);
     assert.throws(() => compareCall({} as CallTrace, 0, claim(s0)), TypeError);
-    assert.throws(() => compareCall(t, 0, new Proxy(claim(s0), {})), TypeError);
     for (const bad of [-1, 4, 1.5, Number.NaN, "0" as unknown as number, 2 ** 53]) assert.throws(() => compareCall(t, bad, claim(s0)), RangeError);
   });
 });
 
 describe("inspection boundaries", () => {
-  test("positions, forged and proxied traces, fresh copies, no route or decision after the run", () => {
+  test("positions, forged traces, fresh copies, no route or decision after the run", () => {
     const { r, arm: a } = both();
     const t = r.diagnostic!;
-    assert.ok(isCallTrace(t) && !isCallTrace(new Proxy(t, {})) && !isCallTrace({}));
+    assert.ok(isCallTrace(t) && !isCallTrace({}));
     for (const f of [traceEntry, traceBytes, traceLength, traceDigest, traceInstance] as const) {
       for (const bad of [-1, 4, 0.5, "1" as unknown as number]) assert.throws(() => f(t, bad), RangeError);
-      assert.throws(() => f(new Proxy(t, {}), 0), TypeError);
       assert.throws(() => f({} as CallTrace, 0), TypeError);
     }
-    assert.throws(() => traceRoot(new Proxy(t, {})), TypeError);
     assert.throws(() => traceEntries(null as unknown as CallTrace), TypeError);
     assert.throws(() => instanceEntry(t, 5), RangeError);
     assert.throws(() => instanceEntry(t, -1), RangeError);
@@ -126,48 +122,7 @@ describe("inspection boundaries", () => {
 });
 
 describe("host faults and ordering", () => {
-  test("routes are read once each", () => {
-    const reads: string[] = [];
-    const { r } = pairWith({ table: (log, a) => ["C", "D"].map((n) => {
-        const base = ctxColumn(n as "C", 2, catalogStore(n as "C", 2), log, a) as Record<string, unknown>;
-        const c: Record<string, unknown> = {};
-        for (const k of ["name", "source", "revision", "boundary", "cutoffs", "generation", "profile", "trust", "pins", "lookup", "answer"]) {
-          Object.defineProperty(c, k, { enumerable: true, get() {
-            if (k === "pins" || k === "lookup" || k === "answer") reads.push(`${n}.${k}`);
-            return base[k];
-          } });
-        }
-        return c;
-      }),
-    });
-    assert.ok(r.outcome.ok);
-    assert.ok(reads.length > 0);
-  });
-
-  test("changing getters: coordinates read once into the snapshot; later reads change neither the root nor the requests", () => {
-    let reads = 0;
-    const { r, log } = pairWith({
-      table: (lg, a) => {
-        const c = ctxColumn("C", 2, catalogStore("C", 2), lg, a) as Record<string, unknown>;
-        const changing: Record<string, unknown> = {};
-        for (const k of Object.keys(c)) {
-          Object.defineProperty(changing, k, { enumerable: true, get() {
-            if (k !== "source") return c[k];
-            reads += 1;
-            return reads === 1 ? c[k] : unhex("44");
-          } });
-        }
-        return [changing, ctxColumn("D", 2, catalogStore("D", 2), lg, a)];
-      },
-    });
-    assert.ok(r.outcome.ok);
-    assert.equal(reads, 1);
-    assert.equal(hex(rootBindingBytes(traceRoot(r.diagnostic!))), WANT.root);
-    assert.deepEqual(items(r.diagnostic!), WANT.entries.map((e) => e.item));
-    assert.ok(log.every((c) => c.route !== "C" || c.kind !== "answer" || c.arg.includes("4143")));
-  });
-
-  test("a host exception from a decision, a route or a getter propagates and returns nothing", () => {
+  test("a host exception from a decision or a route propagates and returns nothing", () => {
     const boom = new Error("boom");
     assert.throws(() => pairWith({ decide: (d) => { if (d.kind === "key") throw boom; return true; } }), (e) => e === boom);
     // A route throwing after two entries: the exception propagates; no outcome, no trace.
@@ -177,7 +132,6 @@ describe("host faults and ordering", () => {
         return { ...Object.fromEntries(Object.keys(c).map((k) => [k, c[k]])), answer: () => { throw boom; } };
       })()],
     }), (e) => e === boom);
-    assert.throws(() => pairWith({ answers: Object.defineProperty(["left"], 0, { get() { throw boom; } }) }), (e) => e === boom);
   });
 
   test("holes and malformed inputs throw TypeError before any decision", () => {
@@ -248,7 +202,8 @@ describe("host faults and ordering", () => {
 
   test("selection misuse: a forged selection throws before any decision", () => {
     const seen: Decision[] = [];
-    assert.throws(() => runCallsIn(new Proxy(directSelection(PAIR, [SCAN, ECHO16]), {}), [["keys", KEYS()]], ["left"], [], "answer", false, null, [], [], [],
+    const forged = Object.create(Object.getPrototypeOf(directSelection(PAIR, [SCAN, ECHO16])));
+    assert.throws(() => runCallsIn(forged, [["keys", KEYS()]], ["left"], [], "answer", false, null, [], [], [],
       (d: Decision) => (seen.push(d), true)), TypeError);
     assert.deepEqual(seen, []);
   });

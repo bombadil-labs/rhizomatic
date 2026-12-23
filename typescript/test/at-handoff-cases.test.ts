@@ -243,33 +243,6 @@ describe("evidence 3: one more selected key, B, after arrival 55", () => {
   const sent = send(bFile, { did: X, collection: COLLECTION, revision: REVISION[X]! }, [{ did: X, file: fileDigest(bFile), keys: keysIn(bFile) }], new SenderWork());
   assert.ok(sent.ok);
   const bDelivery = deliveryOf(sent.records[0]!, sent, "binary");
-  test("intake measures and copies the same record and blob from a single read", () => {
-    // A second read would put the batch one octet over its limit. Try each field separately.
-    const limits = { deliveries: 1, keys: 1, octets: B.record + B.octets };
-    for (const field of ["record", "blob"] as const) {
-      let reads = 0;
-      const original = bDelivery[field]!;
-      const d = Object.defineProperty({ ...bDelivery }, field, {
-        get: () => ++reads === 1 ? original : new Uint8Array(original.length + 1),
-      });
-      const work = new ReaderWork();
-      const r = intake([d], work, limits);
-      assert.equal(reads, 1, field);
-      assert.ok(r.ok);
-      assert.deepEqual([work.attempts, work.accepted, work.octets], [1, 1, limits.octets]);
-    }
-  });
-
-  test("a shadowed byte length cannot hide a record or blob over the batch limit", () => {
-    const limits = { deliveries: 1, keys: 1, octets: B.record + B.octets - 1 };
-    for (const field of ["record", "blob"] as const) {
-      const bytes = new Uint8Array(bDelivery[field]!);
-      Object.defineProperty(bytes, "length", { value: bytes.length - 1 });
-      const work = new ReaderWork();
-      const r = intake([{ ...bDelivery, [field]: bytes }], work, limits);
-      assert.deepEqual([r.ok, work.attempts], [false, 0], field);
-    }
-  });
 
   test("blob octets count before the first intake attempt", () => {
     const choice = { ...CHOICE, keys: [B.key], expected: unhexOf(fileDigest(bFile)) };

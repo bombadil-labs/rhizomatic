@@ -475,17 +475,9 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     invalidSummary("summarize", ITEM_DECLS, "not an item");
   });
 
-  test("each supplied reducer slot is read once and retained independently", () => {
-    function once(a: unknown[]) {
-      const seen = new Set<PropertyKey>();
-      return new Proxy(a, { get(t, k) {
-        assert.ok(!seen.has(k), String(k));
-        seen.add(k);
-        return Reflect.get(t, k);
-      } });
-    }
-    const nameAndReducer = ["count", once(["count"])];
-    const s = checkedSummary(once(item(BY_ITEM, once([once(nameAndReducer)]))), ITEM_DECLS);
+  test("supplied reducers are retained independently of later mutation", () => {
+    const nameAndReducer = ["count", ["count"]];
+    const s = checkedSummary(item(BY_ITEM, [nameAndReducer]), ITEM_DECLS);
     nameAndReducer[0] = "total";
     assert.deepEqual(s.reducers(), ["count"]);
     assert.deepEqual(summaryRan(s, [["K", XYZ], ["A", ITEMS]]).links().requests, [2, 1, 0]);

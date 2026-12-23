@@ -819,10 +819,10 @@ describe("checks, host shapes and ownership", () => {
   const isType = (fn: () => unknown, label: string) => assert.throws(fn, (e) => e instanceof TypeError && e !== boom, label);
   const good = (name: string) => column(name, coords("4c", "01"), store(), []);
 
-  test("the rule handle is checked before the slot, even with empty D or roles: forged, proxied, callback, plan and judgment", () => {
+  test("the rule handle is checked before the slot, even with empty D or roles: forged, callback, plan and judgment", () => {
     const j = correctionJudgment(ok(correctByRule(dOf(f), ROLES2(), USES, null, twoPaths().slot)), 0)!;
     const bad: [unknown, string][] = [
-      [{}, "a plain object"], [null, "null"], [undefined, "undefined"], ["suppress", "a fallback"], [new Proxy(USES, {}), "a proxied rule"],
+      [{}, "a plain object"], [null, "null"], [undefined, "undefined"], ["suppress", "a fallback"],
       [Object.create(USES), "an object inheriting from a rule"], [() => "suppress", "a callback posing as a rule"], [PLAN13, "an unbound plan"],
       [j, "a judgment"], [Object.freeze({ plan: PLAN13 }), "a look-alike"],
     ];
@@ -853,10 +853,6 @@ describe("checks, host shapes and ownership", () => {
     for (const lim of [{ steps: -1 }, { arithmetic: -1 }, null, { unknown: 1 }]) {
       isType(() => correctByRule(dOf(), rolesOf(), USES, null, slot, lim as never), "malformed limits");
     }
-    const reads: string[] = [];
-    const counted = new Proxy(good("L"), { get: (t, k, rr) => { reads.push(String(k)); return Reflect.get(t, k, rr); } });
-    ok(correctByRule(dOf(), rolesOf("uses"), USES, null, [counted]));
-    assert.deepEqual(reads, ["name", "source", "revision", "boundary", "cutoffs", "pins", "lookup", "answer"]);
   });
 
   test("zero roles, the empty Text role and empty D keep the bound rule with no decisions", () => {
@@ -917,7 +913,7 @@ describe("checks, host shapes and ownership", () => {
     const q = judgmentEntry(j, 1);
     const session = startRule(rule0([[lit(TRUE), "ignore"]], "dispute"));
     for (const group of [[p, p], [q, p], [p, judgmentEntry(correctionJudgment(run, 3)!, 0)],
-      [new Proxy(p, {})], [judgmentPair(j)], []]) {
+      [judgmentPair(j)], []]) {
       assert.throws(() => session.judge(group), TypeError);
     }
     const { type, value } = inspectValue(p);

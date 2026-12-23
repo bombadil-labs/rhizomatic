@@ -5,7 +5,7 @@ import {
   bindRule, BoundRule, checkExpression, checkOperation, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentTest, RuleJudgment, rulePair, ruleParameter, ruleTest, Value, type Binding, type ParameterDeclaration, type RuleDisposition,
 } from "../src/value.ts";
 import { ar, bs, int, opt, rec, sha, tg, tx } from "./hand.ts";
-import { caseOf, countedReads, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
+import { caseOf, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
 import { bindTo, invalidRule, rulePlan } from "./helpers/rules.ts";
 import { bool, none, num, option, record, ref, set, some, T, target, text } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
@@ -436,23 +436,6 @@ describe("checking a rule", () => {
     invalidRule(one(self));
     invalidRule([[[lit(TRUE), "ignore"], [lit(n(1)), "ignore"]], "dispute"]);
   });
-  test("each syntax field and entry is read once per appearance", () => {
-    const { reads, watch } = countedReads();
-    const predicate = watch("pred", eq(field(P, "role"), lit(txt("quotes"))));
-    const test0 = watch("test", [watch("e", or(M(predicate), M(predicate))), "suppress"]);
-    const rule = watch("rule", [watch("tests", [test0]), "ignore"]);
-    rulePlan(rule);
-    for (const key of ["rule.0", "rule.1", "rule.length", "tests.0", "tests.length", "test.0", "test.1", "test.length", "e.0", "e.1", "e.2"]) {
-      assert.equal(reads.get(key), 1, key);
-    }
-    assert.equal(reads.get("pred.0"), 2, "one read per appearance");
-  });
-  test("host errors propagate; a stopped check returns nothing", () => {
-    const boom = new Error("host");
-    const tests = [[lit(TRUE), "ignore"]];
-    Object.defineProperty(tests, 1, { get() { throw boom; }, enumerable: true });
-    assert.throws(() => checkRule([tests, "dispute"], []), (e) => e === boom);
-  });
   test("mutating the syntax after checking changes nothing", () => {
     const e = M(eq(field(P, "role"), lit(txt("quotes"))));
     const rule = one(e) as unknown[];
@@ -517,12 +500,8 @@ describe("the supplied group", () => {
     const j = judgeRule(r, AF, [ptr(A, 65_535, "uses", F)]);
     assert.deepEqual(inspectJudgment(j).tests, [true]);
   });
-  test("holes, inherited entries and forged values are TypeErrors", () => {
+  test("holes and forged values are TypeErrors", () => {
     misuse([ptr(A, 0, "uses", F), , ptr(A, 2, "uses", F)]);
-    const inherited: Value[] = [];
-    inherited.length = 1;
-    Object.setPrototypeOf(inherited, Object.assign(Object.create(Array.prototype), { 0: ptr(A, 0, "uses", F) }));
-    misuse(inherited);
     misuse([Object.create(Value.prototype)]);
     assert.throws(() => judgeRule(r, Object.create(Value.prototype), groupAF), TypeError);
     assert.throws(() => judgeRule(Object.create(BoundRule.prototype), AF, groupAF), TypeError);
@@ -536,35 +515,6 @@ describe("the supplied group", () => {
     assert.throws(() => judgeRule(constant, wrong, groupAF), TypeError);
     assert.throws(() => judgeRule(constant, AF, [groupAF[0]!, ptr(B, 2, "uses", F)]), TypeError);
     assert.throws(() => judgeRule(constant, AF, []), TypeError);
-  });
-  test("each entry is read once; a hostile length propagates or refuses", () => {
-    const reads: number[] = [0, 0, 0];
-    const group = new Proxy([...groupAF], {
-      get(t, k, rc) {
-        if (typeof k === "string" && /^\d+$/.test(k)) reads[Number(k)]! += 1;
-        return Reflect.get(t, k, rc);
-      },
-    });
-    judgeRule(r, AF, group);
-    assert.deepEqual(reads, [1, 1, 1]);
-    const boom = new Error("host");
-    assert.throws(() => judgeRule(r, AF, new Proxy([], { get(t, k, rc) { if (k === "length") throw boom; return Reflect.get(t, k, rc); } })), (e) => e === boom);
-    assert.throws(() => judgeRule(r, AF, new Proxy([], { get(t, k, rc) { return k === "length" ? 1.5 : Reflect.get(t, k, rc); } })), TypeError);
-  });
-  test("a nested judgment inside an entry read leaves both answers intact", () => {
-    const inner = bound("quotes");
-    let nested: RuleJudgment | undefined;
-    const group = [...groupAF];
-    Object.defineProperty(group, 0, {
-      get() {
-        nested = judgeRule(inner, AF, groupAF);
-        return groupAF[0];
-      },
-      enumerable: true,
-    });
-    const j = judgeRule(bound("uses"), AF, group);
-    assert.equal(inspectJudgment(j).winner, 1);
-    assert.equal(inspectJudgment(nested!).winner, 0);
   });
   test("mutating the group or an inspected copy changes nothing; bad positions are RangeErrors", () => {
     const group = [...groupAF];

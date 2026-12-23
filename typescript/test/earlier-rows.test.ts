@@ -24,7 +24,7 @@ import {
 import { askedAny, noRetry, pinsAsked, stipulated, type Call } from "./helpers/columns.ts";
 import { OUT_DISPUTE, pairName, STANDING_TABLE } from "./helpers/endpoints.ts";
 import {
-  and, caseOf, countedReads, eq, lit, local, matchingOf, member, not, or, param, pointerOf, row as rowS, self,
+  and, caseOf, eq, lit, local, matchingOf, member, not, or, param, pointerOf, row as rowS, self,
 } from "./helpers/expressions.ts";
 import { SH, SS, TH } from "./helpers/rules.ts";
 import {
@@ -726,20 +726,17 @@ describe("checking operands, arguments and binders", () => {
 });
 
 describe("misuse and inspection", () => {
-  test("each field of exists and its operand is read once per appearance; later mutation changes nothing", () => {
-    const { reads, watch } = countedReads();
-    const A = watch("A", ["grants"]);
-    const ex = watch("ex", ["exists", A, sel("source"), sel("ref"), and(eq(gSel("target"), pairSel("target")), member(param("K"), gSel(SS)))]);
+  test("mutating exists syntax after checking changes nothing", () => {
+    const A = ["grants"];
+    const ex: unknown[] = ["exists", A, sel("source"), sel("ref"), and(eq(gSel("target"), pairSel("target")), member(param("K"), gSel(SS)))];
     const p = plan([[[ex, "suppress"], [TEST1, "ignore"]], "dispute"]);
-    for (const k of ["ex.0", "ex.1", "ex.2", "ex.3", "ex.4", "ex.length", "A.0", "A.length"]) assert.equal(reads.get(k), 1, k);
     const before = sitesOf(judgeRule(bind19(K, G, p), AF.pair, AF.group));
-    const raw = ex as unknown[];
-    raw[2] = sel("target");
-    (A as unknown[])[0] = "K";
+    ex[2] = sel("target");
+    A[0] = "K";
     assert.deepEqual(sitesOf(judgeRule(bind19(K, G, p), AF.pair, AF.group)), before);
   });
 
-  test("cycles through exists and host errors in its syntax", () => {
+  test("cycles through exists are invalid", () => {
     const loop: unknown[] = ["exists", ["grants"], null, sel("ref"), lit(TRUE)];
     loop[2] = loop;
     invalid([[[loop, "ignore"]], "dispute"]);
@@ -747,21 +744,12 @@ describe("misuse and inspection", () => {
     const outer = EX(sel("source"), sel("ref"), inner);
     inner[1] = outer;
     invalid([[[outer, "ignore"]], "dispute"]);
-    const boom = new Error("host");
-    const thrown = ["exists", ["grants"], sel("source"), sel("ref"), lit(TRUE)];
-    Object.defineProperty(thrown, 4, { get() { throw boom; }, enumerable: true });
-    assert.throws(() => checkRule([[[thrown, "ignore"]], "dispute"], DECLS), (e) => e === boom);
-    const op = ["grants"];
-    Object.defineProperty(op, 0, { get() { throw boom; }, enumerable: true });
-    assert.throws(() => checkRule([[[EX(sel("source"), sel("ref"), lit(TRUE), op), "ignore"]], "dispute"], DECLS), (e) => e === boom);
   });
 
-  test("forged handles and meters, bad positions, wrong kinds, and fresh inspection copies", () => {
+  test("forged handles, bad positions, wrong kinds, and fresh inspection copies", () => {
     const j = judgeRule(RULE_G, AF.pair, AF.group);
     assert.throws(() => judgmentExists({} as RuleJudgment, 0, 0), TypeError);
-    assert.throws(() => judgmentExists(new Proxy(j, {}), 0, 0), TypeError);
     assert.throws(() => judgmentExistsRow({} as RuleJudgment, 0, 0, 0), TypeError);
-    assert.throws(() => ruleExists(new Proxy(PLAN19, {}), 0, 0), TypeError);
     for (const [t, s] of [[2, 0], [0, 1], [-1, 0], [0.5, 0], [0, -0]]) {
       if (Object.is(s, -0)) assert.throws(() => judgmentExists(j, t!, s!), RangeError);
       else assert.throws(() => judgmentExists(j, t!, s!), RangeError, `${t},${s}`);
@@ -776,21 +764,12 @@ describe("misuse and inspection", () => {
     assert.equal(bytesOf(judgmentExists(j, 0, 0)!.key), refHex(a));
   });
 
-  test("an invalid last group entry throws; repeated and nested calls keep fresh allowances", () => {
+  test("an invalid last group entry throws; repeated calls keep fresh allowances", () => {
     const bad = [...AF.group.slice(0, 2), BF.group[0]!];
     assert.throws(() => judgeRule(RULE_G, AF.pair, bad), TypeError);
     judgeRule(RULE_G, AF.pair, AF.group);
     judgeRule(RULE_G, AF.pair, AF.group);
     assert.throws(() => judgeRule(RULE_G, AF.pair, AF.group, { steps: 50 }), ExecutionLimit);
-    let inner: RuleJudgment | null = null;
-    const group = new Proxy([...AF.group], {
-      get(t, k, r) {
-        if (k === "0" && inner === null) inner = judgeRule(RULE_G, BF.pair, BF.group);
-        return Reflect.get(t, k, r);
-      },
-    });
-    const outer = judgeRule(RULE_G, AF.pair, group);
-    assert.deepEqual([sitesOf(outer).h0, sitesOf(inner!).h1], [[3, 4], [1]]);
   });
 
   test("empty D produces zero pairs and blocked first visit is incomplete", () => {

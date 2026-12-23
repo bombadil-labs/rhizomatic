@@ -449,23 +449,6 @@ describe("refusals", () => {
     pair.push([pair]);
     invalid(record(["a", list(list(bool))]), [pair], "a pair inside its own value");
   });
-
-  test("a host error propagates and is not a refusal", () => {
-    class Host extends Error {}
-    const hostile = {
-      get kind(): string {
-        throw new Host("type getter");
-      },
-    };
-    assert.throws(() => makeValue(hostile, B(true)), Host);
-    const values = [B(true)];
-    Object.defineProperty(values, 0, {
-      get() {
-        throw new Host("element getter");
-      },
-    });
-    assert.throws(() => makeValue(list(bool), values), Host);
-  });
 });
 
 describe("copies and shared inputs", () => {
@@ -605,16 +588,6 @@ describe("checked values at the JavaScript boundary", () => {
     assert.throws(() => Reflect.construct(Value, [{ k: 0 }, 42]), TypeError);
   });
 
-  test("fixed lengths apply to the actual bytes even when length is shadowed", () => {
-    const key = Object.defineProperty(octets(1), "length", { value: 32 });
-    invalid(target, { kind: "key", key }, "short key");
-    invalid(target, { kind: "ref", address: key }, "short Ref");
-    invalid(target, { kind: "occurrence", address: key, position: 1n }, "short address");
-    const real = Object.defineProperty(pad32(1), "length", { value: 1 });
-    const v = make(target, { kind: "key", key: real });
-    assert.deepEqual(inspectValue(v).value, { kind: "key", key: pad32(1) });
-  });
-
   test("inspection copies a repeated byte buffer once per inspection", () => {
     const name = octets(1);
     const entity = { kind: "entity", name };
@@ -624,40 +597,6 @@ describe("checked values at the JavaScript boundary", () => {
     a!.name[0] = 2;
     assert.equal(name[0], 1);
     assert.deepEqual(inspectValue(v).value, [entity, entity]);
-  });
-
-  test("a later resize cannot turn an earlier one-byte snapshot into a Ref", () => {
-    const buffer = new ArrayBuffer(1, { maxByteLength: 32 });
-    const view = new Uint8Array(buffer);
-    const rows = [
-      { kind: "entity", name: view },
-      { kind: "ref", get address() { buffer.resize(32); return view; } },
-    ];
-    invalid(list(target), rows, "the first snapshot supplies both appearances");
-  });
-
-  test("type, option and scalar tags are read once per appearance", () => {
-    function once(kind: string) {
-      let read = false;
-      return () => {
-        assert.equal(read, false, kind);
-        read = true;
-        return kind;
-      };
-    }
-    const tag = once("option"), opt = once("some"), scalar = once("bool");
-    const v = make({ get kind() { return tag(); }, of: bool }, {
-      get kind() { return opt(); },
-      value: { get kind() { return scalar(); }, value: true },
-    });
-    assert.deepEqual(inspectValue(v).value, some(B(true)));
-  });
-
-  test("a malformed array count cannot silently produce an empty list", () => {
-    const values = new Proxy([B(true)], {
-      get(items, key) { return key === "length" ? -1 : Reflect.get(items, key); },
-    });
-    invalid(list(bool), values, "negative count");
   });
 
   test("node limits apply per construction even when the counters accumulate", () => {

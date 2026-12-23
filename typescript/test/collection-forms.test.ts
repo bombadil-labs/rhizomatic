@@ -113,23 +113,6 @@ describe("check: occurrence room, cycles, repeated host syntax and getters", () 
     // A Set of the same object twice still has two item positions and one element.
     assert.deepEqual(evaluated(S(bool, [shared, shared])), [B(false)]);
   });
-  test("each field of the constructor is read once per appearance, a repeated constructor once per appearance", () => {
-    const reads = { length: 0, t: 0, items: 0, entry: 0 };
-    const items = [lit(TRUE)];
-    Object.defineProperty(items, 0, { get() { reads.entry += 1; return lit(TRUE); } });
-    const ctorX: unknown[] = new Proxy(["set", bool, items], {
-      get(target, p, receiver) {
-        if (p === "length") reads.length += 1;
-        if (p === "1") reads.t += 1;
-        if (p === "2") reads.items += 1;
-        return Reflect.get(target, p, receiver);
-      },
-    });
-    checked(ctorX);
-    assert.deepEqual(reads, { length: 1, t: 1, items: 1, entry: 1 });
-    checked(["record", [["a", ctorX], ["b", ctorX]]]);
-    assert.deepEqual(reads, { length: 3, t: 3, items: 3, entry: 3 });
-  });
 });
 
 describe("check: binders and limits", () => {

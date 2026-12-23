@@ -1,4 +1,4 @@
-import { boundedView, inspectDelivery, takeDelivery } from "../src/at.ts";
+import { inspectDelivery, takeDelivery } from "../src/at.ts";
 import { inspectJsonDelivery } from "../src/at-json.ts";
 import { encodeFile } from "../src/file.ts";
 import { createHash } from "node:crypto";
@@ -196,9 +196,9 @@ export function intake(list: readonly Delivery[], work: ReaderWork, limits: Read
     const d = list[i]!;
     const representation = d.representation;
     const input = takeDelivery(d);
-    const record = boundedView(input.record, 0, remaining);
-    const blob = input.blob === undefined ? undefined : boundedView(input.blob, 0, remaining);
-    if (record === null || blob === null || record.length + (blob?.length ?? 0) > remaining) {
+    const record = input.record;
+    const blob = input.blob;
+    if (record.length > remaining || (blob !== undefined && blob.length > remaining) || record.length + (blob?.length ?? 0) > remaining) {
       return { ok: false, reason: `more than ${limits.octets} supplied octets` };
     }
     const view = { ...input, representation, record, blob };

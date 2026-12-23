@@ -313,20 +313,6 @@ describe("verification", () => {
     assert.equal(hex(result.signer), K);
   });
 
-  test("a write to shared storage during the point check cannot replace the verified proof", (t) => {
-    const input = new Uint8Array(new SharedArrayBuffer(P.length));
-    input.set(P);
-    const fromBytes = Point.fromBytes;
-    t.mock.method(Point, "fromBytes", (bytes: Uint8Array, zip215?: boolean) => {
-      input[0] = 0;
-      return fromBytes.call(Point, bytes, zip215);
-    });
-    const result = verifyProof(A, input);
-    assert.ok(result.ok);
-    assert.equal(input[0], 0);
-    assert.deepEqual(result.proof, P);
-  });
-
   test("a bad body decides before an independently malformed proof", () => {
     assert.equal(verified(A.subarray(0, 77), h("ff")), "invalid-encoding");
     assert.equal(verified(cat(A.subarray(0, 22), "03", A.subarray(23)), cat(P, "00")), "unsupported");

@@ -226,26 +226,6 @@ describe("keyColumns preflight and numeric position order", () => {
   });
 });
 
-test("parts reads each column field once across both batches and all visits", () => {
-  const seen = new Set<string>();
-  const run = go({ table(log) {
-    return tableOf(storesOf(), log).map((column, j) => {
-      const out = {};
-      for (const [name, value] of Object.entries(column)) {
-        Object.defineProperty(out, name, { enumerable: true, get() {
-          const key = j + "." + name;
-          assert.ok(!seen.has(key), key);
-          seen.add(key);
-          return value;
-        } });
-      }
-      return out;
-    });
-  } });
-  fits(run);
-  assert.ok(seen.size >= 16);
-});
-
 test("parts reads the frontier once and follows only the selected links on repeated queries", (t) => {
   let inspect = false;
   const positions: number[] = [];

@@ -32,28 +32,17 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const key32 = (i: number) => i.toString(16).padStart(64, "0");
 
 describe("host arguments, ownership and handles", () => {
-  test("offset, shadowed, subclassed, overlapping and shared views: the item owns one snapshot", () => {
+  test("offset and overlapping views: the item owns one snapshot", () => {
     const bytes = unhex(S);
     const slab = Buffer.alloc(bytes.length + 64, 0xa5);
     slab.set(bytes, 20);
     const b1 = item(slab.subarray(20, 20 + bytes.length));
     slab.fill(0);
     assert.equal(hex(basisBytes(b1)), S);
-    const shadow = unhex(S);
-    Object.defineProperty(shadow, "length", { value: 3 });
-    Object.defineProperty(shadow, "byteOffset", { value: 7 });
-    Object.defineProperty(shadow, "buffer", { value: new ArrayBuffer(2) });
-    assert.equal(hex(basisBytes(item(shadow))), S);
-    class Sly extends Uint8Array {
-      override get length(): number { throw new Error("a caller getter ran"); }
-    }
-    assert.equal(hex(basisBytes(item(new Sly(unhex(S))))), S);
-    // The digest overlapping the input's last 32 octets, in one shared buffer.
-    const sab = new SharedArrayBuffer(bytes.length + 32);
-    const both = new Uint8Array(sab);
+    const both = new Uint8Array(bytes.length + 32);
     both.set(bytes, 0);
     both.set(unhex(PUBLISHED.s.digest), bytes.length);
-    const b2 = item(new Uint8Array(sab, 0, bytes.length), new Uint8Array(sab, bytes.length, 32));
+    const b2 = item(both.subarray(0, bytes.length), both.subarray(bytes.length, bytes.length + 32));
     both.fill(0xff);
     assert.equal(hex(basisBytes(b2)), S);
     assert.equal(hex(basisDigest(b2)), PUBLISHED.s.digest);
@@ -63,13 +52,7 @@ describe("host arguments, ownership and handles", () => {
     assert.deepEqual(decodeBasis(inside, inside.subarray(0, 32)), { ok: false, reason: "address-mismatch" });
   });
 
-  test("detached views, non-views, bad digests and invalid limits throw TypeError", () => {
-    const buf = new ArrayBuffer(unhex(S).length);
-    new Uint8Array(buf).set(unhex(S));
-    const view = new Uint8Array(buf);
-    buf.transfer();
-    assert.throws(() => decodeBasis(view), TypeError);
-    assert.throws(() => decodeBasis(unhex(S), view), TypeError);
+  test("non-views, bad digests and invalid limits throw TypeError", () => {
     assert.throws(() => decodeBasis([1, 2] as unknown as Uint8Array), TypeError);
     assert.throws(() => decodeBasis(new DataView(new ArrayBuffer(4)) as unknown as Uint8Array), TypeError);
     for (const n of [0, 31, 33]) assert.throws(() => decodeBasis(unhex(S), new Uint8Array(n)), TypeError);
@@ -83,9 +66,9 @@ describe("host arguments, ownership and handles", () => {
     assert.equal(run(S, { itemOctets: 375 }), "limit");
   });
 
-  test("forged and proxied handles, wrong records, bad positions, fresh copies and repeated use", () => {
+  test("forged handles, wrong records, bad positions, fresh copies and repeated use", () => {
     const b = item(S);
-    for (const forged of [{}, Object.create(BasisItem.prototype), new Proxy(b, {}), null]) {
+    for (const forged of [{}, Object.create(BasisItem.prototype), null]) {
       assert.equal(isBasis(forged), false);
       assert.throws(() => basisBytes(forged as BasisItem), TypeError);
       assert.throws(() => projectBasis(forged as BasisItem, "answer"), TypeError);

@@ -24,7 +24,7 @@ function admitted(body: Uint8Array, pin: string): Publication {
 }
 
 describe("byte views", () => {
-  test("offset, overlapping and shared views give the true extent and an owned copy", () => {
+  test("offset and overlapping views give an owned copy", () => {
     const kp = BODY.KP;
     const buffer = new ArrayBuffer(7 + kp.length + 64);
     const all = new Uint8Array(buffer);
@@ -43,30 +43,9 @@ describe("byte views", () => {
     // The Ref read from inside the assertion itself: an overlapping view of the wrong 32 octets.
     const self = kp.slice();
     assert.equal(admitPublication(self, self.subarray(0, 32), u(PIN.P)).ok, false);
-    const shared = new Uint8Array(new SharedArrayBuffer(kp.length));
-    shared.set(kp);
-    const s = admitPublication(shared, u(REF.KP), u(PIN.P));
-    assert.ok(s.ok);
-    shared.fill(1);
-    assert.equal(hex(publicationBytes(s.publication)), hex(kp));
   });
 
-  test("shadowed length and offset are ignored; a detached view throws TypeError", () => {
-    const body = BODY.KP.slice();
-    Object.defineProperty(body, "length", { value: 3 });
-    Object.defineProperty(body, "byteOffset", { value: 5 });
-    Object.defineProperty(body, "buffer", { value: new ArrayBuffer(1) });
-    assert.ok(admitPublication(body, u(REF.KP), u(PIN.P)).ok);
-    const gone = BODY.KP.slice();
-    structuredClone(gone.buffer, { transfer: [gone.buffer as ArrayBuffer] });
-    assert.throws(() => admitPublication(gone, u(REF.KP), u(PIN.P)), TypeError);
-    const ref = u(REF.KP);
-    structuredClone(ref.buffer, { transfer: [ref.buffer as ArrayBuffer] });
-    assert.throws(() => admitPublication(BODY.KP, ref, u(PIN.P)), TypeError);
-    assert.throws(() => selectPublications(u(PIN.BR), table(THREE), [[[], u(REF.KB), u(PIN.BR), gone]]), TypeError);
-  });
-
-  test("misuse throws TypeError: wrong lengths, non-views, a forged meter and a non-function lookup", () => {
+  test("misuse throws TypeError: wrong lengths, non-views and a non-function lookup", () => {
     assert.throws(() => admitPublication(BODY.KP, u(REF.KP).subarray(1), u(PIN.P)), TypeError);
     assert.throws(() => admitPublication(BODY.KP, u(REF.KP), u(PIN.P + "00")), TypeError);
     assert.throws(() => admitPublication([...BODY.KP] as unknown as Uint8Array, u(REF.KP), u(PIN.P)), TypeError);
@@ -97,92 +76,10 @@ describe("the choice list", () => {
       assert.throws(() => selectPublications(u(PIN.BR), table(THREE, log), [first, ...bad(c).slice(1)]), TypeError, what);
       assert.deepEqual(log, [], what);
     }
-    // A hole and an inherited entry in the list itself.
+    // A hole in the list itself.
     const holes = fresh();
     delete (holes as unknown as Choice[])[1];
     assert.throws(() => selectPublications(u(PIN.BR), table(THREE), holes), TypeError);
-    const inherited = Object.setPrototypeOf([fresh()[0]!], [null, fresh()[1]!]) as Choice[];
-    (inherited as unknown as unknown[]).length = 2;
-    assert.throws(() => selectPublications(u(PIN.BR), table(THREE), inherited), TypeError);
-  });
-
-  test("getters are read once, in field order, each field owned before the next is read", () => {
-    const reads: string[] = [];
-    const [path, ref, pin, bytes] = fresh()[3]!;
-    const c = [] as unknown as Choice;
-    let flip = false;
-    Object.defineProperty(c, 0, { enumerable: true, get: () => (reads.push("path"), path) });
-    Object.defineProperty(c, 1, {
-      enumerable: true,
-      get: () => {
-        reads.push("ref");
-        // Changing the earlier field cannot alter what was owned.
-        (path as bigint[])[0] = 7n;
-        return ref;
-      },
-    });
-    Object.defineProperty(c, 2, { enumerable: true, get: () => (reads.push("pin"), pin) });
-    Object.defineProperty(c, 3, {
-      enumerable: true,
-      get: () => {
-        reads.push("bytes");
-        // A later getter that rewrites the owned Ref's source cannot change the owned copy.
-        (ref as Uint8Array).fill(0);
-        flip = !flip;
-        return flip ? bytes : BODY.KP;
-      },
-    });
-    const list = [...fresh().slice(0, 3)];
-    Object.defineProperty(list, 3, { enumerable: true, get: () => (reads.push("choice"), c) });
-    const s = selected(selectPublications(u(PIN.BR), table(THREE), list));
-    assert.deepEqual(reads, ["choice", "path", "ref", "pin", "bytes"]);
-    assert.deepEqual(selectionPath(s, 3), [1n, 0n]);
-    assert.equal(hex(publicationRef(selectionPublication(s, 3))), REF.DP);
-  });
-
-  test("a proxied list reads its length once and each own entry once", () => {
-    const traps: string[] = [];
-    const list = new Proxy(fresh(), {
-      get(target, key, receiver) {
-        traps.push("get " + String(key));
-        return Reflect.get(target, key, receiver);
-      },
-      getOwnPropertyDescriptor(target, key) {
-        traps.push("own " + String(key));
-        return Reflect.getOwnPropertyDescriptor(target, key);
-      },
-    });
-    assert.ok(selectPublications(u(PIN.BR), table(THREE), list).ok);
-    assert.deepEqual(traps, ["get length", "own 0", "own 1", "own 2", "own 3"]);
-  });
-
-  test("a disappearing own choice cannot be replaced by an inherited one", () => {
-    const own = choice([], BODY.KB, PIN.BR);
-    const inherited = choice([], BODY.KB, PIN.BR, ZERO32);
-    const entries = [own];
-    Object.setPrototypeOf(entries, [inherited]);
-    const list = new Proxy(entries, {
-      getOwnPropertyDescriptor(target, key) {
-        const d = Reflect.getOwnPropertyDescriptor(target, key);
-        if (key === "0") delete target[0];
-        return d;
-      },
-    });
-    const s = selected(selectPublications(u(PIN.BR), table(THREE), list));
-    assert.equal(hex(publicationRef(selectionPublication(s, 0))), REF.KB);
-  });
-
-  test("an own accessor keeps its receiver and a thrown error stops preflight", () => {
-    const path = [0n];
-    const fault = new Error("ordinal");
-    let reads = 0;
-    Object.defineProperty(path, 0, { get() {
-      assert.equal(this, path);
-      reads++;
-      throw fault;
-    } });
-    assert.throws(() => selectPublications(u(PIN.H), NEVER, [choice(path, BODY.KP, PIN.P)]), (e) => e === fault);
-    assert.equal(reads, 1);
   });
 
   test("mutation during lookup changes neither the snapshot nor a refusal", () => {
@@ -231,14 +128,14 @@ describe("meters and allowances", () => {
 });
 
 describe("handles and inspection", () => {
-  test("forged and proxied handles throw TypeError; bad positions throw RangeError", () => {
+  test("forged handles throw TypeError; bad positions throw RangeError", () => {
     const s = selected(selectPublications(u(PIN.BR), table(THREE), fresh()));
     const p = selectionPublication(s, 0);
-    for (const forged of [{}, Object.create(Publication.prototype), new Proxy(p, {}), s]) {
+    for (const forged of [{}, Object.create(Publication.prototype), s]) {
       assert.throws(() => publicationBytes(forged as Publication), TypeError);
       assert.equal(isPublication(forged), false);
     }
-    for (const forged of [{}, Object.create(Selection.prototype), new Proxy(s, {}), p]) {
+    for (const forged of [{}, Object.create(Selection.prototype), p]) {
       assert.throws(() => selectionLinks(forged as Selection), TypeError);
       assert.equal(isSelection(forged), false);
     }

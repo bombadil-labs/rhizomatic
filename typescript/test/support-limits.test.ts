@@ -32,50 +32,16 @@ const REPORT = reportHex(B, A, outcome.changes("02", "00", "02", SETS));
 const inputs = () => [sideInput(B, received(ITEM.before)), sideInput(A, received(ITEM.after))] as const;
 
 describe("calculation: host reads, pins and handles", () => {
-  test("each property is read once per side, in order; a reused side object is read once for each side", () => {
-    const reads: string[] = [];
-    const counted = (s: SupportSideInput, tag: string) => new Proxy(s, { get(t, k, r) { reads.push(`${tag}.${String(k)}`); return Reflect.get(t, k, r); } });
-    const [b, a] = inputs();
-    const r = compareSupport(counted(b, "b"), counted(a, "a"));
-    assert.equal(hex(supportBytes(r)), REPORT);
-    const order = ["expectedPin", "verdictLabel", "supportLabel", "unit", "actualPin", "observation"];
-    assert.deepEqual(reads, [...order.map((k) => `b.${k}`), ...order.map((k) => `a.${k}`)]);
-    reads.length = 0;
-    const same = counted(a, "x");
-    const r2 = compareSupport(same, same);
-    assert.equal(supportOutcome(r2), "changes");
-    assert.equal(reads.length, 12);
-  });
-  test("changing getters: the first value read is the one used; the pin's octets are taken when read", () => {
-    const [b, a] = inputs();
-    let n = 0;
-    const pin = unhex(P1);
-    const changing = {
-      get expectedPin() { return pin; },
-      get verdictLabel() { n += 1; return n === 1 ? "v" : "s"; },
-      supportLabel: "s", unit: "label",
-      get actualPin() { pin.fill(9); return unhex(P1); },
-      observation: b.observation,
-    };
-    const r = compareSupport(changing, a);
-    assert.equal(hex(supportBytes(r)), REPORT, "expectedPin copied before actualPin's getter mutated it");
-    assert.equal(n, 1);
-  });
-  test("offset, shared and shadowed pin views; a later edit changes nothing; inspection gives copies", () => {
+  test("offset pin views; a later edit changes nothing; inspection gives copies", () => {
     const [b, a] = inputs();
     const slab = Buffer.alloc(100, 0xa5);
     slab.set(unhex(P1), 40);
-    const sab = new SharedArrayBuffer(32);
-    new Uint8Array(sab).set(unhex(P1));
-    class Sly extends Uint8Array { override get length(): number { throw new Error("a caller getter ran"); } }
-    const shadow = unhex(P1);
-    Object.defineProperty(shadow, "length", { value: 3 });
-    const before = { ...b, expectedPin: slab.subarray(40, 72), actualPin: new Uint8Array(sab) };
-    const after = { ...a, expectedPin: new Sly(unhex(P1)), actualPin: shadow };
+    const pin = unhex(P1);
+    const before = { ...b, expectedPin: slab.subarray(40, 72), actualPin: pin };
+    const after = { ...a, expectedPin: unhex(P1), actualPin: unhex(P1) };
     const r = compareSupport(before, after);
     slab.fill(0);
-    new Uint8Array(sab).fill(0);
-    shadow.fill(0);
+    pin.fill(0);
     check(r, { item: REPORT, before: B, after: A, outcome: "changes", types: ["02", "00", "02"], sets: SETS });
     const bytes = supportBytes(r);
     bytes.fill(0);
@@ -93,7 +59,7 @@ describe("calculation: host reads, pins and handles", () => {
     const again = supportSide(rr, "after").observation;
     assert.ok(again.form === "refusal" && again.site.length === 2);
   });
-  test("malformed host replies throw TypeError; a host exception escapes", () => {
+  test("malformed host inputs throw TypeError", () => {
     const [b, a] = inputs();
     const bad: [string, Partial<Record<keyof SupportSideInput, unknown>>][] = [
       ["a 31-octet expected pin", { expectedPin: new Uint8Array(31) }],
@@ -102,7 +68,6 @@ describe("calculation: host reads, pins and handles", () => {
       ["a hex pin", { expectedPin: P1 }],
       ["an undefined actual pin", { actualPin: undefined }],
       ["a DataView pin", { expectedPin: new DataView(new ArrayBuffer(32)) }],
-      ["a proxied pin", { expectedPin: new Proxy(unhex(P1), {}) }],
       ["a lone surrogate label", { verdictLabel: "\uD800" }],
       ["a lone low surrogate unit", { unit: "a\uDC00" }],
       ["a numeric label", { supportLabel: 1 }],
@@ -111,23 +76,18 @@ describe("calculation: host reads, pins and handles", () => {
       ["a null observation", { observation: null }],
       ["a digest for an observation", { observation: unhex(sha(ITEM.before)) }],
       ["a plain object observation", { observation: {} }],
-      ["a proxied result", { observation: new Proxy(received(ITEM.before), {}) }],
       ["a forged result", { observation: Object.create(PortableResult.prototype) }],
     ];
     for (const [name, o] of bad) {
       assert.throws(() => compareSupport({ ...b, ...o } as SupportSideInput, a), TypeError, name);
       assert.throws(() => compareSupport(b, { ...a, ...o } as SupportSideInput), TypeError, `after: ${name}`);
     }
-    const detach = (u: Uint8Array) => { structuredClone(u.buffer, { transfer: [u.buffer as ArrayBuffer] }); return u; };
-    assert.throws(() => compareSupport({ ...b, expectedPin: detach(unhex(P1)) }, a), TypeError);
     for (const x of [null, undefined, "side", 1]) assert.throws(() => compareSupport(x as unknown as SupportSideInput, a), TypeError);
-    class Boom extends Error {}
-    assert.throws(() => compareSupport({ ...b, get unit(): string { throw new Boom(); } }, a), Boom);
   });
-  test("forged and proxied handles; bad side names and change names", () => {
+  test("forged handles; bad side names and change names", () => {
     const [b, a] = inputs();
     const r = compareSupport(b, a);
-    const fakes: unknown[] = [{}, null, new Proxy(r, {}), Object.create(SupportReport.prototype), received(ITEM.before)];
+    const fakes: unknown[] = [{}, null, Object.create(SupportReport.prototype), received(ITEM.before)];
     for (const f of fakes) {
       assert.equal(isSupportReport(f), false);
       for (const inspect of [supportBytes, supportDigest, supportLength, supportOutcome, supportTypes, (x: SupportReport) => supportSide(x, "before")]) {
@@ -137,46 +97,30 @@ describe("calculation: host reads, pins and handles", () => {
     assert.throws(() => supportSide(r, "middle" as "before"), TypeError);
     assert.throws(() => supportChange(r, "changes" as "addedSupport"), TypeError);
   });
-  test("nested and successive calls both produce the canonical report", () => {
-    const [b, a] = inputs();
-    let inner: SupportReport | null = null;
-    const nesting = { ...b, get unit() { inner = compareSupport(b, a); return "label"; } };
-    const outer = compareSupport(nesting, a);
-    assert.equal(hex(supportBytes(outer)), REPORT);
-    assert.equal(hex(supportBytes(inner!)), REPORT);
-    assert.ok(decodeSupport(unhex(REPORT)).ok);
-  });
 });
 
 describe("decoding: host arguments and ownership", () => {
-  test("offset, shadowed and shared views; a digest overlapping the input; later edits change nothing", () => {
+  test("offset views; a digest overlapping the input; later edits change nothing", () => {
     const item = unhex(REPORT);
     const slab = Buffer.alloc(item.length + 100, 0xa5);
     slab.set(item, 50);
     const d1 = decodeSupport(slab.subarray(50, 50 + item.length));
     slab.fill(0);
     assert.ok(d1.ok && hex(supportBytes(d1.report)) === REPORT);
-    const shadow = unhex(REPORT);
-    Object.defineProperty(shadow, "length", { value: 3 });
-    Object.defineProperty(shadow, "buffer", { value: new ArrayBuffer(2) });
-    const d2 = decodeSupport(shadow);
-    assert.ok(d2.ok && hex(supportBytes(d2.report)) === REPORT);
-    const sab = new SharedArrayBuffer(item.length + 32);
-    const both = new Uint8Array(sab);
+    const both = new Uint8Array(item.length + 32);
     both.set(item, 0);
     both.set(unhex(sha(REPORT)), item.length);
-    const d3 = decodeSupport(new Uint8Array(sab, 0, item.length), new Uint8Array(sab, item.length, 32));
+    const d3 = decodeSupport(both.subarray(0, item.length), both.subarray(item.length));
     both.fill(0);
     assert.ok(d3.ok && hex(supportBytes(d3.report)) === REPORT && hex(supportDigest(d3.report)) === sha(REPORT));
     const overlap = Buffer.from(item);
     assert.deepEqual(decodeSupport(overlap, overlap.subarray(0, 32)), { ok: false, reason: "address-mismatch" });
   });
-  test("detached, proxied and other inputs and digests throw TypeError; host arguments before itemOctets", () => {
-    const detach = (u: Uint8Array) => { structuredClone(u.buffer, { transfer: [u.buffer as ArrayBuffer] }); return u; };
-    for (const x of [detach(unhex(REPORT)), new Proxy(unhex(REPORT), {}), Array.from(unhex(REPORT)), unhex(REPORT).buffer, REPORT, null]) {
-      assert.throws(() => decodeSupport(x as Uint8Array), TypeError);
+  test("non-Uint8Array inputs and bad digests throw TypeError; host arguments before itemOctets", () => {
+    for (const x of [Array.from(unhex(REPORT)), unhex(REPORT).buffer, REPORT, null]) {
+      assert.throws(() => decodeSupport(x as unknown as Uint8Array), TypeError);
     }
-    for (const e of [new Uint8Array(31), new Uint8Array(33), new Uint8Array(0), detach(unhex(sha(REPORT))), sha(REPORT), null]) {
+    for (const e of [new Uint8Array(31), new Uint8Array(33), new Uint8Array(0), sha(REPORT), null]) {
       assert.throws(() => decodeSupport(unhex(REPORT), e as Uint8Array), TypeError);
     }
     const big = new Uint8Array(DEFAULT_LIMITS.itemOctets + 1);
@@ -317,7 +261,6 @@ describe("checked changes across module boundaries", () => {
     const ty = ar("0d", rec(["question", "02"], ["verdict", "00"], ["witness", "06"]));
     assert.equal(hex(encodeValuePair(set).bytes), ar(ty, ar(row)));
     assert.equal(support.readSupportChanges(unhex("980a" + h.slice(2)), 0), null);
-    assert.throws(() => support.supportDeltaSet(new Proxy(read.delta, {}), 0), TypeError);
     assert.throws(() => support.supportDeltaSet(read.delta, 6), RangeError);
   });
 

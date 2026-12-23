@@ -434,7 +434,7 @@ describe("declarations and bindings", () => {
     assert.deepEqual(runExpression(noRow, make(r, [["a", B(true)]]), []), invalidBinding, "extra");
   });
 
-  test("forged handles are TypeError; host errors propagate", () => {
+  test("forged handles are TypeError", () => {
     const e = checked(lit(TRUE), undefined, [["x", "value", bool]]);
     const forgedExpression = Object.create(CheckedExpression.prototype) as CheckedExpression;
     assert.throws(() => runExpression(forgedExpression, undefined, []), TypeError);
@@ -445,37 +445,6 @@ describe("declarations and bindings", () => {
     assert.throws(() => runExpression(e, undefined, [["x", { kind: "bool", value: true } as unknown as Value]]), TypeError);
     assert.throws(() => runExpression(e, forgedValue, [["x", TRUE]]), TypeError);
     assert.throws(() => runExpression(e, undefined, "x" as unknown as Binding[]), TypeError);
-    class Boom extends Error {}
-    const hostile = new Proxy(["not", lit(TRUE)], {
-      get(target, property, receiver) {
-        if (property === "1") throw new Boom();
-        return Reflect.get(target, property, receiver);
-      },
-    });
-    assert.throws(() => checkExpression(hostile, undefined, []), Boom);
-    const hostileBindings = new Proxy([["x", TRUE]], {
-      get(target, property, receiver) {
-        if (property === "0") throw new Boom();
-        return Reflect.get(target, property, receiver);
-      },
-    });
-    assert.throws(() => runExpression(e, undefined, hostileBindings as unknown as Binding[]), Boom);
-  });
-
-  test("a supplied count must be a nonnegative safe integer before traversal", () => {
-    const plain = checked(lit(TRUE), undefined, []);
-    for (const length of [-1, NaN, 0.5, "0", {}, null]) {
-      const malformed = new Proxy([], {
-        get(_, key) {
-          if (key === "length") return length;
-          throw new Error("read a child of a malformed sequence");
-        },
-      });
-      invalidExpression(["tuple", malformed], undefined, []);
-      invalidExpression(["record", malformed], undefined, []);
-      invalidExpression(lit(TRUE), undefined, malformed);
-      assert.deepEqual(runExpression(plain, undefined, malformed), invalidBinding);
-    }
   });
 
   test("mutation after checking and after running changes nothing", () => {

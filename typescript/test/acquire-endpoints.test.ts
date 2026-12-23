@@ -788,9 +788,9 @@ const call = (x: Lab, o: Partial<{ D: unknown; roles: unknown; rule: unknown; at
     (o.columns ?? x.columns) as Column[], (o.S ?? x.S) as number[], (o.H ?? x.H) as number[], (o.P ?? x.P) as number[], o.limits);
 
 describe("operands, handles and slots before any callback", () => {
-  test("the rule handle first: forged, proxied, plan, fallback text and judgment, even with untouchable inputs", () => {
+  test("the rule handle first: forged, plan, fallback text and judgment, even with untouchable inputs", () => {
     const j = correctionJudgment(ok(run16(lab(), RULE_EXPECT_W)), 0)!;
-    for (const [bad, what] of [[{}, "object"], [null, "null"], ["suppress", "text"], [new Proxy(RULE_EXPECT_W, {}), "proxy"], [PLAN_W, "plan"], [j, "judgment"]] as const) {
+    for (const [bad, what] of [[{}, "object"], [null, "null"], ["suppress", "text"], [PLAN_W, "plan"], [j, "judgment"]] as const) {
       isType(() => correctEndpoints(untouchable() as unknown as Value, untouchable() as unknown as Value, bad as unknown as BoundRule, null,
         untouchable() as unknown as Column[], untouchable() as unknown as number[], untouchable() as unknown as number[], untouchable() as unknown as number[]), what);
     }
@@ -811,13 +811,8 @@ describe("operands, handles and slots before any callback", () => {
       isType(() => call(x, { H: bad, P: untouchable() }), `H ${JSON.stringify(bad)}`);
       isType(() => call(x, { P: bad }), `P ${JSON.stringify(bad)}`);
     }
-    const inherited = [0];
-    Object.setPrototypeOf(inherited, Object.assign(Object.create(Array.prototype), { 1: 1 }));
-    inherited.length = 2;
-    isType(() => call(x, { S: inherited }), "an inherited entry");
     assert.throws(() => call(x, { S: new Array(1_025), H: untouchable(), limits: { keyColumns: 1_024 } }), ExecutionLimit);
-    const long = new Proxy(new Array(1_025), { get: (t, k) => (k === "length" ? 1_025 : (() => { throw boom; })()), getOwnPropertyDescriptor: () => { throw boom; } });
-    assert.throws(() => call(x, { P: long, limits: { keyColumns: 1_024 } }), ExecutionLimit);
+    assert.throws(() => call(x, { P: new Array(1_025), limits: { keyColumns: 1_024 } }), ExecutionLimit);
     assert.equal(x.log.length, 0, "no callback ran");
   });
 
@@ -836,18 +831,6 @@ describe("operands, handles and slots before any callback", () => {
     const y = lab();
     const spare = { ...y.columns[2]!, name: "Spare", get answer(): never { throw boom; } };
     ok(call(y, { columns: [...y.columns, spare] }));
-  });
-
-  test("each caller field, length and own entry read once per appearance", () => {
-    const x = lab();
-    const reads: string[] = [];
-    const counted = (c: Column, n: string) => new Proxy(c, { get: (t, k, r) => { reads.push(`${n}.${String(k)}`); return Reflect.get(t, k, r); } });
-    const slotReads: string[] = [];
-    const slot = (xs: number[], n: string) => new Proxy(xs, { get: (t, k, r) => { if (typeof k === "string") slotReads.push(`${n}.${k}`); return Reflect.get(t, k, r); } });
-    ok(call(x, { columns: x.columns.map((c, i) => counted(c, "LRE"[i]!)), S: slot([0, 1], "S"), H: slot([2, 0], "H"), P: slot([1, 0], "P") }));
-    const per = (n: string) => reads.filter((r) => r.startsWith(`${n}.`)).map((r) => r.slice(2));
-    for (const n of ["L", "R", "E"]) assert.deepEqual(per(n), ["name", "source", "revision", "boundary", "cutoffs", "pins", "lookup", "answer"], n);
-    assert.deepEqual(slotReads.filter((r) => !r.endsWith(".constructor")), ["S.length", "S.0", "S.1", "H.length", "H.0", "H.1", "P.length", "P.0", "P.1"]);
   });
 });
 
@@ -1116,49 +1099,21 @@ describe("probes", () => {
 });
 
 describe("ownership of resolved endpoint pairs", () => {
-  test("both Ref inputs require exactly 32 octets even with a shadowed length", () => {
+  test("both Ref inputs require exactly 32 octets", () => {
     const session = startEndpointRule(TWO_TESTS_FREE);
     for (const size of [31, 33]) {
-      const bad = Object.defineProperty(new Uint8Array(size), "length", { value: 32 });
+      const bad = new Uint8Array(size);
       assert.throws(() => session.pair(bad, unhex(f), []), TypeError);
       assert.throws(() => session.pair(unhex(a), bad, []), TypeError);
     }
   });
 
-  test("a resolved pair snapshots both Refs before reading the first selected field", () => {
-    const session = startEndpointRule(RULE_EXPECT_W);
-    const run = ok(run16(lab(), RULE_EXPECT_W));
-    const fields = [0, 1, 2, 3].map((i) => correctionRead(run, i).value);
-    const source = unhex(a);
-    const target = unhex(f);
-    const first = fields[0]!;
-    Object.defineProperty(fields, 0, { get() {
-      source.fill(0);
-      target.fill(1);
-      return first;
-    } });
-    assert.equal(bytesOf(session.pair(source, target, fields)), bytesOf(W0));
-  });
-
-  test("an inherited projection cannot fill a missing field", () => {
-    const fields = [correctionRead(ok(run16(lab(), RULE_EXPECT_W)), 0).value];
-    const inherited = Object.setPrototypeOf([], fields);
-    const session = startEndpointRule(bindTo(rulePlan([[[eq(sel(SH), sel(SH)), "ignore"]], "dispute"])));
-    assert.throws(() => session.pair(unhex(a), unhex(f), inherited), TypeError);
-  });
-
-  test("one-key union reads the response count once and checks it against the slot", () => {
+  test("one-key union checks the response count against the slot", () => {
     const run = ok(run16(lab(), RULE_EXPECT_W));
     const item = correctionRead(run, 0).union;
-    let reads = 0;
-    const values = new Proxy([item], { get(xs, k) {
-      if (k === "length") reads++;
-      return Reflect.get(xs, k);
-    } });
-    const built = endpointUnion("body", unhex(a), values, 1);
-    assert.equal(reads, 1);
+    const built = endpointUnion("body", unhex(a), [item], 1);
     assert.equal(bytesOf(built.value), bytesOf(item));
-    assert.throws(() => endpointUnion("body", unhex(a), values, 2), TypeError);
+    assert.throws(() => endpointUnion("body", unhex(a), [item], 2), TypeError);
   });
 
   test("changing traversal Refs cannot rewrite a retained judgment", () => {

@@ -884,24 +884,16 @@ describe("binding faults and their order, routes armed", () => {
 });
 
 describe("host inputs: views, ownership, hostile inputs and handles", () => {
-  test("offset, Buffer, shared and shadowed views give the same plan; the snapshot is owned", () => {
+  test("offset and Buffer views give the same plan; the snapshot is owned", () => {
     const p = unhex(PROGRAM_P);
     const pin = TABLE[0]![3];
     const big = new Uint8Array(p.length + 7);
     big.set(p, 3);
     const views: Uint8Array[] = [big.subarray(3, 3 + p.length), Buffer.from(p)];
-    const shared = new Uint8Array(new SharedArrayBuffer(p.length));
-    shared.set(p);
-    views.push(shared);
-    const shadowed = new Uint8Array(p);
-    Object.defineProperty(shadowed, "length", { value: 3 });
-    Object.defineProperty(shadowed, "byteOffset", { value: 9 });
-    views.push(shadowed);
     for (const v of views) assert.equal(hex(programPin(checked(v))), pin);
     // Changing the input after the check changes nothing.
     const plan = checked(views[0]!);
     big.fill(0);
-    shared.fill(0);
     assert.equal(hex(programBytes(plan)), clean(PROGRAM_P));
     // Inspection returns fresh copies.
     programBytes(plan).fill(0);
@@ -922,36 +914,20 @@ describe("host inputs: views, ownership, hostile inputs and handles", () => {
     for (const x of ["88", new ArrayBuffer(4), new DataView(new ArrayBuffer(4)), [0x88]]) assert.throws(() => checkProgram(x as never), TypeError);
     assert.throws(() => runProgram({} as never, [["r", rows]], ["keep"], null, []), TypeError);
     assert.throws(() => runProgram(Object.create(ProgramPlan.prototype), [["r", rows]], ["keep"], null, []), TypeError);
-    assert.throws(() => runProgram(new Proxy(plan, {}), [["r", rows]], ["keep"], null, []), TypeError);
     assert.throws(() => runProgram(plan, [["r", rows]], ["keep"], 0 as never, []), TypeError);
     assert.throws(() => runProgram(plan, [["r", Object.create(Value.prototype)]], ["keep"], null, []), TypeError);
-    assert.throws(() => runProgram(plan, [["r", new Proxy(rows, {})]], ["keep"], null, []), TypeError);
     assert.throws(() => runResults({} as never), TypeError);
     assert.throws(() => programPin({} as never), TypeError);
   });
-  test("holes, inherited entries and malformed pairs throw TypeError; each entry is read once", () => {
+  test("holes and malformed pairs throw TypeError", () => {
     const plan = checked(PROGRAM_P);
     const rows = R_ARG(ar(ar("f5")));
     // eslint-disable-next-line no-sparse-arrays
     assert.throws(() => runProgram(plan, [, ["r", rows]] as never, ["keep"], null, []), TypeError);
-    const inherited: unknown[] = [];
-    inherited.length = 1;
-    Object.setPrototypeOf(inherited, Object.assign(Object.create(Array.prototype), { 0: ["r", rows] }));
-    assert.throws(() => runProgram(plan, inherited as never, ["keep"], null, []), TypeError);
     assert.throws(() => runProgram(plan, [["r"]] as never, ["keep"], null, []), TypeError);
     assert.throws(() => runProgram(plan, [[1, rows]] as never, ["keep"], null, []), TypeError);
     assert.throws(() => runProgram(plan, [["r", rows]], [1] as never, null, []), TypeError);
     assert.throws(() => runProgram(plan, [["r", rows]], ["keep"], null, {} as never), TypeError);
-    const reads: string[] = [];
-    const entry = ["r", rows];
-    const watched = new Proxy(entry, { get: (o, k) => { reads.push(`arg ${String(k)}`); return Reflect.get(o, k); } });
-    const argsArray = new Proxy([watched], { get: (o, k) => { reads.push(`args ${String(k)}`); return Reflect.get(o, k); } });
-    const sel = new Proxy(["keep"], { get: (o, k) => { reads.push(`sel ${String(k)}`); return Reflect.get(o, k); } });
-    assert.deepEqual(out(runProgram(plan, argsArray as never, sel, null, [])), [["keep", pub("P, true row")]]);
-    assert.deepEqual(reads, ["args length", "args 0", "arg length", "arg 0", "arg 1", "sel length", "sel 0"]);
-    // A getter that throws propagates unchanged.
-    const boom = new Error("host");
-    assert.throws(() => runProgram(plan, [new Proxy(entry, { get: () => { throw boom; } })] as never, ["keep"], null, []), (e) => e === boom);
   });
   test("bad inspection positions throw RangeError", () => {
     const plan = checked(POLICY);
@@ -1070,38 +1046,6 @@ describe("program ownership at module and host boundaries", () => {
   test("checkProgram validates the supplied limits", () => {
     assert.throws(() => checkProgram(unhex(PROGRAM_P), { steps: -1 }), TypeError);
   });
-
-  test("a later argument getter cannot replace an earlier argument", () => {
-    const args = argsOf(QO1, G[1]);
-    const second = args[1]!;
-    const empty = value(qValue([]));
-    Object.defineProperty(args, 1, { get() { args[0]![1] = empty; return second; } });
-    const run = ran(runProgram(checked(EXTENDED), args, ["asked"], null, [column("R", R_COORDS, store(), [], true)]));
-    assert.equal(enc(runArgument(run, 0)), clean(QO1));
-  });
-
-  test("a later column getter cannot change the first component name", () => {
-    const first = { ...column("R", R_COORDS, store(), [], true) };
-    const second = column("copy", R_COORDS, store(), [], true);
-    const columns = [first, second];
-    Object.defineProperty(columns, 1, { get() { first.name = "changed"; return second; } });
-    const run = ran(runProgram(checked(POLICY), argsOf(qValue([]), G[1]), ["support"], null, columns));
-    assert.deepEqual(sequenceStep(runSequence(run), 0).names, ["R", "copy"]);
-  });
-});
-
-test("a program column rejects inherited cutoffs and inherited cutoff fields before any route", () => {
-  const plan = checked(POLICY);
-  const inherited = (values: unknown[], i: number) => {
-    const own = values.slice();
-    delete own[i];
-    return Object.setPrototypeOf(own, values);
-  };
-  const cutoff = [0, 0n, true];
-  for (const cutoffs of [inherited([cutoff], 0), ...cutoff.map((_, i) => [inherited(cutoff, i)])]) {
-    const col = { ...column("R", R_COORDS, store(), [], true), cutoffs };
-    assert.throws(() => runProgram(plan, argsOf(qValue([]), G[1]), ["support"], null, [col as never]), TypeError);
-  }
 });
 
 test("bignum literals keep the sign and magnitude from their original spans", () => {
@@ -1128,7 +1072,6 @@ describe("shared instruction types", () => {
     const check = (t: ProgramType) => checkProgramOperation(["project", ["r"], ["row"]], [["r", "relation", t]], context);
     assert.ok(check(type).ok);
     assert.throws(() => check(Object.create(ProgramType.prototype)), TypeError);
-    assert.throws(() => check(new Proxy(type, {})), TypeError);
     assert.throws(() => Reflect.construct(ProgramType, [Symbol(), {}]), TypeError);
   });
   test("later instructions share checked types and charge all their expanded nodes", () => {

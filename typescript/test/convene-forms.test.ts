@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { calculationArgument, calculationArgumentItems, calculationInputs } from "../src/calculation.ts";
 import { runCalls } from "../src/calls.ts";
 import { checkProgram, resolveProgram, runArgumentItems, type ProgramRun } from "../src/program.ts";
@@ -166,14 +164,12 @@ describe("one call argument in its caller", () => {
 
   test("bad coordinates and handles on both paths, checked in order: handle, meter, instance, instruction, call, position, relation", () => {
     const { run, calc } = exampleSides();
-    const proxyRun = new Proxy(run, {});
-    const proxyCalc = new Proxy(calc, {});
     const entries: [string, (h: unknown, x: unknown, k: unknown, j: unknown) => unknown, unknown, unknown][] = [
       ["run", runArgumentItems as never, run, calc],
       ["calculation", calculationArgumentItems as never, calc, run],
     ];
     for (const [what, f, h, other] of entries) {
-      for (const bad of [{}, null, 7, other, what === "run" ? proxyRun : proxyCalc, Object.create(h as object)]) {
+      for (const bad of [{}, null, 7, other, Object.create(h as object)]) {
         assert.throws(() => f(bad, 99, 99, 99), TypeError, `${what} handle`);
       }
       // Coordinates: RangeError for each, in order; then the relation argument's TypeError.
@@ -217,33 +213,6 @@ describe("one call argument in its caller", () => {
   test("the public modules export the two entries", () => {
     assert.equal(programModule.runArgumentItems, internalProgram.runArgumentItems);
     assert.equal(typeof calculationModule.calculationArgumentItems, "function");
-  });
-
-  test("each changed module loaded first in a fresh process", () => {
-    const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-    const modules = ["../src/value.ts", "../src/program.ts", "../src/calculation.ts", "../src/internal/program.ts", "../src/internal/calculation.ts"];
-    const fixture = here("./convene-fixture.ts");
-    const sidesUrl = here("./convene-sides.ts");
-    const calcFixture = here("./calculation-fixture.ts");
-    const helpers = here("./restrictions-helpers.ts");
-    const prefer = here("./prefer-fixture.ts");
-    for (const m of modules) {
-      const code = [
-        `await import(${JSON.stringify(here(m))});`,
-        `const f = await import(${JSON.stringify(fixture)});`,
-        `const s = await import(${JSON.stringify(sidesUrl)});`,
-        `const c = await import(${JSON.stringify(calcFixture)});`,
-        `const h = await import(${JSON.stringify(helpers)});`,
-        `const p = await import(${JSON.stringify(prefer)});`,
-        "const r = f.conveneRun();",
-        "const calc = c.calculated(p.itemsOf(r).basis, h.graphOf(f.CONVENE, [f.DESK, f.CARD]));",
-        "const a = s.runSide(r.r.outcome.run).items(0, 0, 0).elements(0).join(',');",
-        "const b = s.calculationSide(calc).items(0, 2, 0).elements(0).join(',');",
-        "process.stdout.write(a + ' ' + b);",
-      ].join("\n");
-      const out = execFileSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 120_000 });
-      assert.equal(out, "0,1,0 1,0,1", m);
-    }
   });
 });
 

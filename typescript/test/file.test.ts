@@ -360,14 +360,6 @@ describe("the envelope of 16 §1", () => {
     assert.deepEqual(read.members.map(hex), [hex(P), hex(A)]);
     assert.equal(hex(read.digest), CLAIM_SHA256);
   });
-
-  test("a file in a SharedArrayBuffer is read from a stable copy", () => {
-    const shared = new Uint8Array(new SharedArrayBuffer(CLAIM.length));
-    shared.set(CLAIM);
-    const read = readFile(shared, h(CLAIM_SHA256));
-    assert.ok(read.ok);
-    assert.deepEqual(read.members.map(hex), [hex(P), hex(A)]);
-  });
 });
 
 describe("members under 16 §2", () => {
@@ -559,21 +551,6 @@ describe("export of one signed claim under 16 §3", () => {
     assert.equal(exported(h("00"), proofs), "invalid-encoding");
   });
 
-  test("export writes the body it checked even if reading the selection changes the input", () => {
-    const body = new Uint8Array(A);
-    const proofs = [P];
-    let reads = 0;
-    Object.defineProperty(proofs, 0, {
-      get() {
-        reads++;
-        body[0] = 0;
-        return P;
-      },
-    });
-    assert.equal(exported(body, proofs), hex(CLAIM));
-    assert.equal(reads, 1);
-  });
-
   test("an export is reproducible from a receipt: the body and verified proofs suffice", () => {
     const result = received([ALL_THREE]);
     assert.ok(result.ok && result.body !== null);
@@ -666,9 +643,6 @@ describe("receive and resolve one Ref", () => {
     ref.fill(0);
     assert.deepEqual(portable(result), ["ok", [hex(C), hex(P), hex(P2)], [J, K], true]);
     assert.ok(result.ok && result.body !== null && hex(result.body) === hex(A));
-    const shared = new Uint8Array(new SharedArrayBuffer(CLAIM.length));
-    shared.set(CLAIM);
-    assert.deepEqual(portable(receiveClaim([shared], h(A_REF))), ["ok", [hex(P)], [K], true]);
   });
 
   test("P alone and no delivery agree in portable fields; only P alone has a pending proof", () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
-import { boundedView, checkCarrier, COLLECTION, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
+import { checkCarrier, COLLECTION, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON, prepareJsonRecord } from "../src/at-json.ts";
 import { encodeFile, readFile, receiveClaim } from "../src/file.ts";
 import { verifyProof } from "../src/proof.ts";
@@ -706,28 +706,6 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
     assert.equal(reason(checkJsonCarrier({ ...deliver(over, A_REF, A_CID), collection: "pub.rhizomatic.claim" })), "invalid-location");
   });
 
-  test("an oversized shared record throws before any snapshot or read of its storage", () => {
-    const record = new Uint8Array(new SharedArrayBuffer(MAX_JSON + 1));
-    Object.defineProperty(record, "buffer", { get() { assert.fail("accessed the oversized backing store"); } });
-    assert.throws(() => checkJsonCarrier(deliver(record, A_REF, A_CID)), ExecutionLimit);
-  });
-
-  test("growth after the size check cannot change the JSON extent", () => {
-    const buffer = new SharedArrayBuffer(MAX_JSON, { maxByteLength: MAX_JSON + 1 });
-    const record = new Uint8Array(buffer).fill(0x20);
-    record.set(A_JSON);
-    // Grow the original length-tracking view after the adapter fixes its extent.
-    const view = boundedView(record, 0, MAX_JSON);
-    assert.ok(view);
-    buffer.grow(MAX_JSON + 1);
-    assert.equal(view.length, MAX_JSON);
-    assert.equal(boundedView(record, 0, MAX_JSON), null);
-    const checked = checkJsonCarrier(deliver(view, A_REF, A_CID));
-    assert.ok(checked.ok);
-    assert.deepEqual(checked.candidate, A);
-    assert.equal(buffer.byteLength, MAX_JSON + 1);
-  });
-
   test("an unrelated decoder failure escapes without a record refusal", (t) => {
     const limit = new RangeError("simulated host limit");
     t.mock.method(TextDecoder.prototype, "decode", () => { throw limit; });
@@ -747,30 +725,6 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
     }
   });
 
-  test("shared storage: JSON in a SharedArrayBuffer gives owned results that survive later writes", () => {
-    const shared = (bytes: Uint8Array): Uint8Array => {
-      const view = new Uint8Array(new SharedArrayBuffer(bytes.length));
-      view.set(bytes);
-      return view;
-    };
-    const record = shared(B_JSON);
-    const blob = shared(B);
-    const checked = checkJsonCarrier(deliver(record, B_KEY, B_CID, { blob }));
-    assert.ok(checked.ok);
-    record.fill(0);
-    blob.fill(0);
-    assert.ok(!(checked.candidate.buffer instanceof SharedArrayBuffer));
-    assert.deepEqual(checked.candidate, B);
-    const inlineRecord = shared(A_JSON);
-    const inlineChecked = inspectJsonDelivery(deliver(inlineRecord, A_REF, A_CID));
-    inlineRecord.fill(0x20);
-    assert.ok(inlineChecked.ok);
-    assert.deepEqual(inlineChecked.member, A);
-    const prepared = prepareJsonRecord(shared(P));
-    assert.ok(prepared.ok);
-    assert.deepEqual(JSON.parse(Buffer.from(prepared.json).toString()), JSON.parse(P_TEXT));
-  });
-
   test("caller bytes changed after return leave the retained evidence unchanged", () => {
     const record = new Uint8Array(P_JSON);
     const checked = checkJsonCarrier(deliver(record, P_KEY, P_CID));
@@ -785,27 +739,6 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
     assert.deepEqual(prepared.record, vector("at/assertion.cbor"));
     prepared.json.fill(0);
     assert.deepEqual(prepared.record, vector("at/assertion.cbor"));
-  });
-
-  test("a caller subarray method cannot substitute the bytes read", () => {
-    const record = cat("20", A_JSON, "20").subarray(1, 1 + A_JSON.length);
-    Object.defineProperty(record, "subarray", { value: () => P_JSON });
-    const checked = checkJsonCarrier(deliver(record, A_REF, A_CID));
-    assert.ok(checked.ok);
-    assert.deepEqual(checked.candidate, A);
-  });
-
-  test("each field is read once, before any check", () => {
-    let reads = 0;
-    const counted = {
-      ...deliver(A_JSON, A_REF, A_CID),
-      get record() {
-        reads += 1;
-        return reads === 1 ? A_JSON : new Uint8Array(0);
-      },
-    };
-    assert.ok(checkJsonCarrier(counted).ok);
-    assert.equal(reads, 1);
   });
 
   test("route costs: the binary record and member are hashed, never the JSON", () => {

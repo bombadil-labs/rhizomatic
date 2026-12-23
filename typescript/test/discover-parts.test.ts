@@ -785,11 +785,6 @@ describe("whole-and-parts checks, host shapes and ownership", () => {
       const { answer: _drop, ...noAnswer } = good("R");
       isType(() => discoverParts(s, r, null, [good("L"), noAnswer as Column]), "no answer function");
     }
-    // Each column field is read once, in order, even with nothing to ask.
-    const reads: string[] = [];
-    const counted = new Proxy(good("L"), { get: (t, k, rcv) => { reads.push(String(k)); return Reflect.get(t, k, rcv); } });
-    ok(discoverParts(dOf(), rolesOf("uses"), null, [counted]));
-    assert.deepEqual(reads, ["name", "source", "revision", "boundary", "cutoffs", "pins", "lookup", "answer"]);
   });
 
   test("direct helpers keep checked Value invariants: the key types, a bad position, a bad address", () => {

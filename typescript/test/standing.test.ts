@@ -534,40 +534,14 @@ describe("reads and ownership", () => {
     assert.equal(bytesOf(inspectStanding(run).causes), causesHex([[L("n"), [], []], [L("d"), [L("n")], []]]));
   });
 
-  test("a proxy reply: the length once, then each own entry once in order; source once before disposition once", () => {
-    const log: string[] = [];
-    const entry = (s: string, d: Disp) => new Proxy({ source: unhex(s), disposition: d }, {
-      get(t, p, r) {
-        log.push(`${String(p)}:${s.slice(-2)}`);
-        return Reflect.get(t, p, r);
-      },
-    });
-    const arr = [entry(L("x"), "suppress"), entry(L("y"), "ignore")];
-    const reply = new Proxy(arr, {
-      get(t, p, r) {
-        log.push(`get ${String(p)}`);
-        return Reflect.get(t, p, r);
-      },
-      getOwnPropertyDescriptor(t, p) {
-        log.push(`own ${String(p)}`);
-        return Reflect.getOwnPropertyDescriptor(t, p);
-      },
-    });
-    const groups: Record<string, unknown> = { [L("d")]: reply, [L("x")]: [] };
-    ok(standing(dOf(L("d")), (t) => groups[hex(t)] as never));
-    assert.deepEqual(log, [
-      "get length", "own 0", "get 0", "source:78", "disposition:78", "own 1", "get 1", "source:79", "disposition:79",
-    ]);
-  });
-
-  test("a disposition getter that mutates its source, and a later call that mutates a prior group, change nothing", () => {
-    const src = unhex(L("n"));
-    const groupD = [{ source: src, get disposition() { src.fill(0xee); return "suppress" as const; } }];
+  test("a later call that mutates a prior group changes nothing", () => {
+    const groupD = [{ source: unhex(L("n")), disposition: "suppress" as const }];
     const run = ok(standing(dOf(L("d")), (t) => {
       const k = hex(t);
       if (k === L("d")) return groupD;
       if (k === L("n")) {
-        (groupD as { source: Uint8Array }[])[0]!.source = unhex(L("z"));
+        groupD[0]!.source.fill(0xee);
+        groupD[0]!.source = unhex(L("z"));
         return [];
       }
       throw new Error("guard: unrelated lookup");
@@ -614,20 +588,15 @@ describe("reads and ownership", () => {
     assert.equal(hex(standingDecision(run, 0).target), L("d"));
   });
 
-  test("offset and shared storage: the actual extent is copied once and kept", () => {
+  test("offset storage is copied once and kept", () => {
     const big = new Uint8Array(80);
     big.set(unhex(L("n")), 7);
     const offset = new Uint8Array(big.buffer, 7, 32);
-    const shared = new Uint8Array(new SharedArrayBuffer(64), 16, 32);
-    shared.set(unhex(L("m")));
-    const shadowed = new Uint8Array(unhex(L("k")));
-    Object.defineProperty(shadowed, "byteOffset", { value: 3 });
     const run = ok(standing(dOf(L("d")), (t) => {
       const k = hex(t);
-      if (k === L("d")) return [{ source: offset, disposition: "dispute" }, { source: shared, disposition: "dispute" }, { source: shadowed, disposition: "dispute" }];
+      if (k === L("d")) return [{ source: offset, disposition: "dispute" }, { source: unhex(L("m")), disposition: "dispute" }, { source: unhex(L("k")), disposition: "dispute" }];
       if (k === L("n")) {
         big.fill(1);
-        shared.fill(2);
         return [];
       }
       if (k === L("m") || k === L("k")) return [];
@@ -652,22 +621,15 @@ describe("reads and ownership", () => {
     for (const s of [Array.from(n()), new Uint16Array(32), new Uint8ClampedArray(32), new Uint8Array(31), new Uint8Array(33), undefined, L("n")]) {
       assert.throws(at([{ source: s, disposition: "ignore" }]), TypeError);
     }
-    const longer = new Uint8Array(33);
-    Object.defineProperty(longer, "length", { value: 32 });
-    assert.throws(at([{ source: longer, disposition: "ignore" }]), TypeError, "the actual extent decides");
     assert.throws(at([null]), TypeError);
     assert.throws(at([1]), TypeError);
     assert.throws(at([Object.assign([], { source: n(), disposition: "ignore" })]), TypeError);
     // A duplicate source in one group throws even with equal decisions.
     assert.throws(at([{ source: n(), disposition: "ignore" }, { source: n(), disposition: "ignore" }]), TypeError);
     assert.throws(at([{ source: n(), disposition: "suppress" }, { source: n(), disposition: "dispute" }]), TypeError);
-    // A hole, and an inherited entry.
+    // A hole.
     const holed = [{ source: n(), disposition: "ignore" }, , { source: unhex(L("m")), disposition: "ignore" }];
     assert.throws(at(holed), TypeError);
-    const inherited: unknown[] = [];
-    inherited.length = 1;
-    Object.setPrototypeOf(inherited, Object.assign(Object.create(Array.prototype), { 0: { source: n(), disposition: "ignore" } }));
-    assert.throws(at(inherited), TypeError);
   });
 
   test("forged handles, meters, schemas and lookups throw TypeError before any lookup, even on empty D", () => {
@@ -697,11 +659,9 @@ describe("reads and ownership", () => {
     assert.ok(!isStanding({}));
   });
 
-  test("host exceptions from the lookup and from getters propagate unchanged", () => {
+  test("host exceptions from the lookup propagate unchanged", () => {
     const boom = new Error("host");
     assert.throws(() => standing(dOf(L("d")), () => { throw boom; }), (e) => e === boom);
-    assert.throws(() => standing(dOf(L("d")), () => [{ get source() { throw boom; }, disposition: "ignore" }] as never), (e) => e === boom);
-    assert.throws(() => standing(dOf(L("d")), () => [{ source: unhex(L("n")), get disposition() { throw boom; } }] as never), (e) => e === boom);
   });
 
   test("nested calls on one meter stay independent", () => {

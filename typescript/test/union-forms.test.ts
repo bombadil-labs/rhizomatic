@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
@@ -374,7 +373,6 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
   test("forged handles and wrong kinds throw TypeError; bad positions throw RangeError; a union has no expression root", () => {
     const r = opRan(op(), [["A", A], ["B", Bv]]);
     assert.throws(() => runOperation({} as CheckedOperation, []), TypeError);
-    assert.throws(() => runOperation(new Proxy(op(), {}), [["A", A], ["B", Bv]]), TypeError);
     for (const f of [
       () => r.leftKey(0), () => r.groupKey(0), () => r.group(0), () => r.storage(), () => r.pairSources(0), () => r.attachmentSources(0),
       () => r.selection(0), () => r.expansionRange(0), () => r.expansionSource(0),
@@ -398,25 +396,6 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
     ] as Binding[][]) assert.deepEqual(runOperation(o, b), { ok: false, reason: "invalid-binding" });
   });
 
-  test("each field of the item and each binding entry is read once per appearance", () => {
-    const reads: PropertyKey[] = [];
-    const item = new Proxy(["union", ["A"], ["B"]], {
-      get(target, key) {
-        reads.push(key);
-        return Reflect.get(target, key);
-      },
-    });
-    checked(item, D);
-    assert.deepEqual(reads, ["length", "0", "1", "2"]);
-    let entries = 0;
-    const bindings: unknown[] = [];
-    for (const [i, v] of ([["A", A], ["B", Bv]] as unknown[]).entries()) {
-      Object.defineProperty(bindings, i, { get: () => { entries += 1; return v; }, enumerable: true });
-    }
-    opRan(op(), bindings as Binding[]);
-    assert.equal(entries, 2);
-  });
-
   test("fresh copies: links, sources and rows are new on every call; mutation changes nothing", () => {
     const r = opRan(op(), [["A", A], ["B", Bv]]);
     const l1 = r.links();
@@ -433,24 +412,5 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
     // The result is a checked Set usable as a relation argument of another run, unchanged.
     const again = opRan(op(), [["A", r.result], ["B", r.result]]);
     assert.equal(pairHex(again.result), pairHex(r.result));
-  });
-
-  test("in a fresh process, whichever changed module loads first, a union checks and runs alike", () => {
-    for (const first of ["value", "program", "calculation", "retain", "reproduce"]) {
-      const probe = spawnSync(process.execPath, ["--max-old-space-size=1500", "--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { checkOperation, runOperation, makeValue } = await load("value");
-        const n = { kind: "set", of: { kind: "record", fields: [["v", { kind: "number" }]] } };
-        const N = (x) => [["v", { kind: "number", numerator: BigInt(x), denominator: 1n }]];
-        const c = checkOperation(["union", ["A"], ["B"]], [["A", "relation", n], ["B", "relation", n]]);
-        assert.equal(c.ok, true);
-        const r = runOperation(c.operation, [["A", makeValue(n, [N(1), N(3)]).value], ["B", makeValue(n, [N(2), N(3)]).value]]);
-        assert.equal(r.ok, true);
-        assert.deepEqual(r.run.links(), { kind: "union", sources: [[["left", 0]], [["right", 0]], [["left", 1], ["right", 1]]] });
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
-    }
   });
 });

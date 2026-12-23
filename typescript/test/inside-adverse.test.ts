@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import {
   calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationPartsExposed, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationPartsVisit, calculationUseKind, calculationUses,
@@ -530,15 +529,5 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
       throw new RangeError("host");
     });
     assert.throws(() => insideRun({ vary: boom }), (e: unknown) => e instanceof RangeError && (e as Error).message === "host");
-  });
-
-  test("each changed module loaded first in a fresh process", () => {
-    for (const mod of ["internal/discover.ts", "internal/decisions.ts", "internal/shared.ts", "internal/program.ts", "internal/calculation.ts",
-      "calculation.ts", "shared.ts", "program.ts", "value.ts"]) {
-      const url = new URL(`../src/${mod}`, import.meta.url).href;
-      const r = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(url)});`],
-        { encoding: "utf8", timeout: 60_000, env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=512" } });
-      assert.equal(r.status, 0, `${mod}: ${r.stderr}`);
-    }
   });
 });

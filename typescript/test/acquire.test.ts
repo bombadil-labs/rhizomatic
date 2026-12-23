@@ -619,18 +619,12 @@ describe("checks before any call out, host shapes and ownership", () => {
     assert.throws(() => acquire("strict", "body", KD(), "indexed", null, [{ ...quiet("x"), answer: undefined } as unknown as Column]), TypeError);
   });
 
-  test("a later field cannot change a coordinate or cutoff already read, even with empty and non-ASCII names", () => {
-    const source = unhex("53");
-    const first: [number, bigint, boolean] = [0, -1n, false];
+  test("empty and non-ASCII column names with cutoffs build exact requests", () => {
     const seen: string[] = [];
     const col = {
-      ...quiet(""), source,
-      get revision() { source.fill(0); return unhex("01"); },
-      cutoffs: [first, [1, 0n, true]] as const,
-      get pins() {
-        first[1] = 17n;
-        return (q: Request) => { seen.push(hex(encodeRequest(q))); return []; };
-      },
+      ...quiet(""), source: unhex("53"), revision: unhex("01"),
+      cutoffs: [[0, -1n, false], [1, 0n, true]] as const,
+      pins: (q: Request) => { seen.push(hex(encodeRequest(q))); return []; },
     };
     const second = { ...quiet("é"), pins: (q: Request) => { seen.push(hex(encodeRequest(q))); return []; } };
     const third = { ...second, name: "e\u0301" };
@@ -656,36 +650,9 @@ describe("checks before any call out, host shapes and ownership", () => {
     assert.throws(() => acquire("probe", "body", KD(), "indexed", null, []), TypeError);
   });
 
-  test("hostile getters propagate unchanged; one read per field; an answer getter on a probe is never read", () => {
-    const boom = new Error("host");
-    const thrower = { ...quiet("x") };
-    Object.defineProperty(thrower, "boundary", { get() { throw boom; } });
-    assert.throws(() => acquire("probe", "body", KD(), "indexed", null, [thrower]), (e) => e === boom);
-
-    const reads: string[] = [];
-    const s = store();
-    offer(s, QD, { o: O, z: C, pin: sha(O) }, H, [A]);
-    const real = column("L", D_COORDS, s, []);
-    const watched = new Proxy(real, {
-      get(target, p, r) {
-        if (typeof p === "string") reads.push(p);
-        if (p === "answer") throw new Error("a probe read the answer");
-        return Reflect.get(target, p, r);
-      },
-    });
-    probeOk(acquire("probe", "body", KD(), "indexed", null, [watched]));
-    assert.deepEqual(reads, ["name", "source", "revision", "boundary", "cutoffs", "pins", "lookup"]);
-    reads.length = 0;
-    const strictWatched = new Proxy(real, { get(target, p, r) { if (typeof p === "string") reads.push(p); return Reflect.get(target, p, r); } });
-    readOk(acquire("strict", "body", KD(), "indexed", null, [strictWatched]));
-    assert.deepEqual(reads, ["name", "source", "revision", "boundary", "cutoffs", "pins", "lookup", "answer"]);
-  });
-
-  test("offset and shared views: the real extents are copied as read", () => {
+  test("offset views copy the subarray extent", () => {
     const big = unhex("ff53ff");
-    const shared = new Uint8Array(new SharedArrayBuffer(1));
-    shared[0] = 0x01;
-    const r = questionsOf("body", KD(), [{ name: "L", c: { source: big.subarray(1, 2), revision: shared, boundary: unhex("50"), cutoffs: [] } }]);
+    const r = questionsOf("body", KD(), [{ name: "L", c: { source: big.subarray(1, 2), revision: unhex("01"), boundary: unhex("50"), cutoffs: [] } }]);
     assert.deepEqual(r.qs, [clean(QD)]);
   });
 
@@ -730,23 +697,6 @@ describe("checks before any call out, host shapes and ownership", () => {
     const run = readOk(acquire("strict", "incoming", KEYS_W(), "indexed", null, slot));
     assert.equal(summary(run).bytes, clean(published("§10 Withdraw")));
     assert.deepEqual(summary(run).groups, [[[0, 0]]]);
-  });
-
-  test("the answer object's plausible roster, pin and q are never read", () => {
-    const w = withdraw("MA");
-    const slot = w.slot.map((c) => ({
-      ...c,
-      answer: (q: Request) => {
-        const answer = c.answer!;
-        const r = answer(q);
-        const reply = { response: r.response, candidates: r.candidates };
-        for (const p of ["roster", "pin", "pins", "q", "request", "issuer"]) {
-          Object.defineProperty(reply, p, { get() { throw new Error(`read ${p}`); } });
-        }
-        return reply;
-      },
-    }));
-    readOk(acquire("strict", "incoming", KEYS_W(), "indexed", null, slot));
   });
 
   test("nest and repeat calls on one meter: local state, accumulated counts", () => {

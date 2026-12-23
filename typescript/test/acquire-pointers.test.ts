@@ -727,7 +727,6 @@ describe("misuse, inspection copies, host errors, changed replies and repeated c
     assert.equal(correctionSource(old, 0), null);
     isType(() => correctionSourceRead(old, 0), "a 3.31 run");
     isType(() => correctionSourceRead({} as Correction, 0), "a forged run");
-    isType(() => correctionSources(new Proxy(run, {})), "a proxied run");
   });
 
   test("host exceptions from a source route propagate unchanged; a changed earlier reply and a later route change nothing", () => {

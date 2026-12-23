@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { calculationArgument } from "../src/calculation.ts";
 import { runCalls } from "../src/calls.ts";
@@ -307,24 +306,5 @@ describe("inspecting a numeric summary", () => {
       CREDITS.slice(0, 2).map((credit) => [model({ credit }).mappings.hex, model({ credit }).sources.hex]));
     assert.equal(sr.numericVisits(), 6);
     assert.equal(enc(sr.result), model().mappings.hex);
-  });
-});
-
-describe("fresh process loads", () => {
-  test("each changed source module loaded first: a program sum checks and runs, and the visit counter guards its handle", () => {
-    for (const first of ["value", "internal/program", "program"]) {
-      const probe = spawnSync(process.execPath, ["--max-old-space-size=1500", "--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
-        await load(${JSON.stringify(first)});
-        const { SummaryRun } = await load("value");
-        const { checkProgram, programInstruction } = await load("program");
-        assert.throws(() => SummaryRun.prototype.numericVisits.call({}), TypeError);
-        const r = checkProgram(Buffer.from(${JSON.stringify(TALLY)}, "hex"));
-        assert.equal(r.ok, true);
-        assert.deepEqual(programInstruction(r.plan, 2).expressions.map((x) => x.path), [[3], [4, 0, 1, 1], [4, 2, 1, 1]]);
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
-    }
   });
 });

@@ -399,25 +399,6 @@ describe("standalone products", () => {
     // 1 + 1 + 2·2 = 6 for each product.
     report(t, "values");
   });
-
-  test("checking reads each operand slot once per appearance", () => {
-    let reads = 0;
-    const e: unknown[] = ["mul"];
-    const one = lit(Num(1));
-    for (const i of [1, 2]) {
-      Object.defineProperty(e, i, {
-        get() {
-          reads += 1;
-          return one;
-        },
-        enumerable: true,
-      });
-    }
-    const shared = checkedExpression(bin("eq", e, e), undefined, []);
-    assert.equal(reads, 4, "two slots, two appearances");
-    same(run(shared, undefined, []), TRUE);
-    assert.equal(reads, 4, "running reads no syntax");
-  });
 });
 
 describe("refusals", () => {

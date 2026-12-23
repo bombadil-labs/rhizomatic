@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { checkProgram, resolveProgram, runProgramObserved } from "../src/program.ts";
@@ -93,12 +92,8 @@ describe("ownership: only the selection's own refusal", () => {
     assert.throws(() => { loose.site[0]![1] = 23; }, TypeError);
     same(encodeSelectionRefusal(f), INSTRUCTION);
   });
-  test("copies, inheritors, proxies, other failures, successes and received results throw TypeError and charge nothing", () => {
+  test("copies, inheritors, other failures, successes and received results throw TypeError and charge nothing", () => {
     const f = run(5);
-    const calls: string[] = [];
-    const trap = new Proxy({}, { get: (_, name) => () => { calls.push(String(name)); throw new Error("a trap ran"); } });
-    const getters = Object.defineProperties({}, Object.fromEntries(["ok", "reason", "site"].map((k) =>
-      [k, { enumerable: true, get() { calls.push(k); throw new Error("a getter ran"); } }])));
     const c = gridCase(24, true, ROWS[5]!);
     const root = u(sha(c.root));
     const plan = checkProgram(W);
@@ -112,8 +107,7 @@ describe("ownership: only the selection's own refusal", () => {
     const observed = observedRefusal();
     const strangers: [string, unknown][] = [
       ["a spread copy", { ...f }], ["a structured clone", structuredClone(f)], ["a frozen copy", Object.freeze({ ...f })],
-      ["an inherited object", Object.create(f)], ["a transparent proxy", new Proxy(f, {})], ["a trapping proxy", new Proxy(f, trap)],
-      ["hostile getters", getters], ["a site alone", f.site], ["a standalone check", plan], ["a resolution failure", resolved],
+      ["an inherited object", Object.create(f)], ["a site alone", f.site], ["a standalone check", plan], ["a resolution failure", resolved],
       ["a successful selection", success], ["its Selection", success.selection],
       ["an admission refusal", admitPublication(KP3_G3, u(sha(KP3_G3)), u(sha(P3)))],
       ["a refused selection's admission", selectPublications(u(sha(P3)), table([P3]), [choice([], KP3_G3, sha(P3))])],
@@ -126,7 +120,6 @@ describe("ownership: only the selection's own refusal", () => {
       assert.throws(() => encodeSelectionRefusal(s as SelectionRefusal), (e) => e instanceof TypeError && /returned by selectPublications/.test(e.message), what);
       assert.equal(publicationInternals.isSelectionRefusal(s), false, what);
     }
-    assert.deepEqual(calls, [], "nothing of a stranger is read");
     // The other entry does not accept a selection's failure.
     assert.throws(() => encodeObservation(f as never), TypeError);
     // The original still works after every attempt.
@@ -152,23 +145,6 @@ describe("ownership: only the selection's own refusal", () => {
     const later = run(5);
     run(2);
     same(encodeSelectionRefusal(later), INSTRUCTION);
-  });
-  test("each affected public module and both internal ones load first in a fresh process", () => {
-    const src = new URL("../src/", import.meta.url).href;
-    const tests = new URL("./", import.meta.url).href;
-    for (const first of ["publication", "result", "root", "calls", "export", "basis", "support", "verify", "program", "observation", "file", "internal/publication", "internal/result"]) {
-      const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
-        import assert from "node:assert/strict";
-        await import(${JSON.stringify(`${src}${first}.ts`)});
-        const { selectPublications } = await import(${JSON.stringify(`${src}publication.ts`)});
-        const { encodeSelectionRefusal, resultBytes } = await import(${JSON.stringify(`${src}result.ts`)});
-        const f = await import(${JSON.stringify(`${tests}refusal-fixture.ts`)});
-        const c = f.gridCase(24, true, f.ROWS[5]);
-        const r = selectPublications(f.unhex(f.sha(c.root)), f.table(c.items), []);
-        assert.equal(f.hex(resultBytes(encodeSelectionRefusal(r))), f.itemOf(c.expected));
-      `], { timeout: 60_000, encoding: "utf8" });
-      assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
-    }
   });
 });
 

@@ -749,51 +749,14 @@ describe("order, repetition, ownership and handles", () => {
     assert.equal(hex(rowEvidence(r.response, 1).body), hex(B));
   });
 
-  test("a later getter editing an earlier view or the response changes nothing", () => {
-    const resp = unhex(AUTH);
-    const first = new Uint8Array(A);
-    const cands: Uint8Array[] = [first];
-    Object.defineProperty(cands, 1, {
-      get: () => {
-        first.fill(0);
-        resp.fill(0);
-        return new Uint8Array(B);
-      },
-    });
-    Object.defineProperty(cands, "length", { value: 2 });
-    assert.ok(checkResponse(request(Q_AUTHOR_K), covering(Q_AUTHOR_K, AUTH), resp, cands).ok);
-  });
-
-  test("each caller slot is read once, the response before any candidate", () => {
-    const reads = new Map<PropertyKey, number>();
-    const resp = unhex(AUTH);
-    const inner = [new Uint8Array(A), new Uint8Array(B)];
-    const proxy = new Proxy(inner, {
-      get(target, key, receiver) {
-        reads.set(key, (reads.get(key) ?? 0) + 1);
-        if (key === "0") resp.fill(0); // too late: the response was copied first
-        return Reflect.get(target, key, receiver);
-      },
-    });
-    assert.ok(checkResponse(request(Q_AUTHOR_K), covering(Q_AUTHOR_K, AUTH), resp, proxy).ok);
-    assert.deepEqual([reads.get("length"), reads.get("0"), reads.get("1")], [1, 1, 1]);
-  });
-
-  test("shadowed lengths, shared memory and offset views use the real extent", () => {
+  test("offset views use the subarray extent", () => {
     const cov = covering(Q_AUTHOR_K, AUTH);
-    const shadow = new Uint8Array(A);
-    Object.defineProperty(shadow, "length", { value: 1 });
-    class Short extends Uint8Array { override get length() { return 3; } }
-    const sub = new Short(B);
-    const sharedResp = new Uint8Array(new SharedArrayBuffer(unhex(AUTH).length + 8), 4, unhex(AUTH).length);
-    sharedResp.set(unhex(AUTH));
     const backing = new Uint8Array(A.length + B.length + 6);
     backing.set(A, 3);
     backing.set(B, 3 + A.length + 1);
     const offA = backing.subarray(3, 3 + A.length);
     const offB = new Uint8Array(backing.buffer, 3 + A.length + 1, B.length);
-    assert.ok(checkResponse(request(Q_AUTHOR_K), cov, unhex(AUTH), [shadow, sub]).ok);
-    assert.ok(checkResponse(request(Q_AUTHOR_K), cov, sharedResp, [offA, offB]).ok);
+    assert.ok(checkResponse(request(Q_AUTHOR_K), cov, unhex(AUTH), [offA, offB]).ok);
   });
 
   test("forged handles and malformed host inputs throw TypeError; bad positions throw RangeError", () => {

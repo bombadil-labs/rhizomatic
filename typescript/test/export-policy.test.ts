@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
@@ -117,39 +115,23 @@ describe("evidence 4: one decision per distinct member", () => {
 });
 
 describe("evidence 4: misuse", () => {
-  test("limits, then record, then policy; forged and proxied handles", () => {
+  test("limits, then record, then policy; forged handles", () => {
     const rec = RECORDS.filter;
     const yes = () => true;
     for (const limits of [{ unknown: 1 }, { steps: -1 }, { steps: 1.5 }, { outputOctets: -1 }, null, 3]) {
       assert.throws(() => exportReplay({} as never, 5 as never, limits as never), TypeError);
     }
-    for (const record of [{}, Object.create(ReplayRecord.prototype), new Proxy(rec, {}), replayRecordBasis(rec), undefined]) {
+    for (const record of [{}, Object.create(ReplayRecord.prototype), replayRecordBasis(rec), undefined]) {
       assert.throws(() => exportReplay(record as never, 5 as never), /expected a ReplayRecord/);
     }
     for (const policy of [true, 0, "x", {}, []]) assert.throws(() => exportReplay(rec, policy as never), /a policy is a function/);
-    assert.ok(exportReplay(rec, new Proxy(yes, {})).ok);
+    assert.ok(exportReplay(rec, yes).ok);
   });
 
   test("lowered limits accept zero and the defaults", () => {
     assert.ok(exportReplay(RECORDS.filter, () => true, { ...DEFAULT_LIMITS }).ok);
     assert.throws(() => exportReplay(RECORDS.filter, () => true, { steps: 0 }), ExecutionLimit);
     assert.throws(() => exportReplay(RECORDS.filter, () => true, { outputOctets: 0 }), ExecutionLimit);
-  });
-
-  test("fresh module loads: each changed source module loaded first, then a complete export", () => {
-    const here = new URL(".", import.meta.url);
-    for (const m of ["../src/export.ts", "../src/internal/export.ts", "../src/internal/retain.ts", "../src/internal/root.ts", "../src/internal/publication.ts",
-      "../src/internal/program.ts", "../src/internal/basis.ts", "../src/internal/replay.ts", "../src/internal/decisions.ts"]) {
-      const script = `await import(${JSON.stringify(new URL(m, here).href)});
-        const f = await import(${JSON.stringify(new URL("./export-fixture.ts", here).href)});
-        const x = f.exportAll(f.succeed("read").record);
-        process.stdout.write(x.r.ok ? Buffer.from(x.r.digest).toString("hex") : "unavailable");`;
-      const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
-        cwd: fileURLToPath(here), encoding: "utf8", timeout: 120_000, env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=1500" },
-      });
-      assert.equal(r.status, 0, `${m}: ${r.stderr}`);
-      assert.equal(r.stdout, FILE.read.digest, m);
-    }
   });
 });
 

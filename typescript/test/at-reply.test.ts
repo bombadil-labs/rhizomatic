@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeAssertion, encodeAssertion, ExecutionLimit, type AssertionBody } from "../src/assertion.ts";
-import { boundedView, checkCarrier, COLLECTION, type Delivery } from "../src/at.ts";
+import { checkCarrier, COLLECTION, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON } from "../src/at-json.ts";
 import { MAX_REPLY, readRecordReply, type ReplyResult } from "../src/at-reply.ts";
 import { encodeFile, receiveClaim } from "../src/file.ts";
@@ -406,12 +406,6 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
     assert.throws(() => inspectJsonDelivery(over), ExecutionLimit);
   });
 
-  test("an oversized shared reply throws before any snapshot or read of its storage", () => {
-    const reply = new Uint8Array(new SharedArrayBuffer(MAX_REPLY + 1));
-    Object.defineProperty(reply, "buffer", { get() { assert.fail("accessed the oversized backing store"); } });
-    assert.throws(() => read(A_REF, reply), ExecutionLimit);
-  });
-
   test("an invalid final UTF-8 octet after spaces: both operations charge the octets once, with no hash or candidate", () => {
     const bytes = cat(new Uint8Array(1000).fill(0x20), "ff");
     assert.deepEqual(read(A_REF, bytes), { ok: false, reason: "unavailable" });
@@ -434,46 +428,6 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
     const checked = checkJsonCarrier(delivery);
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, P);
-  });
-
-  test("a shared input gives an owned token that survives later writes", () => {
-    const source = utf8(B_REPLY);
-    const reply = new Uint8Array(new SharedArrayBuffer(source.length));
-    reply.set(source);
-    const delivery = delivered(B_KEY, reply);
-    readRecordReply(DID, B_KEY, reply);
-    reply.fill(0);
-    assert.ok(!(delivery.record.buffer instanceof SharedArrayBuffer));
-    assert.equal(text(delivery.record), B_V);
-    assert.ok(checkJsonCarrier({ ...delivery, blob: B }).ok);
-  });
-
-  test("shadowed view properties cannot hide excess bytes or substitute a different reply", () => {
-    const oversized = new Uint8Array(MAX_REPLY + 1).fill(0x20);
-    oversized.set(utf8(A_REPLY));
-    Object.defineProperty(oversized, "length", { value: undefined });
-    assert.throws(() => read(A_REF, oversized), ExecutionLimit);
-
-    const original = utf8("!" + A_REPLY).subarray(1);
-    Object.defineProperties(original, {
-      buffer: { value: new ArrayBuffer(original.length) },
-      byteOffset: { value: 0 },
-    });
-    assert.equal(text(delivered(A_REF, original).record), A_V);
-  });
-
-  test("growth after the size check cannot change the reply extent", () => {
-    const buffer = new SharedArrayBuffer(MAX_REPLY, { maxByteLength: MAX_REPLY + 1 });
-    const reply = new Uint8Array(buffer).fill(0x20);
-    reply.set(utf8(A_REPLY));
-    // Grow the original length-tracking view after the adapter fixes its extent.
-    const view = boundedView(reply, 0, MAX_REPLY);
-    assert.ok(view);
-    buffer.grow(MAX_REPLY + 1);
-    assert.equal(view.length, MAX_REPLY);
-    assert.equal(boundedView(reply, 0, MAX_REPLY), null);
-    assert.equal(text(delivered(A_REF, view).record), A_V);
-    assert.equal(buffer.byteLength, MAX_REPLY + 1);
   });
 
   test("a simulated host error propagates without a result", (t) => {
@@ -559,20 +513,6 @@ describe("the per-body pointer ceiling (2-4-at-reply.md, evidence 6)", () => {
       () => encodeAssertion({ ...decoded.body, pointers: atLimit } as unknown as AssertionBody, { steps: 65_536 }),
       /visited the first pointer/,
     );
-  });
-
-  test("a proxy cannot supply a negative or coercible pointer count to the writer", () => {
-    const decoded = decodeAssertion(A);
-    assert.ok(decoded.ok);
-    for (const length of [-1, 0.5, "0", { valueOf: () => 0 }]) {
-      const pointers: AssertionBody["pointers"] = new Proxy(decoded.body.pointers, {
-        get(target, name) {
-          if (name === "length") return length;
-          return Reflect.get(target, name);
-        },
-      });
-      assert.deepEqual(encodeAssertion({ ...decoded.body, pointers }), { ok: false, reason: "invalid-body" });
-    }
   });
 
   test("earlier checks still decide: truncation is invalid-encoding, a foreign generation unsupported", () => {

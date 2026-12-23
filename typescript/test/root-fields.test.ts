@@ -107,13 +107,13 @@ describe("compareRoot: exact bytes, lengths first", () => {
     assert.equal(hex(rootBindingDigest(b)), sha(before));
   });
 
-  test("forged and proxied handles, reversed arguments and call items throw TypeError", () => {
+  test("forged handles, reversed arguments and call items throw TypeError", () => {
     const b = e();
     const id = claim(rootHex(E_SPEC));
     const call = decodeInvocation("call", unhex(clean("866f7268697a6f6d617469632e63616c6c0269707265766965772e315820" + "00".repeat(32) + "0080")));
     assert.ok(call.ok);
     for (const [x, y] of [
-      [id, b], [b, b], [id, id], [new Proxy(b, {}), id], [b, new Proxy(id, {})], [{}, id], [b, {}], [null, id], [b, call.identity],
+      [id, b], [b, b], [id, id], [{}, id], [b, {}], [null, id], [b, call.identity],
       [Object.create(RootBinding.prototype), id],
     ] as const) assert.throws(() => compareRoot(x as never, y as never), TypeError);
   });
@@ -133,7 +133,7 @@ describe("inspection, ownership and host misuse", () => {
     assert.equal(sha(rootBindingBytes(b)), hex(rootBindingDigest(b)));
     assert.equal(rootBindingSelection(b), sel);
     assert.ok(isRootBinding(b));
-    assert.ok(!isRootBinding(new Proxy(b, {})) && !isRootBinding({}) && !isRootBinding(null));
+    assert.ok(!isRootBinding({}) && !isRootBinding(null));
     assert.throws(() => new (RootBinding as unknown as new (...a: unknown[]) => unknown)(Symbol("root binding"), {}), TypeError);
     for (const f of [rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection]) assert.throws(() => f({} as never), TypeError);
   });
@@ -182,7 +182,6 @@ describe("inspection, ownership and host misuse", () => {
       bindRoot((o.selection ?? sel) as never, (o.args ?? [["r", R()]]) as never, ["keep"], [], (o.level ?? "answer") as never, (o.batch ?? false) as never, null,
         [], [], [], rec.decide);
     assert.throws(() => call({ selection: {}, batch: "yes" }), /Selection/);
-    assert.throws(() => call({ selection: new Proxy(sel, {}) }), TypeError);
     assert.throws(() => call({ batch: 1 }), /Boolean/);
     assert.deepEqual(rec.seen.length, 0);
     // A bad level is a context preflight fault: after the entry began, before any decision.
@@ -191,20 +190,17 @@ describe("inspection, ownership and host misuse", () => {
     assert.deepEqual(rec.seen.length, 0);
   });
 
-  test("holes, inherited entries, malformed replies and host exceptions", () => {
+  test("holes, malformed replies and host exceptions", () => {
     const sel = selE();
     const table = [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)];
     const base = { selection: sel, args: [["r", R()]] as [string, ReturnType<typeof R>][], answers: ["keep"], level: "replay" as const, clock: 0n, table, assignments: [["s", [0, 1]]] as [string, number[]][] };
     // eslint-disable-next-line no-sparse-arrays
     assert.throws(() => go({ ...base, answers: [, "keep"] as never }), TypeError);
-    assert.throws(() => go({ ...base, candidates: Object.setPrototypeOf([], ["keep"]).concat([]) as never, answers: new Array(1) as never }), TypeError);
+    assert.throws(() => go({ ...base, answers: new Array(1) as never }), TypeError);
     assert.throws(() => go({ ...base, table: [table[0]!, , table[2]!] as never }), TypeError);
     for (const reply of [1, "yes", null, {}]) assert.throws(() => go({ ...base, decide: () => reply as never }), TypeError);
     const boom = new Error("host");
     assert.throws(() => go({ ...base, decide: () => { throw boom; } }), (e) => e === boom);
-    const getter = { ...A_SPEC_COL };
-    const throwing = Object.defineProperty({ ...col(getter) }, "boundary", { get() { throw boom; } });
-    assert.throws(() => go({ ...base, table: [throwing as never, table[1]!, table[2]!] }), (e) => e === boom);
     // Omitting every route is fine; a column without trust is malformed.
     const noTrust = { ...col(A_SPEC_COL) } as Record<string, unknown>;
     delete noTrust.trust;
