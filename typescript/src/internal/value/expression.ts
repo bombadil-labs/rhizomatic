@@ -13,8 +13,8 @@ import {
   BOOL, BYTES, NUMBER, OCCURRENCE, OCTETS_TY, optionOf, POINTER_TY, recordTy, REF, TEXT, TIME,
 } from "./types.ts";
 import {
-  type CheckedExpression, CORRELATE_SITE, type Declarations, EXISTS_SITE, makeExpression,
-  MATCHING_SITE, type Node, openContext, openExpression, openProgramType,
+  type CheckedExpression, CORRELATE_SITE, type Declarations, EXISTS_SITE,
+  MATCHING_SITE, type Node,
   type ParameterKind, POINTER_SITE, type ProgramContext, type ProgramDeclaration, type ProgramState,
   type ProgramType, type Site, X_ADD, X_ADDRESS, X_AND, X_CASE, X_COMPARE, X_DIV, X_ELAPSED,
   X_EXTRACT, X_FIELD, X_IF, X_INJECT, X_IS, X_LIST, X_LITERAL, X_LOCAL, X_MEDIA, X_MEMBER, X_MUL,
@@ -91,7 +91,7 @@ function declarations(b: Build, input: unknown, program = false): Declarations {
     if (kind !== "value" && kind !== "relation") throw new Invalid();
     let type: Ty;
     if (program) {
-      type = openProgramType(entry[2]);
+      type = (entry[2] as ProgramType).type;
       b.consumeNodes(typeNodes(type));
     } else {
       type = checkType(b, entry[2], 1);
@@ -274,16 +274,14 @@ function isReserved(c: Compile, name: string): boolean {
 /** The four endpoint fields of 11 §4 in Text order, with weights 1, 2, 4 and 8. */
 export const ENDPOINTS: readonly string[] = Object.freeze(["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"]);
 
-export class CheckedTypeInput {
-  readonly #ty: Ty;
-  constructor(ty: Ty) {
-    this.#ty = ty;
-    Object.freeze(this);
-  }
-  /** Returns the checked type, or undefined for anything else. */
-  static of(x: unknown): Ty | undefined {
-    return typeof x === "object" && x !== null && #ty in x ? x.#ty : undefined;
-  }
+const CHECKED_TYPE = Symbol("checked type");
+
+export interface CheckedTypeInput {
+  readonly [CHECKED_TYPE]: Ty;
+}
+
+export function checkedTypeInput(ty: Ty): CheckedTypeInput {
+  return { [CHECKED_TYPE]: ty };
 }
 
 /** Types one occurrence after its operands, left to right. The first fault or local limit decides. */
@@ -588,7 +586,10 @@ function siteNode(c: Compile, site: Site): Node {
 }
 
 function suppliedType(c: Compile, supplied: unknown): Ty {
-  return CheckedTypeInput.of(supplied) ?? c.type(supplied);
+  if (typeof supplied === "object" && supplied !== null && CHECKED_TYPE in supplied) {
+    return (supplied as CheckedTypeInput)[CHECKED_TYPE];
+  }
+  return c.type(supplied);
 }
 
 export function checkProgramExpression(
@@ -597,23 +598,21 @@ export function checkProgramExpression(
   context: ProgramContext,
   budget: Budget = new Budget(),
 ): CheckExpressionResult {
-  const state = openContext(context);
   return checkSyntax((b) => {
     const decls = declared(b, parameters, true);
-    const root = compile(new Compile(b, undefined, decls, state), syntax, 1);
-    return { ok: true, expression: makeExpression(root, undefined, decls) };
+    const root = compile(new Compile(b, undefined, decls, context), syntax, 1);
+    return { ok: true, expression: { root, row: undefined, decls } };
   }, budget);
 }
 
 /** Whether a checked expression has exactly a checked program type, sharing both trees. */
 export function expressionHasType(expression: CheckedExpression, type: ProgramType): boolean {
-  return typeEqual(openExpression(expression).root.ty, openProgramType(type));
+  return typeEqual(expression.root.ty, type.type);
 }
 
 /** The distinct value parameter names a checked expression reads, in Text order. */
 export function expressionParameters(expression: CheckedExpression): string[] {
-  const x = openExpression(expression);
-  return parametersRead(x.decls, [x.root]);
+  return parametersRead(expression.decls, [expression.root]);
 }
 
 /** The distinct value parameter names the given trees read, in Text order. */

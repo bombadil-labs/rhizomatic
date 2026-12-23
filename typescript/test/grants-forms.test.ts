@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { checkProgram, programInstruction } from "../src/program.ts";
 import { Unimplemented } from "../src/limits.ts";
 import { ruleExists, ruleOperand, type ValueType } from "../src/value.ts";
-import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
+import { makeProgramContext, programTypeFrom } from "../src/internal/value/plan.ts";
 import { checkProgramRule } from "../src/internal/value/rule.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { bs } from "./hand.ts";
@@ -100,9 +100,9 @@ describe("shapes, operands and nesting", () => {
     const context = makeProgramContext([], () => null, () => null);
     const v = ["param", "v"];
     const rule = [[[["exists", ["g"], v, v, v], "suppress"]], "ignore"];
-    const flag = ProgramType.fromType({ kind: "bool" });
+    const flag = programTypeFrom({ kind: "bool" });
     const check = (type: ValueType) => {
-      const g = ProgramType.fromType(type);
+      const g = programTypeFrom(type);
       return checkProgramRule(rule, [["v", "value", flag]], context, () => g);
     };
     const row = { kind: "tuple", items: [] } as const;

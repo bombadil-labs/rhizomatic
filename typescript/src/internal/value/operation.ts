@@ -7,7 +7,7 @@ import { compareText, typeEqual } from "./order.ts";
 import { Build, Invalid, typeFits } from "./construct.ts";
 import { BOOL, NUMBER, optionOf } from "./types.ts";
 import {
-  type CheckedOperation, type Declarations, declType, makeOperation, type MatchMode, openContext,
+  type CheckedOperation, type Declarations, declType, makeOperation, type MatchMode,
   openOperation, operationNodes, type ProgramContext,
   type ProgramDeclaration, type ProgramState, type Right,
 } from "./plan.ts";
@@ -39,7 +39,7 @@ export function checkProgramOperation(
   context: ProgramContext,
   budget: Budget = new Budget(),
 ): CheckOperationResult {
-  return checkOperationIn(item, parameters, openContext(context), budget);
+  return checkOperationIn(item, parameters, context, budget);
 }
 
 /** The distinct value parameter names a checked operation reads, in Text order. */

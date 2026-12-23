@@ -2,6 +2,7 @@
 
 import { setElement, setSize, type Value } from "../value.ts";
 import { Budget } from "./budget.ts";
+import { programTypeMatches } from "./value/plan.ts";
 import { hasField, matchesLocation, recordField, sameCanonical, scalarOctets } from "./value/row-match.ts";
 import type { IndexName } from "./request.ts";
 import {
@@ -229,7 +230,7 @@ function recover(
       const f = basisField(basis, record, k);
       const o = indexLabel(f.label, false)?.value;
       if (o === undefined) no();
-      if (!root.outputs[o]!.checked.matches(f.value)) no();
+      if (!programTypeMatches(root.outputs[o]!.checked, f.value)) no();
       out.push(o);
     }
     return out;
@@ -292,7 +293,7 @@ function recover(
       const p = Number(a.ordinal);
       while (next < p && top.uses[next] !== 1) next += 1;
       if (next !== p || top.uses[p] !== 1) no();
-      if (!root.parameters[p]!.checked.matches(a.value)) no();
+      if (!programTypeMatches(root.parameters[p]!.checked, a.value)) no();
       args.push(p);
       next = p + 1;
     }

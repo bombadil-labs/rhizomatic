@@ -2,20 +2,18 @@
 
 import { comparePrefixes, prefixOctets } from "./request.ts";
 import { compareBytes } from "./restricted.ts";
-import { type StrictRead, strictValue } from "./strict.ts";
+import { type StrictRead } from "./strict.ts";
 import { isValue, setSize, type Value } from "../value.ts";
 import { Budget, INSTRUCTION_RUN_NODES } from "./budget.ts";
 import { assembleStrictIn } from "./strict.ts";
 import { buildSharedBindings } from "./value/evaluate.ts";
+import { programTypeMatches } from "./value/plan.ts";
 import { programEvaluator } from "./value/evaluator.ts";
 import { bindProgramRule } from "./value/rule.ts";
-import { correctionStanding } from "./correct-api.ts";
-import { demandAt } from "./demands-api.ts";
 import { inspectStanding } from "./standing-handle.ts";
 import type { Column } from "./acquire.ts";
 import { beginSequence } from "./session.ts";
-import { beginProgramShared, sealSharedRun } from "./shared.ts";
-import { reportsValue } from "./probe.ts";
+import { beginProgramShared } from "./shared.ts";
 import { demandsPerRef } from "./discover.ts";
 import {
   checkedLevel, type Observation, type ObservationLevel, sealRefusal, sealSuccess,
@@ -278,7 +276,7 @@ function execute(
   }
   const parameterFault = (): Site | null => {
     for (let i = 0; i < s.parameters.length; i += 1) {
-      if (counts[i] !== 1 || !s.parameters[i]!.checked.matches(bound[i]!)) return at("parameters", i);
+      if (counts[i] !== 1 || !programTypeMatches(s.parameters[i]!.checked, bound[i]!)) return at("parameters", i);
     }
     return null;
   };
@@ -723,7 +721,7 @@ function execute(
             if (e === entryUses.length) {
               entryUses.push([]);
               entryColumns.push(slot[d % c]!);
-              if (produce !== null) produce.demands.push(demandAt(f.demands, d));
+              if (produce !== null) produce.demands.push(f.demands.entries[d]!);
             }
             entryUses[e]!.push(Object.freeze([t, d] as const));
           }
@@ -736,7 +734,7 @@ function execute(
           read = stepped.value.read;
         }
         runs[k] = Object.freeze({
-          value: strictValue(read), read, correction: null, discovery: null, step: t, operation: null, values: null, summary: null,
+          value: read.value, read, correction: null, discovery: null, step: t, operation: null, values: null, summary: null,
           child: -1, arguments: null, ports: null,
         });
         continue;
@@ -753,7 +751,7 @@ function execute(
         steps.push(Object.freeze([id, k] as const));
         stepKeys.push(setSize(keys));
         runs[k] = Object.freeze({
-          value: reportsValue(stepped.value.reports), read: null, correction: null, discovery: null, probe: stepped.value, step: t, operation: null,
+          value: stepped.value.reports.value, read: null, correction: null, discovery: null, probe: stepped.value, step: t, operation: null,
           values: null, summary: null, child: -1, arguments: null, ports: null,
         });
         continue;
@@ -799,7 +797,7 @@ function execute(
         steps.push(Object.freeze([id, k] as const));
         stepKeys.push(-1);
         const correction = stepped.value.correction;
-        const fields = inspectStanding(correctionStanding(correction));
+        const fields = inspectStanding(correction.standing);
         runs[k] = Object.freeze({
           value: null, read: null, correction, discovery: null, step: t, operation: null, values: null, summary: null, child: -1, arguments: null,
           ports: Object.freeze([fields.survivors, fields.causes, fields.decisions]),
@@ -875,7 +873,7 @@ function execute(
   const failed = run(0, rootArgs);
   if (failed !== null) return refuse(failed.reason, failed.site);
   const sequence = session !== null ? session.seal() : null;
-  const shared = mixed !== null ? sealSharedRun(mixed.seal()) : null;
+  const shared = mixed !== null ? mixed.seal() : null;
 
   const sealed = instances as InstanceState[];
   return {

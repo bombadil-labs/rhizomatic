@@ -13,34 +13,11 @@ const REPORT_FIELDS: readonly string[] = Object.freeze(["component", "dispositio
 const DISPOSITIONS: readonly string[] = Object.freeze(["complete", "unavailable"]);
 const QUALIFICATIONS: readonly string[] = Object.freeze(["other-profiles-observed", "none-observed", "unknown"]);
 
-const sealedNames = Symbol("checked names");
-let openNames: (names: unknown) => { readonly names: readonly string[]; readonly order: readonly number[] };
-let createNames: (names: readonly string[], order: readonly number[]) => TextNames;
-
 /** Distinct Text names in slot order and their ordinals in chapter 01 Text order. */
-export class TextNames {
-  readonly #names: readonly string[];
-  readonly #order: readonly number[];
+export interface TextNames {
+  readonly names: readonly string[];
+  readonly order: readonly number[];
   readonly length: number;
-  private constructor(token: typeof sealedNames, names: readonly string[], order: readonly number[]) {
-    if (token !== sealedNames) throw new TypeError("use readTextNames to obtain TextNames");
-    this.#names = names;
-    this.#order = order;
-    this.length = names.length;
-    Object.freeze(this);
-  }
-  static {
-    createNames = (names, order) => new TextNames(sealedNames, names, order);
-    openNames = (x) => {
-      if (typeof x !== "object" || x === null || !(#names in x)) throw new TypeError("expected TextNames from readTextNames");
-      return { names: (x as TextNames).#names, order: (x as TextNames).#order };
-    };
-  }
-}
-
-/** A fresh copy of the names in slot order. */
-export function textNames(names: TextNames): string[] {
-  return [...openNames(names).names];
 }
 
 export function readTextNames(input: unknown, budget: Budget = new Budget()): TextNames {
@@ -64,7 +41,7 @@ export function readTextNames(input: unknown, budget: Budget = new Budget()): Te
   for (let t = 1; t < count; t += 1) {
     if (compare(order[t - 1]!, order[t]!) === 0) throw new TypeError("component names must be distinct");
   }
-  return createNames(Object.freeze(names), Object.freeze(order));
+  return { names, order, length: names.length };
 }
 
 /** The number of elements of a checked Set. Anything else throws TypeError. */
@@ -110,12 +87,11 @@ export function buildReports(
   budget: Budget = new Budget(),
 ): { readonly value: Value; readonly demands: Uint32Array; readonly nodes: number } {
   const s = open(keys);
-  const n = openNames(names);
   if (s.type.k !== SET) throw new TypeError("the keys must be a checked Set");
   const keyTy = (s.type as { of: Ty }).of;
   const items = s.payload as readonly P[];
   const k = items.length;
-  const c = n.names.length;
+  const c = names.names.length;
   budget.checkKeyColumns(k * c);
   if (!(supplied instanceof Uint8Array) || supplied.length !== k * c) throw new TypeError("one code per demand");
   const codes = new Uint8Array(k * c);
@@ -133,8 +109,8 @@ export function buildReports(
   const rows: P[] = new Array(k * c);
   const demands = new Uint32Array(k * c);
   let r = 0;
-  for (const j of n.order) {
-    const name = n.names[j]!;
+  for (const j of names.order) {
+    const name = names.names[j]!;
     for (const disposition of [0, 1]) {
       for (let i = 0; i < k; i += 1) {
         const d = i * c + j;

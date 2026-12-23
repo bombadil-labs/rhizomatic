@@ -8,7 +8,7 @@ import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry } from "../
 import { type Decision, type ProgramRun } from "../src/program.ts";
 
 import { ExecutionLimit } from "../src/limits.ts";
-import { sharedEntries } from "../src/internal/shared-api.ts";
+import { sharedEntries } from "./helpers/shared.ts";
 import { calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf } from "./retain-fixture.ts";

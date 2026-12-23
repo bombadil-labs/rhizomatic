@@ -5,16 +5,16 @@ import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import type { Limits } from "../src/limits.ts";
 import { encodeValue, inspectRule, rulePair, ruleSite, Value, type RuleDisposition } from "../src/value.ts";
-import { BoundRule, checkRule } from "../src/internal/value/rule.ts";
-import { RuleJudgment } from "../src/internal/value/judgment.ts";
-import { prepareSource, SourcePointers } from "../src/internal/value/source.ts";
+import { type BoundRule, checkRule } from "../src/internal/value/rule.ts";
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { prepareSource, type SourcePointers } from "../src/internal/value/source.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
 import { ar, bs, HEADER_T, int, J, K, opt, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row as rowHex, tg, tx } from "./hand.ts";
 import { caseOf, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
 import { bindTo, invalidRule, rulePlan, SH, SS, TH, TS } from "./helpers/rules.ts";
 import { bool, key, list, none, num, option, record, ref, set, some, T, target, text, time, type Ty } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
-import { inspectJudgment, judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentSiteKind, judgmentSource, inspectSource, isSourcePointers, sourcePointer, sourceRow } from "./helpers/value-runners.ts";
+import { inspectJudgment, judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentSiteKind, judgmentSource, inspectSource, sourcePointer, sourceRow } from "./helpers/value-runners.ts";
 
 const pointerTy = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);
 const pairTy0 = record(["source", ref], ["target", ref]);
@@ -163,7 +163,6 @@ describe("discovery §17: bytes of the source inputs", () => {
     const r = refValue(A);
     const rows = aRows([0, 1, 2, 3]);
     const s = prepareSource(r, rows);
-    assert.ok(isSourcePointers(s));
     assert.deepEqual(inspectSource(s), { ref: r, rows, count: 4 });
     // P index 0,1,2,3 is authored position 0,1,3,2.
     [0, 1, 3, 2].forEach((position, index) => {
@@ -595,15 +594,6 @@ describe("preparing a source input", () => {
     for (const s of [prepare(F, sourceSet(F, [])), prepare(F, sourceSet(F, [pointerInput(F, 0, "finding", T("result"), null)]))]) {
       assert.throws(() => judgeWithSource(r, AF, groupAF, s), TypeError);
     }
-  });
-
-  test("forged handles throw TypeError", () => {
-    const r = bindTo(rulePlan(one(Pt(lit(TRUE)))));
-    assert.throws(() => judgeWithSource(r, AF, groupAF, Object.create(SourcePointers.prototype)), TypeError);
-    assert.throws(() => judgeWithSource(r, AF, groupAF, {} as SourcePointers), TypeError);
-    assert.throws(() => judgeWithSource(Object.create(BoundRule.prototype), AF, groupAF, SRC_FULL), TypeError);
-    assert.throws(() => new (SourcePointers as unknown as new (t: symbol, s: object) => SourcePointers)(Symbol("x"), {}), TypeError);
-    assert.equal(isSourcePointers({}), false);
   });
 
   test("bad inspection positions are RangeErrors; inspected copies are fresh", () => {

@@ -11,7 +11,7 @@ import { item, record } from "./inputs-fixture.ts";
 import { CAUSES_T, DECISIONS_T, labOf, ROLES_T, SEEDS_T, tableOf as labTableOf } from "./handoff-fixture.ts";
 import { basisBytes } from "../src/replay.ts";
 
-import { sharedEntries } from "../src/internal/shared-api.ts";
+import { sharedEntries } from "./helpers/shared.ts";
 import { linkPosition } from "../src/replay.ts";
 import { selectionGraph } from "../src/program.ts";
 import { produce } from "./calculation-fixture.ts";

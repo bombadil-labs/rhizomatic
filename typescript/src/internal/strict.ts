@@ -7,10 +7,10 @@ import type { Demands } from "./comparison.ts";
 import { responseValue } from "./decisions.ts";
 import { checkSlot } from "./slot.ts";
 import { makeValueIn } from "./value/construct.ts";
-import { textNames } from "./value/probe-report.ts";
 import { buildUnion } from "./value/strict-union.ts";
 
-interface State {
+/** One assembled strict read with its inputs, ranges, misses and contributor links. */
+export interface StrictRead {
   readonly index: IndexName;
   readonly keys: Value;
   readonly names: readonly string[];
@@ -27,29 +27,6 @@ interface State {
   readonly sizes: Uint32Array;
   /** The demand positions with an empty response, ascending. */
   readonly misses: Uint32Array;
-}
-
-const sealed = Symbol("assembled strict read");
-let construct: (state: State) => StrictRead;
-export let openStrict: (read: unknown) => State;
-
-/** One assembled strict read with its inputs, ranges, misses and contributor links. */
-export class StrictRead {
-  readonly #state: State;
-  private constructor(token: typeof sealed, state: State) {
-    if (token !== sealed) throw new TypeError("only assembleStrict produces a StrictRead");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    construct = (state) => new StrictRead(sealed, state);
-    openStrict = (read) => {
-      if (typeof read !== "object" || read === null || !(#state in read)) {
-        throw new TypeError("expected a StrictRead from assembleStrict");
-      }
-      return (read as StrictRead).#state;
-    };
-  }
 }
 
 export function assembleStrictIn(
@@ -77,14 +54,9 @@ export function assembleStrictIn(
   for (let d = 0; d < k * c; d += 1) if (built.sizes[d] === 0) missCount += 1;
   const misses = new Uint32Array(missCount);
   for (let d = 0, t = 0; d < k * c; d += 1) if (built.sizes[d] === 0) misses[t++] = d;
-  return construct(Object.freeze({
-    index, keys, names: Object.freeze(textNames(slot)), demands, value: built.value, components: c,
+  return {
+    index, keys, names: [...slot.names], demands, value: built.value, components: c,
     ranges: built.ranges, starts: built.starts, pairDemands: built.demands, pairRows: built.rows,
     sizes: built.sizes, misses,
-  }));
-}
-
-/** The checked union. */
-export function strictValue(read: StrictRead): Value {
-  return openStrict(read).value;
+  };
 }

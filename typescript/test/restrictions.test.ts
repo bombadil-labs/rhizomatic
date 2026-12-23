@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { encodeRequest } from "../src/coverage.ts";
 
 import { contributorsAt } from "./helpers/strict.ts";

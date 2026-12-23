@@ -7,7 +7,7 @@ import { typeEqual } from "./order.ts";
 import { checkType, Invalid, typeFits } from "./construct.ts";
 import { at } from "./inspect.ts";
 import {
-  type Binding, type CheckedValues, type Declarations, makeValues, openContext, openValues,
+  type Binding, type CheckedValues, type Declarations, makeValues, openValues,
   type ProgramContext, type ProgramDeclaration, type ProgramState,
   type SharedBindings, type Vals,
 } from "./plan.ts";
@@ -46,7 +46,7 @@ export function checkProgramValues(
   context: ProgramContext,
   budget: Budget = new Budget(),
 ): CheckValuesResult {
-  return checkValuesIn(item, parameters, openContext(context), budget);
+  return checkValuesIn(item, parameters, context, budget);
 }
 
 function checkValuesIn(

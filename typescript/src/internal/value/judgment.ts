@@ -9,15 +9,15 @@ import { ENDPOINTS } from "./expression.ts";
 import { type Env, evaluate } from "./evaluate.ts";
 import { findGroup, groupPositions } from "./group.ts";
 import {
-  type Bound, type BoundRule,
+  type BoundRule,
   type PairShape, type RuleDisposition, type RulePlan,
 } from "./rule.ts";
 import {
-  type CalculationSource, openSource, type SourcePointers, type SourceState,
+  type CalculationSource, type SourcePointers,
 } from "./source.ts";
 
-interface Judged {
-  readonly bound: Bound;
+/** One judgment: the bound rule, its inputs, every test outcome and every site's witnesses. */
+export interface RuleJudgment {
   readonly rule: BoundRule;
   readonly pair: Value;
   readonly group: readonly Value[];
@@ -69,40 +69,17 @@ export function newSession(plan: RulePlan): RuleSession {
   return { indexes: new Array<ExistsIndex | undefined>(plan.base[plan.base.length - 1]!) };
 }
 
-const ruleJudgment = Symbol("rule judgment");
-let makeJudgment: (judged: Judged) => RuleJudgment;
-export let openJudgment: (value: unknown) => Judged;
-
-/** One judgment: the bound rule, its inputs, every test outcome and every site's witnesses. */
-export class RuleJudgment {
-  readonly #judged: Judged;
-  private constructor(token: typeof ruleJudgment, judged: Judged) {
-    if (token !== ruleJudgment) throw new TypeError("use judgeRule to construct a RuleJudgment");
-    this.#judged = judged;
-    Object.freeze(this);
-  }
-  static {
-    makeJudgment = (judged) => new RuleJudgment(ruleJudgment, judged);
-    openJudgment = (value) => {
-      if (typeof value !== "object" || value === null || !(#judged in value)) {
-        throw new TypeError("expected a RuleJudgment from judgeRule");
-      }
-      return (value as RuleJudgment).#judged;
-    };
-  }
-}
-
 // Both supplied pairs and pairs built during traversal must pass the same header and group checks.
 export function judgeResolved(
-  bound: Bound, rule: BoundRule, pair: Value, group: readonly Value[], budget: Budget,
+  rule: BoundRule, pair: Value, group: readonly Value[], budget: Budget,
   source: SourcePointers | null, session: RuleSession,
 ): RuleJudgment {
-  if (bound.plan.pointers !== (source !== null)) {
+  const plan = rule.rulePlan;
+  if (plan.pointers !== (source !== null)) {
     throw new TypeError("supply a prepared source input exactly when the rule has a pointer or correlate form");
   }
-  const s = source === null ? null : openSource(source);
   const p = open(pair);
-  const shape = bound.plan.shape;
+  const shape = plan.shape;
   if (!typeEqual(shape.ty, p.type)) throw new TypeError("the pair must have exactly the rule's resolved pair type");
   // Each present header names its own endpoint. Source and target are never compared here.
   const fields = p.payload as readonly P[];
@@ -114,20 +91,21 @@ export function judgeResolved(
     }
   }
   // The prepared input answers pointers(n) for exactly n = pair.source, even when it is empty.
-  if (s !== null && element(REF, s.address, fields[0]!) !== 0) {
+  if (source !== null && element(REF, source.address, fields[0]!) !== 0) {
     throw new TypeError("the source input is for another Ref than the pair's source");
   }
-  return judgeGroup(bound, rule, pair, group, budget, session, source, s);
+  return judgeGroup(rule, pair, group, budget, session, source);
 }
 
 function judgeGroup(
-  bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, budget: Budget,
-  session: RuleSession, source: SourcePointers | null = null, s: SourceState | null = null,
+  rule: BoundRule, supplied: Value | null, group: unknown, budget: Budget,
+  session: RuleSession, source: SourcePointers | null = null,
 ): RuleJudgment {
-  const { pair, values, payloads } = readGroup(supplied, bound.plan.shape, group, budget);
-  const rows = s === null ? null : s.pointers;
-  const { outcomes, winner, hits, exists } = judge(bound.plan, bound.params, bound.relationPayloads, open(pair).payload, payloads, rows, budget, session);
-  return makeJudgment(Object.freeze({ bound, rule, pair, group: values, source, outcomes, winner, hits, exists }));
+  const plan = rule.rulePlan;
+  const { pair, values, payloads } = readGroup(supplied, plan.shape, group, budget);
+  const rows = source === null ? null : source.pointers;
+  const { outcomes, winner, hits, exists } = judge(plan, rule.params, rule.relationPayloads, open(pair).payload, payloads, rows, budget, session);
+  return { rule, pair, group: values, source, outcomes, winner, hits, exists };
 }
 
 /** Read and check the whole group once. Each entry is read once and kept as the caller's Value. */
@@ -321,8 +299,8 @@ function correlateSite(
 
 /** Read the winning disposition without copying the test results. */
 export function judgmentDisposition(judgment: RuleJudgment): RuleDisposition {
-  const j = openJudgment(judgment);
-  return j.winner < 0 ? j.bound.plan.fallback : j.bound.plan.dispositions[j.winner]!;
+  const plan = judgment.rule.rulePlan;
+  return judgment.winner < 0 ? plan.fallback : plan.dispositions[judgment.winner]!;
 }
 
 /** One judged pair of a calculation visit: its group, judgment and decision. */

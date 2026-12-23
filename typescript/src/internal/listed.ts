@@ -1,7 +1,7 @@
 // Signed coverage verification for listed replay entries: spec/alg2/15-replay.md §4 and 06-receipts.md §§1–4.
 
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, type ReplayItem } from "./replay.ts";
-import { isReplayQuestion, questionEvaluation, questionRequest, type ReplayQuestion } from "./question.ts";
+import { questionRequest, type ReplayQuestion } from "./question.ts";
 import { snapshotRoster, type Candidates, type Disposition, type Entry, type Kept, type Lookup, type RosterEntry } from "./coverage.ts";
 import { Budget } from "./budget.ts";
 import { runListedJoint } from "./decisions.ts";
@@ -36,46 +36,13 @@ interface BodyState {
   /** Every occurrence as (entry, issuer within the entry, 0 observation or 1 receipt), entry then issuer order. */
   readonly occurrences: Int32Array;
 }
-interface DescriptionState {
+export interface ListedCoverage {
   readonly question: ReplayQuestion;
   readonly entries: readonly EntryState[];
   readonly issuers: readonly IssuerState[];
   readonly bodies: readonly BodyState[];
   /** The body position of each authentication position. */
   readonly authentications: Int32Array;
-}
-
-const sealedDescription = Symbol("listed coverage");
-let constructDescription: (state: DescriptionState) => ListedCoverage;
-let openDescription: (x: unknown) => DescriptionState | null;
-
-class ListedCoverage {
-  readonly #state: DescriptionState;
-  private constructor(token: typeof sealedDescription, state: DescriptionState) {
-    if (token !== sealedDescription) throw new TypeError("only a passing check describes listed coverage");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    constructDescription = (state) => new ListedCoverage(sealedDescription, state);
-    openDescription = (x) => (typeof x === "object" && x !== null && #state in x ? (x as ListedCoverage).#state : null);
-  }
-}
-
-function descriptionOf(x: unknown): DescriptionState {
-  const s = openDescription(x);
-  if (s === null) throw new TypeError("expected a ListedCoverage");
-  return s;
-}
-
-interface ListedEvidence {
-  readonly entries: readonly { readonly first: number; readonly count: number }[];
-  readonly issuers: readonly { readonly issuer: Uint8Array; readonly observer: Uint8Array; readonly observation: number; readonly receipt: number }[];
-  readonly bodies: readonly { readonly ref: Uint8Array; readonly bytes: Uint8Array; readonly authentications: Int32Array; readonly occurrences: Int32Array }[];
-}
-/** The checked entries, issuers and bodies of a genuine description, for ./reproduce.ts. */
-export function listedEvidence(x: unknown): ListedEvidence {
-  return descriptionOf(x);
 }
 
 type ListedResult =
@@ -95,18 +62,17 @@ interface Group {
 }
 
 export function checkListedIn(
-  description: unknown,
+  description: ReplayQuestion,
   roster: unknown,
   resolve: unknown,
   budget: Budget = new Budget(),
 ): ListedResult {
   // Step 1: preflight.
-  if (!isReplayQuestion(description)) throw new TypeError("expected a ReplayQuestion");
   if (typeof roster !== "function") throw new TypeError("the roster must be a function");
   if (typeof resolve !== "function") throw new TypeError("the resolver must be a function");
   const rosterOf = roster as Roster;
   const resolver = resolve as Resolve;
-  const ev: ReplayItem = questionEvaluation(description);
+  const ev: ReplayItem = description.evaluation;
   const m = evaluationRequests(ev);
 
   // Step 2: each roster once, in evaluation order, compared with the recorded issuers and pins.
@@ -227,12 +193,12 @@ export function checkListedIn(
       ref: body.ref, bytes: body.bytes, author: body.author, authentications: Int32Array.from(g.positions), occurrences: Int32Array.from(body.occurrences),
     });
   });
-  return Object.freeze({
+  return {
     ok: true,
-    description: constructDescription(Object.freeze({
-      question: description, entries: Object.freeze(entries), issuers: Object.freeze(issuers), bodies: Object.freeze(sealed), authentications,
-    })),
-  });
+    description: {
+      question: description, entries, issuers, bodies: sealed, authentications,
+    },
+  };
 }
 
 /** Offset of the signer Key inside a 167-octet chapter 03 proof (03 §1). */

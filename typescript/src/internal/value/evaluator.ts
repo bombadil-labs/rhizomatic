@@ -8,7 +8,7 @@ import { runProgramExpression } from "./evaluate.ts";
 import { runProgramOperation } from "./operation-run.ts";
 import { runProgramValues } from "./relation.ts";
 import { runProgramSummary } from "./summary.ts";
-import { type BoundRule, openBound } from "./rule.ts";
+import type { BoundRule } from "./rule.ts";
 import { endpointSession } from "./rule-session.ts";
 import { calculationRules } from "./basis-rule.ts";
 
@@ -23,7 +23,7 @@ export function programEvaluator(budget: Budget) {
       runProgramValues(v, bindings, budget),
     summary: (s: CheckedSummary, bindings: readonly Binding[] | SharedBindings, relations?: readonly Binding[]) =>
       runProgramSummary(s, bindings, budget, false, relations),
-    rules: () => (rule: BoundRule) => endpointSession(openBound(rule), rule, budget),
+    rules: () => (rule: BoundRule) => endpointSession(rule, budget),
   };
 }
 

@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest, basisRequests } from "../src/replay.ts";
 import { calculationField, calculationProbeUse, calculationUseKind, calculationUses } from "../src/replay.ts";
-import { demandAt } from "../src/internal/demands-api.ts";
-import { reportsValue } from "../src/internal/probe.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { linkPosition } from "../src/replay.ts";
 import { checkProgram } from "../src/program.ts";
 
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { encodeValue } from "../src/value.ts";
 import {
   a as A_REF, ar, author, bs, clean, COVERAGE, hex, HEADER_T, J, K, M, ma, mb, N, n, observation, OBSERVATION, pointer, POINTER_T,
@@ -291,8 +290,8 @@ describe("coverage §12 as one program: fifteen uses of six entries, every resul
     // Step results.
     const r = itemsOf(p);
     void r;
-    assert.equal(hex(encodeValue(reportsValue(runProbe(run, 0).reports)).bytes), STEP0);
-    assert.equal(hex(encodeValue(reportsValue(runProbe(run, 3).reports)).bytes), STEP3);
+    assert.equal(hex(encodeValue(runProbe(run, 0).reports.value).bytes), STEP0);
+    assert.equal(hex(encodeValue(runProbe(run, 3).reports.value).bytes), STEP3);
     assert.deepEqual([0, 1, 2, 3].map((u) => reportAt(runProbe(run, 0).reports, u).demand), [1, 3, 0, 2], "result order leads to demands 1,3,0,2");
     // Step 3's first report (A at a) leads to the entry step 1 already answered strictly: a completed miss.
     const e15 = runProbe(run, 3).entries[0]!;

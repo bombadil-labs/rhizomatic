@@ -9,7 +9,7 @@ import {
 import { compareText, element, findName, hasPrefix, typeEqual } from "./order.ts";
 import { contains } from "./inspect.ts";
 import {
-  type Binding, type CheckedExpression, type Declarations, type Node, openExpression,
+  type Binding, type CheckedExpression, type Declarations, type Node,
   type SharedBindings, X_ADD,
   X_ADDRESS, X_AND, X_CASE, X_COMPARE, X_DIV, X_ELAPSED, X_EXTRACT, X_FIELD, X_IF, X_INJECT, X_IS,
   X_LIST, X_LITERAL, X_LOCAL, X_MEDIA, X_MEMBER, X_MUL, X_NONE, X_NOT, X_OCCURRENCE, X_OCTETS, X_OR,
@@ -24,7 +24,7 @@ export function runProgramExpression(
   budget: Budget,
   sparse = false,
 ): RunExpressionResult {
-  const { root, row: rowTy, decls } = openExpression(expression);
+  const { root, row: rowTy, decls } = expression;
   const current = row === undefined ? undefined : open(row);
   const refused = { ok: false, reason: "invalid-binding" } as const;
   if ((rowTy === undefined) !== (current === undefined)) return refused;

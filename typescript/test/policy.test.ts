@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { rowEvidence } from "../src/coverage.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 
 import { contributorsAt, inspectStrict, strictMisses } from "./helpers/strict.ts";
 import { decodeValue, encodeValue, makeValue, Value, type ValueType } from "../src/value.ts";
-import { checkProgramOperation } from "../src/internal/value/operation.ts";
-import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
 import { checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, ProgramPlan, runArgument, runPlan, runResult, runResults, runSelection, type CheckProgramResult } from "../src/program.ts";
 
 import {
@@ -1065,14 +1063,6 @@ describe("shared instruction types", () => {
     decl.ins("p" + i, I_.project(i ? opd("p" + (i - 1), "rows") : opd("r"), X.tuple(X.row, X.row))));
   const withChain = (instructions: string[]) => program({
     params: P_PARAMS, instructions, outputs: [decl.out("o", OK_T, opd("r"))],
-  });
-  test("the program adapter accepts only genuine checked types", () => {
-    const context = makeProgramContext([], () => null, () => null);
-    const type = ProgramType.ofValue(R_ARG("80"));
-    const check = (t: ProgramType) => checkProgramOperation(["project", ["r"], ["row"]], [["r", "relation", t]], context);
-    assert.ok(check(type).ok);
-    assert.throws(() => check(Object.create(ProgramType.prototype)), TypeError);
-    assert.throws(() => Reflect.construct(ProgramType, [Symbol(), {}]), TypeError);
   });
   test("later instructions share checked types and charge all their expanded nodes", () => {
     const ins = chain(6);

@@ -4,7 +4,7 @@ import { calculationCorrections, calculationDiscovery, calculationDiscoveryContr
 import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
 
 import { type Decision, type ProgramRun } from "../src/program.ts";
-import { sharedEntries, type SharedRun } from "../src/internal/shared-api.ts";
+import { sharedEntries, type SharedRun } from "./helpers/shared.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";

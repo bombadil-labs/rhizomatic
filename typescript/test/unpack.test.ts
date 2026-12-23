@@ -4,7 +4,7 @@ import { basisRequest } from "../src/replay.ts";
 import { calculationContributors, calculationInstruction, calculationRead, calculationUse, type BasisCalculation } from "../src/replay.ts";
 import { runCalls } from "../src/program.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 
 import { type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { encodeRequest } from "../src/coverage.ts";
@@ -12,8 +12,7 @@ import { inspectResponse, rowEvidence } from "../src/coverage.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof, type ReplayRecord } from "../src/replay.ts";
-import { sharedEntries } from "../src/internal/shared-api.ts";
-import { strictValue } from "../src/internal/strict.ts";
+import { sharedEntries } from "./helpers/shared.ts";
 import { contributorsAt, inspectStrict, strictDemand } from "./helpers/strict.ts";
 import type { OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -175,7 +174,7 @@ describe("§41: evidence rows to the proofs, on execution", () => {
       const [k]: readonly number[] = links.contributors[j]!;
       assert.equal(links.contributors[j]!.length, 1);
       const marksRow = payloadOf(pairHex(u.operation.inputRow(k!)));
-      assert.equal(marksRow, arrayItems(payloadOf(pairHex(strictValue(read))))[k!], "47's input is 41's row");
+      assert.equal(marksRow, arrayItems(payloadOf(pairHex(read.value)))[k!], "47's input is 41's row");
       const contributors = contributorsAt(read, k!);
       assert.equal(contributors.length, 1);
       const [c] = contributors;

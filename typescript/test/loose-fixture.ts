@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { correctionStanding } from "../src/internal/correct-api.ts";
+import { correctionStanding } from "./helpers/correct.ts";
 import { inspectStanding } from "../src/internal/standing-handle.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { encodeRequest } from "../src/coverage.ts";
 import { rowEvidence } from "../src/coverage.ts";
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { contributorsAt } from "./helpers/strict.ts";
 import { inspectValue, type Value, type ValueInput } from "../src/value.ts";
 import { programInstruction, runCandidate, runPlan, runProgramObserved, runResults, type Decision, type ObservedResult, type ProgramGraph, type ProgramRun } from "../src/program.ts";

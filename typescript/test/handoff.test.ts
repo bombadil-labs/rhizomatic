@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionStanding } from "../src/internal/correct-api.ts";
+import { correctionStanding } from "./helpers/correct.ts";
 import { encodeRequest } from "../src/coverage.ts";
-import { sharedEntries, sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntries, sharedEntryFields } from "./helpers/shared.ts";
 import { standingDecision, standingTarget } from "../src/internal/standing-handle.ts";
 import { setSize, type Value } from "../src/value.ts";
 import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";

@@ -9,12 +9,12 @@ import { at, showType } from "./inspect.ts";
 import { BOOL, HEADER_TY, optionOf, PAIR_TY, POINTER_TY, recordTy, REF } from "./types.ts";
 import {
   type Binding, CORRELATE_SITE, type Declarations, EXISTS_SITE, MATCHING_SITE, type Node,
-  openContext, openProgramType, type ParameterDeclaration, POINTER_SITE, type ProgramContext,
+  type ParameterDeclaration, POINTER_SITE, type ProgramContext,
   type ProgramDeclaration, type ProgramState, type ProgramType, type SharedBindings, type Site,
   SITE_KINDS, type SiteKind,
 } from "./plan.ts";
 import {
-  CheckedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, isRowType,
+  checkedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, isRowType,
   operandPair, parametersRead, relationName, type Snap, SyntaxReader,
 } from "./expression.ts";
 import { bindParameters, bindSharedValues, isSharedBindings } from "./evaluate.ts";
@@ -159,7 +159,7 @@ export function checkProgramRule(
   budget: Budget = new Budget(),
 ): CheckRuleResult {
   if (operand !== undefined && typeof operand !== "function") throw new TypeError("the operand resolver must be a function");
-  return checkRuleIn(rule, parameters, openContext(context), operand, budget);
+  return checkRuleIn(rule, parameters, context, operand, budget);
 }
 
 function checkRuleIn(
@@ -349,12 +349,12 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
       break;
     case "none":
       arity(2);
-      out = [tag, new CheckedTypeInput(r.type(form[1]))];
+      out = [tag, checkedTypeInput(r.type(form[1]))];
       break;
     case "list":
     case "set":
       arity(3);
-      out = [tag, new CheckedTypeInput(r.type(form[1])), Object.freeze(r.items(form[2], next))];
+      out = [tag, checkedTypeInput(r.type(form[1])), r.items(form[2], next)];
       break;
     case "case":
       arity(5);
@@ -395,7 +395,7 @@ function relationSnap(r: Resolve, operand: unknown): Snap {
   if (r.context === undefined) return Object.freeze([primitive(relationName(r.b, operand))]);
   const checked = r.operand!(operand);
   if (checked === null) throw new Invalid();
-  const ty = openProgramType(checked);
+  const ty = checked.type;
   if (!(ty.k === SET && isRowType((ty as { of: Ty }).of))) throw new Invalid();
   const size = typeNodes(ty);
   r.b.consumeNodes(size);
@@ -499,9 +499,11 @@ export function ruleTest(plan: CheckedRule, test: number): { readonly dispositio
   return { disposition, sites: p.sites[test]!.length };
 }
 
-export interface Bound {
-  readonly plan: RulePlan;
-  readonly handle: CheckedRule;
+/** A checked rule bound to checked Values. Immutable and reusable across judgments. */
+export interface BoundRule {
+  readonly rulePlan: RulePlan;
+  /** The checked plan this binding used. */
+  readonly plan: CheckedRule;
   /** The declarations' payloads in name order. */
   readonly params: readonly P[];
   /** The caller's immutable Values in declaration (name) order. */
@@ -510,31 +512,6 @@ export interface Bound {
   readonly relations: readonly Value[];
   /** A program rule's relation operand payloads in appearance order; empty otherwise. */
   readonly relationPayloads: readonly P[];
-}
-
-const boundRule = Symbol("bound rule");
-let makeBound: (bound: Bound) => BoundRule;
-export let openBound: (value: unknown) => Bound;
-
-/** A checked rule bound to checked Values. Immutable and reusable across judgments. */
-export class BoundRule {
-  readonly #bound: Bound;
-  private constructor(token: typeof boundRule, bound: Bound) {
-    if (token !== boundRule) throw new TypeError("use bindRule to construct a BoundRule");
-    this.#bound = bound;
-    Object.freeze(this);
-  }
-  static {
-    makeBound = (bound) => new BoundRule(boundRule, bound);
-    openBound = (value) => {
-      if (typeof value !== "object" || value === null || !(#bound in value)) {
-        throw new TypeError("expected a BoundRule from bindRule");
-      }
-      return (value as BoundRule).#bound;
-    };
-  }
-  /** The checked plan this binding used. */
-  get plan(): CheckedRule { return this.#bound.handle; }
 }
 
 export function bindProgramRule(
@@ -556,10 +533,10 @@ function bindRuleTo(
   if (own === undefined || operands === undefined) return { ok: false, reason: "invalid-binding" };
   return {
     ok: true,
-    rule: makeBound(Object.freeze({
-      plan: p, handle: plan, params: own.params, values: own.values,
+    rule: {
+      rulePlan: p, plan, params: own.params, values: own.values,
       relations: operands.values, relationPayloads: operands.payloads,
-    })),
+    },
   };
 }
 

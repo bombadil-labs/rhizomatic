@@ -5,7 +5,7 @@ import { runCandidate, runProgramObserved, type Decision, type ObservedResult, t
 
 import { compareObservations, observationField, observationFields, observationRefusal, type Observation } from "../src/result.ts";
 import { standingDecision } from "../src/internal/standing-handle.ts";
-import { correctionStanding } from "../src/internal/correct-api.ts";
+import { correctionStanding } from "./helpers/correct.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";

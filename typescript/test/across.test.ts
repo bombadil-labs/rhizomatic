@@ -5,7 +5,7 @@ import { runCalls, traceBytes, traceDigest, traceEntries } from "../src/program.
 
 import { type Decision, type ProgramRun } from "../src/program.ts";
 import { linkPosition } from "../src/replay.ts";
-import { sharedEntries } from "../src/internal/shared-api.ts";
+import { sharedEntries } from "./helpers/shared.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf } from "./retain-fixture.ts";

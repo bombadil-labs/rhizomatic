@@ -4,7 +4,7 @@ import { construct, NONE, open, type P, RECORD, type Value } from "./rep.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import { at, isPosition, position } from "./inspect.ts";
 import {
-  type CheckedExpression, type Node, openExpression, rootOf, type SiteKind, X_CASE, X_EXTRACT,
+  type CheckedExpression, type Node, rootOf, type SiteKind, X_CASE, X_EXTRACT,
   X_INJECT, X_IS, X_LIST, X_RECORD, X_SET,
 } from "./plan.ts";
 import { evaluate, type Traced } from "./evaluate.ts";
@@ -215,7 +215,7 @@ export function prepareArgumentItems(
   call: { readonly instance: number; readonly instruction: number; readonly argument: number; readonly name: string },
   limits?: Limits,
 ): ItemInspection<"call"> {
-  const { root, decls } = openExpression(expression);
+  const { root, decls } = expression;
   // The checked declarations are the caller's value parameters in name order.
   const params: P[] = new Array(decls.names.length);
   for (let i = 0; i < params.length; i += 1) {

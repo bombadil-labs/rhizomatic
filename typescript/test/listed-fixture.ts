@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { isReplayQuestion, questionEvaluation, type ReplayQuestion } from "../src/internal/question.ts";
+import { type ReplayQuestion } from "../src/internal/question.ts";
 import { encodeRequest, type Request, type RosterEntry } from "../src/coverage.ts";
 import type { Limits } from "../src/limits.ts";
 import { freshBudget } from "../src/internal/budget.ts";
-import { checkListedIn, listedEvidence } from "../src/internal/listed.ts";
+import { checkListedIn, type ListedCoverage } from "../src/internal/listed.ts";
 type ListedResult = ReturnType<typeof checkListedIn>;
-type ListedCoverage = Extract<ListedResult, { readonly ok: true }>["description"];
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
 import {
   ar, author, bs, clean, COVERAGE, hd, hex, J, K, OBSERVATION, observation, receipt, SEED_J, SEED_K, sha, signBy, ownerOf, tx, unhex, wrap,
@@ -149,7 +148,6 @@ export const twoRecipient = (): Recipient => ({
 export function matchOf(claim: Claim, recipient: Recipient = oneRecipient()): ReplayQuestion {
   const a = ask(itemsOf(claim), recipient);
   assert.ok(a.r.ok, "the bound question matches");
-  assert.ok(isReplayQuestion(a.r.description));
   return a.r.description;
 }
 
@@ -228,9 +226,8 @@ export const proofSigner = (proof: string) => clean(proof).slice(35 * 2, 67 * 2)
  * occurrence lists, computed here from the expectation alone. `bodies` maps Ref hex to body bytes.
  * Returns the authentication positions behind each body Ref.
  */
-export function trace(desc: ListedCoverage, d: ReplayQuestion, entries: readonly EntryExpectation[], bodies: ReadonlyMap<string, Uint8Array>) {
-  const ev = questionEvaluation(d);
-  const raw = listedEvidence(desc);
+export function trace(raw: ListedCoverage, d: ReplayQuestion, entries: readonly EntryExpectation[], bodies: ReadonlyMap<string, Uint8Array>) {
+  const ev = d.evaluation;
   assert.equal(raw.entries.length, entries.length);
   const occ = new Map<string, [number, number, number][]>();
   const add = (ref: string, x: [number, number, number]) => { if (!occ.has(ref)) occ.set(ref, []); occ.get(ref)!.push(x); };

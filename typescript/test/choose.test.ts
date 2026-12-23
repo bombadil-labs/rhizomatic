@@ -9,7 +9,7 @@ import { answerItem, candidatesItem, field } from "./result-fixture.ts";
 import { basisItem } from "./question-fixture.ts";
 
 import { type ProgramGraph } from "../src/program.ts";
-import { sharedEntries } from "../src/internal/shared-api.ts";
+import { sharedEntries } from "./helpers/shared.ts";
 import { contributorsAt } from "./helpers/strict.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";

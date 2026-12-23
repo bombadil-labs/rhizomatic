@@ -14,7 +14,8 @@ const SUPPORT_CHANGES = "changes";
 const VERDICT_NAMES: readonly string[] = Object.freeze(["question", "verdict"]);
 const SUPPORT_NAMES: readonly string[] = Object.freeze(["question", "verdict", "witness"]);
 
-interface DeltaState {
+/** The checked Q, V and W and the six relations of one changes outcome. Immutable. */
+export interface SupportDelta {
   readonly q: Ty;
   readonly v: Ty;
   readonly w: Ty;
@@ -25,41 +26,15 @@ interface DeltaState {
   readonly sets: readonly Value[];
 }
 
-const sealedDelta = Symbol("support delta");
-let constructDelta: (state: DeltaState) => SupportDelta;
-let openDelta: (x: unknown) => DeltaState | null;
-
-/** The checked Q, V and W and the six relations of one changes outcome. Immutable. */
-export class SupportDelta {
-  readonly #state: DeltaState;
-  private constructor(token: typeof sealedDelta, state: DeltaState) {
-    if (token !== sealedDelta) throw new TypeError("only a support calculation or a received report produces a SupportDelta");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    constructDelta = (state) => new SupportDelta(sealedDelta, state);
-    openDelta = (x) => (typeof x === "object" && x !== null && #state in x ? (x as SupportDelta).#state : null);
-  }
-}
-
-function deltaOf(x: unknown): DeltaState {
-  const s = openDelta(x);
-  if (s === null) throw new TypeError("expected a SupportDelta");
-  return s;
-}
-
 /** Set i of the six, in wire order: a checked relation, immutable. Bad positions throw RangeError. */
 export function supportDeltaSet(delta: SupportDelta, i: number): Value {
-  const s = deltaOf(delta);
   if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i > 5) throw new RangeError("a change set position is 0 to 5");
-  return s.sets[i]!;
+  return delta.sets[i]!;
 }
 
 /** Fresh copies of the question, verdict and witness types. */
 export function supportDeltaTypes(delta: SupportDelta): { readonly question: ValueType; readonly verdict: ValueType; readonly witness: ValueType } {
-  const s = deltaOf(delta);
-  return { question: showType(s.q), verdict: showType(s.v), witness: showType(s.w) };
+  return { question: showType(delta.q), verdict: showType(delta.v), witness: showType(delta.w) };
 }
 
 /** Set(Record) with exactly these field names, in order: the field types, or null. */
@@ -176,20 +151,19 @@ export function computeSupportDelta(
   const verdictTy = bv.type;
   const supportTy = bs.type;
   const set = (ty: Ty, rows: (readonly P[])[]) => construct(ty, Object.freeze(rows));
-  const delta = constructDelta(Object.freeze({
+  const delta: SupportDelta = {
     q, v, w, verdictTy, supportTy,
-    sets: Object.freeze([
+    sets: [
       set(verdictTy, addedVerdicts), set(verdictTy, removedVerdicts),
       set(supportTy, addedSupport), set(supportTy, removedSupport),
       set(supportTy, before.unmatched), set(supportTy, after.unmatched),
-    ]),
-  }));
+    ],
+  };
   const write = (prefixOctets: number, budget: Budget) => writeSupportChanges(prefixOctets, delta, budget);
-  return Object.freeze({ delta, write });
+  return { delta, write };
 }
 
-function writeSupportChanges(prefixOctets: number, delta: SupportDelta, budget: Budget): Uint8Array {
-  const d = deltaOf(delta);
+function writeSupportChanges(prefixOctets: number, d: SupportDelta, budget: Budget): Uint8Array {
   if (!Number.isSafeInteger(prefixOctets) || prefixOctets < 0) throw new TypeError("invalid report prefix size");
   const sizer = new PortableSizer(prefixOctets, budget, "a support report");
   const visit = (to: TypedItem): void => {
@@ -246,7 +220,7 @@ export function readSupportChanges(
       budget.spendRunNodes(overhead + b.used, "support changes");
     }
     if (c.at !== end) throw new Error("a framed changes outcome was not fully consumed");
-    return Object.freeze({ delta: constructDelta(Object.freeze({ q, v, w, verdictTy, supportTy, sets: Object.freeze(sets) })), end });
+    return { delta: { q, v, w, verdictTy, supportTy, sets }, end };
   } catch (error) {
     if (error instanceof Invalid) return null;
     throw error;

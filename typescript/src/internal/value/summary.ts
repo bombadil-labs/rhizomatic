@@ -13,8 +13,8 @@ import { at, isPosition } from "./inspect.ts";
 import { EMPTY_LIST, EMPTY_SET, NUMBER, optionOf } from "./types.ts";
 import {
   type Binding, type CheckedSummary, type Declarations, declType, makeSummary, type Node,
-  openContext, openSummary, type OrderTerm, type ProgramContext,
-  type ProgramDeclaration, type ProgramState, ProgramType, type ReducerTag, type SharedBindings,
+  openSummary, type OrderTerm, type ProgramContext,
+  type ProgramDeclaration, type ProgramState, type ProgramType, programTypeOfSummary, type ReducerTag, type SharedBindings,
   type Summ,
 } from "./plan.ts";
 import {
@@ -69,12 +69,12 @@ export function checkProgramSummary(
   context: ProgramContext,
   budget: Budget = new Budget(),
 ): CheckSummaryResult {
-  return checkSummaryIn(item, parameters, openContext(context), budget);
+  return checkSummaryIn(item, parameters, context, budget);
 }
 
 /** A checked summary's result type as a shared program type: the result Set needs its payload node even when empty. */
 export function summaryProgramType(summary: CheckedSummary, budget: Budget = new Budget()): ProgramType {
-  return ProgramType.ofSummary(summary, budget);
+  return programTypeOfSummary(summary, budget);
 }
 
 /** The distinct value parameter names a checked summary reads, in Text order: E's, each term's and

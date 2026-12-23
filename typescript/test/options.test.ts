@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/limits.ts";
 import { type Target } from "../src/assertion.ts";
 import { compareValues, decodeValuePair, encodeValuePair, inspectValue, makeValue, Value } from "../src/value.ts";
-import { CheckedExpression, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
+import { type CheckedExpression, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
 
 import { hex, unhex } from "./hand.ts";
 import {

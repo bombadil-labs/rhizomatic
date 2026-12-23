@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/replay.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { inspectReports, reportAt } from "./helpers/probe.ts";
 import { linkPosition } from "../src/replay.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 import { rowEvidence } from "../src/coverage.ts";
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { contributorsAt, strictMisses } from "./helpers/strict.ts";
 import { calculationProbe, calculationProbeUse, calculationQuestion, calculationUses } from "../src/replay.ts";
 import { calculated, stage } from "./calculation-fixture.ts";

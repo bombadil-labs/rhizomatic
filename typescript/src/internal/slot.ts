@@ -1,7 +1,6 @@
 // Shared checks for flattened-slot probe and strict read assembly.
 
 import { type DemandEntry, type Demands } from "./demands.ts";
-import { demandAt, demandCount, isDemands } from "./demands-api.ts";
 import { keySetResponseType, requestQuestion, sameScope, type IndexName, type Request } from "./request.ts";
 import { isValue, setSize, type Value, type ValueType } from "../value.ts";
 import { Budget } from "./budget.ts";
@@ -25,7 +24,6 @@ export function checkSlot(
   budget: Budget = new Budget(),
 ): Slot {
   if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");
-  if (!isDemands(demands)) throw new TypeError("expected Demands from compareDemands");
 
   // The index and the exact key schema, even for zero keys.
   const responseType = keySetResponseType(index, keys);
@@ -38,7 +36,7 @@ export function checkSlot(
   // The product before any allocation by it, then the count.
   const k = setSize(keys);
   budget.checkKeyColumns(Math.max(c, k * c));
-  if (demandCount(demands) !== k * c) throw new TypeError("the comparison must hold exactly one demand per key and component");
+  if (demands.entries.length !== k * c) throw new TypeError("the comparison must hold exactly one demand per key and component");
 
   // The positions: key i for component j at i × c + j.
   const entries: DemandEntry[] = new Array(k * c);
@@ -46,7 +44,7 @@ export function checkSlot(
   for (let i = 0; i < k; i += 1) {
     for (let j = 0; j < c; j += 1) {
       const d = i * c + j;
-      const entry = demandAt(demands, d);
+      const entry = demands.entries[d]!;
       if (entry.mode !== mode) throw new TypeError(`a ${mode === "probe" ? "probe report" : "strict read"} needs a ${mode} demand at every position`);
       const q = entry.request;
       const question = requestQuestion(q);

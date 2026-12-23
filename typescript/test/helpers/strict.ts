@@ -1,11 +1,11 @@
-// Strict reads over keyed columns and inspection helpers over StrictRead handles via openStrict.
+// Strict reads over keyed columns and inspection helpers over plain StrictRead records.
 
 import assert from "node:assert/strict";
 import { makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
-import type { Demands } from "../../src/internal/comparison.ts";
+import type { DemandEntry, Demands } from "../../src/internal/comparison.ts";
 import { namedPosition } from "../../src/internal/host.ts";
 import type { IndexName } from "../../src/internal/request.ts";
-import { openStrict, type StrictRead } from "../../src/internal/strict.ts";
+import type { StrictRead } from "../../src/internal/strict.ts";
 import { ar, ma, mb, n, pointer, POINTER_T, response, row, tg, tx } from "../hand.ts";
 import { RT } from "./standing.ts";
 import { refT, T_SET } from "./types.ts";
@@ -63,8 +63,15 @@ export interface StrictDemandLink {
   readonly rows: number;
 }
 
-export function inspectStrict(read: StrictRead): StrictFields {
-  const s = openStrict(read);
+export function demandAt(demands: Demands, position: number): DemandEntry {
+  const entries = demands.entries;
+  if (typeof position !== "number" || !Number.isInteger(position) || position < 0 || position >= entries.length) {
+    throw new RangeError("a demand position must be an integer within the sequence");
+  }
+  return entries[position]!;
+}
+
+export function inspectStrict(s: StrictRead): StrictFields {
   return {
     index: s.index,
     keys: s.keys,
@@ -76,26 +83,23 @@ export function inspectStrict(read: StrictRead): StrictFields {
   };
 }
 
-export function strictRange(read: StrictRead, key: number): StrictRange {
-  const s = openStrict(read);
+export function strictRange(s: StrictRead, key: number): StrictRange {
   const i = namedPosition(key, s.ranges.length - 1, "a key position");
   return Object.freeze({ start: s.ranges[i]!, end: s.ranges[i + 1]! });
 }
 
-export function strictDemand(read: StrictRead, key: number, component: number): StrictDemandLink {
-  const s = openStrict(read);
+export function strictDemand(s: StrictRead, key: number, component: number): StrictDemandLink {
   const i = namedPosition(key, s.ranges.length - 1, "a key position");
   const j = namedPosition(component, s.components, "a component position");
   const d = i * s.components + j;
   return Object.freeze({ demand: d, rows: s.sizes[d]! });
 }
 
-export function strictMisses(read: StrictRead): number[] {
-  return Array.from(openStrict(read).misses);
+export function strictMisses(s: StrictRead): number[] {
+  return Array.from(s.misses);
 }
 
-export function contributorsAt(read: StrictRead, row: number): { readonly demand: number; readonly row: number }[] {
-  const s = openStrict(read);
+export function contributorsAt(s: StrictRead, row: number): { readonly demand: number; readonly row: number }[] {
   const r = namedPosition(row, s.starts.length - 1, "a result position");
   const out: { readonly demand: number; readonly row: number }[] = [];
   for (let p = s.starts[r]!; p < s.starts[r + 1]!; p += 1) {

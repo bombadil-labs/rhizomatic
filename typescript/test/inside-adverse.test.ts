@@ -5,7 +5,7 @@ import { runSymbolicProgramCase } from "./helpers/symbolic-program.ts";
 
 import { type ProgramRun } from "../src/program.ts";
 
-import { sharedEntries, type SharedRun } from "../src/internal/shared-api.ts";
+import { sharedEntries, type SharedRun } from "./helpers/shared.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { calculated, calculateLowered, inputsOf, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";

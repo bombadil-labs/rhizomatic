@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { encodeRequest } from "../src/coverage.ts";
 
-import { strictValue } from "../src/internal/strict.ts";
 import { contributorsAt, inspectStrict } from "./helpers/strict.ts";
 import { setSize, type Value } from "../src/value.ts";
 import { checkProgram, programInstruction, programPin, runResults, type Decision, type ProgramGraph, type ProgramRun } from "../src/program.ts";
@@ -263,8 +262,8 @@ describe("program bytes §12: from the verdict back to the pointers", () => {
       const step = op(run, k).step!;
       assert.deepEqual([0, 1].map((dd) => hex(encodeRequest(demandAt(sequenceStep(runSequence(run), step).demands, dd).request))), [QS[base], QS[base + 1]]);
     }
-    assert.equal(enc(strictValue(op(run, 18).read!)), clean2(headers([ma, mb])));
-    assert.equal(enc(strictValue(op(run, 19).read!)), clean2(proofs([ma, mb])));
+    assert.equal(enc(op(run, 18).read!.value), clean2(headers([ma, mb])));
+    assert.equal(enc(op(run, 19).read!.value), clean2(proofs([ma, mb])));
     // 17 ids, 16 both: reports b0, a0 find limits b1 and a1 by Ref.
     assert.deepEqual(op(run, 17).operation!.links(), { kind: "project", contributors: [[0], [1]] });
     const both = op(run, 16).operation!;

@@ -6,9 +6,8 @@ import type { StrictRead } from "../strict.ts";
 import type { CheckedRule, MatchMode, OperationRun, ParameterKind, SummaryRun, Value, ValuesRun, ValueType } from "../../value.ts";
 import type { CheckedExpression, CheckedOperation, CheckedSummary, CheckedValues } from "../value/plan.ts";
 import type { Declarations, ProgramType } from "../value/plan.ts";
-import type { Correction } from "../correct-api.ts";
-import type { SharedRun } from "../shared-api.ts";
-import type { DiscoveryState, ProbeState } from "../shared.ts";
+import type { Correction } from "../correct.ts";
+import type { DiscoveryState, ProbeState, SharedRun } from "../shared.ts";
 import type { ObservationLevel, Section, Site } from "../observation.ts";
 import type { ContextColumn, Decision, Restricted } from "./binding.ts";
 

@@ -2,7 +2,6 @@
 
 import type { ColumnPrefix } from "../request.ts";
 import type { Value } from "../../value.ts";
-import { sharedEntries, sharedEntryFields } from "../shared-api.ts";
 import type { DemandEntry } from "../demands.ts";
 import { openRun, type ProgramRun } from "./state.ts";
 
@@ -65,11 +64,11 @@ export function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInp
     }
   }
   const shared = r.shared;
-  const entries = shared === null ? r.entries.length : sharedEntries(shared);
+  const entries = shared === null ? r.entries.length : shared.entries.length;
   const entry = (e: number) => {
     if (shared !== null) {
-      const f = sharedEntryFields(shared, e);
-      return { column: f.column, demand: f.demand };
+      const f = shared.entries[e]!;
+      return { column: f.column, demand: f.entry };
     }
     return { column: r.entries[e]!.column, demand: capture.demands[e]! };
   };

@@ -5,7 +5,7 @@ import { setSize, type Value } from "../value.ts";
 import { Budget } from "./budget.ts";
 import { type SealedStep, stepSealer } from "./comparison.ts";
 import { startSequence } from "./decisions.ts";
-import { type CheckedColumns, sealSequence, type Sequence } from "./sequence.ts";
+import type { CheckedColumns, Sequence } from "./sequence.ts";
 
 type SessionStep =
   | { readonly ok: true; readonly step: SealedStep }
@@ -32,13 +32,13 @@ export function beginSequence(
       if (!known) stepper.reserve(k * slot.length);
       const result = stepper.step({ mode: "strict", index, keys, binding, k, slot });
       if (result.outcome !== "passed") return { ok: false, reason: result.outcome };
-      const step = sealStep({ mode: "strict", index, keys, names: Object.freeze(slot.map((c) => names[c]!)), uses: result.uses });
+      const step = sealStep({ mode: "strict", index, keys, names: slot.map((c) => names[c]!), uses: result.uses });
       steps.push(step);
       return { ok: true, step };
     },
     seal(): Sequence {
       if (steps.length !== count) throw new Error("only a complete run seals");
-      return sealSequence(Object.freeze({ entries: stepper.entries, steps: Object.freeze(steps) }));
+      return { entries: stepper.entries, steps };
     },
   };
 }

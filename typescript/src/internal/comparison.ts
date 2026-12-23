@@ -4,15 +4,13 @@ import type { IndexName } from "./request.ts";
 import type { Value } from "../value.ts";
 import type { BoundRule } from "./value/rule.ts";
 import type { RuleJudgment } from "./value/judgment.ts";
-import {
-  constructDemands as construct, type DemandEntry, Demands, openDemands,
-} from "./demands.ts";
+import type { DemandEntry, Demands } from "./demands.ts";
 import type {
   CorrectionPair, CorrectionRun, EndpointRead, EndpointRun, Fallback, Position, SourceRead,
 } from "./decisions.ts";
 import type { StepRun } from "./sequence.ts";
 
-export { type DemandEntry, Demands, openDemands };
+export type { DemandEntry, Demands };
 
 /** One passed step of a sequence: its operation, slot names, Demands and the entry at each demand. */
 export interface SealedStep {
@@ -39,10 +37,10 @@ export function stepSealer(): (step: StepRun) => SealedStep {
       }
       return e;
     });
-    return Object.freeze({
+    return {
       mode: step.mode, index: step.index, keys: step.keys, names: step.names,
-      demands: construct(Object.freeze(demandEntries)), entries: Object.freeze(step.uses.map((u) => u.entry)),
-    });
+      demands: { entries: demandEntries }, entries: step.uses.map((u) => u.entry),
+    };
   };
 }
 
@@ -83,10 +81,10 @@ export function sharedSealer() {
         }
         return e;
       });
-      return Object.freeze({
+      return {
         mode: step.mode, index: step.index, keys: step.keys, names: step.names,
-        demands: construct(Object.freeze(demandEntries)), entries: Object.freeze(step.uses.map((u) => u.entry)),
-      });
+        demands: { entries: demandEntries }, entries: step.uses.map((u) => u.entry),
+      };
     },
     /** One passed correction traversal, every Position numbered by its entry. */
     correction(run: CorrectionRun & { readonly endpoints: EndpointRun }, numberOf: (p: Position) => number): CorrectionComparison {
@@ -147,17 +145,17 @@ function sealCorrection(run: (CorrectionRun & { readonly endpoints?: EndpointRun
     for (const p of v.positions) entries.push(entryOf(p));
   }
   const e = run.endpoints;
-  const endpoints: SealedEndpoints | null = e === undefined ? null : Object.freeze({
-    columns: e.names, slots: e.slots, demands: construct(Object.freeze(e.positions.map((p) => entryOf(p)))), reads: e.reads, fields: e.fields,
-    sources: Object.freeze({
-      demands: construct(Object.freeze(e.sources.positions.map((p) => entryOf(p)))), reads: e.sources.reads, uses: e.sources.uses,
-    }),
-  });
-  return { ok: true, correction: Object.freeze({
+  const endpoints: SealedEndpoints | null = e === undefined ? null : {
+    columns: e.names, slots: e.slots, demands: { entries: e.positions.map((p) => entryOf(p)) }, reads: e.reads, fields: e.fields,
+    sources: {
+      demands: { entries: e.sources.positions.map((p) => entryOf(p)) }, reads: e.sources.reads, uses: e.sources.uses,
+    },
+  };
+  return { ok: true, correction: {
     seeds: run.seeds, roles: run.roles, fallback: run.fallback, names: run.names,
-    visits: Object.freeze(run.visits.map((v) => v.ref)), pairs: run.pairs, demands: construct(Object.freeze(entries)),
+    visits: run.visits.map((v) => v.ref), pairs: run.pairs, demands: { entries },
     rule: run.rule, judgments: run.judgments, dispositions: run.dispositions, endpoints,
-  }) };
+  } };
 }
 
 function strictEntry(p: Position): DemandEntry {

@@ -9,7 +9,7 @@ import { ENDPOINTS } from "./expression.ts";
 import { buildUnion, type BuiltUnion } from "./strict-union.ts";
 import { isIncomingResponse, pointersKeys, requireAddress } from "./discovery.ts";
 import {
-  type Bound, type BoundRule, ENDPOINT_TYPES, openBound,
+  type BoundRule, ENDPOINT_TYPES,
 } from "./rule.ts";
 import type { SourcePointers } from "./source.ts";
 import {
@@ -41,20 +41,20 @@ export function copyEndpointRef(ref: Uint8Array): Uint8Array {
   return new Uint8Array(ref);
 }
 
-export function startSourceRule(rule: unknown, budget: Budget = new Budget()) {
-  const bound = openBound(rule);
-  return endpointSession(bound, rule as BoundRule, budget);
+export function startSourceRule(rule: BoundRule, budget: Budget = new Budget()) {
+  return endpointSession(rule, budget);
 }
 
-export function endpointSession(bound: Bound, handle: BoundRule, budget: Budget) {
-  const shape = bound.plan.shape;
-  const session = newSession(bound.plan);
-  return Object.freeze({
-    rule: handle,
-    pointers: bound.plan.pointers,
+export function endpointSession(rule: BoundRule, budget: Budget) {
+  const plan = rule.rulePlan;
+  const shape = plan.shape;
+  const session = newSession(plan);
+  return {
+    rule,
+    pointers: plan.pointers,
     mask: shape.mask,
-    matching: bound.plan.matching,
-    fallback: bound.plan.fallback,
+    matching: plan.matching,
+    fallback: plan.fallback,
     pair(source: Uint8Array, target: Uint8Array, fields: readonly (Value | null)[]): Value {
       if (!Array.isArray(fields)) throw new TypeError("expected projected fields");
       const from = copyEndpointRef(source);
@@ -69,13 +69,12 @@ export function endpointSession(bound: Bound, handle: BoundRule, budget: Budget)
         if (!typeEqual(ENDPOINT_TYPES[e]!, v.type)) throw new TypeError(`${ENDPOINTS[e]} needs a Value of its field type`);
         payload.push(v.payload);
       }
-      Object.freeze(payload);
       const nodes = typeNodes(shape.ty) + payloadNodes(shape.ty, payload);
       budget.checkValueNodes(nodes, "resolved pair");
       return construct(shape.ty, payload);
     },
     judge(pair: Value, group: readonly Value[], source: SourcePointers | null): RuleJudgment {
-      return judgeResolved(bound, handle, pair, group, budget, source, session);
+      return judgeResolved(rule, pair, group, budget, source, session);
     },
-  });
+  };
 }

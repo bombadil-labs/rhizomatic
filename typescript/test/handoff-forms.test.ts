@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { encodeRequest } from "../src/coverage.ts";
 import { Unimplemented } from "../src/limits.ts";
-import { sharedEntryFields } from "../src/internal/shared-api.ts";
+import { sharedEntryFields } from "./helpers/shared.ts";
 import { rulePair, type Value } from "../src/value.ts";
 
 import { checkProgram, programInstruction, runResults, type Decision, type ProgramRun } from "../src/program.ts";

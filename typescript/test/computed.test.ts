@@ -7,10 +7,10 @@ import { encodeRequest } from "../src/coverage.ts";
 import { ExecutionLimit, Unimplemented } from "../src/limits.ts";
 
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "./helpers/strict.ts";
-import { demandAt } from "../src/internal/demands-api.ts";
+import { demandAt } from "./helpers/strict.ts";
 import { encodeValue, makeValue, type Value, type ValueType } from "../src/value.ts";
 
-import { ProgramType } from "../src/internal/value/plan.ts";
+import { programTypeEmptySet, programTypeOfValues } from "../src/internal/value/plan.ts";
 import { freshBudget } from "../src/internal/budget.ts";
 import type { Limits } from "../src/limits.ts";
 import {
@@ -1135,7 +1135,7 @@ test("a checked values type may need one more node for the empty key Set", () =>
   const row = { kind: "tuple", items: new Array(65_534).fill({ kind: "bool" }) };
   const checked = checkValues(["values", row, []], [], { valueNodes: 65_536 });
   assert.ok(checked.ok);
-  assert.throws(() => ProgramType.ofValues(checked.values).emptySet(freshBudget({ valueNodes: 65_536 })), ExecutionLimit);
+  assert.throws(() => programTypeEmptySet(programTypeOfValues(checked.values), freshBudget({ valueNodes: 65_536 })), ExecutionLimit);
 });
 
 test("a read checks an inferred key schema without expanding it into a new type", () => {

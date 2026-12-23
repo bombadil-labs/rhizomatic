@@ -116,7 +116,7 @@ interface EntryState {
 }
 
 /** A passed run: steps in the original order, the column names, entries and every use in order. */
-interface SharedState {
+export interface SharedRun {
   readonly names: readonly string[];
   readonly steps: readonly (ReadState | CorrectionState | DiscoveryState | ProbeState)[];
   /** Each entry's strict DemandEntry once it has a strict use, otherwise its probe DemandEntry. */
@@ -129,27 +129,6 @@ interface SharedState {
   /** Entry e's uses are entryUses[entryStart[e]..entryStart[e + 1]], in the order asked. */
   readonly entryStart: Uint32Array;
   readonly entryUses: Uint32Array;
-}
-
-const sealed = Symbol("shared run");
-export let sealSharedRun: (state: SharedState) => SharedRun;
-export let openSharedRun: (run: unknown) => SharedState;
-
-/** A passed run of supplied reads and corrections. */
-export class SharedRun {
-  readonly #state: SharedState;
-  private constructor(token: typeof sealed, state: SharedState) {
-    if (token !== sealed) throw new TypeError("only acquireShared produces a SharedRun");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    sealSharedRun = (state) => new SharedRun(sealed, state);
-    openSharedRun = (run) => {
-      if (typeof run !== "object" || run === null || !(#state in run)) throw new TypeError("expected a SharedRun from acquireShared");
-      return (run as SharedRun).#state;
-    };
-  }
 }
 
 const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"]);
@@ -333,7 +312,7 @@ function stepExecutor(
       stepper.close();
       return { ok: true, value: state };
     },
-    seal(count: number): SharedState {
+    seal(count: number): SharedRun {
       if (!materialize || done.length !== count) throw new Error("only a complete run seals");
       return sealState(stepper, sealer, prepared.names, done);
     },
@@ -344,7 +323,7 @@ function stepExecutor(
 function sealState(
   stepper: SharedStepper, sealer: ReturnType<typeof sharedSealer>, names: readonly string[],
   done: readonly (ReadState | CorrectionState | DiscoveryState | ProbeState)[],
-): SharedState {
+): SharedRun {
   const log = stepper.log;
   const U = log.entry.length;
   const E = stepper.entries;
@@ -427,7 +406,7 @@ export function beginProgramShared(
       return execute.discover({ seeds, roles, r, S, mode });
     },
     /** The passed run: every step in order. */
-    seal(): SharedState {
+    seal(): SharedRun {
       return execute.seal(count);
     },
   };
