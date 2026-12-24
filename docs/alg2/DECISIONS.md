@@ -129,3 +129,14 @@ when it took effect.
 - **2026-12-23 · No spec chapter for the store.** Chapters 04, 06 and 14 to 16
   already fix each portable byte. The file layout is private. A one-page
   contract in the first store pull request replaces a chapter.
+- **2026-12-23 · First users and the director (Myk).** The two users are the
+  engineering lab and the research lab, one container each in one SQLite
+  file. The director first gets a read-only program over both containers. A
+  third container for the director's own synthesis is a fast-follow; it needs
+  its own coverage.
+- **2026-12-23 · The alg 2 store is written new.** About 95% of the store on
+  `main` serves needs that alg 2 does not have (erasure, peers, arrivals, the
+  change feed). The alg 2 store takes its lessons and test methods: check the
+  file format before WAL, read back each pragma, keep one statement map under
+  a query-plan test, keep large rows in rowid tables, never store a Time as a
+  float or a 64-bit integer, and fail closed on damage.
