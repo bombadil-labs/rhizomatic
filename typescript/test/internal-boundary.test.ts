@@ -15,15 +15,20 @@ void (null as unknown as _PublicDataTypes);
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const list = (folder: string) => readdirSync(new URL(`../${folder}`, import.meta.url), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts"));
 const load = (path: string): Promise<Record<string, unknown>> => import(new URL(`../${path}`, import.meta.url).href);
-const surface = list("src").filter((name) => !name.includes("/")).map((name) => name.slice(0, -".ts".length));
+const surface = list("src").filter((name) => !name.includes("/") && name !== "cli.ts").map((name) => name.slice(0, -".ts".length));
 
 const coreSurface = ["assertion", "at", "coverage", "file", "limits", "program", "replay", "result", "value"];
 
 describe("the package surface", () => {
   test("the exports map lists every public module and nothing internal", async () => {
-    const { name, exports } = JSON.parse(read("package.json")) as { name: string; exports: Record<string, string> };
+    const { name, exports, bin } = JSON.parse(read("package.json")) as {
+      name: string; exports: Record<string, string>; bin: Record<string, string>;
+    };
     assert.deepEqual(surface.sort(), [...coreSurface, "store"].sort());
     assert.deepEqual(exports, Object.fromEntries(surface.sort().map((module) => [`./${module}`, `./src/${module}.ts`])));
+    assert.deepEqual(bin, { rhizomatic: "./src/cli.ts" });
+    assert.doesNotMatch(read("src/cli.ts"), /from\s+["']\.\/internal\//, "cli.ts must use public entries only");
+    assert.doesNotMatch(read("src/cli/offline.ts"), /from\s+["']\.\.\/internal\//, "cli/offline.ts must use public entries only");
     for (const module of surface) {
       assert.equal(await import(`${name}/${module}`), await load(`src/${module}.ts`), `public module ${module}`);
     }

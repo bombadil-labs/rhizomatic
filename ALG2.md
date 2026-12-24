@@ -29,6 +29,38 @@ requires two mappings and returns no verdict. Comparing against `Start`
 exposes the lost witness, and removing the archive observation prevents
 verification.
 
+## First session
+
+Run the CLI in a clean directory with disposable rehearsal keys (`--help` lists
+all flags and JSON shapes). Keys stay outside SQLite in mode `0600`.
+
+```sh
+WORK=$(mktemp -d)
+node typescript/src/cli.ts keys --out "$WORK/keys.json" > "$WORK/pub.json"
+node -e '
+  const fs = require("node:fs"), pub = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).publicKeys;
+  fs.writeFileSync(process.argv[2], JSON.stringify({
+    store: "./lab.sqlite", keys: "./keys.json",
+    containers: { eng: { source: "eng", boundary: "01" } },
+    trust: { authority: "reader", choice: "01", accepted: [{ issuer: pub.issuer, observer: pub.observer }] },
+  }));
+  fs.writeFileSync(process.argv[3], JSON.stringify([
+    { author: "author", pointers: [{ role: "note", target: { kind: "text", value: "first" }, context: null }] },
+  ]));
+  fs.writeFileSync(process.argv[4], JSON.stringify({
+    arguments: { ask: [{}] }, slots: { u: ["eng"] }, answers: ["catalog"], candidates: ["headers"], batch: true,
+  }));
+' "$WORK/pub.json" "$WORK/config.json" "$WORK/draft.json" "$WORK/input.json"
+node typescript/src/cli.ts import --config "$WORK/config.json" --container eng --draft "$WORK/draft.json"
+node typescript/src/cli.ts run --config "$WORK/config.json" --program vectors/alg2/census.cbor \
+  --input "$WORK/input.json" --level replay --export "$WORK/run1.cbor"
+node typescript/src/cli.ts verify --config "$WORK/config.json" --file "$WORK/run1.cbor"
+node typescript/src/cli.ts explain --file "$WORK/run1.cbor" --output catalog --row 0
+node typescript/src/cli.ts compare --before "$WORK/run1.cbor" --after "$WORK/run1.cbor" \
+  --verdict catalog --support headers --unit "assertion Ref"
+rm -rf "$WORK"
+```
+
 ## Current state
 
 Units 1 to 4 are done for the private TypeScript witness. The
