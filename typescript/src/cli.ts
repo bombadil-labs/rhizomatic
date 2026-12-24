@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --disable-warning=ExperimentalWarning
 // Command-line entry for the local alg 2 store and offline file exchange.
 
 import { createPrivateKey, createPublicKey, randomBytes, sign as edSign } from "node:crypto";

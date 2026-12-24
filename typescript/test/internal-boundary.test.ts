@@ -22,20 +22,25 @@ const coreSurface = ["assertion", "at", "coverage", "file", "limits", "program",
 describe("the package surface", () => {
   test("the exports map lists every public module and nothing internal", async () => {
     const { name, exports, bin } = JSON.parse(read("package.json")) as {
-      name: string; exports: Record<string, string>; bin: Record<string, string>;
+      name: string; exports: Record<string, { types: string; default: string }>; bin: Record<string, string>;
     };
     assert.deepEqual(surface.sort(), [...coreSurface, "store"].sort());
-    assert.deepEqual(exports, Object.fromEntries(surface.sort().map((module) => [`./${module}`, `./src/${module}.ts`])));
-    assert.deepEqual(bin, { rhizomatic: "./src/cli.ts" });
+    assert.deepEqual(
+      exports,
+      Object.fromEntries(surface.sort().map((module) => [
+        `./${module}`,
+        { types: `./dist/${module}.d.ts`, default: `./dist/${module}.js` },
+      ])),
+    );
+    assert.deepEqual(bin, { rhizomatic: "./dist/cli.js" });
     assert.doesNotMatch(read("src/cli.ts"), /from\s+["']\.\/internal\//, "cli.ts must use public entries only");
     assert.doesNotMatch(read("src/cli/offline.ts"), /from\s+["']\.\.\/internal\//, "cli/offline.ts must use public entries only");
-    for (const module of surface) {
-      assert.equal(await import(`${name}/${module}`), await load(`src/${module}.ts`), `public module ${module}`);
-    }
     for (const path of [
-      "internal/value/rep", "internal/value/rep.ts", "src/internal/value/rep.ts",
+      "internal/value/rep", "internal/value/rep.ts", "internal/value/rep.js",
+      "src/internal/value/rep.ts", "dist/internal/value/rep.js",
       "internal/restricted", "internal/ed25519", "internal/proof", "internal/correct-api", "internal/shared-api",
       "internal/store", "internal/store/index", "internal/store/statements", "internal/store/keys",
+      "dist/internal/store/index.js",
       "restricted", "ed25519", "proof", "correct", "shared", "sequence", "demands", "strict", "probe", "standing", "question", "listed",
       "corrections", "fields", "discover",
     ]) {

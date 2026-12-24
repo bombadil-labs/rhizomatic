@@ -6,24 +6,62 @@
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "bin": {
-    "rhizomatic": "./src/cli.ts"
+    "rhizomatic": "./dist/cli.js"
   },
   "exports": {
-    "./assertion": "./src/assertion.ts",
-    "./at": "./src/at.ts",
-    "./coverage": "./src/coverage.ts",
-    "./file": "./src/file.ts",
-    "./limits": "./src/limits.ts",
-    "./program": "./src/program.ts",
-    "./replay": "./src/replay.ts",
-    "./result": "./src/result.ts",
-    "./store": "./src/store.ts",
-    "./value": "./src/value.ts"
+    "./assertion": {
+      "types": "./dist/assertion.d.ts",
+      "default": "./dist/assertion.js"
+    },
+    "./at": {
+      "types": "./dist/at.d.ts",
+      "default": "./dist/at.js"
+    },
+    "./coverage": {
+      "types": "./dist/coverage.d.ts",
+      "default": "./dist/coverage.js"
+    },
+    "./file": {
+      "types": "./dist/file.d.ts",
+      "default": "./dist/file.js"
+    },
+    "./limits": {
+      "types": "./dist/limits.d.ts",
+      "default": "./dist/limits.js"
+    },
+    "./program": {
+      "types": "./dist/program.d.ts",
+      "default": "./dist/program.js"
+    },
+    "./replay": {
+      "types": "./dist/replay.d.ts",
+      "default": "./dist/replay.js"
+    },
+    "./result": {
+      "types": "./dist/result.d.ts",
+      "default": "./dist/result.js"
+    },
+    "./store": {
+      "types": "./dist/store.d.ts",
+      "default": "./dist/store.js"
+    },
+    "./value": {
+      "types": "./dist/value.d.ts",
+      "default": "./dist/value.js"
+    }
   },
+  "files": [
+    "dist/",
+    "programs/",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "README.md"
+  ],
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "build": "node -e 'require(\"node:fs\").rmSync(\"dist\",{recursive:true,force:true})' && tsc --project tsconfig.build.json && node -e 'require(\"node:fs\").chmodSync(\"dist/cli.js\",0o755)'",
     "typecheck": "tsc --project tsconfig.json",
     "test": "node --test \"test/*.test.ts\"",
     "check": "npm run typecheck && npm test"
