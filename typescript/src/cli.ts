@@ -5,8 +5,8 @@ import { createPrivateKey, createPublicKey, randomBytes, sign as edSign } from "
 import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { encodeAssertion, GENERATION, PROFILE, signAssertion, type AssertionBody, type Pointer, type Target } from "./assertion.ts";
-import { encodeProgram } from "./author.ts";
+import { encodeAssertion, GENERATION, PROFILE, signAssertion, type AssertionBody, type Pointer } from "./assertion.ts";
+import { authorReference, encodeProgram, parseTarget, parseValue } from "./author.ts";
 import { encodeRequest, makeRequest, type RosterEntry } from "./coverage.ts";
 import { exportReplay, inspectFile } from "./file.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
@@ -14,7 +14,7 @@ import { checkProgram, graphProgram, identityArgument, identityArguments, invoca
 import { evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay } from "./replay.ts";
 import { compareSupport, observationField, observationFields, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type PortableResult, type SupportSideInput } from "./result.ts";
 import { localStore, storeColumn, type ContainerId, type CoverageSigner, type KeySigner } from "./store.ts";
-import { inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "./value.ts";
+import { inspectValue, type Value, type ValueInput, type ValueType } from "./value.ts";
 import { calculateExport, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
 
 class CliError extends Error { readonly code: 1 | 2; constructor(m: string, code: 1 | 2 = 1) { super(m); this.code = code; } }
@@ -112,52 +112,6 @@ function loadConfig(configPath: string | undefined, need: { store?: boolean; key
 const requireContainer = (cfg: Config, name: string): ContainerId =>
   cfg.containers.get(name) ?? fail(`unknown container "${name}" (configured: ${[...cfg.containers.keys()].join(", ") || "none"})`);
 
-const TARGET_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  bool: ["kind", "value"], number: ["kind", "numerator", "denominator"], text: ["kind", "value"], bytes: ["kind", "media", "contents"],
-  time: ["kind", "microseconds"], entity: ["kind", "name"], ref: ["kind", "address"], key: ["kind", "key"],
-  external: ["kind", "scheme", "locator", "version"], occurrence: ["kind", "address", "position"],
-};
-function parseTarget(raw: unknown, what: string): Target {
-  const o = asObj(raw, what), allowed = typeof o.kind === "string" ? TARGET_FIELDS[o.kind] : undefined;
-  if (allowed === undefined) fail(`unknown target kind ${JSON.stringify(o.kind)} in ${what}`);
-  asObj(o, what, allowed);
-  switch (o.kind as Target["kind"]) {
-    case "bool": return typeof o.value === "boolean" ? { kind: "bool", value: o.value } : fail(`${what}.value must be boolean`);
-    case "number": { const den = o.denominator === undefined ? 1n : parseBigInt(o.denominator, `${what}.denominator`); return den === 0n ? fail(`${what}.denominator must not be 0`) : { kind: "number", numerator: parseBigInt(o.numerator, `${what}.numerator`), denominator: den }; }
-    case "text": return { kind: "text", value: reqStr(o.value, `${what}.value`, true) };
-    case "bytes": return { kind: "bytes", media: reqStr(o.media, `${what}.media`), contents: o.contents === "" ? new Uint8Array(0) : parseHex(o.contents, `${what}.contents`) };
-    case "time": return { kind: "time", microseconds: parseBigInt(o.microseconds, `${what}.microseconds`) };
-    case "entity": return { kind: "entity", name: parseHex(o.name, `${what}.name`) };
-    case "ref": return { kind: "ref", address: parseHex(o.address, `${what}.address`, 32) };
-    case "key": return { kind: "key", key: parseHex(o.key, `${what}.key`, 32) };
-    case "external": return { kind: "external", scheme: reqStr(o.scheme, `${what}.scheme`, true), locator: reqStr(o.locator, `${what}.locator`, true), version: reqStr(o.version, `${what}.version`, true) };
-    case "occurrence": return { kind: "occurrence", address: parseHex(o.address, `${what}.address`, 32), position: parseBigInt(o.position, `${what}.position`) };
-  }
-}
-
-function parseValueInput(raw: unknown, ty: ValueType, what: string): ValueInput {
-  if (ty.kind === "target") return parseTarget(raw, what);
-  if (ty.kind === "option") {
-    if (raw === null) return { kind: "none" };
-    const o = asObj(raw, what);
-    if (o.kind === "none") { asObj(o, what, ["kind"]); return { kind: "none" }; }
-    if (o.kind === "some") { asObj(o, what, ["kind", "value"]); return { kind: "some", value: parseValueInput(o.value, ty.of, `${what}.value`) }; }
-    fail(`${what} option must be null, {"kind":"none"} or {"kind":"some","value":...}`);
-  }
-  if (ty.kind === "list" || ty.kind === "set") return Array.isArray(raw) ? raw.map((x, i) => parseValueInput(x, ty.of, `${what}[${i}]`)) : fail(`${what} must be a JSON array`);
-  if (ty.kind === "tuple") return Array.isArray(raw) && raw.length === ty.items.length ? ty.items.map((t, i) => parseValueInput(raw[i], t, `${what}[${i}]`)) : fail(`${what} must be an array of length ${ty.items.length}`);
-  if (ty.kind === "record") {
-    const o = asObj(raw, what, ty.fields.map(([n]) => n));
-    return ty.fields.map(([n, t]) => n in o ? [n, parseValueInput(o[n], t, `${what}.${n}`)] as const : fail(`missing field "${n}" in ${what}`));
-  }
-  const wrap = typeof raw === "object" && raw !== null && "kind" in raw ? raw
-    : ty.kind === "bool" || ty.kind === "text" ? { kind: ty.kind, value: raw } : ty.kind === "ref" ? { kind: "ref", address: raw }
-    : ty.kind === "key" ? { kind: "key", key: raw } : ty.kind === "entity" ? { kind: "entity", name: raw }
-    : ty.kind === "time" ? { kind: "time", microseconds: raw } : ty.kind === "number" ? { kind: "number", numerator: raw, denominator: 1 } : raw;
-  const target = parseTarget(wrap, what);
-  return target.kind === ty.kind ? target : fail(`${what} expected kind "${ty.kind}", got "${target.kind}"`);
-}
-
 // --- Commands ---
 
 function cmdKeys(opts: Map<string, string[]>): unknown {
@@ -194,10 +148,8 @@ function cmdAuthor(opts: Map<string, string[]>): unknown {
   const outPath = opts.get("--out")?.[0] ?? fail("missing required --out <cbor>", 2);
   const encoded = encodeProgram(readJson(resolve(specPath), "program spec"));
   if (!encoded.ok) fail(`program spec (${specPath}) refused: ${encoded.reason}${encoded.site ? ` at ${encoded.site.map(([s, i]) => `${s}[${i}]`).join("/") || "root"}` : ""}`);
-  const checked = checkProgram(encoded.bytes);
-  if (!checked.ok) fail(`program (${specPath}) failed checkProgram: ${checked.reason}`);
   const abs = resolve(outPath); writeExclusive(abs, encoded.bytes);
-  const pin = hexOf(encoded.pin), iface = programInterface(checked.plan);
+  const pin = hexOf(encoded.pin), iface = encoded.interface;
   process.stderr.write(`author ${short(pin)}: ${encoded.bytes.length} octets written to ${abs}\n`);
   return { file: abs, pin, octets: encoded.bytes.length, parameters: iface.parameters, slots: iface.slots, outputs: iface.outputs };
 }
@@ -219,7 +171,9 @@ function cmdImport(opts: Map<string, string[]>): unknown {
         const pw = `${what}.pointers[${j}]`, po = asObj(p, pw, ["role", "target", "context"]);
         if (po.target === undefined) fail(`missing "target" in ${pw}`);
         if (po.context != null && typeof po.context !== "string") fail(`${pw}.context must be string or null`);
-        return { role: reqStr(po.role, `${pw}.role`), target: parseTarget(po.target, `${pw}.target`), context: (po.context as string | null | undefined) ?? null };
+        const t = parseTarget(po.target, `${pw}.target`);
+        if (!t.ok) fail(t.reason);
+        return { role: reqStr(po.role, `${pw}.role`), target: t.target, context: (po.context as string | null | undefined) ?? null };
       });
       const enc = encodeAssertion({ generation: GENERATION, profile: PROFILE, author: authorKey.key, authored, lower: null, upper: null, pointers } satisfies AssertionBody);
       if (!enc.ok) fail(`${what} failed encoding (${enc.reason})`);
@@ -275,7 +229,7 @@ function cmdRun(opts: Map<string, string[]>): unknown {
   const argsObj = inputObj.arguments === undefined ? {} : asObj(inputObj.arguments, "run input.arguments", iface.parameters.map((p) => p.name));
   const args: [string, Value][] = iface.parameters.map((p) => {
     if (!(p.name in argsObj)) fail(`missing program argument "${p.name}" in run input.arguments`);
-    const v = makeValue(p.type, parseValueInput(argsObj[p.name], p.type, `arguments.${p.name}`));
+    const v = parseValue(p.type, argsObj[p.name], `arguments.${p.name}`);
     return v.ok ? [p.name, v.value] : fail(`invalid value for argument "${p.name}" (${v.reason})`);
   });
   const outNames = iface.outputs.map((o) => o.name);
@@ -479,8 +433,9 @@ Commands:
            List configured containers, their revision numbers/coordinates, and head.
   describe <program.cbor>
            Print a program's pin, parameters (with types), slots (indexed/batch), outputs, imports.
-  author   --spec <json> --out <cbor>
-           Validate and encode a JSON program description to CBOR (refuses overwrite); prints pin and interface.
+  author   --spec <json> --out <cbor> | --reference
+           Validate and encode a JSON program description to CBOR (refuses overwrite), or print the
+           JSON reference of operations, result labels, expressions, reducers and index schemas.
   run      --config <json> --program <cbor> --input <json> [--rev <container>=<n>]... [--export <cbor>]
            Run across one or more containers (union or multi-slot), no store writes. Default rev: head.
            Signs coverage with keys.json (every store reader needs it). --export refuses overwrite.
@@ -532,6 +487,7 @@ export function runCli(argv: readonly string[]): 0 | 1 | 2 {
   try {
     let result: unknown;
     if (cmd === "describe") { if (argv.length !== 2 || argv[1]!.startsWith("-")) fail("usage: describe <program.cbor>", 2); result = cmdDescribe(argv[1]); }
+    else if (cmd === "author" && argv.includes("--reference")) { if (argv.length !== 2) fail("usage: author --reference", 2); result = authorReference(); }
     else {
       const allowed = FLAGS[cmd];
       if (allowed === undefined) { process.stderr.write(`unknown command ${JSON.stringify(cmd)}\nRun with --help for usage.\n`); return 2; }

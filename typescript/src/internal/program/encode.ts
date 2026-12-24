@@ -2,29 +2,26 @@
 
 import type { Target } from "../assertion.ts";
 import { Budget, ExecutionLimit } from "../budget.ts";
-import { isIndexName, type IndexName } from "../request.ts";
+import { indexDefinitions, isIndexName, type IndexName } from "../request.ts";
 import { Writer } from "../restricted.ts";
 import { encodeValuePairIn } from "../value/bytes.ts";
 import { makeValueIn } from "../value/construct.ts";
 import { compareText } from "../value/order.ts";
 import type { MatchMode, OrderDirection, ParameterKind } from "../value/plan.ts";
-import { KINDS, LIST, OPTION, RECORD, SET, TARGET, TUPLE, type ScalarKind, type ValueInput, type ValueType } from "../value/rep.ts";
+import { KINDS, LIST, OPTION, RECORD, SET, TARGET, TUPLE, type ScalarKind, type Value, type ValueInput, type ValueType } from "../value/rep.ts";
 import type { RuleDisposition } from "../value/rule.ts";
 import { checkProgramBytes, DOMAIN, GENERATION, PROFILE } from "./check.ts";
-import { programPin, type ProgramInterface } from "./plan-fields.ts";
+import { programInterface, programPin, type ProgramInterface } from "./plan-fields.ts";
 import type { DiscoverMode, Operation, Site } from "./state.ts";
 
 export type RelationOperand = readonly [name: string] | readonly [name: string, label: string];
 export type JsonInt = number | string;
 export type JsonTarget =
-  | { readonly kind: "bool"; readonly value: boolean } | { readonly kind: "text"; readonly value: string }
-  | { readonly kind: "number"; readonly numerator: JsonInt; readonly denominator?: JsonInt }
-  | { readonly kind: "bytes"; readonly media: string; readonly contents: string }
-  | { readonly kind: "time"; readonly microseconds: JsonInt } | { readonly kind: "entity"; readonly name: string }
-  | { readonly kind: "ref"; readonly address: string } | { readonly kind: "key"; readonly key: string }
-  | { readonly kind: "external"; readonly scheme: string; readonly locator: string; readonly version: string }
-  | { readonly kind: "occurrence"; readonly address: string; readonly position: JsonInt };
-export type JsonValue = boolean | number | string | null | JsonTarget | { readonly kind: "none" } | { readonly kind: "some"; readonly value: JsonValue } | readonly JsonValue[] | { readonly [field: string]: JsonValue };
+  | { readonly kind: "bool"; readonly value: boolean } | { readonly kind: "text"; readonly value: string } | { readonly kind: "entity"; readonly name: string }
+  | { readonly kind: "number"; readonly numerator: JsonInt; readonly denominator?: JsonInt } | { readonly kind: "time"; readonly microseconds: JsonInt }
+  | { readonly kind: "bytes"; readonly media: string; readonly contents: string } | { readonly kind: "ref"; readonly address: string } | { readonly kind: "key"; readonly key: string }
+  | { readonly kind: "external"; readonly scheme: string; readonly locator: string; readonly version: string } | { readonly kind: "occurrence"; readonly address: string; readonly position: JsonInt };
+export type JsonValue = boolean | number | string | null | JsonTarget | { readonly some: JsonValue } | readonly JsonValue[] | { readonly [field: string]: JsonValue };
 export type BinaryOp = "and" | "or" | "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "member" | "prefix" | "occurrence" | "add" | "sub" | "mul" | "div";
 export type Expr =
   | readonly ["literal", ValueType, JsonValue] | readonly ["param" | "local", string] | readonly ["row"]
@@ -55,11 +52,8 @@ export interface SlotSpec { readonly name: string; readonly mode: "indexed" | "b
 export interface ImportSpec { readonly name: string; readonly pin: string; readonly interface: ProgramInterface }
 export type InstructionSpec = { readonly name: string } & OperationSpec;
 export interface OutputSpec { readonly name: string; readonly type: ValueType; readonly relation: RelationOperand }
-export interface ProgramSpec {
-  readonly parameters?: readonly ParameterSpec[]; readonly slots?: readonly SlotSpec[]; readonly imports?: readonly ImportSpec[];
-  readonly instructions?: readonly InstructionSpec[]; readonly outputs: readonly OutputSpec[];
-}
-export type EncodeProgramResult = { readonly ok: true; readonly bytes: Uint8Array; readonly pin: Uint8Array } | { readonly ok: false; readonly reason: string; readonly site?: Site };
+export interface ProgramSpec { readonly parameters?: readonly ParameterSpec[]; readonly slots?: readonly SlotSpec[]; readonly imports?: readonly ImportSpec[]; readonly instructions?: readonly InstructionSpec[]; readonly outputs: readonly OutputSpec[] }
+export type EncodeProgramResult = { readonly ok: true; readonly bytes: Uint8Array; readonly pin: Uint8Array; readonly interface: ProgramInterface } | { readonly ok: false; readonly reason: string; readonly site?: Site };
 
 class SpecError extends Error { constructor(path: string, detail: string) { super(`${path}: ${detail}`); } }
 function fail(path: string, detail: string): never { throw new SpecError(path, detail); }
@@ -96,6 +90,15 @@ function parseBigInt(raw: unknown, path: string, b: Budget): bigint {
   if (typeof raw === "string") { if (raw.length > b.limits.itemOctets * 3) throw new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} octets`); if (/^-?[0-9]+$/.test(raw)) return BigInt(raw); }
   fail(path, "must be a safe integer or decimal integer string");
 }
+function parseNumber(raw: unknown, path: string, b: Budget): readonly [bigint, bigint] {
+  if (typeof raw === "number" && Number.isSafeInteger(raw)) return [BigInt(raw), 1n];
+  if (typeof raw === "string") {
+    if (raw.length > b.limits.itemOctets * 3) throw new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} octets`);
+    const m = /^(-?[0-9]+)(?:\/([0-9]+))?$/.exec(raw);
+    if (m !== null) { const den = m[2] === undefined ? 1n : BigInt(m[2]); if (den === 0n) fail(path, "denominator must not be 0"); return [BigInt(m[1]!), den]; }
+  }
+  fail(path, 'must be a safe integer, decimal integer string, or rational string "n/d"');
+}
 function oneOf<T extends string>(raw: unknown, values: readonly T[], path: string, what: string): T {
   if (typeof raw !== "string" || !(values as readonly string[]).includes(raw)) fail(path, `unknown ${what} ${JSON.stringify(raw)}`);
   return raw as T;
@@ -117,70 +120,78 @@ const TARGET_FIELDS: Readonly<Record<ScalarKind, readonly string[]>> = {
   time: ["kind", "microseconds"], entity: ["kind", "name"], ref: ["kind", "address"], key: ["kind", "key"],
   external: ["kind", "scheme", "locator", "version"], occurrence: ["kind", "address", "position"],
 };
+function parseStructScalar(kind: "bytes" | "external" | "occurrence", o: Record<string, unknown>, path: string, b: Budget): Target {
+  if (kind === "bytes") return { kind, media: checkText(o.media, `${path}.media`, b), contents: parseHex(o.contents, `${path}.contents`, b, undefined, true) };
+  if (kind === "external") return { kind, scheme: checkText(o.scheme, `${path}.scheme`, b, true), locator: checkText(o.locator, `${path}.locator`, b, true), version: checkText(o.version, `${path}.version`, b, true) };
+  const pos = parseBigInt(o.position, `${path}.position`, b);
+  return pos < 0n ? fail(`${path}.position`, "must be nonnegative") : { kind, address: parseHex(o.address, `${path}.address`, b, 32), position: pos };
+}
 function parseTarget(raw: unknown, path: string, b: Budget): Target {
   const o = asObj(raw, path), kind = oneOf(o.kind, KINDS, `${path}.kind`, "scalar kind");
   asObj(o, path, TARGET_FIELDS[kind]);
-  switch (kind) {
-    case "bool": return typeof o.value === "boolean" ? { kind, value: o.value } : fail(`${path}.value`, "must be boolean");
-    case "number": { const d = o.denominator === undefined ? 1n : parseBigInt(o.denominator, `${path}.denominator`, b); return d <= 0n ? fail(`${path}.denominator`, "must be positive") : { kind, numerator: parseBigInt(o.numerator, `${path}.numerator`, b), denominator: d }; }
-    case "text": return { kind, value: checkText(o.value, `${path}.value`, b, true) };
-    case "bytes": return { kind, media: checkText(o.media, `${path}.media`, b), contents: parseHex(o.contents, `${path}.contents`, b, undefined, true) };
-    case "time": return { kind, microseconds: parseBigInt(o.microseconds, `${path}.microseconds`, b) };
-    case "entity": return { kind, name: parseHex(o.name, `${path}.name`, b) };
-    case "ref": return { kind, address: parseHex(o.address, `${path}.address`, b, 32) };
-    case "key": return { kind, key: parseHex(o.key, `${path}.key`, b, 32) };
-    case "external": return { kind, scheme: checkText(o.scheme, `${path}.scheme`, b, true), locator: checkText(o.locator, `${path}.locator`, b, true), version: checkText(o.version, `${path}.version`, b, true) };
-    case "occurrence": { const pos = parseBigInt(o.position, `${path}.position`, b); return pos < 0n ? fail(`${path}.position`, "must be nonnegative") : { kind, address: parseHex(o.address, `${path}.address`, b, 32), position: pos }; }
+  if (kind === "bytes" || kind === "external" || kind === "occurrence") return parseStructScalar(kind, o, path, b);
+  if (kind === "number") {
+    const d = o.denominator === undefined ? 1n : parseBigInt(o.denominator, `${path}.denominator`, b);
+    if (d === 0n) fail(`${path}.denominator`, "denominator must not be 0");
+    if (d < 0n) fail(`${path}.denominator`, "must be positive");
+    return { kind, numerator: parseBigInt(o.numerator, `${path}.numerator`, b), denominator: d };
+  }
+  const f = TARGET_FIELDS[kind][1]!;
+  return parseJsonValue(o[f], { kind }, `${path}.${f}`, b) as Target;
+}
+/** Parses a typed JSON value guided by an already depth-checked ValueType. */
+function parseJsonValue(raw: unknown, ty: ValueType, path: string, b: Budget): ValueInput {
+  b.step(1);
+  switch (ty.kind) {
+    case "target": return parseTarget(raw, path, b);
+    case "option": {
+      if (raw === null) return { kind: "none" };
+      const o = asObj(raw, path, ["some"]);
+      if (!Object.hasOwn(o, "some")) fail(path, 'option must be null or {"some": value}');
+      return { kind: "some", value: parseJsonValue(o.some, ty.of, `${path}.some`, b) };
+    }
+    case "list": return asArr(raw, path, b).map((x, i) => parseJsonValue(x, ty.of, `${path}[${i}]`, b));
+    case "set": {
+      const seen = new Set<string>();
+      return asArr(raw, path, b).map((x, i) => {
+        const p = `${path}[${i}]`, v = parseJsonValue(x, ty.of, p, b), m = makeValueIn(ty.of, v, b);
+        if (!m.ok) fail(p, "invalid literal value");
+        const k = Buffer.from(encodeValuePairIn(m.value, b).bytes).toString("hex");
+        if (seen.has(k)) fail(p, "duplicate element in set");
+        seen.add(k); return v;
+      });
+    }
+    case "tuple": return asArr(raw, path, b, ty.items.length).map((x, i) => parseJsonValue(x, ty.items[i]!, `${path}[${i}]`, b));
+    case "record": { const o = asObj(raw, path, ty.fields.map(([n]) => n)); return ty.fields.map(([n, t]) => Object.hasOwn(o, n) ? [n, parseJsonValue(o[n], t, `${path}.${n}`, b)] as const : fail(`${path}.${n}`, `missing field "${n}"`)); }
+    case "bool": return typeof raw === "boolean" ? { kind: "bool", value: raw } : fail(path, "must be boolean");
+    case "number": { const [numerator, denominator] = parseNumber(raw, path, b); return { kind: "number", numerator, denominator }; }
+    case "text": return { kind: "text", value: checkText(raw, path, b, true) };
+    case "time": return { kind: "time", microseconds: parseBigInt(raw, path, b) };
+    case "entity": return { kind: "entity", name: parseHex(raw, path, b) };
+    case "ref": return { kind: "ref", address: parseHex(raw, path, b, 32) };
+    case "key": return { kind: "key", key: parseHex(raw, path, b, 32) };
+    case "bytes": case "external": case "occurrence": return parseStructScalar(ty.kind, asObj(raw, path, TARGET_FIELDS[ty.kind].slice(1)), path, b);
   }
 }
-function parseJsonValue(raw: unknown, ty: ValueType, path: string, b: Budget, level: number): ValueInput {
-  b.checkDepth(level, "literal"); b.step(1);
-  if (ty.kind === "target") return parseTarget(raw, path, b);
-  if (ty.kind === "option") {
-    if (raw === null) return { kind: "none" };
-    const o = asObj(raw, path);
-    if (o.kind === "none") { asObj(o, path, ["kind"]); return { kind: "none" }; }
-    if (o.kind === "some") { asObj(o, path, ["kind", "value"]); return { kind: "some", value: parseJsonValue(o.value, ty.of, `${path}.value`, b, level + 1) }; }
-    fail(path, 'option must be null, {"kind":"none"} or {"kind":"some","value":...}');
-  }
-  if (ty.kind === "list" || ty.kind === "set") return asArr(raw, path, b).map((x, i) => parseJsonValue(x, ty.of, `${path}[${i}]`, b, level + 1));
-  if (ty.kind === "tuple") return asArr(raw, path, b, ty.items.length).map((x, i) => parseJsonValue(x, ty.items[i]!, `${path}[${i}]`, b, level + 1));
-  if (ty.kind === "record") {
-    const o = asObj(raw, path, ty.fields.map(([n]) => n));
-    return ty.fields.map(([n, t]) => Object.hasOwn(o, n) ? [n, parseJsonValue(o[n], t, `${path}.${n}`, b, level + 1)] as const : fail(`${path}.${n}`, `missing field "${n}"`));
-  }
-  const wrap = typeof raw === "object" && raw !== null && Object.hasOwn(raw, "kind") ? raw
-    : ty.kind === "bool" || ty.kind === "text" ? { kind: ty.kind, value: raw } : ty.kind === "ref" ? { kind: "ref", address: raw }
-    : ty.kind === "key" ? { kind: "key", key: raw } : ty.kind === "entity" ? { kind: "entity", name: raw }
-    : ty.kind === "time" ? { kind: "time", microseconds: raw } : ty.kind === "number" ? { kind: "number", numerator: raw, denominator: 1 } : raw;
-  const target = parseTarget(wrap, path, b);
-  return target.kind === ty.kind ? target : fail(path, `expected kind "${ty.kind}", got "${target.kind}"`);
+
+export function parseTargetJson(raw: unknown, path: string, b: Budget): { readonly ok: true; readonly target: Target } | { readonly ok: false; readonly reason: string } {
+  try { return { ok: true, target: parseTarget(raw, path, b) }; } catch (e) { if (e instanceof SpecError) return { ok: false, reason: e.message }; throw e; }
+}
+export function parseValueJson(type: ValueType, raw: unknown, path: string, b: Budget): { readonly ok: true; readonly value: Value } | { readonly ok: false; readonly reason: string } {
+  try { const ty = writeType(new Writer(b.limits.itemOctets), type, `${path}.type`, b, 1), m = makeValueIn(ty, parseJsonValue(raw, ty, path, b), b); return m.ok ? { ok: true, value: m.value } : { ok: false, reason: `${path}: invalid value` }; }
+  catch (e) { if (e instanceof SpecError) return { ok: false, reason: e.message }; throw e; }
 }
 
 function writeType(w: Writer, raw: unknown, path: string, b: Budget, level: number): ValueType {
-  b.checkDepth(level, "type"); b.step(1);
+  b.checkDepth(level, path); b.step(1);
   const o = asObj(raw, path), kind = o.kind;
   if (typeof kind !== "string") fail(`${path}.kind`, "must be a type kind string");
   if (kind === "target") { asObj(o, path, ["kind"]); w.head(0, TARGET); return { kind: "target" }; }
   const sk = KINDS.indexOf(kind as ScalarKind);
   if (sk >= 0) { asObj(o, path, ["kind"]); w.head(0, sk); return { kind: KINDS[sk]! }; }
-  if (kind === "option" || kind === "list" || kind === "set") {
-    asObj(o, path, ["kind", "of"]); w.head(4, 2).head(0, kind === "option" ? OPTION : kind === "list" ? LIST : SET);
-    return { kind, of: writeType(w, o.of, `${path}.of`, b, level + 1) };
-  }
-  if (kind === "record") {
-    asObj(o, path, ["kind", "fields"]);
-    const entries = sortedPairs(o.fields, `${path}.fields`, b);
-    w.head(4, 2).head(0, RECORD).head(4, entries.length);
-    return { kind: "record", fields: entries.map(([n, ft, orig]) => { w.head(4, 2).text(n); return [n, writeType(w, ft, `${path}.fields[${orig}][1]`, b, level + 1)] as const; }) };
-  }
-  if (kind === "tuple") {
-    asObj(o, path, ["kind", "items"]);
-    const items = asArr(o.items, `${path}.items`, b);
-    if (items.length === 0) { w.head(4, 2).head(0, RECORD).head(4, 0); return { kind: "record", fields: [] }; }
-    w.head(4, 2).head(0, TUPLE).head(4, items.length);
-    return { kind: "tuple", items: items.map((t, i) => writeType(w, t, `${path}.items[${i}]`, b, level + 1)) };
-  }
+  if (kind === "option" || kind === "list" || kind === "set") { asObj(o, path, ["kind", "of"]); w.head(4, 2).head(0, kind === "option" ? OPTION : kind === "list" ? LIST : SET); return { kind, of: writeType(w, o.of, `${path}.of`, b, level + 1) }; }
+  if (kind === "record") { asObj(o, path, ["kind", "fields"]); const es = sortedPairs(o.fields, `${path}.fields`, b); w.head(4, 2).head(0, RECORD).head(4, es.length); return { kind: "record", fields: es.map(([n, ft, i]) => { w.head(4, 2).text(n); return [n, writeType(w, ft, `${path}.fields[${i}][1]`, b, level + 1)] as const; }) }; }
+  if (kind === "tuple") { asObj(o, path, ["kind", "items"]); const xs = asArr(o.items, `${path}.items`, b); if (xs.length === 0) { w.head(4, 2).head(0, RECORD).head(4, 0); return { kind: "record", fields: [] }; } w.head(4, 2).head(0, TUPLE).head(4, xs.length); return { kind: "tuple", items: xs.map((t, i) => writeType(w, t, `${path}.items[${i}]`, b, level + 1)) }; }
   fail(`${path}.kind`, `unknown type kind ${JSON.stringify(kind)}`);
 }
 function writeRel(w: Writer, raw: unknown, path: string, b: Budget): void {
@@ -217,12 +228,23 @@ const OP_FIELDS: Readonly<Record<Operation, readonly (readonly [string, FieldKin
   correct: [["seeds", "rel"], ["slot", "name"], ["roles", "rel"], ["headers", "name"], ["proofs", "name"], ["rule", "rule"]],
   call: [["import", "name"], ["arguments", "callArgs"], ["sources", "callSources"], ["selected", "names"]],
 };
+export const authorReference = () => ({
+  sections: ["parameters", "slots", "imports", "instructions", "outputs"],
+  notes: {
+    records: "Record types and record expressions use [name, x] pairs; record literal values use JSON objects.",
+    relations: "Relation operands are [name] for a relation parameter or [name, label] for an earlier instruction result.",
+    indexRows: "read returns Set({ key, value }) using the index key and row types below; probe returns Set({ component, disposition, key, qualification }).",
+    values: 'Numbers take safe integers or "n"/"n/d" strings; options take null or {"some": value}; bytes/external/occurrence take objects; ref/key/entity take lowercase hex; target takes {"kind", ...}.',
+  },
+  operations: Object.fromEntries(Object.entries(OP_FIELDS).map(([op, fs]) => [op, { fields: Object.fromEntries(fs), results: op === "correct" ? ["survivors", "causes", "decisions"] : op === "call" ? "selected output labels of import" : ["rows"] }])),
+  expressions: { literal: ["type", "value"], ...EXPR_TABLE }, reducers: REDUCER_TABLE, scalarKinds: [...KINDS], indexes: indexDefinitions(),
+});
 
 function writeVal(w: Writer, kind: FieldKind, v: unknown, p: string, b: Budget, level: number): void {
   switch (kind) {
     case "expr": writeExpr(w, v, p, b, level); break;
     case "exprs": writeSeq(w, v, p, b, (e, ep) => writeExpr(w, e, ep, b, level)); break;
-    case "exprs1": { const xs = asArr(v, p, b); if (xs.length === 0) fail(p, "tuple must be nonempty"); w.head(4, xs.length); xs.forEach((e, i) => writeExpr(w, e, `${p}[${i}]`, b, level)); break; }
+    case "exprs1": { const xs = asArr(v, p, b); if (xs.length === 0) fail(p, "tuple must be nonempty; use an empty record"); w.head(4, xs.length); xs.forEach((e, i) => writeExpr(w, e, `${p}[${i}]`, b, level)); break; }
     case "type": writeType(w, v, p, b, level); break;
     case "name": w.text(checkText(v, p, b)); break;
     case "names": writeSeq(w, v, p, b, (s, sp) => w.text(checkText(s, sp, b))); break;
@@ -244,14 +266,14 @@ function writeVal(w: Writer, kind: FieldKind, v: unknown, p: string, b: Budget, 
   }
 }
 function writeExpr(w: Writer, raw: unknown, path: string, b: Budget, level: number): void {
-  b.checkDepth(level, "expression"); b.step(1);
+  b.checkDepth(level, path); b.step(1);
   const arr = asArr(raw, path, b);
   if (arr.length === 0 || typeof arr[0] !== "string") fail(path, "expression must start with a tag string");
   const tag = arr[0];
   if (tag === "literal") {
     if (arr.length !== 3) fail(path, 'literal requires ["literal", type, value]');
     const ty = writeType(new Writer(b.limits.itemOctets), arr[1], `${path}[1]`, b, level + 1);
-    const made = makeValueIn(ty, parseJsonValue(arr[2], ty, `${path}[2]`, b, level + 1), b);
+    const made = makeValueIn(ty, parseJsonValue(arr[2], ty, `${path}[2]`, b), b);
     if (!made.ok) fail(`${path}[2]`, "invalid literal value");
     w.head(4, 2).text("literal").raw(encodeValuePairIn(made.value, b).bytes);
     return;
@@ -291,11 +313,7 @@ function writeInterface(w: Writer, raw: unknown, path: string, b: Budget): void 
   writeSeq(w, o.outputs, `${path}.outputs`, b, (it, ip) => { const p = asObj(it, ip, ["name", "type"]); w.head(4, 2).text(checkText(p.name, `${ip}.name`, b)); writeType(w, p.type, `${ip}.type`, b, 1); });
 }
 function writeCallArgs(w: Writer, raw: unknown, path: string, b: Budget): void {
-  writeSeq(w, raw, path, b, (it, ip) => {
-    const o = asObj(it, ip, ["name", "kind", "argument"]), kind = oneOf(o.kind, PARAM_KINDS, `${ip}.kind`, "argument kind");
-    w.head(4, 3).text(checkText(o.name, `${ip}.name`, b)).text(kind);
-    if (kind === "relation") writeRel(w, o.argument, `${ip}.argument`, b); else writeExpr(w, o.argument, `${ip}.argument`, b, 1);
-  });
+  writeSeq(w, raw, path, b, (it, ip) => { const o = asObj(it, ip, ["name", "kind", "argument"]), kind = oneOf(o.kind, PARAM_KINDS, `${ip}.kind`, "argument kind"); w.head(4, 3).text(checkText(o.name, `${ip}.name`, b)).text(kind); if (kind === "relation") writeRel(w, o.argument, `${ip}.argument`, b); else writeExpr(w, o.argument, `${ip}.argument`, b, 1); });
 }
 function writeCallSources(w: Writer, raw: unknown, path: string, b: Budget): void {
   writeSeq(w, raw, path, b, (it, ip) => { const p = asArr(it, ip, b, 2); w.head(4, 2).text(checkText(p[0], `${ip}[0]`, b)).text(checkText(p[1], `${ip}[1]`, b)); });
@@ -329,11 +347,14 @@ export function encodeProgramBytes(spec: unknown, budget: Budget = new Budget())
       writeParams(w, o.parameters, "parameters", b);
       writeSlots(w, o.slots, "slots", b);
       writeSeq(w, o.imports, "imports", b, (it, ip) => { const im = asObj(it, ip, ["name", "pin", "interface"]); w.head(4, 3).text(checkText(im.name, `${ip}.name`, b)).bstr(parseHex(im.pin, `${ip}.pin`, b, 32)); writeInterface(w, im.interface, `${ip}.interface`, b); }, true);
-      writeSeq(w, o.instructions, "instructions", b, (it, ip) => { const inst = asObj(it, ip); w.head(4, 2).text(checkText(inst.name, `${ip}.name`, b)); writeOp(w, inst, ip, b, true); }, true);
+      writeSeq(w, o.instructions, "instructions", b, (it, ip) => {
+        try { const inst = asObj(it, ip); w.head(4, 2).text(checkText(inst.name, `${ip}.name`, b)); writeOp(w, inst, ip, b, true); }
+        catch (e) { if (e instanceof ExecutionLimit && !e.message.startsWith(ip)) throw new ExecutionLimit(`${ip}: ${e.message}`); throw e; }
+      }, true);
       writeSeq(w, o.outputs, "outputs", b, (it, ip) => { const out = asObj(it, ip, ["name", "type", "relation"]); w.head(4, 3).text(checkText(out.name, `${ip}.name`, b)); writeType(w, out.type, `${ip}.type`, b, 1); writeRel(w, out.relation, `${ip}.relation`, b); });
     }, budget);
   } catch (e) { if (e instanceof SpecError) return { ok: false, reason: e.message }; throw e; }
   const checked = checkProgramBytes(bytes, budget);
   if (!checked.ok) return "site" in checked ? { ok: false, reason: checked.reason, site: checked.site } : { ok: false, reason: checked.reason };
-  return { ok: true, bytes, pin: programPin(checked.plan) };
+  return { ok: true, bytes, pin: programPin(checked.plan), interface: programInterface(checked.plan) };
 }

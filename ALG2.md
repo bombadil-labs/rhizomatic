@@ -75,7 +75,7 @@ echo "Session outputs kept in $WORK"
 
 ## Write a program
 
-Describe a program as plain JSON, compile it with `author`, inspect it with `describe`, and run it on a local container:
+Describe a program as plain JSON, compile it with `author`, inspect it with `describe`, and run it on a local container. Run `node typescript/src/cli.ts author --reference` (or `rhizomatic author --reference`) to print all operations, result labels, expressions, reducers, and index schemas as JSON:
 
 ```sh
 WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"

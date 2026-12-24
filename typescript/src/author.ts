@@ -1,16 +1,18 @@
 // Plain-data program descriptions and authoring helpers: spec/alg2/09-programs.md and 11-program-bytes.md.
 
+import type { Target } from "./assertion.ts";
 import type { IndexName } from "./coverage.ts";
 import { freshBudget, type Limits } from "./internal/budget.ts";
 import {
-  encodeProgramBytes, type BinaryOp, type CallArgSpec, type EncodeProgramResult, type Expr, type ImportSpec,
-  type InstructionSpec, type JsonInt, type JsonTarget, type JsonValue, type OperationSpec, type OrderSpec,
-  type OutputSpec, type ParameterSpec, type ProgramSpec, type Reducer, type ReducerEntry, type RelationOperand,
-  type RuleSpec, type SlotSpec,
+  authorReference, encodeProgramBytes, parseTargetJson, parseValueJson, type BinaryOp, type CallArgSpec,
+  type EncodeProgramResult, type Expr, type ImportSpec, type InstructionSpec, type JsonInt, type JsonTarget,
+  type JsonValue, type OperationSpec, type OrderSpec, type OutputSpec, type ParameterSpec, type ProgramSpec,
+  type Reducer, type ReducerEntry, type RelationOperand, type RuleSpec, type SlotSpec,
 } from "./internal/program/encode.ts";
 import { checkProgram, programInterface, programPin, type DiscoverMode } from "./program.ts";
-import type { MatchMode, RuleDisposition, ScalarKind, ValueType } from "./value.ts";
+import type { MatchMode, RuleDisposition, ScalarKind, Value, ValueType } from "./value.ts";
 
+export { authorReference };
 export type {
   BinaryOp, CallArgSpec, EncodeProgramResult, Expr, ImportSpec, InstructionSpec, JsonInt, JsonTarget, JsonValue,
   OperationSpec, OrderSpec, OutputSpec, ParameterSpec, ProgramSpec, Reducer, ReducerEntry, RelationOperand, RuleSpec, SlotSpec,
@@ -76,4 +78,8 @@ export function importFrom(name: string, childBytes: Uint8Array, limits?: Limits
   const pin = programPin(checked.plan);
   return { name, pin: Buffer.from(pin.buffer, pin.byteOffset, pin.length).toString("hex"), interface: programInterface(checked.plan) };
 }
+export const parseTarget = (raw: unknown, path = "target", limits?: Limits): { readonly ok: true; readonly target: Target } | { readonly ok: false; readonly reason: string } =>
+  parseTargetJson(raw, path, freshBudget(limits));
+export const parseValue = (type: ValueType, raw: unknown, path = "value", limits?: Limits): { readonly ok: true; readonly value: Value } | { readonly ok: false; readonly reason: string } =>
+  parseValueJson(type, raw, path, freshBudget(limits));
 export const encodeProgram = (spec: unknown, limits?: Limits): EncodeProgramResult => encodeProgramBytes(spec, freshBudget(limits));
