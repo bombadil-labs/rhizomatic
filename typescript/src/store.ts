@@ -13,3 +13,10 @@ export {
   type StoreErrorReason,
   type StoreOptions,
 } from "./internal/store/index.ts";
+
+export {
+  storeColumn,
+  type CoverageSigner,
+  type KeySigner,
+  type StoreColumnConfig,
+} from "./internal/store/column.ts";
