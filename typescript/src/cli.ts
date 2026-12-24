@@ -6,6 +6,7 @@ import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeAssertion, GENERATION, PROFILE, signAssertion, type AssertionBody, type Pointer, type Target } from "./assertion.ts";
+import { encodeProgram } from "./author.ts";
 import { encodeRequest, makeRequest, type RosterEntry } from "./coverage.ts";
 import { exportReplay, inspectFile } from "./file.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
@@ -187,6 +188,18 @@ function cmdDescribe(programFile: string | undefined): unknown {
   const imports = Array.from({ length: programImportCount(checked.plan) }, (_, i) => { const im = programImport(checked.plan, i); return { name: im.name, pin: hexOf(im.pin) }; });
   process.stderr.write(`describe ${short(pin)}: ${iface.parameters.length} param(s), ${iface.slots.length} slot(s), ${iface.outputs.length} output(s), ${imports.length} import(s)\n`);
   return { file: abs, pin, parameters: iface.parameters, slots: iface.slots, outputs: iface.outputs, imports };
+}
+function cmdAuthor(opts: Map<string, string[]>): unknown {
+  const specPath = opts.get("--spec")?.[0] ?? fail("missing required --spec <json>", 2);
+  const outPath = opts.get("--out")?.[0] ?? fail("missing required --out <cbor>", 2);
+  const encoded = encodeProgram(readJson(resolve(specPath), "program spec"));
+  if (!encoded.ok) fail(`program spec (${specPath}) refused: ${encoded.reason}${encoded.site ? ` at ${encoded.site.map(([s, i]) => `${s}[${i}]`).join("/") || "root"}` : ""}`);
+  const checked = checkProgram(encoded.bytes);
+  if (!checked.ok) fail(`program (${specPath}) failed checkProgram: ${checked.reason}`);
+  const abs = resolve(outPath); writeExclusive(abs, encoded.bytes);
+  const pin = hexOf(encoded.pin), iface = programInterface(checked.plan);
+  process.stderr.write(`author ${short(pin)}: ${encoded.bytes.length} octets written to ${abs}\n`);
+  return { file: abs, pin, octets: encoded.bytes.length, parameters: iface.parameters, slots: iface.slots, outputs: iface.outputs };
 }
 function cmdImport(opts: Map<string, string[]>): unknown {
   const containerName = opts.get("--container")?.[0] ?? fail("missing required --container <name>", 2);
@@ -466,6 +479,8 @@ Commands:
            List configured containers, their revision numbers/coordinates, and head.
   describe <program.cbor>
            Print a program's pin, parameters (with types), slots (indexed/batch), outputs, imports.
+  author   --spec <json> --out <cbor>
+           Validate and encode a JSON program description to CBOR (refuses overwrite); prints pin and interface.
   run      --config <json> --program <cbor> --input <json> [--rev <container>=<n>]... [--export <cbor>]
            Run across one or more containers (union or multi-slot), no store writes. Default rev: head.
            Signs coverage with keys.json (every store reader needs it). --export refuses overwrite.
@@ -502,13 +517,14 @@ Run input (--input; example for one.cbor with O1 in res and E, mappings in eng):
 
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
   keys: ["--out"], list: ["--config"], import: ["--config", "--container", "--draft", "--file"],
+  author: ["--spec", "--out"],
   run: ["--config", "--program", "--input", "--rev", "--export"], verify: ["--config", "--file"],
   compare: ["--config", "--before", "--after", "--verdict", "--support"],
   explain: ["--config", "--file", "--output", "--row"],
 };
 
 const HANDLERS: Readonly<Record<string, (opts: Map<string, string[]>) => unknown>> = {
-  keys: cmdKeys, list: cmdList, import: cmdImport, run: cmdRun, verify: cmdVerify, compare: cmdCompare, explain: cmdExplain,
+  keys: cmdKeys, list: cmdList, import: cmdImport, author: cmdAuthor, run: cmdRun, verify: cmdVerify, compare: cmdCompare, explain: cmdExplain,
 };
 export function runCli(argv: readonly string[]): 0 | 1 | 2 {
   if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) { process.stdout.write(HELP); return 0; }

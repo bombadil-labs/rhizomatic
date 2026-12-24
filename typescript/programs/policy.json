@@ -1,0 +1,465 @@
+{
+  "parameters": [
+    {
+      "name": "q",
+      "kind": "relation",
+      "type": {
+        "kind": "set",
+        "of": {
+          "kind": "record",
+          "fields": [
+            [
+              "ref",
+              {
+                "kind": "ref"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "g",
+      "kind": "value",
+      "type": {
+        "kind": "record",
+        "fields": [
+          [
+            "revision",
+            {
+              "kind": "ref"
+            }
+          ],
+          [
+            "roster",
+            {
+              "kind": "record",
+              "fields": [
+                [
+                  "edition",
+                  {
+                    "kind": "entity"
+                  }
+                ],
+                [
+                  "members",
+                  {
+                    "kind": "set",
+                    "of": {
+                      "kind": "key"
+                    }
+                  }
+                ],
+                [
+                  "use",
+                  {
+                    "kind": "record",
+                    "fields": [
+                      [
+                        "account",
+                        {
+                          "kind": "text"
+                        }
+                      ],
+                      [
+                        "lab",
+                        {
+                          "kind": "entity"
+                        }
+                      ],
+                      [
+                        "purpose",
+                        {
+                          "kind": "text"
+                        }
+                      ],
+                      [
+                        "scope",
+                        {
+                          "kind": "entity"
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  ],
+  "slots": [
+    {
+      "name": "s",
+      "mode": "indexed"
+    }
+  ],
+  "instructions": [
+    {
+      "name": "h",
+      "op": "read",
+      "slot": "s",
+      "index": "body",
+      "keys": [
+        "q"
+      ]
+    },
+    {
+      "name": "p",
+      "op": "read",
+      "slot": "s",
+      "index": "proof",
+      "keys": [
+        "q"
+      ]
+    },
+    {
+      "name": "v",
+      "op": "match",
+      "left": [
+        "h",
+        "rows"
+      ],
+      "right": [
+        "p",
+        "rows"
+      ],
+      "leftKey": [
+        "tuple",
+        [
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "value"
+            ],
+            "ref"
+          ],
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "value"
+            ],
+            "author"
+          ]
+        ]
+      ],
+      "rightKey": [
+        "tuple",
+        [
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "value"
+            ],
+            "ref"
+          ],
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "value"
+            ],
+            "signer"
+          ]
+        ]
+      ],
+      "mode": "present"
+    },
+    {
+      "name": "m",
+      "op": "where",
+      "input": [
+        "v",
+        "rows"
+      ],
+      "expr": [
+        "member",
+        [
+          "field",
+          [
+            "field",
+            [
+              "row"
+            ],
+            "value"
+          ],
+          "author"
+        ],
+        [
+          "field",
+          [
+            "field",
+            [
+              "param",
+              "g"
+            ],
+            "roster"
+          ],
+          "members"
+        ]
+      ]
+    },
+    {
+      "name": "w",
+      "op": "project",
+      "input": [
+        "m",
+        "rows"
+      ],
+      "expr": [
+        "record",
+        [
+          [
+            "question",
+            [
+              "record",
+              [
+                [
+                  "ref",
+                  [
+                    "field",
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "value"
+                    ],
+                    "ref"
+                  ]
+                ],
+                [
+                  "use",
+                  [
+                    "field",
+                    [
+                      "field",
+                      [
+                        "param",
+                        "g"
+                      ],
+                      "roster"
+                    ],
+                    "use"
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "verdict",
+            [
+              "literal",
+              {
+                "kind": "bool"
+              },
+              true
+            ]
+          ],
+          [
+            "witness",
+            [
+              "field",
+              [
+                "param",
+                "g"
+              ],
+              "revision"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "d",
+      "op": "project",
+      "input": [
+        "w",
+        "rows"
+      ],
+      "expr": [
+        "record",
+        [
+          [
+            "question",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "question"
+            ]
+          ],
+          [
+            "verdict",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "verdict"
+            ]
+          ]
+        ]
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "verdicts",
+      "type": {
+        "kind": "set",
+        "of": {
+          "kind": "record",
+          "fields": [
+            [
+              "question",
+              {
+                "kind": "record",
+                "fields": [
+                  [
+                    "ref",
+                    {
+                      "kind": "ref"
+                    }
+                  ],
+                  [
+                    "use",
+                    {
+                      "kind": "record",
+                      "fields": [
+                        [
+                          "account",
+                          {
+                            "kind": "text"
+                          }
+                        ],
+                        [
+                          "lab",
+                          {
+                            "kind": "entity"
+                          }
+                        ],
+                        [
+                          "purpose",
+                          {
+                            "kind": "text"
+                          }
+                        ],
+                        [
+                          "scope",
+                          {
+                            "kind": "entity"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "verdict",
+              {
+                "kind": "bool"
+              }
+            ]
+          ]
+        }
+      },
+      "relation": [
+        "d",
+        "rows"
+      ]
+    },
+    {
+      "name": "support",
+      "type": {
+        "kind": "set",
+        "of": {
+          "kind": "record",
+          "fields": [
+            [
+              "question",
+              {
+                "kind": "record",
+                "fields": [
+                  [
+                    "ref",
+                    {
+                      "kind": "ref"
+                    }
+                  ],
+                  [
+                    "use",
+                    {
+                      "kind": "record",
+                      "fields": [
+                        [
+                          "account",
+                          {
+                            "kind": "text"
+                          }
+                        ],
+                        [
+                          "lab",
+                          {
+                            "kind": "entity"
+                          }
+                        ],
+                        [
+                          "purpose",
+                          {
+                            "kind": "text"
+                          }
+                        ],
+                        [
+                          "scope",
+                          {
+                            "kind": "entity"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "verdict",
+              {
+                "kind": "bool"
+              }
+            ],
+            [
+              "witness",
+              {
+                "kind": "ref"
+              }
+            ]
+          ]
+        }
+      },
+      "relation": [
+        "w",
+        "rows"
+      ]
+    }
+  ]
+}

@@ -17,6 +17,10 @@
       "types": "./dist/at.d.ts",
       "default": "./dist/at.js"
     },
+    "./author": {
+      "types": "./dist/author.d.ts",
+      "default": "./dist/author.js"
+    },
     "./coverage": {
       "types": "./dist/coverage.d.ts",
       "default": "./dist/coverage.js"
