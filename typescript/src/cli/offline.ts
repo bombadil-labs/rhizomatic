@@ -1,11 +1,11 @@
-// Pure offline file-index, Replay resolution and support-comparison helpers (no fs or sqlite).
+// Pure offline file-index, Replay resolution, Basis tracing and formatting helpers (no fs or sqlite).
 
 import { createHash } from "node:crypto";
 import { type StrictAnswer } from "../coverage.ts";
 import { inspectFile, type MemberOutcome } from "../file.ts";
 import { ExecutionLimit, Unimplemented } from "../limits.ts";
-import { type InvocationIdentity } from "../program.ts";
-import { basisRequest, evaluationInvocation, replayBasis, replayEvaluation, type BasisItem, type ReplayItem } from "../replay.ts";
+import { graphProgram, programInstruction, programOutput, type InvocationIdentity, type OperandLink, type ProgramGraph, type ProgramPlan } from "../program.ts";
+import { basisRequest, calculateBasis, checkBasisInputs, evaluationInvocation, inputsInstance, replayBasis, replayEvaluation, type BasisCalculation, type BasisItem, type ReplayItem } from "../replay.ts";
 import { resultBytes, resultDigest, SUPPORT_CHANGES, supportChange, supportOutcome, type PortableResult, type SupportChange, type SupportReport } from "../result.ts";
 import { encodeValue, inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../value.ts";
 
@@ -117,3 +117,89 @@ export class Results {
 
 export const extractChanges = (report: SupportReport): Change[] =>
   supportOutcome(report) === "changes" ? SUPPORT_CHANGES.map((name) => ({ name, rows: inspectValue(supportChange(report, name)).value as readonly ValueInput[] })) : [];
+
+export const rowsOf = (v: Value): readonly ValueInput[] => inspectValue(v).value as readonly ValueInput[];
+export const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/** Lossless JSON rendering guided strictly by ValueType: numbers/times/positions as strings, records as objects, lists/sets/tuples as arrays, hex for octets. */
+export function formatTyped(ty: ValueType, val: ValueInput): unknown {
+  if (ty.kind === "record") { const fs = val as readonly (readonly [string, ValueInput])[]; return Object.fromEntries(ty.fields.map(([n, t], i) => [n, formatTyped(t, fs[i]![1])])); }
+  if (ty.kind === "set" || ty.kind === "list") return (val as readonly ValueInput[]).map((x) => formatTyped(ty.of, x));
+  if (ty.kind === "tuple") return (val as readonly ValueInput[]).map((x, i) => formatTyped(ty.items[i]!, x));
+  if (ty.kind === "option") { const o = val as { kind: "none" } | { kind: "some"; value: ValueInput }; return o.kind === "none" ? null : formatTyped(ty.of, o.value); }
+  const o = val as { kind: string } & Record<string, unknown>;
+  if (o.kind === "bool" || o.kind === "text") return o.value;
+  if (o.kind === "number") { const n = o.numerator as bigint, d = o.denominator as bigint; return d === 1n ? n.toString() : `${n}/${d}`; }
+  if (o.kind === "time") return (o.microseconds as bigint).toString();
+  if (o.kind === "ref" || o.kind === "key" || o.kind === "entity") return hexOf((o.address ?? o.key ?? o.name) as Uint8Array);
+  if (o.kind === "bytes") return { media: o.media, contents: hexOf(o.contents as Uint8Array) };
+  if (o.kind === "external") return { scheme: o.scheme, locator: o.locator, version: o.version };
+  if (o.kind === "occurrence") return { address: hexOf(o.address as Uint8Array), position: (o.position as bigint).toString() };
+  return o;
+}
+export const formatValue = (v: Value): unknown => { const i = inspectValue(v); return formatTyped(i.type, i.value); };
+
+/** Checks Basis inputs against its program graph and runs conditional Basis calculation. */
+export function calculateExport(basis: BasisItem, graph: ProgramGraph): BasisCalculation {
+  const inputs = checkBasisInputs(basis, graph);
+  if (!inputs.ok) throw new Error("Basis inputs do not match program closure");
+  const calculated = calculateBasis(inputs.inputs);
+  if (!calculated.ok) throw new Error("Basis calculation failed");
+  return calculated.calculation;
+}
+
+/** Traces one output row backward through BasisCalculation to its reads, contributors and assertion Refs. */
+export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basis: BasisItem, outputOrdinal: number, rowIndex: number) {
+  const rootPlan = graphProgram(graph, 0), planFor = new Map<number, ProgramPlan>([[0, rootPlan]]);
+  const readsMap = new Map<string, { instruction: number; component: string; index: string; entry: number; contributors: { use: number; row: number; ref: string | null }[] }>();
+  const refs = new Set<string>(), seen = new Set<string>();
+  const recUse = (ins: number, useIdx: number, localRow: number) => {
+    const u = calc.uses[useIdx]!, q = calc.entries[u.entry]!.question, br = basisRequest(basis, u.entry);
+    const list = br.response.form === "rows" ? rowRefs(br.response.rows) : [];
+    const ref = localRow < list.length ? (refs.add(hexOf(list[localRow]!)), hexOf(list[localRow]!)) : null;
+    const key = `${ins}:${u.entry}`, rec = readsMap.get(key) ?? (readsMap.set(key, { instruction: ins, component: q.name, index: q.index, entry: u.entry, contributors: [] }), readsMap.get(key)!);
+    if (!rec.contributors.some((c) => c.use === useIdx && c.row === localRow)) rec.contributors.push({ use: useIdx, row: localRow, ref });
+  };
+  const traceLink = (inst: number, link: OperandLink, row: number) => {
+    if (link.kind !== "instruction") return;
+    const pi = programInstruction(planFor.get(inst)!, link.instruction);
+    traceIns(inst, link.instruction, link.label === null ? 0 : Math.max(0, (pi.call?.labels ?? pi.correct?.labels ?? []).indexOf(link.label)), row);
+  };
+  const traceIns = (inst: number, ins: number, port: number, row: number) => {
+    const key = `${inst}:${ins}:${port}:${row}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const ci = calc.instances[inst]!.instructions[ins]!;
+    if (!ci.executed) return;
+    const ops = programInstruction(planFor.get(inst)!, ins).operands;
+    switch (ci.operation) {
+      case "read": for (const c of calc.reads[ci.read]!.rows[row]!.contributors) recUse(ins, c.use, c.row); return;
+      case "discover": for (const c of calc.discoveries[ci.discovery]!.rows[row]!.contributors) recUse(ins, c.use, c.row); return;
+      case "probe": recUse(ins, calc.probes[ci.probe]!.reports[row]!.use, 0); return;
+      case "where": { const l = ci.run.links(); if (l.kind === "where") traceLink(inst, ops[0]!, l.kept[row]!); return; }
+      case "project": { const l = ci.run.links(); if (l.kind === "project") for (const r of l.contributors[row]!) traceLink(inst, ops[0]!, r); return; }
+      case "expand": traceLink(inst, ops[0]!, ci.run.expansionSource(row)[0]); return;
+      case "union": for (const [s, p] of ci.run.unionSources(row)) traceLink(inst, ops[s === "left" ? 0 : 1]!, p); return;
+      case "match": { const l = ci.run.links(); if (l.kind === "match") { const left = l.kept[row]!, g = l.groups[left]; traceLink(inst, ops[0]!, left); if (g != null) for (const r of ci.run.group(g)) traceLink(inst, ops[1]!, r); } return; }
+      case "join": { const [l, r] = ci.run.pairSources(row); traceLink(inst, ops[0]!, l); traceLink(inst, ops[1]!, r); return; }
+      case "attach": { const [l, r] = ci.run.attachmentSources(row); traceLink(inst, ops[0]!, l); if (r !== null) traceLink(inst, ops[1]!, r); return; }
+      case "summarize": traceLink(inst, ops[0]!, ci.run.request(row)); for (const r of ci.run.group(row)) traceLink(inst, ops[1]!, r); return;
+      case "walk": { const w = ci.run.walkSources(row); if (w.seed !== null) traceLink(inst, ops[0]!, w.seed); for (const e of w.edges) traceLink(inst, ops[1]!, e); return; }
+      case "correct": {
+        const corr = calc.corrections[ci.correction]!;
+        const targetRef = port === 0 ? (fieldOf(rowsOf(corr.ports[0]!)[row]!, "ref") as { readonly address: Uint8Array }).address : port === 1 ? corr.causes[row]!.target : null;
+        for (const p of port === 2 ? [corr.pairs[corr.decisions[row]!]!] : corr.pairs.filter((x) => targetRef === null || sameBytes(x.target, targetRef))) {
+          for (const m of p.members) for (const c of m.contributors) recUse(ins, c.use, c.row);
+          for (const er of p.reads) if (er !== null) for (const r of corr.endpointReads[er]!.rows) for (const c of r.contributors) recUse(ins, c.use, c.row);
+        }
+        const seeds = rowsOf(corr.seeds);
+        for (let i = 0; i < seeds.length; i += 1) if (targetRef === null || sameBytes((fieldOf(seeds[i]!, "ref") as { readonly address: Uint8Array }).address, targetRef)) traceLink(inst, corr.operands[0]!, i);
+        return;
+      }
+      case "call": { const c = ci.child, p = graphProgram(graph, inputsInstance(calc.inputs, c).body); planFor.set(c, p); traceLink(c, programOutput(p, calc.instances[c]!.results[port]!.output).operand, row); return; }
+      case "values": return;
+    }
+  };
+  traceLink(0, programOutput(rootPlan, outputOrdinal).operand, rowIndex);
+  return { reads: [...readsMap.values()], refs: [...refs].sort() };
+}

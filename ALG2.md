@@ -31,33 +31,44 @@ verification.
 
 ## First session
 
-Run the CLI in a clean directory with disposable rehearsal keys (`--help` lists
-all flags and JSON shapes). Keys stay outside SQLite in mode `0600`.
+Run in a clean directory with rehearsal keys (`--help` lists flags and JSON shapes; `one.cbor`/`two.cbor` check curator key `J`).
 
 ```sh
-WORK=$(mktemp -d)
-node typescript/src/cli.ts keys --out "$WORK/keys.json" > "$WORK/pub.json"
-node -e '
-  const fs = require("node:fs"), pub = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).publicKeys;
-  fs.writeFileSync(process.argv[2], JSON.stringify({
-    store: "./lab.sqlite", keys: "./keys.json",
-    containers: { eng: { source: "eng", boundary: "01" } },
-    trust: { authority: "reader", choice: "01", accepted: [{ issuer: pub.issuer, observer: pub.observer }] },
-  }));
-  fs.writeFileSync(process.argv[3], JSON.stringify([
-    { author: "author", pointers: [{ role: "note", target: { kind: "text", value: "first" }, context: null }] },
-  ]));
-  fs.writeFileSync(process.argv[4], JSON.stringify({
-    arguments: { ask: [{}] }, slots: { u: ["eng"] }, answers: ["catalog"], candidates: ["headers"], batch: true,
-  }));
-' "$WORK/pub.json" "$WORK/config.json" "$WORK/draft.json" "$WORK/input.json"
-node typescript/src/cli.ts import --config "$WORK/config.json" --container eng --draft "$WORK/draft.json"
-node typescript/src/cli.ts run --config "$WORK/config.json" --program vectors/alg2/census.cbor \
-  --input "$WORK/input.json" --level replay --export "$WORK/run1.cbor"
-node typescript/src/cli.ts verify --config "$WORK/config.json" --file "$WORK/run1.cbor"
-node typescript/src/cli.ts explain --file "$WORK/run1.cbor" --output catalog --row 0
-node typescript/src/cli.ts compare --before "$WORK/run1.cbor" --after "$WORK/run1.cbor" \
-  --verdict catalog --support headers --unit "assertion Ref"
+WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"; PROG="$PWD/typescript/programs"
+$CLI keys --out "$WORK/keys.json" > "$WORK/pub.json"
+$CLI describe "$PROG/one.cbor" > "$WORK/desc.json"
+node -e 'const fs = require("node:fs"), w = process.argv[1], k = JSON.parse(fs.readFileSync(`${w}/keys.json`, "utf8"));
+  k.curator = { seed: "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb" };
+  fs.writeFileSync(`${w}/keys.json`, JSON.stringify(k, null, 2));
+  const trust = { authority: "reader", choice: "01", accepted: [{ issuer: k.issuer.public, observer: k.observer.public }] };
+  fs.writeFileSync(`${w}/config.json`, JSON.stringify({ store: "./lab.sqlite", keys: "./keys.json", containers: { res: { source: "res", boundary: "01" }, eng: { source: "eng", boundary: "02" } }, trust }));
+  fs.writeFileSync(`${w}/verify.json`, JSON.stringify({ trust }));
+  fs.writeFileSync(`${w}/res1.json`, JSON.stringify([
+    { author: "author", pointers: [{ role: "kind", target: { kind: "text", value: "run" }, context: null }, { role: "elapsedMs", target: { kind: "number", numerator: 1000, denominator: 1 }, context: null }] },
+    { author: "author", pointers: [{ role: "limitSeconds", target: { kind: "number", numerator: 4, denominator: 5 }, context: null }] }]));' "$WORK"
+$CLI import --config "$WORK/config.json" --container res --draft "$WORK/res1.json" > "$WORK/res.json"
+node -e 'const fs = require("node:fs"), [w, p] = process.argv.slice(1), j = (f) => JSON.parse(fs.readFileSync(`${w}/${f}`, "utf8"));
+  const [o1, e] = j("res.json").refs, au = j("pub.json").publicKeys.author;
+  const map = (b) => ({ author: "curator", pointers: [{ role: "measurement", target: { kind: "ref", address: o1 }, context: null }, { role: "budget", target: { kind: "ref", address: e }, context: null }, { role: "basis", target: { kind: "entity", name: b }, context: null }] });
+  fs.writeFileSync(`${w}/eng1.json`, JSON.stringify([map("01"), map("02")]));
+  const base = { imports: [`${p}/policy.cbor`], answers: ["verdicts"], candidates: ["support"],
+    arguments: { report: o1, budget: e, g: { revision: "00".repeat(31) + "01", roster: { edition: "01", members: [au], use: { account: "lab", lab: "4c", purpose: "report", scope: "75" } } } },
+    slots: { lab: ["res"], engineering: ["res"], maps: ["eng"], changes: ["eng"] } };
+  fs.writeFileSync(`${w}/in.json`, JSON.stringify(base));
+  fs.writeFileSync(`${w}/dir.json`, JSON.stringify({ ...base, slots: { ...base.slots, changes: ["eng", "res"] } }));' "$WORK" "$PROG"
+$CLI import --config "$WORK/config.json" --container eng --draft "$WORK/eng1.json" > "$WORK/eng1.out.json"
+node -e 'const fs = require("node:fs"), b = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).refs[1];
+  fs.writeFileSync(process.argv[2], JSON.stringify([{ author: "curator", pointers: [{ role: "negates", target: { kind: "ref", address: b }, context: null }] }]));' "$WORK/eng1.out.json" "$WORK/eng2.json"
+$CLI import --config "$WORK/config.json" --container eng --draft "$WORK/eng2.json" > "$WORK/eng2.out.json"
+$CLI list --config "$WORK/config.json" > "$WORK/list.json"
+$CLI run --config "$WORK/config.json" --program "$PROG/one.cbor" --input "$WORK/in.json" --rev eng=1 --rev res=1 --export "$WORK/one-r1.cbor" > "$WORK/one1.json"
+$CLI run --config "$WORK/config.json" --program "$PROG/one.cbor" --input "$WORK/in.json" --rev eng=2 --rev res=1 --export "$WORK/one-r2.cbor" > "$WORK/one2.json"
+$CLI verify --config "$WORK/verify.json" --file "$WORK/one-r2.cbor" > "$WORK/ver.json"
+$CLI compare --config "$WORK/verify.json" --before "$WORK/one-r1.cbor" --after "$WORK/one-r2.cbor" > "$WORK/cmp-rev.json"
+$CLI run --config "$WORK/config.json" --program "$PROG/two.cbor" --input "$WORK/in.json" --rev eng=2 --rev res=1 --export "$WORK/two-r2.cbor" > "$WORK/two2.json"
+$CLI compare --config "$WORK/verify.json" --before "$WORK/one-r2.cbor" --after "$WORK/two-r2.cbor" > "$WORK/cmp-rule.json"
+$CLI explain --config "$WORK/verify.json" --file "$WORK/one-r2.cbor" --output support --row 0 > "$WORK/exp.json"
+$CLI run --config "$WORK/config.json" --program "$PROG/one.cbor" --input "$WORK/dir.json" > "$WORK/dir.out.json"
 rm -rf "$WORK"
 ```
 

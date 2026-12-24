@@ -1,13 +1,14 @@
 // Explanation of a verified One run at Withdraw; runs only after verifyReplay succeeds and disclosure is permitted.
 
 import { decodeEvidence, encodeRequest, makeRequest } from "../../src/coverage.ts";
+import { calculateExport, rowsOf as rows, sameBytes as same } from "../../src/cli/offline.ts";
 import { graphProgram, programBytes, programCounts, type ProgramGraph } from "../../src/program.ts";
 import {
-  type BasisCalculation, basisRequest, basisRequests, calculateBasis, checkBasisInputs,
+  type BasisCalculation, basisRequest, basisRequests,
   evaluationAuthentication, evaluationAuthentications, evaluationRequest, projectBasis,
 } from "../../src/replay.ts";
 import { resultBytes, resultField, resultFields } from "../../src/result.ts";
-import { encodeValue, inspectValue, type Value, type ValueInput } from "../../src/value.ts";
+import { encodeValue, type Value, type ValueInput } from "../../src/value.ts";
 import type { Choices } from "./choices.ts";
 import { fieldOf, hexOf, type Index, type Items, type Location, type Lookups, rowRefs } from "./check.ts";
 
@@ -96,17 +97,15 @@ export interface Explanation {
   readonly mapperAccepted: boolean;
 }
 
-const rows = (v: Value): readonly ValueInput[] => inspectValue(v).value as readonly ValueInput[];
 const target = (x: ValueInput): string => {
   const t = x as { readonly kind: string; readonly numerator?: bigint; readonly denominator?: bigint; readonly value?: string };
   if (t.kind === "number") return t.denominator === 1n ? `${t.numerator}` : `${t.numerator}/${t.denominator}`;
   if (t.kind === "text") return JSON.stringify(t.value);
   return t.kind;
 };
-const num = (x: ValueInput): string => target(x);
+const num = target;
 const refOf = (x: ValueInput): Uint8Array => (x as { readonly address: Uint8Array }).address;
 const keyOf = (x: ValueInput): Uint8Array => (x as { readonly key: Uint8Array }).key;
-const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && Buffer.compare(a, b) === 0;
 
 function readAt(c: BasisCalculation, instruction: number): number {
   const r = c.reads.findIndex((x) => x.instance === 0 && x.instruction === instruction);
@@ -125,11 +124,7 @@ function unionRows(c: BasisCalculation, r: number) {
 }
 
 export function explain(c: Choices, items: Items, graph: ProgramGraph, index: Index, lookups: Lookups): Explanation {
-  const inputs = checkBasisInputs(items.basis, graph);
-  if (!inputs.ok) throw new Error("a verified Basis fits its own closure");
-  const calculated = calculateBasis(inputs.inputs);
-  if (!calculated.ok) throw new Error("a verified Basis calculates");
-  const k = calculated.calculation;
+  const k = calculateExport(items.basis, graph);
   const locate = (ref: Uint8Array): Located => ({ ref, at: index.lookup(ref, lookups).flatMap((x) => x.at) });
 
   // The results, projected from the verified Basis.

@@ -3,7 +3,7 @@
 
 import { closeSync, openSync, readSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { short } from "../../src/cli/offline.ts";
+import { grouped, short } from "../../src/cli/offline.ts";
 import { invocationPin } from "../../src/program.ts";
 import { projectBasis } from "../../src/replay.ts";
 import { decodeResult, type PortableResult, resultDigest, resultLength } from "../../src/result.ts";
@@ -144,7 +144,6 @@ export function programDifferences(a: Uint8Array, b: Uint8Array): (readonly [num
   return out;
 }
 
-const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const byte = (n: number): string => n.toString(16).padStart(2, "0");
 const actor = (key: Uint8Array): string => {
   const hex = hexOf(key);

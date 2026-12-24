@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { short } from "../../src/cli/offline.ts";
+import { grouped, short } from "../../src/cli/offline.ts";
 import { type Choices, KEY_J, KEY_K, T } from "./choices.ts";
 import { checkOne, type Context, hexOf, type Report, sha256 } from "./check.ts";
 import type { Located } from "./explain.ts";
@@ -27,8 +27,6 @@ export interface Io {
 
 const OPTIONS = ["--without-archive-observation", "--run-again"] as const;
 const USAGE = "usage: node typescript/trials/handoff/one.ts [--without-archive-observation] [--run-again]";
-
-const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 const actor = (key: Uint8Array): string => {
   const hex = hexOf(key);

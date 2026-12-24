@@ -46,6 +46,7 @@ export interface Store {
   readonly importItems: (container: ContainerId, items: readonly Uint8Array[], limits?: Limits) => ImportResult;
   readonly query: (requests: readonly Request[], opts?: QueryOptions) => StoreAnswer[];
   readonly head: (container: ContainerId) => RevisionInfo | null;
+  readonly revision: (container: ContainerId, rev: number) => RevisionInfo | null;
   readonly close: () => void;
 }
 
@@ -497,6 +498,17 @@ export function localStore(path: string, opts?: StoreOptions): Store {
     return { rev: cRow.head_rev, revision: new Uint8Array(rRow.revision_bytes), qualification: rRow.qualification as Qualification };
   }
 
+  function revision(container: ContainerId, rev: number): RevisionInfo | null {
+    ensureOpen();
+    const { source, boundary } = validateContainer(container);
+    if (typeof rev !== "number" || !Number.isSafeInteger(rev) || rev < 1) return null;
+    const cRow = stmt("getContainer").get(coordHash(source, boundary), source, boundary) as { id: number; head_rev: number } | undefined;
+    if (cRow === undefined || rev > cRow.head_rev) return null;
+    const rRow = stmt("getRevisionBySeq").get(cRow.id, rev) as { revision_bytes: Uint8Array; qualification: number } | undefined;
+    if (rRow === undefined) throw new StoreError("corrupt", "committed revision row is missing");
+    return { rev, revision: new Uint8Array(rRow.revision_bytes), qualification: rRow.qualification as Qualification };
+  }
+
   function close(): void {
     if (closed) return;
     closed = true;
@@ -504,5 +516,5 @@ export function localStore(path: string, opts?: StoreOptions): Store {
     db.close();
   }
 
-  return { importItems, query, head, close };
+  return { importItems, query, head, revision, close };
 }
