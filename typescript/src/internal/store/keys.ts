@@ -1,17 +1,18 @@
-// Fixed-width index key hashes and boundary input checks for the local store.
+// Fixed-width index key hashes, revision chain digests and boundary input checks for the local store.
 
-import { encodeTarget, sha256, type Target } from "../assertion.ts";
+import { encodeTarget, GENERATION, PROFILE, sha256, type Target } from "../assertion.ts";
 import type { Budget } from "../budget.ts";
+import { compareOctets } from "../octets.ts";
 import { Writer } from "../restricted.ts";
 
 const utf8 = new TextEncoder();
+const REVISION_DOMAIN = "rhizomatic.store.revision";
 /** 1-octet marker for Option(Text) None; distinct from every 32-octet SHA-256 hash of Some(text). */
 const NONE_CONTEXT = Uint8Array.of(0);
 
 export type StoreErrorReason =
-  | "invalid-path" | "empty-file" | "not-sqlite" | "truncated"
-  | "foreign-database" | "wrong-format" | "corrupt" | "pragma-mismatch"
-  | "closed" | "invalid-container";
+  | "invalid-path" | "empty-file" | "not-sqlite" | "truncated" | "foreign-database"
+  | "wrong-format" | "corrupt" | "pragma-mismatch" | "locked" | "closed" | "invalid-container";
 
 export class StoreError extends Error {
   readonly reason: StoreErrorReason;
@@ -22,19 +23,19 @@ export class StoreError extends Error {
   }
 }
 
-export interface ContainerId {
-  readonly source: Uint8Array;
-  readonly boundary: Uint8Array;
-}
+export interface ContainerId { readonly source: Uint8Array; readonly boundary: Uint8Array }
 
-/** Deterministic 8-octet big-endian revision coordinate for a positive integer revision sequence. */
-export function revisionCoordinate(rev: number): Uint8Array {
-  if (typeof rev !== "number" || !Number.isSafeInteger(rev) || rev < 1) {
-    throw new RangeError("revision number must be a positive safe integer");
+/** 32-octet revision chain digest over parent (or container coordinates for rev 1) and sorted added Refs and proof hashes. */
+export function revisionDigest(parent: Uint8Array | ContainerId, refs: readonly Uint8Array[], proofHashes: readonly Uint8Array[]): Uint8Array {
+  const out = new Writer().head(4, 6).text(REVISION_DOMAIN).head(0, GENERATION).text(PROFILE);
+  if (parent instanceof Uint8Array) out.bstr(parent);
+  else out.head(4, 2).bstr(parent.source).bstr(parent.boundary);
+  for (const list of [refs, proofHashes]) {
+    const sorted = [...list].sort(compareOctets);
+    out.head(4, sorted.length);
+    for (const item of sorted) out.bstr(item);
   }
-  const out = new Uint8Array(8);
-  new DataView(out.buffer).setBigUint64(0, BigInt(rev), false);
-  return out;
+  return sha256(out.finish());
 }
 
 export const coordHash = (source: Uint8Array, boundary: Uint8Array): Uint8Array =>
@@ -55,15 +56,16 @@ export function validatePath(path: unknown): string {
 }
 
 export function validateContainer(container: unknown): ContainerId {
-  if (typeof container !== "object" || container === null) {
-    throw new TypeError("the container must be an object with source and boundary");
-  }
+  if (typeof container !== "object" || container === null) throw new TypeError("the container must be an object with source and boundary");
   const { source, boundary } = container as Record<string, unknown>;
-  if (!(source instanceof Uint8Array) || !(boundary instanceof Uint8Array)) {
-    throw new TypeError("container source and boundary must be Uint8Arrays");
-  }
-  if (source.length === 0 || boundary.length === 0) {
-    throw new StoreError("invalid-container", "container source and boundary must be nonempty");
-  }
+  if (!(source instanceof Uint8Array) || !(boundary instanceof Uint8Array)) throw new TypeError("container source and boundary must be Uint8Arrays");
+  if (source.length === 0 || boundary.length === 0) throw new StoreError("invalid-container", "container source and boundary must be nonempty");
   return { source: new Uint8Array(source), boundary: new Uint8Array(boundary) };
+}
+
+export function isLockError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { errcode, message } = error as { errcode?: unknown; message?: unknown };
+  if (typeof errcode === "number" && ((errcode & 0xff) === 5 || (errcode & 0xff) === 6)) return true;
+  return typeof message === "string" && /database (?:is|table is) locked/i.test(message);
 }

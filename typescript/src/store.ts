@@ -2,7 +2,6 @@
 
 export {
   localStore,
-  revisionCoordinate,
   StoreError,
   type ContainerId,
   type ImportRefusal,
@@ -12,4 +11,5 @@ export {
   type Store,
   type StoreAnswer,
   type StoreErrorReason,
+  type StoreOptions,
 } from "./internal/store/index.ts";

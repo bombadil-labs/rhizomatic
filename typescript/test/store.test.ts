@@ -1,4 +1,4 @@
-// Local SQLite store tests: scenes 1–2, table-driven parity, query plans, statement coverage, open refusals, integrity and scale.
+// Local SQLite store tests: scenes 1–2, parity, query plans, statement coverage, limits, refusals, locking and scale.
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -8,17 +8,19 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import {
-  decodeAssertion, encodeAssertion, GENERATION, PROFILE, signAssertion,
+  decodeAssertion, encodeAssertion, GENERATION, PROFILE, sha256, signAssertion,
   type AssertionBody, type Pointer, type Target,
 } from "../src/assertion.ts";
 import {
   checkResponse, decideCoverage, inspectRequest, makeObservation, makeReceipt, makeRequest,
   responseType, type Cutoff, type IndexName, type Request,
 } from "../src/coverage.ts";
-import { encodeFile } from "../src/file.ts";
-import { localStore, revisionCoordinate, StoreError, type ContainerId, type StoreAnswer } from "../src/store.ts";
+import { encodeFile, readFile } from "../src/file.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { localStore, StoreError, type ContainerId, type StoreAnswer } from "../src/store.ts";
 import { encodeValue, inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import { ed25519Signer } from "../src/internal/ed25519.ts";
+import { compareOctets } from "../src/internal/octets.ts";
 import { checkProof } from "../src/internal/proof.ts";
 import { admits, sameTarget, windowOf } from "../src/internal/response.ts";
 import { equal } from "../src/internal/restricted.ts";
@@ -34,25 +36,15 @@ function withTempDir<T>(fn: (dir: string) => T): T {
 
 function makeKey() {
   const seed = new Uint8Array(randomBytes(32));
-  const signer = ed25519Signer(seed);
-  return { seed, key: signer.key };
+  return { seed, key: ed25519Signer(seed).key };
 }
 
 function makeBody(opts: {
-  author: Uint8Array;
-  authored?: bigint | null;
-  lower?: bigint | null;
-  upper?: bigint | null;
-  pointers: readonly Pointer[];
+  author: Uint8Array; authored?: bigint | null; lower?: bigint | null; upper?: bigint | null; pointers: readonly Pointer[];
 }) {
   const res = encodeAssertion({
-    generation: GENERATION,
-    profile: PROFILE,
-    author: opts.author,
-    authored: opts.authored ?? null,
-    lower: opts.lower ?? null,
-    upper: opts.upper ?? null,
-    pointers: opts.pointers,
+    generation: GENERATION, profile: PROFILE, author: opts.author,
+    authored: opts.authored ?? null, lower: opts.lower ?? null, upper: opts.upper ?? null, pointers: opts.pointers,
   });
   assert.ok(res.ok, "fixture body");
   const dec = decodeAssertion(res.bytes);
@@ -85,22 +77,12 @@ function val(type: ValueType, input: ValueInput): Value {
 }
 
 function req(
-  container: ContainerId,
-  revision: Uint8Array,
-  index: IndexName,
-  key: Value,
+  container: ContainerId, revision: Uint8Array, index: IndexName, key: Value,
   opts: { at?: bigint | null; cutoffs?: readonly Cutoff[] } = {},
 ): Request {
   const r = makeRequest({
-    generation: GENERATION,
-    profile: PROFILE,
-    source: container.source,
-    revision,
-    boundary: container.boundary,
-    cutoffs: opts.cutoffs ?? [],
-    at: opts.at ?? null,
-    index,
-    key,
+    generation: GENERATION, profile: PROFILE, source: container.source, revision,
+    boundary: container.boundary, cutoffs: opts.cutoffs ?? [], at: opts.at ?? null, index, key,
   });
   assert.ok(r.ok, "fixture request");
   return r.request;
@@ -117,10 +99,8 @@ function referenceAnswer(
   const keyInput = inspectValue(fields.key).value;
   const kf = keyInput as readonly (readonly [string, ValueInput])[];
   const get = (name: string) => kf.find(([k]) => k === name)?.[1];
-  const optT = (t: bigint | null): ValueInput =>
-    t === null ? { kind: "none" } : { kind: "some", value: { kind: "time", microseconds: t } };
-  const optS = (s: string | null): ValueInput =>
-    s === null ? { kind: "none" } : { kind: "some", value: { kind: "text", value: s } };
+  const optT = (t: bigint | null): ValueInput => t === null ? { kind: "none" } : { kind: "some", value: { kind: "time", microseconds: t } };
+  const optS = (s: string | null): ValueInput => s === null ? { kind: "none" } : { kind: "some", value: { kind: "text", value: s } };
   const hdr = (ref: Uint8Array, b: AssertionBody): ValueInput => [
     ["author", { kind: "key", key: b.author }], ["authored", optT(b.authored)],
     ["generation", { kind: "number", numerator: 2n, denominator: 1n }], ["lower", optT(b.lower)],
@@ -164,10 +144,7 @@ function referenceAnswer(
           const p = b.body.pointers[i]!;
           if (!sameTarget(p.target, target)) continue;
           if (role !== undefined && p.role !== role.value) continue;
-          if (ctx !== undefined) {
-            const wantCtx = ctx.kind === "none" ? null : ctx.value.value;
-            if (p.context !== wantCtx) continue;
-          }
+          if (ctx !== undefined && p.context !== (ctx.kind === "none" ? null : ctx.value.value)) continue;
           rows.push([["key", keyInput], ["value", ptr(b.ref, i, b.body)]]);
         }
       }
@@ -216,7 +193,7 @@ function assertComplete(a: StoreAnswer): Extract<StoreAnswer, { kind: "complete"
 }
 
 describe("local store scenes 1 and 2", () => {
-  test("scene 1: import once, idempotent re-import, reopen, shared body storage across containers", () => {
+  test("scene 1: import once from chapter 16 file, idempotent re-import, reopen, shared body storage", () => {
     withTempDir((dir) => {
       const filePath = join(dir, "lab.sqlite");
       const alice = makeKey();
@@ -224,33 +201,28 @@ describe("local store scenes 1 and 2", () => {
       const eng: ContainerId = { source: utf8("bombadil"), boundary: utf8("eng") };
       const res: ContainerId = { source: utf8("bombadil"), boundary: utf8("res") };
 
-      const claimA = makeBody({
-        author: alice.key,
-        authored: 1_000_000n,
-        pointers: [{ role: "subject", target: { kind: "entity", name: utf8("release-1") }, context: null }],
-      });
-      const unsignedB = makeBody({
-        author: bob.key,
-        authored: null,
-        pointers: [{ role: "note", target: { kind: "text", value: "draft" }, context: null }],
-      });
+      const claimA = makeBody({ author: alice.key, authored: 1_000_000n, pointers: [{ role: "subject", target: { kind: "entity", name: utf8("release-1") }, context: null }] });
+      const unsignedB = makeBody({ author: bob.key, authored: null, pointers: [{ role: "note", target: { kind: "text", value: "draft" }, context: null }] });
       const authorProofA = sign(claimA.bytes, "author", alice.seed);
       const cosignProofA = sign(claimA.bytes, "co-sign", bob.seed);
       const pack = encodeFile([claimA.bytes, unsignedB.bytes, authorProofA, cosignProofA]);
+      const unpacked = readFile(pack.bytes);
+      assert.ok(unpacked.ok);
 
       const store = localStore(filePath);
-      const r1 = store.importFile(eng, pack.bytes);
+      const r1 = store.importItems(eng, unpacked.members);
       assert.ok(r1.ok);
       assert.equal(r1.rev, 1);
+      assert.equal(r1.revision.length, 32);
       assert.equal(r1.created, true);
       assert.equal(r1.bodiesAdded, 2);
       assert.equal(r1.proofsAdded, 2);
-      assert.deepEqual(r1.revision, revisionCoordinate(1));
 
-      // Re-importing the exact same file adds nothing and creates no new revision.
-      const r1Again = store.importFile(eng, pack.bytes);
+      // Re-importing the exact same set adds nothing, makes no revision, and returns the same 32-octet coordinate.
+      const r1Again = store.importItems(eng, unpacked.members);
       assert.ok(r1Again.ok);
       assert.equal(r1Again.rev, 1);
+      assert.deepEqual(r1Again.revision, r1.revision);
       assert.equal(r1Again.created, false);
       assert.equal(r1Again.bodiesAdded, 0);
       assert.equal(r1Again.proofsAdded, 0);
@@ -263,23 +235,18 @@ describe("local store scenes 1 and 2", () => {
 
       // Reopen: stored once, identical answers, shared body across containers with separate membership.
       const reopened = localStore(filePath);
-      assert.equal(reopened.head(eng)?.rev, 1);
+      assert.deepEqual(reopened.head(eng)?.revision, r1.revision);
       const afterReopen = reopened.query([qEngProof, qEngUnsigned], { includeBodies: true });
       assert.deepEqual(afterReopen, beforeClose);
 
       const refProof = referenceAnswer(qEngProof, [claimA, unsignedB], [authorProofA, cosignProofA]);
       assert.deepEqual(assertComplete(afterReopen[0]!).rows, refProof.rows);
       assert.deepEqual(assertComplete(afterReopen[0]!).digest, refProof.digest);
-      assert.equal(assertComplete(afterReopen[0]!).bodies?.length, 1);
-      assert.deepEqual(assertComplete(afterReopen[0]!).bodies![0], claimA.bytes);
+      assert.deepEqual(assertComplete(afterReopen[0]!).bodies, [claimA.bytes]);
 
       const resImport = reopened.importItems(res, [claimA.bytes]);
-      assert.ok(resImport.ok);
-      assert.equal(resImport.rev, 1);
-      assert.equal(resImport.bodiesAdded, 1);
-      assert.equal(resImport.proofsAdded, 0);
+      assert.ok(resImport.ok && resImport.rev === 1 && resImport.bodiesAdded === 1 && resImport.proofsAdded === 0);
 
-      // res sees claimA body, does NOT see eng's proofs for claimA, and does NOT see unsignedB.
       const qResBody = req(res, resImport.revision, "body", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: claimA.ref }]]));
       const qResProof = req(res, resImport.revision, "proof", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: claimA.ref }]]));
       const qResOther = req(res, resImport.revision, "body", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: unsignedB.ref }]]));
@@ -289,7 +256,6 @@ describe("local store scenes 1 and 2", () => {
       assert.deepEqual(assertComplete(resAns[2]!).rows, referenceAnswer(qResOther, [claimA], []).rows);
       reopened.close();
 
-      // Verify body storage is genuinely shared (2 distinct bodies total, not 3).
       const inspect = new DatabaseSync(filePath, { readOnly: true });
       const count = (inspect.prepare("SELECT count(*) AS c FROM bodies").get() as { c: number }).c;
       inspect.close();
@@ -297,18 +263,14 @@ describe("local store scenes 1 and 2", () => {
     });
   });
 
-  test("scene 2: additive revisions preserve revision 1 byte for byte and hide revision 2 proofs", () => {
+  test("scene 2: additive revisions, proofs-only revision, and content-committed revision coordinates", () => {
     withTempDir((dir) => {
       const store = localStore(join(dir, "revs.sqlite"));
       const alice = makeKey();
       const bob = makeKey();
       const eng: ContainerId = { source: utf8("lab"), boundary: utf8("eng") };
 
-      const claim1 = makeBody({
-        author: alice.key,
-        authored: 100n,
-        pointers: [{ role: "claim", target: { kind: "entity", name: utf8("target-x") }, context: null }],
-      });
+      const claim1 = makeBody({ author: alice.key, authored: 100n, pointers: [{ role: "claim", target: { kind: "entity", name: utf8("target-x") }, context: null }] });
       const proof1 = sign(claim1.bytes, "author", alice.seed);
       const r1 = store.importItems(eng, [claim1.bytes, proof1]);
       assert.ok(r1.ok && r1.rev === 1);
@@ -319,38 +281,46 @@ describe("local store scenes 1 and 2", () => {
       const qAll1 = req(eng, r1.revision, "all", val(KEY_SCHEMA.all, []));
       const snap1 = store.query([qBody1, qProof1, qIn1, qAll1], { allowBatch: true });
 
-      // Revision 2 adds a withdrawal, a correction, and a new co-signer proof for the old body.
-      const withdrawal = makeBody({
-        author: alice.key,
-        authored: 200n,
-        pointers: [{ role: "negates", target: { kind: "ref", address: claim1.ref }, context: null }],
-      });
-      const correction = makeBody({
-        author: bob.key,
-        authored: 250n,
-        pointers: [{ role: "corrects", target: { kind: "ref", address: claim1.ref }, context: "review" }],
-      });
+      // Revision 2 adds ONLY a co-signer proof for claim1 (0 new bodies, 1 new proof -> must make rev 2).
       const proof2 = sign(claim1.bytes, "co-sign", bob.seed);
-      const r2 = store.importItems(eng, [withdrawal.bytes, correction.bytes, proof2]);
-      assert.ok(r2.ok && r2.rev === 2 && r2.created);
-      assert.equal(r2.bodiesAdded, 2);
-      assert.equal(r2.proofsAdded, 1);
+      const r2 = store.importItems(eng, [proof2]);
+      assert.ok(r2.ok && r2.rev === 2 && r2.created && r2.bodiesAdded === 0 && r2.proofsAdded === 1);
+      assert.notDeepEqual(r2.revision, r1.revision);
 
-      // Revision 1 answers are byte-for-byte identical after revision 2 commits.
-      const snap1After = store.query([qBody1, qProof1, qIn1, qAll1], { allowBatch: true });
-      assert.deepEqual(snap1After, snap1);
+      // Revision 3 adds a withdrawal and correction.
+      const withdrawal = makeBody({ author: alice.key, authored: 200n, pointers: [{ role: "negates", target: { kind: "ref", address: claim1.ref }, context: null }] });
+      const correction = makeBody({ author: bob.key, authored: 250n, pointers: [{ role: "corrects", target: { kind: "ref", address: claim1.ref }, context: "review" }] });
+      const r3 = store.importItems(eng, [withdrawal.bytes, correction.bytes]);
+      assert.ok(r3.ok && r3.rev === 3 && r3.created && r3.bodiesAdded === 2 && r3.proofsAdded === 0);
 
-      // Revision 2 shows the withdrawal, correction, and both proofs.
+      // Revision 1 answers are byte-for-byte identical after revisions 2 and 3 commit.
+      assert.deepEqual(store.query([qBody1, qProof1, qIn1, qAll1], { allowBatch: true }), snap1);
+
       const qProof2 = req(eng, r2.revision, "proof", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: claim1.ref }]]));
-      const qIn2 = req(eng, r2.revision, "incoming", val(KEY_SCHEMA.rt, [["role", { kind: "text", value: "negates" }], ["target", { kind: "ref", address: claim1.ref }]]));
-      const qAll2 = req(eng, r2.revision, "all", val(KEY_SCHEMA.all, []));
-      const snap2 = store.query([qProof2, qIn2, qAll2], { allowBatch: true });
-      const bodies2 = [claim1, withdrawal, correction];
-      assert.deepEqual(assertComplete(snap2[0]!).rows, referenceAnswer(qProof2, bodies2, [proof1, proof2]).rows);
-      assert.deepEqual(assertComplete(snap2[1]!).rows, referenceAnswer(qIn2, bodies2, [proof1, proof2]).rows);
-      assert.deepEqual(assertComplete(snap2[2]!).rows, referenceAnswer(qAll2, bodies2, [proof1, proof2]).rows);
-      assert.notDeepEqual(assertComplete(snap2[0]!).digest, assertComplete(snap1[1]!).digest);
+      const qIn3 = req(eng, r3.revision, "incoming", val(KEY_SCHEMA.rt, [["role", { kind: "text", value: "negates" }], ["target", { kind: "ref", address: claim1.ref }]]));
+      const qAll3 = req(eng, r3.revision, "all", val(KEY_SCHEMA.all, []));
+      const snapLater = store.query([qProof2, qIn3, qAll3], { allowBatch: true });
+      assert.deepEqual(assertComplete(snapLater[0]!).rows, referenceAnswer(qProof2, [claim1], [proof1, proof2]).rows);
+      assert.deepEqual(assertComplete(snapLater[1]!).rows, referenceAnswer(qIn3, [claim1, withdrawal, correction], [proof1, proof2]).rows);
+      assert.deepEqual(assertComplete(snapLater[2]!).rows, referenceAnswer(qAll3, [claim1, withdrawal, correction], [proof1, proof2]).rows);
       store.close();
+
+      // Same imports in same order on a fresh file give identical coordinates; different content gives different coordinates.
+      const mirror = localStore(join(dir, "mirror.sqlite"));
+      const m1 = mirror.importItems(eng, [proof1, claim1.bytes]); // reversed order within batch -> same digest
+      const m2 = mirror.importItems(eng, [proof2]);
+      const m3 = mirror.importItems(eng, [correction.bytes, withdrawal.bytes]);
+      assert.ok(m1.ok && m2.ok && m3.ok);
+      assert.deepEqual(m1.revision, r1.revision);
+      assert.deepEqual(m2.revision, r2.revision);
+      assert.deepEqual(m3.revision, r3.revision);
+      mirror.close();
+
+      const diverged = localStore(join(dir, "diverged.sqlite"));
+      const d1 = diverged.importItems(eng, [claim1.bytes]); // missing proof1 -> different rev 1 coordinate
+      assert.ok(d1.ok);
+      assert.notDeepEqual(d1.revision, r1.revision);
+      diverged.close();
     });
   });
 });
@@ -364,13 +334,13 @@ describe("table-driven parity across all seven indexes", () => {
       const k3 = makeKey();
       const cA: ContainerId = { source: utf8("src-a"), boundary: utf8("bound-1") };
       const cB: ContainerId = { source: utf8("src-a"), boundary: utf8("bound-2") };
+      const cOtherSource: ContainerId = { source: utf8("src-b"), boundary: utf8("bound-1") };
       const entTarget: Target = { kind: "entity", name: utf8("ent-1") };
       const ext1: Target = { kind: "external", scheme: "https", locator: "example.org/doc", version: "v1" };
       const ext2: Target = { kind: "external", scheme: "https", locator: "example.org/doc", version: "v2" };
       const bigNeg = -(1n << 100n);
       const bigPos = 1n << 100n;
 
-      // Diverse bodies: timed, untimed, bounded validity, extreme bigint times, multiple targets/contexts/roles.
       const b1 = makeBody({
         author: k1.key, authored: 100n, lower: 50n, upper: 200n,
         pointers: [
@@ -405,19 +375,21 @@ describe("table-driven parity across all seven indexes", () => {
 
       const p1a = sign(b1.bytes, "author", k1.seed);
       const p1b = sign(b1.bytes, "co-sign", k2.seed);
-      // Corrupt the signature bytes of a well-formed shaped proof: must supply no row.
       const p1Bad = new Uint8Array(p1a);
       p1Bad[p1Bad.length - 1] = p1Bad[p1Bad.length - 1]! ^ 0xff;
       const p3a = sign(b3.bytes, "author", k2.seed);
-      // Proof for b4 imported before b4 arrives in cA: pending in rev 1, active in rev 2.
       const p4a = sign(b4.bytes, "author", k2.seed);
 
-      const revA1 = store.importItems(cA, [b1.bytes, b2.bytes, p1a, p1Bad, p4a]);
+      // Import bodies in descending Ref order to verify returned `bodies` are explicitly sorted ascending.
+      const rev1BodiesDesc = [b1, b2].sort((x, y) => compareOctets(y.ref, x.ref)).map((x) => x.bytes);
+      const revA1 = store.importItems(cA, [...rev1BodiesDesc, p1a, p1Bad, p4a]);
       assert.ok(revA1.ok && revA1.rev === 1);
-      const revA2 = store.importItems(cA, [b3.bytes, b4.bytes, p1b, p3a]);
+      const rev2BodiesDesc = [b3, b4].sort((x, y) => compareOctets(y.ref, x.ref)).map((x) => x.bytes);
+      const revA2 = store.importItems(cA, [...rev2BodiesDesc, p1b, p3a]);
       assert.ok(revA2.ok && revA2.rev === 2);
       const revB1 = store.importItems(cB, [b1.bytes, b3.bytes, p3a]);
       assert.ok(revB1.ok && revB1.rev === 1);
+      assert.ok(store.importItems(cOtherSource, [b2.bytes]).ok);
 
       const snapshots = [
         { name: "cA@1", c: cA, rev: revA1.revision, bodies: [b1, b2], proofs: [p1a, p1Bad, p4a] },
@@ -472,7 +444,6 @@ describe("table-driven parity across all seven indexes", () => {
         { label: "combined cutoffs+at", at: 100n, cutoffs: [[1, bigPos, true], [3, 0n, false]] },
       ];
 
-      // Check all questions in one multi-request batch per (snapshot, timeSpec) pair.
       for (const snap of snapshots) {
         for (const ts of timeSpecs) {
           const batchAllowed = questions.filter((x) => x.allowBatch !== false);
@@ -486,19 +457,29 @@ describe("table-driven parity across all seven indexes", () => {
             assert.equal(hex(actual.rows), hex(expected.rows), `${snap.name} ${ts.label} ${batchAllowed[i]!.label} rows`);
             assert.equal(hex(actual.digest), hex(expected.digest), `${snap.name} ${ts.label} ${batchAllowed[i]!.label} digest`);
             assert.ok(Array.isArray(actual.bodies));
+            // Returned bodies must be in strictly ascending Ref order.
+            for (let j = 1; j < actual.bodies.length; j += 1) {
+              assert.ok(compareOctets(sha256(actual.bodies[j - 1]!), sha256(actual.bodies[j]!)) < 0);
+            }
           }
-          // Verify `all` without allowBatch returns unavailable with the revision's qualification.
-          const qAllDenied = req(snap.c, snap.rev, "all", val(KEY_SCHEMA.all, []), ts);
-          const denied = store.query([qAllDenied])[0]!;
+          const denied = store.query([req(snap.c, snap.rev, "all", val(KEY_SCHEMA.all, []), ts)])[0]!;
           assert.deepEqual(denied, { kind: "unavailable", qualification: 1 });
         }
       }
+
+      // Two containers sharing boundary and revision coordinate in ONE query call stay distinct by source.
+      const sameBoundaryPair = store.query([
+        req(cA, revA1.revision, "body", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: b1.ref }]])),
+        req(cOtherSource, revA1.revision, "body", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: b1.ref }]])),
+      ]);
+      assert.equal(sameBoundaryPair[0]!.kind, "complete");
+      assert.deepEqual(sameBoundaryPair[1], { kind: "missing" });
 
       // Missing source, missing boundary, uncommitted revision all return "missing".
       const missingCases = [
         req({ source: utf8("unknown"), boundary: cA.boundary }, revA1.revision, "body", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: b1.ref }]])),
         req({ source: cA.source, boundary: utf8("unknown") }, revA1.revision, "all", val(KEY_SCHEMA.all, [])),
-        req(cA, revisionCoordinate(3), "body", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: b1.ref }]])),
+        req(cA, new Uint8Array(32).fill(0x99), "body", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: b1.ref }]])),
         req(cA, utf8("not-a-rev"), "all", val(KEY_SCHEMA.all, [])),
       ];
       assert.deepEqual(store.query(missingCases, { allowBatch: true }), missingCases.map(() => ({ kind: "missing" })));
@@ -521,9 +502,8 @@ describe("table-driven parity across all seven indexes", () => {
           [hex(obs.ref), { bodies: [obs.bytes], proofs: [obsProof] }],
         ]);
         const cov = decideCoverage(q, [{ issuer: issuer.key, pin: { observer: issuer.key, observation: obs.ref } }], (r) => byRef.get(hex(r)) ?? { bodies: [], proofs: [] });
-        assert.ok(cov.ok, `decideCoverage failed for index ${inspectRequest(q).index}`);
-        const checked = checkResponse(q, cov.coverage, ans.rows, ans.bodies!);
-        assert.ok(checked.ok, `checkResponse failed for index ${inspectRequest(q).index}`);
+        assert.ok(cov.ok);
+        assert.ok(checkResponse(q, cov.coverage, ans.rows, ans.bodies!).ok);
       }
       store.close();
     });
@@ -536,7 +516,6 @@ describe("query plans and statement coverage", () => {
       const filePath = join(dir, "plan.sqlite");
       const store = localStore(filePath);
       store.close();
-
       const db = new DatabaseSync(filePath, { readOnly: true });
       try {
         for (const [name, sql] of Object.entries(STATEMENTS)) {
@@ -546,9 +525,7 @@ describe("query plans and statement coverage", () => {
           for (const { detail } of rows) {
             assert.doesNotMatch(detail, /\bSCAN\b/, `${name} must not SCAN: ${detail}`);
             assert.doesNotMatch(detail, /\bAUTOMATIC\b/, `${name} must not use AUTOMATIC index: ${detail}`);
-            if (name !== "queryAll") {
-              assert.doesNotMatch(detail, /\(container_id=\?\)/, `${name} must not bound by container_id alone: ${detail}`);
-            }
+            if (name !== "queryAll") assert.doesNotMatch(detail, /\(container_id=\?\)/, `${name} must not bound by container_id alone: ${detail}`);
           }
         }
       } finally {
@@ -560,20 +537,12 @@ describe("query plans and statement coverage", () => {
   test("every SQL statement executed during store operations is registered and every statement in STATEMENTS is used", () => {
     withTempDir((dir) => {
       const filePath = join(dir, "cov.sqlite");
-      const allowed = new Set<string>([
-        ...Object.values(STATEMENTS), ...DDL, ...Object.values(PRAGMAS), ...Object.values(TX), SCHEMA_CHECK_SQL,
-      ]);
+      const allowed = new Set<string>([...Object.values(STATEMENTS), ...DDL, ...Object.values(PRAGMAS), ...Object.values(TX), SCHEMA_CHECK_SQL]);
       const seen = new Set<string>();
       const origPrepare = DatabaseSync.prototype.prepare;
       const origExec = DatabaseSync.prototype.exec;
-      DatabaseSync.prototype.prepare = function (sql: string) {
-        seen.add(sql);
-        return origPrepare.call(this, sql);
-      };
-      DatabaseSync.prototype.exec = function (sql: string) {
-        seen.add(sql);
-        return origExec.call(this, sql);
-      };
+      DatabaseSync.prototype.prepare = function (sql: string) { seen.add(sql); return origPrepare.call(this, sql); };
+      DatabaseSync.prototype.exec = function (sql: string) { seen.add(sql); return origExec.call(this, sql); };
       try {
         const k = makeKey();
         const c: ContainerId = { source: utf8("s"), boundary: utf8("b") };
@@ -621,19 +590,76 @@ describe("query plans and statement coverage", () => {
   });
 });
 
-describe("open refusals, path checks and integrity on read", () => {
-  test("refuses empty, non-SQLite, foreign, wrong-format and truncated files untouched", () => {
+describe("safe stops, open refusals, locking and integrity", () => {
+  test("streaming iterate() and per-call budgets stop huge queries and imports early", () => {
     withTempDir((dir) => {
-      // Empty file.
+      const store = localStore(join(dir, "limits.sqlite"));
+      const k = makeKey();
+      const c: ContainerId = { source: utf8("s"), boundary: utf8("b") };
+      const sharedTarget: Target = { kind: "entity", name: utf8("popular") };
+      const items: Uint8Array[] = [];
+      const refs: Uint8Array[] = [];
+      for (let i = 0; i < 2_000; i += 1) {
+        const b = makeBody({
+          author: k.key, authored: BigInt(i),
+          pointers: [
+            { role: "tag", target: sharedTarget, context: null },
+            { role: "loc", target: { kind: "external", scheme: "https", locator: "shared.example/x", version: String(i) }, context: null },
+          ],
+        });
+        items.push(b.bytes);
+        refs.push(b.ref);
+      }
+
+      // Import limits bound item count and total input octets before writing.
+      assert.throws(() => store.importItems(c, items, { candidates: 50 }), ExecutionLimit);
+      assert.throws(() => store.importItems(c, items, { suppliedOctets: 10_000 }), ExecutionLimit);
+      assert.equal(store.head(c), null);
+
+      const r1 = store.importItems(c, items);
+      assert.ok(r1.ok);
+
+      const qAuthor = req(c, r1.revision, "author", val(KEY_SCHEMA.author, [["author", { kind: "key", key: k.key }]]));
+      const qIncoming = req(c, r1.revision, "incoming", val(KEY_SCHEMA.t, [["target", sharedTarget]]));
+      const qLocation = req(c, r1.revision, "location", val(KEY_SCHEMA.location, [["locator", { kind: "text", value: "shared.example/x" }], ["scheme", { kind: "text", value: "https" }]]));
+      const qAll = req(c, r1.revision, "all", val(KEY_SCHEMA.all, []));
+
+      // Step limit stops mid-iteration on every multi-row index without reading all 2,000 rows.
+      for (const q of [qAuthor, qIncoming, qLocation, qAll]) {
+        assert.throws(() => store.query([q], { allowBatch: true, limits: { steps: 1_000 } }), ExecutionLimit);
+      }
+
+      // outputOctets applies across rows and bodies of one request, and cumulatively across many requests.
+      assert.throws(() => store.query([qAuthor], { limits: { outputOctets: 100_000 } }), ExecutionLimit);
+      assert.throws(() => store.query([qAuthor], { includeBodies: true, limits: { outputOctets: 100_000 } }), ExecutionLimit);
+      const manyBodyReqs = refs.map((r) => req(c, r1.revision, "body", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: r }]])));
+      assert.throws(() => store.query(manyBodyReqs, { limits: { outputOctets: 100_000 } }), ExecutionLimit);
+      assert.throws(() => store.query(manyBodyReqs, { limits: { keyColumns: 10 } }), ExecutionLimit);
+      store.close();
+    });
+  });
+
+  test("refuses empty, non-SQLite, foreign, triggered, drifted, wrong-format and truncated files; initializes empty-schema SQLite files", () => {
+    withTempDir((dir) => {
       const empty = join(dir, "empty.sqlite");
       writeFileSync(empty, Buffer.alloc(0));
       assert.throws(() => localStore(empty), (e: unknown) => e instanceof StoreError && e.reason === "empty-file");
       assert.equal(readFileSync(empty).length, 0);
 
-      // Non-SQLite text file.
       const junk = join(dir, "junk.sqlite");
       writeFileSync(junk, "not a sqlite file at all");
       assert.throws(() => localStore(junk), (e: unknown) => e instanceof StoreError && e.reason === "not-sqlite");
+
+      // Empty-schema SQLite file (as left by a crash during creation) initializes cleanly on reopen.
+      const abortedCreate = join(dir, "aborted-create.sqlite");
+      const adb = new DatabaseSync(abortedCreate);
+      adb.exec("PRAGMA journal_mode = WAL; BEGIN IMMEDIATE; CREATE TABLE tmp (x INT); ROLLBACK;");
+      adb.close();
+      const recovered = localStore(abortedCreate);
+      const k0 = makeKey();
+      const b0 = makeBody({ author: k0.key, pointers: [{ role: "r", target: { kind: "text", value: "ok" }, context: null }] });
+      assert.ok(recovered.importItems({ source: utf8("s"), boundary: utf8("b") }, [b0.bytes]).ok);
+      recovered.close();
 
       // Foreign SQLite file stays byte-identical with no WAL/SHM sidecar created.
       const foreign = join(dir, "foreign.sqlite");
@@ -645,83 +671,111 @@ describe("open refusals, path checks and integrity on read", () => {
       assert.deepEqual(readFileSync(foreign), beforeForeign);
       assert.ok(!readdirSync(dir).includes("foreign.sqlite-wal"));
 
-      // Valid store file, then clone to test wrong format marker and truncations.
       const valid = join(dir, "valid.sqlite");
       const s = localStore(valid);
-      const k = makeKey();
-      const b = makeBody({ author: k.key, pointers: [{ role: "r", target: { kind: "text", value: "hi" }, context: null }] });
-      assert.ok(s.importItems({ source: utf8("s"), boundary: utf8("b") }, [b.bytes]).ok);
+      assert.ok(s.importItems({ source: utf8("s"), boundary: utf8("b") }, [b0.bytes]).ok);
       s.close();
       const validBytes = readFileSync(valid);
 
-      const wrongFmt = join(dir, "wrong-fmt.sqlite");
-      writeFileSync(wrongFmt, validBytes);
-      const wdb = new DatabaseSync(wrongFmt);
-      wdb.prepare("UPDATE store_meta SET value = ? WHERE key = ?").run("other.format", "format");
-      wdb.close();
-      assert.throws(() => localStore(wrongFmt), (e: unknown) => e instanceof StoreError && e.reason === "wrong-format");
+      // Planted trigger, view, or altered index columns must be refused as foreign-database.
+      const mutateSchema = (name: string, sql: string) => {
+        const p = join(dir, name);
+        writeFileSync(p, validBytes);
+        const db = new DatabaseSync(p);
+        db.exec(sql);
+        db.close();
+        assert.throws(() => localStore(p), (e: unknown) => e instanceof StoreError && e.reason === "foreign-database", name);
+      };
+      mutateSchema("trigger.sqlite", "CREATE TRIGGER t AFTER INSERT ON container_bodies BEGIN DELETE FROM container_bodies WHERE container_id <> NEW.container_id; END");
+      mutateSchema("view.sqlite", "CREATE VIEW v AS SELECT 1 AS x");
+      mutateSchema("bad-index.sqlite", "DROP INDEX idx_container_bodies_rev; CREATE INDEX idx_container_bodies_rev ON container_bodies (container_id)");
 
-      const truncHeader = join(dir, "trunc-hdr.sqlite");
-      writeFileSync(truncHeader, validBytes.subarray(0, 64));
-      assert.throws(() => localStore(truncHeader), (e: unknown) => e instanceof StoreError && e.reason === "truncated");
+      // Wrong format marker and wrong profile marker both refuse as wrong-format.
+      for (const [name, key, valStr] of [["wrong-fmt.sqlite", "format", "other.format"], ["wrong-prof.sqlite", "profile", "preview.99"]] as const) {
+        const p = join(dir, name);
+        writeFileSync(p, validBytes);
+        const db = new DatabaseSync(p);
+        db.prepare("UPDATE store_meta SET value = ? WHERE key = ?").run(valStr, key);
+        db.close();
+        assert.throws(() => localStore(p), (e: unknown) => e instanceof StoreError && e.reason === "wrong-format", name);
+      }
 
-      const truncMid = join(dir, "trunc-mid.sqlite");
-      writeFileSync(truncMid, validBytes.subarray(0, validBytes.length - 512));
-      assert.throws(() => localStore(truncMid), (e: unknown) => e instanceof StoreError && e.reason === "truncated");
+      // Truncated header, mid-page, and full-page files.
+      for (const [name, len] of [["trunc-hdr.sqlite", 64], ["trunc-mid.sqlite", validBytes.length - 512], ["trunc-page.sqlite", validBytes.length - 4096]] as const) {
+        const p = join(dir, name);
+        writeFileSync(p, validBytes.subarray(0, len));
+        assert.throws(() => localStore(p), (e: unknown) => e instanceof StoreError && e.reason === "truncated", name);
+      }
 
-      const truncPage = join(dir, "trunc-page.sqlite");
-      writeFileSync(truncPage, validBytes.subarray(0, validBytes.length - 4096));
-      assert.throws(() => localStore(truncPage), (e: unknown) => e instanceof StoreError && e.reason === "truncated");
-
-      // Invalid paths (NUL, ill-formed UTF-16, empty, :memory:, directory).
       for (const bad of ["", ":memory:", `${dir}/a\0b.sqlite`, `${dir}/\ud800.sqlite`, dir]) {
         assert.throws(() => localStore(bad), (e: unknown) => e instanceof StoreError && e.reason === "invalid-path");
       }
     });
   });
 
-  test("detects damaged or missing bodies/proofs on read and validates imports before BEGIN IMMEDIATE", () => {
+  test("maps writer lock contention to StoreError('locked') and detects swapped/damaged bodies and bad positions on read", () => {
     withTempDir((dir) => {
       const filePath = join(dir, "damage.sqlite");
       const k = makeKey();
       const c: ContainerId = { source: utf8("s"), boundary: utf8("b") };
-      const b1 = makeBody({ author: k.key, pointers: [{ role: "r", target: { kind: "text", value: "one" }, context: null }] });
+      const tgt: Target = { kind: "text", value: "one" };
+      const b1 = makeBody({ author: k.key, pointers: [{ role: "r", target: tgt, context: null }] });
       const b2 = makeBody({ author: k.key, pointers: [{ role: "r", target: { kind: "text", value: "two" }, context: null }] });
       const p1 = sign(b1.bytes, "author", k.seed);
 
-      const s = localStore(filePath);
+      const s = localStore(filePath, { busyTimeoutMs: 50 });
       const r1 = s.importItems(c, [b1.bytes, p1]);
       assert.ok(r1.ok);
 
-      // Invalid item in batch refuses before writing; container stays at rev 1.
+      // Lock contention from another writer maps to StoreError("locked").
+      const blocker = new DatabaseSync(filePath);
+      blocker.exec("BEGIN IMMEDIATE");
+      try {
+        assert.throws(() => s.importItems(c, [b2.bytes]), (e: unknown) => e instanceof StoreError && e.reason === "locked");
+      } finally {
+        blocker.exec("ROLLBACK");
+        blocker.close();
+      }
+
+      // Invalid item refuses before BEGIN IMMEDIATE; container stays at rev 1.
       const badImport = s.importItems(c, [b2.bytes, new Uint8Array([0xff, 0xff])]);
       assert.ok(!badImport.ok && badImport.reason === "invalid-encoding" && badImport.member === 1);
       assert.equal(s.head(c)?.rev, 1);
       s.close();
       assert.throws(() => s.head(c), (e: unknown) => e instanceof StoreError && e.reason === "closed");
 
-      // Corrupt body bytes directly in SQLite: read throws integrity error, never answers empty.
-      const corruptBytes = join(dir, "corrupt-bytes.sqlite");
-      writeFileSync(corruptBytes, readFileSync(filePath));
-      const db1 = new DatabaseSync(corruptBytes);
-      const mangled = new Uint8Array(b1.bytes);
-      mangled[mangled.length - 1] = mangled[mangled.length - 1]! ^ 1;
-      db1.prepare("UPDATE bodies SET bytes = ? WHERE ref = ?").run(mangled, b1.ref);
-      db1.close();
-      const sc1 = localStore(corruptBytes);
       const q1 = req(c, r1.revision, "body", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: b1.ref }]]));
-      assert.throws(() => sc1.query([q1]), (e: unknown) => e instanceof StoreError && e.reason === "corrupt");
-      sc1.close();
+      const qIn = req(c, r1.revision, "incoming", val(KEY_SCHEMA.t, [["target", tgt]]));
 
-      // Delete body row with foreign_keys OFF: LEFT JOIN detects missing body, never answers empty.
+      // Swapping body bytes with ANOTHER valid body triggers Ref mismatch -> StoreError("corrupt").
+      const swapped = join(dir, "swapped.sqlite");
+      writeFileSync(swapped, readFileSync(filePath));
+      const dbSwap = new DatabaseSync(swapped);
+      dbSwap.prepare("UPDATE bodies SET bytes = ? WHERE ref = ?").run(b2.bytes, b1.ref);
+      dbSwap.close();
+      const scSwap = localStore(swapped);
+      assert.throws(() => scSwap.query([q1]), (e: unknown) => e instanceof StoreError && e.reason === "corrupt");
+      scSwap.close();
+
+      // Missing body row (foreign_keys OFF) -> StoreError("corrupt"), never empty.
       const missingBody = join(dir, "missing-body.sqlite");
       writeFileSync(missingBody, readFileSync(filePath));
-      const db2 = new DatabaseSync(missingBody);
-      db2.exec("PRAGMA foreign_keys = OFF; DELETE FROM bodies;");
-      db2.close();
-      const sc2 = localStore(missingBody);
-      assert.throws(() => sc2.query([q1]), (e: unknown) => e instanceof StoreError && e.reason === "corrupt");
-      sc2.close();
+      const dbMiss = new DatabaseSync(missingBody);
+      dbMiss.exec("PRAGMA foreign_keys = OFF; DELETE FROM bodies;");
+      dbMiss.close();
+      const scMiss = localStore(missingBody);
+      assert.throws(() => scMiss.query([q1]), (e: unknown) => e instanceof StoreError && e.reason === "corrupt");
+      scMiss.close();
+
+      // Pointer position equal to pointers.length (off-by-one) -> StoreError("corrupt").
+      const badPos = join(dir, "bad-pos.sqlite");
+      writeFileSync(badPos, readFileSync(filePath));
+      const dbPos = new DatabaseSync(badPos);
+      dbPos.prepare("UPDATE idx_incoming SET position = ?").run(b1.body.pointers.length);
+      dbPos.close();
+      const scPos = localStore(badPos);
+      assert.throws(() => scPos.query([qIn]), (e: unknown) => e instanceof StoreError && e.reason === "corrupt");
+      scPos.close();
     });
   });
 });
@@ -734,8 +788,7 @@ describe("scale independence", () => {
       const c: ContainerId = { source: utf8("scale"), boundary: utf8("main") };
       const needleTarget: Target = { kind: "entity", name: utf8("needle-entity") };
       const needle = makeBody({
-        author: targetAuthor.key,
-        authored: 500n,
+        author: targetAuthor.key, authored: 500n,
         pointers: [
           { role: "marks", target: needleTarget, context: "needle-ctx" },
           { role: "doc", target: { kind: "external", scheme: "https", locator: "needle.example/1", version: "1" }, context: null },
@@ -786,7 +839,6 @@ describe("scale independence", () => {
           req(c, rev, "location", val(KEY_SCHEMA.location, [["locator", { kind: "text", value: "needle.example/1" }], ["scheme", { kind: "text", value: "https" }]])),
           req(c, rev, "proof", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: needle.ref }]])),
         ];
-        // Warm up prepared statements once before timing.
         const warm = s.query(reqs);
         assert.equal(warm.length, 6);
         const rounds = 40;

@@ -5,43 +5,39 @@ export const STORE_VERSION = "1";
 export const STORE_PROFILE = "preview.1";
 
 export const PRAGMAS = Object.freeze({
-  setForeignKeys: "PRAGMA foreign_keys = ON",
-  getForeignKeys: "PRAGMA foreign_keys",
-  setWal: "PRAGMA journal_mode = WAL",
-  getJournalMode: "PRAGMA journal_mode",
-  setSynchronousFull: "PRAGMA synchronous = FULL",
-  getSynchronous: "PRAGMA synchronous",
+  setForeignKeys: "PRAGMA foreign_keys = ON", getForeignKeys: "PRAGMA foreign_keys",
+  setWal: "PRAGMA journal_mode = WAL", getJournalMode: "PRAGMA journal_mode",
+  setSynchronousFull: "PRAGMA synchronous = FULL", getSynchronous: "PRAGMA synchronous",
+  setBusyTimeout: "PRAGMA busy_timeout = 5000", getBusyTimeout: "PRAGMA busy_timeout",
   getPageCount: "PRAGMA page_count",
 });
 
 export const TX = Object.freeze({ beginImmediate: "BEGIN IMMEDIATE", commit: "COMMIT", rollback: "ROLLBACK" });
 
 export const SCHEMA_CHECK_SQL =
-  "SELECT type, name FROM sqlite_schema WHERE type IN ('table', 'index') AND name NOT LIKE 'sqlite_%' ORDER BY type, name";
+  "SELECT type, name, tbl_name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name";
 
-/** Every non-internal table and index expected on a valid store file, sorted by type then name. */
-export const EXPECTED_SCHEMA: readonly string[] = Object.freeze([
-  "index:idx_container_bodies_rev", "index:idx_containers_hash",
-  "table:bodies", "table:container_bodies", "table:container_proofs", "table:containers",
-  "table:idx_author", "table:idx_incoming", "table:idx_location",
-  "table:proofs", "table:revisions", "table:store_meta",
+/** [type, name, tbl_name, sql] in creation order. Rowid tables hold variable payloads; narrow postings are WITHOUT ROWID. */
+export const SCHEMA: readonly (readonly [string, string, string, string])[] = Object.freeze([
+  ["table", "store_meta", "store_meta", "CREATE TABLE store_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT, WITHOUT ROWID"],
+  ["table", "containers", "containers", "CREATE TABLE containers (id INTEGER PRIMARY KEY, coord_hash BLOB NOT NULL, source BLOB NOT NULL, boundary BLOB NOT NULL, head_rev INTEGER NOT NULL) STRICT"],
+  ["index", "idx_containers_hash", "containers", "CREATE INDEX idx_containers_hash ON containers (coord_hash)"],
+  ["table", "revisions", "revisions", "CREATE TABLE revisions (container_id INTEGER NOT NULL REFERENCES containers(id), revision_bytes BLOB NOT NULL, rev INTEGER NOT NULL, qualification INTEGER NOT NULL CHECK (qualification IN (0, 1, 2)), PRIMARY KEY (container_id, revision_bytes), UNIQUE (container_id, rev)) STRICT, WITHOUT ROWID"],
+  ["table", "bodies", "bodies", "CREATE TABLE bodies (id INTEGER PRIMARY KEY, ref BLOB NOT NULL UNIQUE, bytes BLOB NOT NULL) STRICT"],
+  ["table", "proofs", "proofs", "CREATE TABLE proofs (id INTEGER PRIMARY KEY, proof_hash BLOB NOT NULL UNIQUE, bytes BLOB NOT NULL) STRICT"],
+  ["table", "container_bodies", "container_bodies", "CREATE TABLE container_bodies (container_id INTEGER NOT NULL REFERENCES containers(id), ref BLOB NOT NULL, body_id INTEGER NOT NULL REFERENCES bodies(id), added_rev INTEGER NOT NULL, PRIMARY KEY (container_id, ref)) STRICT, WITHOUT ROWID"],
+  ["index", "idx_container_bodies_rev", "container_bodies", "CREATE INDEX idx_container_bodies_rev ON container_bodies (container_id, added_rev, ref)"],
+  ["table", "container_proofs", "container_proofs", "CREATE TABLE container_proofs (container_id INTEGER NOT NULL REFERENCES containers(id), target_ref BLOB NOT NULL, added_rev INTEGER NOT NULL, proof_id INTEGER NOT NULL REFERENCES proofs(id), PRIMARY KEY (container_id, target_ref, added_rev, proof_id), UNIQUE (container_id, proof_id)) STRICT, WITHOUT ROWID"],
+  ["table", "idx_author", "idx_author", "CREATE TABLE idx_author (container_id INTEGER NOT NULL REFERENCES containers(id), author BLOB NOT NULL, added_rev INTEGER NOT NULL, body_id INTEGER NOT NULL REFERENCES bodies(id), ref BLOB NOT NULL, PRIMARY KEY (container_id, author, added_rev, body_id)) STRICT, WITHOUT ROWID"],
+  ["table", "idx_incoming", "idx_incoming", "CREATE TABLE idx_incoming (container_id INTEGER NOT NULL REFERENCES containers(id), target_hash BLOB NOT NULL, added_rev INTEGER NOT NULL, body_id INTEGER NOT NULL REFERENCES bodies(id), position INTEGER NOT NULL, ref BLOB NOT NULL, role_hash BLOB NOT NULL, context_key BLOB NOT NULL, PRIMARY KEY (container_id, target_hash, added_rev, body_id, position)) STRICT, WITHOUT ROWID"],
+  ["table", "idx_location", "idx_location", "CREATE TABLE idx_location (container_id INTEGER NOT NULL REFERENCES containers(id), loc_hash BLOB NOT NULL, added_rev INTEGER NOT NULL, body_id INTEGER NOT NULL REFERENCES bodies(id), position INTEGER NOT NULL, ref BLOB NOT NULL, PRIMARY KEY (container_id, loc_hash, added_rev, body_id, position)) STRICT, WITHOUT ROWID"],
 ]);
 
-/** Rowid tables hold variable or large payloads; narrow posting tables are WITHOUT ROWID. */
-export const DDL: readonly string[] = Object.freeze([
-  "CREATE TABLE store_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT, WITHOUT ROWID",
-  "CREATE TABLE containers (id INTEGER PRIMARY KEY, coord_hash BLOB NOT NULL, source BLOB NOT NULL, boundary BLOB NOT NULL, head_rev INTEGER NOT NULL) STRICT",
-  "CREATE INDEX idx_containers_hash ON containers (coord_hash)",
-  "CREATE TABLE revisions (container_id INTEGER NOT NULL REFERENCES containers(id), revision_bytes BLOB NOT NULL, rev INTEGER NOT NULL, qualification INTEGER NOT NULL CHECK (qualification IN (0, 1, 2)), PRIMARY KEY (container_id, revision_bytes), UNIQUE (container_id, rev)) STRICT, WITHOUT ROWID",
-  "CREATE TABLE bodies (id INTEGER PRIMARY KEY, ref BLOB NOT NULL UNIQUE, bytes BLOB NOT NULL) STRICT",
-  "CREATE TABLE proofs (id INTEGER PRIMARY KEY, proof_hash BLOB NOT NULL UNIQUE, target_ref BLOB NOT NULL, signer BLOB NOT NULL, bytes BLOB NOT NULL) STRICT",
-  "CREATE TABLE container_bodies (container_id INTEGER NOT NULL REFERENCES containers(id), ref BLOB NOT NULL, body_id INTEGER NOT NULL REFERENCES bodies(id), added_rev INTEGER NOT NULL, PRIMARY KEY (container_id, ref)) STRICT, WITHOUT ROWID",
-  "CREATE INDEX idx_container_bodies_rev ON container_bodies (container_id, added_rev, ref)",
-  "CREATE TABLE container_proofs (container_id INTEGER NOT NULL REFERENCES containers(id), target_ref BLOB NOT NULL, added_rev INTEGER NOT NULL, proof_id INTEGER NOT NULL REFERENCES proofs(id), PRIMARY KEY (container_id, target_ref, added_rev, proof_id), UNIQUE (container_id, proof_id)) STRICT, WITHOUT ROWID",
-  "CREATE TABLE idx_author (container_id INTEGER NOT NULL REFERENCES containers(id), author BLOB NOT NULL, added_rev INTEGER NOT NULL, body_id INTEGER NOT NULL REFERENCES bodies(id), ref BLOB NOT NULL, PRIMARY KEY (container_id, author, added_rev, body_id)) STRICT, WITHOUT ROWID",
-  "CREATE TABLE idx_incoming (container_id INTEGER NOT NULL REFERENCES containers(id), target_hash BLOB NOT NULL, added_rev INTEGER NOT NULL, body_id INTEGER NOT NULL REFERENCES bodies(id), position INTEGER NOT NULL, ref BLOB NOT NULL, role_hash BLOB NOT NULL, context_key BLOB NOT NULL, PRIMARY KEY (container_id, target_hash, added_rev, body_id, position)) STRICT, WITHOUT ROWID",
-  "CREATE TABLE idx_location (container_id INTEGER NOT NULL REFERENCES containers(id), loc_hash BLOB NOT NULL, added_rev INTEGER NOT NULL, body_id INTEGER NOT NULL REFERENCES bodies(id), position INTEGER NOT NULL, ref BLOB NOT NULL, PRIMARY KEY (container_id, loc_hash, added_rev, body_id, position)) STRICT, WITHOUT ROWID",
-]);
+export const DDL: readonly string[] = Object.freeze(SCHEMA.map((s) => s[3]));
+/** Expected sqlite_schema tuples sorted by (type, name) to match SCHEMA_CHECK_SQL. */
+export const EXPECTED_SCHEMA = Object.freeze(
+  [...SCHEMA].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)),
+);
 
 /** Every runtime SQL statement executed by the store. */
 export const STATEMENTS = Object.freeze({
@@ -56,7 +52,7 @@ export const STATEMENTS = Object.freeze({
   getBodyByRef: "SELECT id, bytes FROM bodies WHERE ref = ?",
   insertBody: "INSERT INTO bodies (ref, bytes) VALUES (?, ?)",
   getProofByHash: "SELECT id, bytes FROM proofs WHERE proof_hash = ?",
-  insertProof: "INSERT INTO proofs (proof_hash, target_ref, signer, bytes) VALUES (?, ?, ?, ?)",
+  insertProof: "INSERT INTO proofs (proof_hash, bytes) VALUES (?, ?)",
   hasContainerBody: "SELECT 1 FROM container_bodies WHERE container_id = ? AND ref = ?",
   insertContainerBody: "INSERT INTO container_bodies (container_id, ref, body_id, added_rev) VALUES (?, ?, ?, ?)",
   hasContainerProof: "SELECT 1 FROM container_proofs WHERE container_id = ? AND proof_id = ?",

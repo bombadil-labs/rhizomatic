@@ -10,7 +10,7 @@ import { Budget } from "./budget.ts";
 import { Encounters } from "./identity.ts";
 import { latin1 } from "./octets.ts";
 
-const PROOF_MEDIA = "application/cbor";
+export const PROOF_MEDIA = "application/cbor";
 
 export interface KeptBody {
   readonly ref: Uint8Array;
@@ -91,10 +91,10 @@ export function admits(w: Window, body: AssertionBody): boolean {
 
 // Rows are decoded at their exact result type, so record fields are in canonical name order and always present.
 
-type Fields = readonly (readonly [string, ValueInput])[];
+export type Fields = readonly (readonly [string, ValueInput])[];
 const fieldsOf = (x: ValueInput) => x as unknown as Fields;
 const at = (r: Fields, i: number) => r[i]![1];
-function named(r: Fields, name: string): ValueInput | undefined {
+export function named(r: Fields, name: string): ValueInput | undefined {
   for (const [n, v] of r) if (n === name) return v;
   return undefined;
 }
@@ -138,9 +138,9 @@ export function sameTarget(a: Target, b: Target): boolean {
   }
 }
 
-const refOf = (x: ValueInput) => (x as { readonly kind: "ref"; readonly address: Uint8Array }).address;
-const keyOf = (x: ValueInput) => (x as { readonly kind: "key"; readonly key: Uint8Array }).key;
-const textOf = (x: ValueInput) => (x as { readonly kind: "text"; readonly value: string }).value;
+export const refOf = (x: ValueInput) => (x as { readonly kind: "ref"; readonly address: Uint8Array }).address;
+export const keyOf = (x: ValueInput) => (x as { readonly kind: "key"; readonly key: Uint8Array }).key;
+export const textOf = (x: ValueInput) => (x as { readonly kind: "text"; readonly value: string }).value;
 
 /** An Option(Time) or Option(Text) input against the body's value, null for None. */
 function sameOption(x: ValueInput, body: bigint | string | null): boolean {
