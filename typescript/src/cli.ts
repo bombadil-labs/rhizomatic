@@ -11,10 +11,10 @@ import { exportReplay, inspectFile } from "./file.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
 import { checkProgram, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice, type Restriction, type Retained, type RootColumn } from "./program.ts";
 import { evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay } from "./replay.ts";
-import { compareSupport, observationField, observationFields, resultDigest, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, verifySupport, type PortableResult, type SupportSideInput } from "./result.ts";
+import { compareSupport, observationField, observationFields, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type PortableResult, type SupportSideInput } from "./result.ts";
 import { localStore, storeColumn, type ContainerId, type CoverageSigner, type KeySigner } from "./store.ts";
 import { inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "./value.ts";
-import { calculateExport, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, Results, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
+import { calculateExport, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
 
 class CliError extends Error { readonly code: 1 | 2; constructor(m: string, code: 1 | 2 = 1) { super(m); this.code = code; } }
 function fail(message: string, code: 1 | 2 = 1): never { throw new CliError(message, code); }
@@ -364,15 +364,22 @@ function verifyExport(filePath: string, cfg: Config) {
     return [r.callPath.map(Number), Number(r.slot), r.retained.map((e): Retained => "name" in e ? [Number(e.parent), colIndex.get(e.name) ?? 0] : [Number(e.parent)])];
   });
   const at = invocationAt(items.invocation), pinMap = new Map<string, RosterEntry[]>(), reqCount = evaluationRequests(items.evaluation);
+  let unaccepted = false;
   for (let p = 0; p < reqCount; p += 1) {
     const er = evaluationRequest(items.evaluation, p), col = table[colIndex.get(er.name) ?? -1];
     if (col === undefined) continue;
     const q = makeRequest({ generation: col.generation, profile: col.profile, source: col.source, revision: evaluationRevision(items.evaluation, er.revision).revision, boundary: col.boundary, cutoffs: col.cutoffs, at, index: er.index, key: er.key });
     if (!q.ok) continue;
+    let answered = false;
     pinMap.set(`${er.name}\0${hexOf(encodeRequest(q.request))}`, cfg.trust.accepted.map((acc) => {
       const hit = er.authorities.find((a) => sameBytes(a.issuer, acc.issuer));
+      if (hit !== undefined) {
+        const obs = idx.index.lookup(hit.observation)[0];
+        if (obs === undefined || obs.outcome.kind !== "body" || sameBytes(obs.outcome.body.author, acc.observer)) answered = true;
+      }
       return { issuer: acc.issuer, pin: hit === undefined ? null : { observer: acc.observer, observation: hit.observation } };
     }));
+    if (!answered) unaccepted = true;
   }
   const args: [string, Value][] = Array.from({ length: identityArguments(items.invocation) }, (_, i) => [iface.parameters[i]!.name, identityArgument(items.invocation, i)]);
   const v = verifyReplay(
@@ -385,7 +392,9 @@ function verifyExport(filePath: string, cfg: Config) {
     (ref) => { const h = idx.index.lookup(ref); return h.length === 0 ? null : h.map((x) => x.bytes); },
     (pos) => heldAt(items.basis, pos, idx.index),
   );
-  if (!v.ok) fail(`verification failed for replay ${short(digest)} in ${filePath}`);
+  if (!v.ok) fail(unaccepted
+    ? `verification failed for replay ${short(digest)} in ${filePath}: no coverage authority accepted by config.trust.accepted answered`
+    : `verification failed for replay ${short(digest)} in ${filePath}`);
   const revisions = Object.fromEntries([...revByName.entries()].map(([k, rv]) => [k, hexOf(rv)]));
   return { fileDigest: hexOf(idx.intake.deliveries[0]!.digest), members: idx.intake.deliveries[0]!.members, requests: reqCount, digest, items, graph, revisions };
 }
@@ -412,24 +421,13 @@ function cmdCompare(opts: Map<string, string[]>): unknown {
     return label;
   };
   const verdictLabel = pickLabel("--verdict", "answer"), supportLabel = pickLabel("--support", "candidates");
-  const unit = reqStr(opts.get("--unit")?.[0] ?? "witness", "--unit");
-  for (const [tag, res] of [["before", bRes], ["after", aRes]] as const) {
-    const sf = fieldsOf(res, "candidates").find((f) => f.label === supportLabel)!;
-    const ty = inspectValue(sf.value).type;
-    if (ty.kind === "set" && ty.of.kind === "record" && !ty.of.fields.some(([n]) => n === unit)) {
-      fail(`unknown --unit "${unit}" in ${tag} export support "${supportLabel}" (fields: ${ty.of.fields.map(([n]) => n).join(", ")})`);
-    }
-  }
-  const bPin = invocationPin(before.items.invocation), aPin = invocationPin(after.items.invocation);
+  const unit = "witness", bPin = invocationPin(before.items.invocation), aPin = invocationPin(after.items.invocation);
   const side = (pin: Uint8Array, res: PortableResult): SupportSideInput => ({ expectedPin: pin, verdictLabel, supportLabel, unit, actualPin: pin, observation: res });
-  const exp = (pin: Uint8Array, res: PortableResult) => ({ expectedPin: pin, verdictLabel, supportLabel, unit, actualPin: pin, observation: { level: "candidates" as const, digest: resultDigest(res) } });
-  const report = compareSupport(side(bPin, bRes), side(aPin, aRes)), table = new Results().add(bRes).add(aRes);
-  const verified = verifySupport(report, exp(bPin, bRes), exp(aPin, aRes), (d) => table.lookup(d)) === "verified";
-  const outcome = supportOutcome(report);
-  if (outcome !== "changes" || !verified) fail(`cannot compare exports: ${outcome === "changes" ? "report failed verification" : outcome}`);
+  const report = compareSupport(side(bPin, bRes), side(aPin, aRes)), outcome = supportOutcome(report);
+  if (outcome !== "changes") fail(`cannot compare exports: ${outcome}`);
   const changes = Object.fromEntries(SUPPORT_CHANGES.map((name) => [name, formatValue(supportChange(report, name))]));
   process.stderr.write(`compare: changes (${SUPPORT_CHANGES.map((k) => `${k}=${(changes[k] as unknown[]).length}`).join(", ")})\n`);
-  return { before: { file: resolve(beforePath), replay: hexOf(before.digest), programPin: hexOf(bPin), revisions: before.revisions }, after: { file: resolve(afterPath), replay: hexOf(after.digest), programPin: hexOf(aPin), revisions: after.revisions }, verdictLabel, supportLabel, unit, outcome, verified, reportDigest: hexOf(supportDigest(report)), changes };
+  return { before: { file: resolve(beforePath), replay: hexOf(before.digest), programPin: hexOf(bPin), revisions: before.revisions }, after: { file: resolve(afterPath), replay: hexOf(after.digest), programPin: hexOf(aPin), revisions: after.revisions }, verdictLabel, supportLabel, unit, outcome, reportDigest: hexOf(supportDigest(report)), changes };
 }
 
 function cmdExplain(opts: Map<string, string[]>): unknown {
@@ -473,17 +471,21 @@ Commands:
            Signs coverage with keys.json (every store reader needs it). --export refuses overwrite.
   verify   --config <json> --file <export.cbor>
            Verify a Replay export offline (config needs "trust" only; never opens store or keys).
-  compare  --config <json> --before <export.cbor> --after <export.cbor> [--verdict <l>] [--support <l>] [--unit <t>]
+  compare  --config <json> --before <export.cbor> --after <export.cbor> [--verdict <l>] [--support <l>]
            Verify both exports under config trust and compare verdicts and support.
   explain  --config <json> --file <export.cbor> [--output <label>] [--row <index>]
            Verify export under config trust and trace one result row to reads, contributors and Refs.
 
+Keys: every key created by "keys" or shown in ALG2.md is a disposable REHEARSAL key anyone can use.
+  To add a named key (e.g. curator J) to keys.json, add "<name>": { "seed": "<64-hex>" } (optional "public").
 Roles & shipped programs (typescript/programs/): the store holds any role; programs define meaning.
-  one.cbor / two.cbor (imports policy.cbor): elapsedMs (pos 1), limitSeconds (pos 0), measurement (pos 0),
-  budget (pos 1), negates (pos 0; curator key J=3d4017c3...); outputs: verdicts, support.
+  one.cbor / two.cbor (imports policy.cbor): res/lab holds O1 (elapsedMs at pos 1); eng/engineering holds
+  E (limitSeconds at pos 0); eng/maps holds measurement (pos 0) & budget (pos 1); changes holds negates (pos 0);
+  mappings & withdrawals signed by curator J=3d4017c3...; outputs: verdicts, support.
   connect.cbor / loose.cbor: maps/negates on slots catalog, tools. census.cbor: batch slot u.
-Lossless JSON: numbers ("1000","4/5"), times, occurrence positions as strings; records as objects;
-sets/lists/tuples as arrays; ref/key/entity/bytes as lowercase hex. No env vars or default trust.
+Lossless JSON: numbers ("1000","4/5"), times, occurrence positions as strings; target values as
+  {"kind":...,"value":...}; options as null or {"some":...}; records as objects; sets/lists/tuples as arrays;
+  ref/key/entity/bytes as lowercase hex. No env vars or default trust.
 Config (--config; verify/compare/explain need only "trust"):
   { "store": "./lab.sqlite", "keys": "./keys.json", "containers": { "eng": { "source": "eng", "boundary": "01" } },
     "trust": { "authority": "reader", "choice": "01", "accepted": [{ "issuer": "<64-hex>", "observer": "<64-hex>" }] } }
@@ -492,7 +494,7 @@ Draft (--draft array; ADDS assertions; author & optional cosigners name keys in 
      "pointers": [{ "role": "limitSeconds", "target": { "kind": "number", "numerator": 4, "denominator": 5 }, "context": null }] }]
   Targets: bool, number (numerator, denominator!=0), text, bytes (media, contents hex), time (microseconds),
   entity (name hex), ref (address 64-hex), key (key 64-hex), external (scheme, locator, version), occurrence (address, position).
-Run input (--input):
+Run input (--input; example for one.cbor with O1 in res and E, mappings in eng):
   { "imports": ["./policy.cbor"], "arguments": { "report": "<64-hex>", "budget": "<64-hex>", "g": { ... } },
     "slots": { "lab": ["res"], "engineering": ["eng"], "maps": ["eng"], "changes": ["eng", "res"] },
     "answers": ["verdicts"], "candidates": ["support"], "batch": false, "at": null }
@@ -501,7 +503,7 @@ Run input (--input):
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
   keys: ["--out"], list: ["--config"], import: ["--config", "--container", "--draft", "--file"],
   run: ["--config", "--program", "--input", "--rev", "--export"], verify: ["--config", "--file"],
-  compare: ["--config", "--before", "--after", "--verdict", "--support", "--unit"],
+  compare: ["--config", "--before", "--after", "--verdict", "--support"],
   explain: ["--config", "--file", "--output", "--row"],
 };
 

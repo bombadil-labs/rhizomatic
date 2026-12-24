@@ -217,7 +217,6 @@ describe("CLI end-to-end session (steps 1 to 7)", () => {
       // 5. Compare rev 1 -> rev 2 and ruleTrue -> ruleFalse (both require --config).
       const cmpRev = cliJson(["compare", "--config", verifyCfg, "--before", exp1, "--after", exp2], dir);
       assert.equal(cmpRev.json.outcome, "changes");
-      assert.equal(cmpRev.json.verified, true);
       const revCh = cmpRev.json.changes as { addedSupport: { witness: string }[]; removedSupport: unknown[]; addedVerdicts: unknown[]; removedVerdicts: unknown[] };
       assert.equal(revCh.addedVerdicts.length, 0);
       assert.equal(revCh.removedVerdicts.length, 0);
@@ -314,19 +313,30 @@ describe("CLI fixes (B1–B9) and refusals", () => {
       const exp = join(dir, "exp.cbor");
       cliJson(["run", "--config", cfgPath, "--program", ruleTrue, "--input", inp, "--export", exp], dir);
 
-      // B4: export made under "evil"/"ff" is refused by config expecting "lab-reader"/"01".
+      // B4 & N1: mismatched authority AND mismatched choice (same authority) each fail naming the mismatch.
       const evilCfg = writeJson(join(dir, "evil.json"), {
         store: "./lab.sqlite", keys: "./keys.json",
         containers: { engineering: { source: "engineering", boundary: "01" } },
-        trust: { authority: "evil", choice: "ff", accepted: [{ issuer: pub.issuer, observer: pub.observer }] },
+        trust: { authority: "evil", choice: "01", accepted: [{ issuer: pub.issuer, observer: pub.observer }] },
       });
       const evilExp = join(dir, "evil-exp.cbor");
       cliJson(["run", "--config", evilCfg, "--program", ruleTrue, "--input", inp, "--export", evilExp], dir);
-      const badTrust = cli(["verify", "--config", verifyCfg, "--file", evilExp], dir);
-      assert.notEqual(badTrust.status, 0);
-      assert.match(badTrust.stderr, /trust "evil"\/ff does not match config trust "lab-reader"\/01/);
+      const badAuth = cli(["verify", "--config", verifyCfg, "--file", evilExp], dir);
+      assert.notEqual(badAuth.status, 0);
+      assert.match(badAuth.stderr, /trust "evil"\/01 does not match config trust "lab-reader"\/01/);
 
-      // B2: compare and explain require --config and refuse stranger's keys / untrusted export.
+      const choiceCfg = writeJson(join(dir, "choice.json"), {
+        store: "./lab.sqlite", keys: "./keys.json",
+        containers: { engineering: { source: "engineering", boundary: "01" } },
+        trust: { authority: "lab-reader", choice: "ff", accepted: [{ issuer: pub.issuer, observer: pub.observer }] },
+      });
+      const choiceExp = join(dir, "choice-exp.cbor");
+      cliJson(["run", "--config", choiceCfg, "--program", ruleTrue, "--input", inp, "--export", choiceExp], dir);
+      const badChoice = cli(["verify", "--config", verifyCfg, "--file", choiceExp], dir);
+      assert.notEqual(badChoice.status, 0);
+      assert.match(badChoice.stderr, /trust "lab-reader"\/ff does not match config trust "lab-reader"\/01/);
+
+      // B2 & Round 2 #3: compare/explain require --config; stranger's keys name config.trust.accepted.
       assert.notEqual(cli(["compare", "--before", exp, "--after", exp], dir).status, 0);
       assert.notEqual(cli(["explain", "--file", exp, "--output", "support", "--row", "0"], dir).status, 0);
       const strangerKeys = join(dir, "stranger.json");
@@ -335,25 +345,36 @@ describe("CLI fixes (B1–B9) and refusals", () => {
       const strangerCfg = writeJson(join(dir, "stranger-cfg.json"), {
         trust: { authority: "lab-reader", choice: "01", accepted: [{ issuer: spub.issuer, observer: spub.observer }] },
       });
-      assert.notEqual(cli(["verify", "--config", strangerCfg, "--file", exp], dir).status, 0);
-      assert.notEqual(cli(["compare", "--config", strangerCfg, "--before", exp, "--after", exp], dir).status, 0);
-      assert.notEqual(cli(["explain", "--config", strangerCfg, "--file", exp, "--output", "support", "--row", "0"], dir).status, 0);
+      const wrongObsCfg = writeJson(join(dir, "wrong-obs-cfg.json"), {
+        trust: { authority: "lab-reader", choice: "01", accepted: [{ issuer: pub.issuer, observer: spub.observer }] },
+      });
+      for (const cfg of [strangerCfg, wrongObsCfg]) {
+        const vStr = cli(["verify", "--config", cfg, "--file", exp], dir);
+        assert.notEqual(vStr.status, 0);
+        assert.match(vStr.stderr, /no coverage authority accepted by config\.trust\.accepted answered/);
+        const cStr = cli(["compare", "--config", cfg, "--before", exp, "--after", exp], dir);
+        assert.notEqual(cStr.status, 0);
+        assert.match(cStr.stderr, /no coverage authority accepted by config\.trust\.accepted answered/);
+        const eStr = cli(["explain", "--config", cfg, "--file", exp, "--output", "support", "--row", "0"], dir);
+        assert.notEqual(eStr.status, 0);
+        assert.match(eStr.stderr, /no coverage authority accepted by config\.trust\.accepted answered/);
+      }
 
-      // B3: compare refuses unknown --verdict, unknown --support, unknown --unit, and incompatible-comparison.
+      // B3 & cut #5: compare refuses unknown --verdict, removed --unit flag, and incompatible-comparison.
       const badVerdict = cli(["compare", "--config", verifyCfg, "--before", exp, "--after", exp, "--verdict", "nope"], dir);
       assert.notEqual(badVerdict.status, 0);
       assert.match(badVerdict.stderr, /unknown --verdict "nope"/);
 
-      const badUnit = cli(["compare", "--config", verifyCfg, "--before", exp, "--after", exp, "--unit", "bogus"], dir);
-      assert.notEqual(badUnit.status, 0);
-      assert.match(badUnit.stderr, /unknown --unit "bogus"/);
+      const unitRemoved = cli(["compare", "--config", verifyCfg, "--before", exp, "--after", exp, "--unit", "witness"], dir);
+      assert.equal(unitRemoved.status, 2);
+      assert.match(unitRemoved.stderr, /unknown option "--unit"/);
 
       const censusIn = writeJson(join(dir, "census-in.json"), {
         arguments: { ask: [{}] }, slots: { u: ["engineering"] }, answers: ["catalog"], candidates: ["headers"], batch: true,
       });
       const censusExp = join(dir, "census-exp.cbor");
       cliJson(["run", "--config", cfgPath, "--program", join(PROGRAMS, "census.cbor"), "--input", censusIn, "--export", censusExp], dir);
-      const incompat = cli(["compare", "--config", verifyCfg, "--before", censusExp, "--after", censusExp, "--unit", "value"], dir);
+      const incompat = cli(["compare", "--config", verifyCfg, "--before", censusExp, "--after", censusExp], dir);
       assert.notEqual(incompat.status, 0);
       assert.match(incompat.stderr, /incompatible-comparison/);
     });
@@ -483,7 +504,9 @@ describe("CLI fixes (B1–B9) and refusals", () => {
       const damaged = encodeFile(raw.members.filter((_, i) => i !== dropPos));
       const damagedPath = join(dir, "damaged.cbor");
       writeFileSync(damagedPath, damaged.bytes);
-      assert.notEqual(cli(["verify", "--config", verifyCfg, "--file", damagedPath], dir).status, 0);
+      const dmgRes = cli(["verify", "--config", verifyCfg, "--file", damagedPath], dir);
+      assert.notEqual(dmgRes.status, 0);
+      assert.doesNotMatch(dmgRes.stderr, /config\.trust\.accepted/);
 
       // D: several Replays in one file refused by verify.
       const exp2 = join(dir, "ok2.cbor");
@@ -497,17 +520,26 @@ describe("CLI fixes (B1–B9) and refusals", () => {
       assert.notEqual(twoRepRes.status, 0);
       assert.match(twoRepRes.stderr, /exactly 1 Replay item, found 2/);
 
-      // D: import --file refuses a chapter 16 file containing a refused/malformed member.
-      const badMemberFile = encodeFile([raw.members.find((_, i) => insp.members[i]!.outcome.kind === "body")!, Uint8Array.from([0x80])]);
+      // M11: import --file refuses a chapter 16 file with a refused member and writes NOTHING to the store.
+      const freshBody = encodeAssertion({
+        generation: GENERATION, profile: PROFILE, author: unhex(rawKeys.author!.public), authored: 1_700_000_099_000_000n,
+        lower: null, upper: null, pointers: [{ role: "fresh", target: { kind: "text", value: "must-not-land" }, context: null }],
+      });
+      assert.equal(freshBody.ok, true);
+      const badMemberFile = encodeFile([freshBody.bytes, Uint8Array.from([0x80])]);
       const badImpPath = join(dir, "bad-import.cbor");
       writeFileSync(badImpPath, badMemberFile.bytes);
-      const badImp = cli(["import", "--config", cfgPath, "--container", "engineering", "--file", badImpPath], dir);
+      const beforeList = cliJson(["list", "--config", cfgPath], dir).json.containers as { name: string; head: number | null }[];
+      assert.equal(beforeList.find((c) => c.name === "research")?.head, null);
+      const badImp = cli(["import", "--config", cfgPath, "--container", "research", "--file", badImpPath], dir);
       assert.notEqual(badImp.status, 0);
       assert.match(badImp.stderr, /member \d+.*refused/);
+      const afterList = cliJson(["list", "--config", cfgPath], dir).json.containers as { name: string; head: number | null }[];
+      assert.equal(afterList.find((c) => c.name === "research")?.head, null, "refused import must write nothing");
     });
   });
 
-  test("B8 & D: lossless JSON formatting and two unequal members with one digest", () => {
+  test("B8 & Round 2 #2: lossless JSON formatting distinguishes all targets & nested options; colliding digest", () => {
     assert.equal(formatTyped({ kind: "number" }, { kind: "number", numerator: 4n, denominator: 5n }), "4/5");
     assert.equal(formatTyped({ kind: "number" }, { kind: "number", numerator: 9007199254740993n, denominator: 1n }), "9007199254740993");
     assert.deepEqual(
@@ -519,6 +551,31 @@ describe("CLI fixes (B1–B9) and refusals", () => {
       [[{ kind: "text", value: "a" }, { kind: "number", numerator: 1n, denominator: 1n }], [{ kind: "text", value: "a" }, { kind: "number", numerator: 2n, denominator: 1n }]],
     );
     assert.deepEqual(listOfPairs, [["a", "1"], ["a", "2"]]);
+
+    // Distinct target values never print the same.
+    const targets = [
+      { kind: "text" as const, value: "1000" },
+      { kind: "number" as const, numerator: 1000n, denominator: 1n },
+      { kind: "time" as const, microseconds: 1000n },
+      { kind: "text" as const, value: "ab" },
+      { kind: "entity" as const, name: Uint8Array.from([0xab]) },
+      { kind: "bool" as const, value: true },
+      { kind: "text" as const, value: "true" },
+      { kind: "ref" as const, address: new Uint8Array(32).fill(0xab) },
+      { kind: "key" as const, key: new Uint8Array(32).fill(0xab) },
+      { kind: "entity" as const, name: new Uint8Array(32).fill(0xab) },
+    ];
+    const renderedTargets = targets.map((t) => JSON.stringify(formatTyped({ kind: "target" }, t)));
+    assert.equal(new Set(renderedTargets).size, targets.length, "every distinct target value must print distinctly");
+
+    // Nested options: none, some(none), some(some("x")) all print distinctly.
+    const optTy = { kind: "option" as const, of: { kind: "option" as const, of: { kind: "text" as const } } };
+    const renderedOpts = [
+      { kind: "none" as const },
+      { kind: "some" as const, value: { kind: "none" as const } },
+      { kind: "some" as const, value: { kind: "some" as const, value: { kind: "text" as const, value: "x" } } },
+    ].map((v) => JSON.stringify(formatTyped(optTy, v)));
+    assert.equal(new Set(renderedOpts).size, 3, "none, some(none), some(some(x)) must print distinctly");
 
     // D: two unequal members sharing one digest.
     const sameDigest = () => new Uint8Array(32).fill(0xaa);
@@ -568,7 +625,7 @@ describe("Shipped programs (C10) and ALG2.md First session (C14)", () => {
     }
   });
 
-  test("C14: ALG2.md First session (<= 45 lines) executes and produces expected verdicts, comparison and explanation", () => {
+  test("C14 & Round 2 #1, #6: ALG2.md First session and --help Run input example produce non-empty verdicts and expected changes", () => {
     const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
     const m = alg2.match(/## First session\n[\s\S]*?(?=\n## )/);
     assert.notEqual(m, null, "ALG2.md must contain a ## First session section");
@@ -576,45 +633,44 @@ describe("Shipped programs (C10) and ALG2.md First session (C14)", () => {
     assert.ok(sectionLines <= 45, `First session section has ${sectionLines} lines, max 45`);
     const fence = m![0].match(/```sh\n([\s\S]*?)\n```/);
     assert.notEqual(fence, null, "First session must contain a ```sh code block");
+    assert.doesNotMatch(fence![1]!, /rm -rf/, "First session must keep the work directory");
 
     withDir((dir) => {
-      // Run the documented script with WORK pointed at our temp dir (skipping its final rm -rf so we assert every output).
-      const script = fence![1]!.replace(/WORK=\$\(mktemp -d\)/, `WORK=${JSON.stringify(dir)}`).replace(/\nrm -rf "\$WORK"\s*$/, "");
+      const script = fence![1]!.replace(/WORK=\$\(mktemp -d\)/, `WORK=${JSON.stringify(dir)}`);
       const run = spawnSync("bash", ["-euo", "pipefail", "-c", script], { cwd: ROOT, encoding: "utf8", timeout: 120_000 });
       assert.equal(run.status, 0, `First session failed (status ${run.status})\nstderr:\n${run.stderr}\nstdout:\n${run.stdout}`);
+      assert.ok(run.stdout.includes(dir), "First session should report where outputs are kept");
 
       const readOut = (f: string) => JSON.parse(readFileSync(join(dir, f), "utf8")) as Record<string, unknown>;
-      const [o1, e] = readOut("res.json").refs as [string, string];
-      const [a, b] = readOut("eng1.out.json").refs as [string, string];
-      const desc = readOut("desc.json");
-      assert.equal(desc.pin, "c60fb884bb5f2ec97133e89d4f7bf9b1b665a9c5c3ba3f491c05754b60e3cefa");
-
-      const one1 = readOut("one1.json").result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: string }[] } };
-      assert.equal(one1.answer.verdicts.length, 1);
-      assert.equal(one1.answer.verdicts[0]?.verdict, true);
-      assert.deepEqual(one1.candidates.support.map((s) => s.witness).sort(), [a, b].sort());
+      const o1 = (readOut("res.json").refs as string[])[0]!;
+      const e = (readOut("eng1.out.json").refs as string[])[0]!;
+      const [a, b] = readOut("eng2.out.json").refs as [string, string];
+      assert.equal(readOut("desc.json").pin, "c60fb884bb5f2ec97133e89d4f7bf9b1b665a9c5c3ba3f491c05754b60e3cefa");
 
       const one2 = readOut("one2.json").result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: string }[] } };
       assert.equal(one2.answer.verdicts.length, 1);
       assert.equal(one2.answer.verdicts[0]?.verdict, true);
-      assert.deepEqual(one2.candidates.support.map((s) => s.witness), [a]);
+      assert.deepEqual(one2.candidates.support.map((s) => s.witness).sort(), [a, b].sort());
+
+      const one3 = readOut("one3.json").result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: string }[] } };
+      assert.equal(one3.answer.verdicts.length, 1);
+      assert.equal(one3.answer.verdicts[0]?.verdict, true);
+      assert.deepEqual(one3.candidates.support.map((s) => s.witness), [a]);
 
       const ver = readOut("ver.json");
       assert.equal(ver.verified, true);
-      assert.equal(ver.replay, readOut("one2.json").digest);
+      assert.equal(ver.replay, readOut("one3.json").digest);
 
       const cmpRev = readOut("cmp-rev.json");
       assert.equal(cmpRev.outcome, "changes");
-      assert.equal(cmpRev.verified, true);
       assert.deepEqual((cmpRev.changes as { removedSupport: { witness: string }[] }).removedSupport.map((s) => s.witness), [b]);
 
-      const two2 = readOut("two2.json").result as { answer: { verdicts: unknown[] }; candidates: { support: unknown[] } };
-      assert.deepEqual(two2.answer.verdicts, []);
-      assert.deepEqual(two2.candidates.support, []);
+      const two3 = readOut("two3.json").result as { answer: { verdicts: unknown[] }; candidates: { support: unknown[] } };
+      assert.deepEqual(two3.answer.verdicts, []);
+      assert.deepEqual(two3.candidates.support, []);
 
       const cmpRule = readOut("cmp-rule.json");
       assert.equal(cmpRule.outcome, "changes");
-      assert.equal(cmpRule.verified, true);
       assert.equal((cmpRule.changes as { removedVerdicts: { verdict: boolean }[] }).removedVerdicts[0]?.verdict, true);
 
       const exp = readOut("exp.json");
@@ -627,7 +683,27 @@ describe("Shipped programs (C10) and ALG2.md First session (C14)", () => {
 
       const listed = readOut("list.json").containers as { name: string; head: number }[];
       assert.equal(listed.find((c) => c.name === "res")?.head, 1);
-      assert.equal(listed.find((c) => c.name === "eng")?.head, 2);
+      assert.equal(listed.find((c) => c.name === "eng")?.head, 3);
+
+      // Round 2 #1: extract the Run input example directly from --help and execute it against this store.
+      const help = cli(["--help"], dir);
+      assert.equal(help.status, 0);
+      assert.match(help.stdout, /anyone can use/);
+      assert.match(help.stdout, /add a named key/i);
+      const runExMatch = help.stdout.match(/Run input \(--input[^\n]*\):\n([\s\S]+)$/);
+      assert.notEqual(runExMatch, null, "--help must contain a Run input example");
+      const au = (readOut("pub.json").publicKeys as { author: string }).author;
+      const gJson = JSON.stringify({ revision: "00".repeat(31) + "01", roster: { edition: "01", members: [au], use: { account: "lab", lab: "4c", purpose: "report", scope: "75" } } });
+      const filled = runExMatch![1]!
+        .replace("./policy.cbor", join(PROGRAMS, "policy.cbor"))
+        .replace('"<64-hex>"', JSON.stringify(o1))
+        .replace('"<64-hex>"', JSON.stringify(e))
+        .replace("{ ... }", gJson);
+      const helpIn = writeJson(join(dir, "help-in.json"), JSON.parse(filled));
+      const helpRun = cliJson(["run", "--config", join(dir, "config.json"), "--program", join(PROGRAMS, "one.cbor"), "--input", helpIn], dir);
+      const helpVerdicts = (helpRun.json.result as { answer: { verdicts: { verdict: boolean }[] } }).answer.verdicts;
+      assert.equal(helpVerdicts.length, 1, "--help Run input example must produce a non-empty verdict");
+      assert.equal(helpVerdicts[0]?.verdict, true);
     });
   });
 });

@@ -6,7 +6,6 @@ import { inspectFile, type MemberOutcome } from "../file.ts";
 import { ExecutionLimit, Unimplemented } from "../limits.ts";
 import { graphProgram, programInstruction, programOutput, type InvocationIdentity, type OperandLink, type ProgramGraph, type ProgramPlan } from "../program.ts";
 import { basisRequest, calculateBasis, checkBasisInputs, evaluationInvocation, inputsInstance, replayBasis, replayEvaluation, type BasisCalculation, type BasisItem, type ReplayItem } from "../replay.ts";
-import { resultBytes, resultDigest, SUPPORT_CHANGES, supportChange, supportOutcome, type PortableResult, type SupportChange, type SupportReport } from "../result.ts";
 import { encodeValue, inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../value.ts";
 
 export const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
@@ -27,7 +26,6 @@ export interface Location { readonly delivery: number; readonly position: number
 export interface Candidate { readonly bytes: Uint8Array; readonly outcome: MemberOutcome; readonly at: Location[] }
 export interface Intake { readonly deliveries: readonly { readonly octets: number; readonly digest: Uint8Array; readonly members: number }[]; readonly distinct: number }
 export interface Items { readonly replay: ReplayItem; readonly evaluation: ReplayItem; readonly basis: BasisItem; readonly invocation: InvocationIdentity }
-export interface Change { readonly name: SupportChange; readonly rows: readonly ValueInput[] }
 
 /** Members indexed by digest of original bytes; combines equal copies while retaining collisions. */
 export class Index {
@@ -100,42 +98,23 @@ export function heldAt(basis: BasisItem, p: number, index: Index, counts?: Looku
   return { response: encodeValue(e.response.rows).bytes, candidates: [...distinct.values()].flatMap((ref) => index.lookup(ref, counts).map((x) => x.bytes)) };
 }
 
-export class Results {
-  readonly #map = new Map<string, Uint8Array[]>();
-  add(result: PortableResult): this {
-    const key = hexOf(resultDigest(result)), bytes = resultBytes(result), list = this.#map.get(key) ?? [];
-    if (!list.some((b) => sameBytes(b, bytes))) list.push(bytes);
-    this.#map.set(key, list); return this;
-  }
-  lookup(digest: Uint8Array, work?: { lookups: number; views: number }): readonly Uint8Array[] {
-    if (work !== undefined) work.lookups += 1;
-    const list = this.#map.get(hexOf(digest)) ?? [];
-    if (work !== undefined) work.views += list.length;
-    return list;
-  }
-}
-
-export const extractChanges = (report: SupportReport): Change[] =>
-  supportOutcome(report) === "changes" ? SUPPORT_CHANGES.map((name) => ({ name, rows: inspectValue(supportChange(report, name)).value as readonly ValueInput[] })) : [];
-
 export const rowsOf = (v: Value): readonly ValueInput[] => inspectValue(v).value as readonly ValueInput[];
-export const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-/** Lossless JSON rendering guided strictly by ValueType: numbers/times/positions as strings, records as objects, lists/sets/tuples as arrays, hex for octets. */
+/** Lossless JSON guided by ValueType: numbers/times/positions as strings, targets tagged {kind,value}, options null/{some}, records as objects, sets/lists/tuples as arrays, hex for octets. */
 export function formatTyped(ty: ValueType, val: ValueInput): unknown {
   if (ty.kind === "record") { const fs = val as readonly (readonly [string, ValueInput])[]; return Object.fromEntries(ty.fields.map(([n, t], i) => [n, formatTyped(t, fs[i]![1])])); }
   if (ty.kind === "set" || ty.kind === "list") return (val as readonly ValueInput[]).map((x) => formatTyped(ty.of, x));
   if (ty.kind === "tuple") return (val as readonly ValueInput[]).map((x, i) => formatTyped(ty.items[i]!, x));
-  if (ty.kind === "option") { const o = val as { kind: "none" } | { kind: "some"; value: ValueInput }; return o.kind === "none" ? null : formatTyped(ty.of, o.value); }
+  if (ty.kind === "option") { const o = val as { kind: "none" } | { kind: "some"; value: ValueInput }; return o.kind === "none" ? null : { some: formatTyped(ty.of, o.value) }; }
   const o = val as { kind: string } & Record<string, unknown>;
-  if (o.kind === "bool" || o.kind === "text") return o.value;
-  if (o.kind === "number") { const n = o.numerator as bigint, d = o.denominator as bigint; return d === 1n ? n.toString() : `${n}/${d}`; }
-  if (o.kind === "time") return (o.microseconds as bigint).toString();
-  if (o.kind === "ref" || o.kind === "key" || o.kind === "entity") return hexOf((o.address ?? o.key ?? o.name) as Uint8Array);
-  if (o.kind === "bytes") return { media: o.media, contents: hexOf(o.contents as Uint8Array) };
-  if (o.kind === "external") return { scheme: o.scheme, locator: o.locator, version: o.version };
-  if (o.kind === "occurrence") return { address: hexOf(o.address as Uint8Array), position: (o.position as bigint).toString() };
-  return o;
+  const leaf = o.kind === "bool" || o.kind === "text" ? o.value
+    : o.kind === "number" ? ((o.denominator as bigint) === 1n ? (o.numerator as bigint).toString() : `${o.numerator}/${o.denominator}`)
+    : o.kind === "time" ? (o.microseconds as bigint).toString()
+    : o.kind === "ref" || o.kind === "key" || o.kind === "entity" ? hexOf((o.address ?? o.key ?? o.name) as Uint8Array)
+    : o.kind === "bytes" ? { media: o.media, contents: hexOf(o.contents as Uint8Array) }
+    : o.kind === "external" ? { scheme: o.scheme, locator: o.locator, version: o.version }
+    : o.kind === "occurrence" ? { address: hexOf(o.address as Uint8Array), position: (o.position as bigint).toString() } : o;
+  return ty.kind === "target" ? { kind: o.kind, value: leaf } : leaf;
 }
 export const formatValue = (v: Value): unknown => { const i = inspectValue(v); return formatTyped(i.type, i.value); };
 

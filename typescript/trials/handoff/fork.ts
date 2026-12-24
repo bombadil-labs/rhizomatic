@@ -3,13 +3,13 @@
 
 import { closeSync, openSync, readSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { grouped, short } from "../../src/cli/offline.ts";
+import { short } from "../../src/cli/offline.ts";
 import { invocationPin } from "../../src/program.ts";
 import { projectBasis } from "../../src/replay.ts";
 import { decodeResult, type PortableResult, resultDigest, resultLength } from "../../src/result.ts";
 import { type Choices, KEY_J, KEY_K, T, TWO, type TwoChoices } from "./choices.ts";
 import {
-  admit, checkAdmitted, CheckWork, type Context, fieldOf, hexOf, interruption, type Intake, LIMITS, type Options, type Report, sameBytes, sha256,
+  admit, checkAdmitted, CheckWork, type Context, fieldOf, grouped, hexOf, interruption, type Intake, LIMITS, type Options, type Report, sameBytes, sha256,
 } from "./check.ts";
 import { CompareWork, type Compared, compareRules, expectedOf, Results, sideOf } from "./compare.ts";
 import type { Explanation, InstructionResult } from "./explain.ts";

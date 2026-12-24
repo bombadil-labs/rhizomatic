@@ -3,9 +3,9 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { grouped, short } from "../../src/cli/offline.ts";
+import { short } from "../../src/cli/offline.ts";
 import { type Choices, KEY_J, KEY_K, T } from "./choices.ts";
-import { checkOne, type Context, hexOf, type Report, sha256 } from "./check.ts";
+import { checkOne, type Context, grouped, hexOf, type Report, sha256 } from "./check.ts";
 import type { Located } from "./explain.ts";
 import { ARCHIVE_OBSERVATION, type Prepared, withhold } from "./prepare.ts";
 

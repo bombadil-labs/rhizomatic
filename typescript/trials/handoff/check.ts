@@ -15,6 +15,7 @@ import { explain, type Explanation } from "./explain.ts";
 import { runFresh, type Fresh } from "./fresh.ts";
 
 export { fieldOf, heldAt, hexOf, Index, interruption, made, rowRefs, sameBytes, sha256, type Candidate, type Intake, type Items, type Location };
+export const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 export const LIMITS = Object.freeze({ files: 4, octets: 262_144, context: 65_536 });
 
