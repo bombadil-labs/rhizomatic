@@ -156,3 +156,24 @@ when it took effect.
 - **2026-12-24 · Open before lab use.** A lab can run only the shipped
   programs; there is no way to write a program except test code that builds
   bytes. Myk clears each export before real inputs.
+- **2026-12-24 · The director writes the programs (Myk).** The director gets
+  its own container from the start. It writes and publishes the programs, and
+  each lab runs them by pin from that container. A lab changes program
+  version only by its own choice of a new pin.
+- **2026-12-24 · A program is assertions, to the instruction (Myk's rule:
+  deltas all the way down).** One assertion per parameter, slot, import,
+  instruction and output. One fixed program, shipped as bytes under its pin,
+  gathers them; a fixed encoding gives the chapter 11 item, which the
+  director publishes as the kept View. Expressions, types, rules, reducers
+  and call arguments stay as CBOR bytes in one pointer each, because values
+  have no recursive types. `main` kept the whole term as one blob (SPEC-3 §5)
+  and left the node form open for the same reason. Go to the node level when
+  an audit needs to query inside an expression.
+- **2026-12-24 · Names are not this level's work (Myk).** A reference by name
+  that follows new definitions is a key-value relation between a View and a
+  local name. It belongs to the consuming application, not to the algebra or
+  the command line. Runs take pins only.
+- **2026-12-24 · Declarative authoring in two levels.** A program description
+  is plain data, so the same structure can be a JSON file. A form for humans
+  ("a Movie has a cast, read from these roles") compiles to it and takes its
+  shape from the director session and the lab rehearsal, not before.
