@@ -1,62 +1,25 @@
 // Local SQLite store tests: scenes 1–2, parity, query plans, statement coverage, limits, refusals, locking and scale.
 
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
+import { encodeAssertion, GENERATION, PROFILE, sha256, type Target } from "../src/assertion.ts";
 import {
-  decodeAssertion, encodeAssertion, GENERATION, PROFILE, sha256, signAssertion,
-  type AssertionBody, type Pointer, type Target,
-} from "../src/assertion.ts";
-import {
-  checkResponse, decideCoverage, inspectRequest, makeObservation, makeReceipt, makeRequest,
-  responseType, type Cutoff, type IndexName, type Request,
+  checkResponse, decideCoverage, makeObservation, makeReceipt, makeRequest,
+  type Cutoff, type IndexName, type Request,
 } from "../src/coverage.ts";
 import { encodeFile, readFile } from "../src/file.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { localStore, StoreError, type ContainerId, type StoreAnswer } from "../src/store.ts";
-import { encodeValue, inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../src/value.ts";
-import { ed25519Signer } from "../src/internal/ed25519.ts";
+import { type Value, type ValueType } from "../src/value.ts";
 import { compareOctets } from "../src/internal/octets.ts";
-import { checkProof } from "../src/internal/proof.ts";
-import { admits, sameTarget, windowOf } from "../src/internal/response.ts";
-import { equal } from "../src/internal/restricted.ts";
 import { DDL, PRAGMAS, SCHEMA_CHECK_SQL, STATEMENTS, TX } from "../src/internal/store/statements.ts";
+import { makeBody, makeKey, referenceAnswer, sign, val, withTempDir } from "./helpers/store.ts";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const hex = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
-
-function withTempDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhiz-store-test-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-
-function makeKey() {
-  const seed = new Uint8Array(randomBytes(32));
-  return { seed, key: ed25519Signer(seed).key };
-}
-
-function makeBody(opts: {
-  author: Uint8Array; authored?: bigint | null; lower?: bigint | null; upper?: bigint | null; pointers: readonly Pointer[];
-}) {
-  const res = encodeAssertion({
-    generation: GENERATION, profile: PROFILE, author: opts.author,
-    authored: opts.authored ?? null, lower: opts.lower ?? null, upper: opts.upper ?? null, pointers: opts.pointers,
-  });
-  assert.ok(res.ok, "fixture body");
-  const dec = decodeAssertion(res.bytes);
-  assert.ok(dec.ok);
-  return { bytes: res.bytes, ref: res.ref, body: dec.body };
-}
-
-function sign(bodyBytes: Uint8Array, mode: "author" | "co-sign", seed: Uint8Array): Uint8Array {
-  const res = signAssertion(bodyBytes, mode, seed);
-  assert.ok(res.ok, "fixture proof");
-  return res.proof;
-}
 
 const recT = (...fields: [string, ValueType][]): ValueType => ({ kind: "record", fields });
 const KEY_SCHEMA = {
@@ -70,12 +33,6 @@ const KEY_SCHEMA = {
   crt: recT(["context", { kind: "option", of: { kind: "text" } }], ["role", { kind: "text" }], ["target", { kind: "target" }]),
 };
 
-function val(type: ValueType, input: ValueInput): Value {
-  const r = makeValue(type, input);
-  assert.ok(r.ok, "fixture value");
-  return r.value;
-}
-
 function req(
   container: ContainerId, revision: Uint8Array, index: IndexName, key: Value,
   opts: { at?: bigint | null; cutoffs?: readonly Cutoff[] } = {},
@@ -86,105 +43,6 @@ function req(
   });
   assert.ok(r.ok, "fixture request");
   return r.request;
-}
-
-/** Independent in-memory reference builder producing canonical response bytes and digest from bodies and proofs. */
-function referenceAnswer(
-  q: Request,
-  bodies: readonly { readonly ref: Uint8Array; readonly bytes: Uint8Array; readonly body: AssertionBody }[],
-  proofs: readonly Uint8Array[],
-): { readonly rows: Uint8Array; readonly digest: Uint8Array } {
-  const fields = inspectRequest(q);
-  const w = windowOf(fields.cutoffs, fields.at);
-  const keyInput = inspectValue(fields.key).value;
-  const kf = keyInput as readonly (readonly [string, ValueInput])[];
-  const get = (name: string) => kf.find(([k]) => k === name)?.[1];
-  const optT = (t: bigint | null): ValueInput => t === null ? { kind: "none" } : { kind: "some", value: { kind: "time", microseconds: t } };
-  const optS = (s: string | null): ValueInput => s === null ? { kind: "none" } : { kind: "some", value: { kind: "text", value: s } };
-  const hdr = (ref: Uint8Array, b: AssertionBody): ValueInput => [
-    ["author", { kind: "key", key: b.author }], ["authored", optT(b.authored)],
-    ["generation", { kind: "number", numerator: 2n, denominator: 1n }], ["lower", optT(b.lower)],
-    ["profile", { kind: "text", value: PROFILE }], ["ref", { kind: "ref", address: ref }], ["upper", optT(b.upper)],
-  ];
-  const ptr = (ref: Uint8Array, pos: number, b: AssertionBody): ValueInput => {
-    const p = b.pointers[pos]!;
-    return [
-      ["context", optS(p.context)], ["position", { kind: "number", numerator: BigInt(pos), denominator: 1n }],
-      ["ref", { kind: "ref", address: ref }], ["role", { kind: "text", value: p.role }], ["target", p.target],
-    ];
-  };
-  const rows: ValueInput[] = [];
-  const admitted = bodies.filter((b) => admits(w, b.body));
-
-  switch (fields.index) {
-    case "body": {
-      const want = (get("ref") as { address: Uint8Array }).address;
-      for (const b of admitted) if (equal(b.ref, want)) rows.push([["key", keyInput], ["value", hdr(b.ref, b.body)]]);
-      break;
-    }
-    case "pointers": {
-      const want = (get("ref") as { address: Uint8Array }).address;
-      for (const b of admitted) {
-        if (!equal(b.ref, want)) continue;
-        for (let i = 0; i < b.body.pointers.length; i += 1) rows.push([["key", keyInput], ["value", ptr(b.ref, i, b.body)]]);
-      }
-      break;
-    }
-    case "author": {
-      const want = (get("author") as { key: Uint8Array }).key;
-      for (const b of admitted) if (equal(b.body.author, want)) rows.push([["key", keyInput], ["value", hdr(b.ref, b.body)]]);
-      break;
-    }
-    case "incoming": {
-      const target = get("target") as Target;
-      const role = get("role") as { value: string } | undefined;
-      const ctx = get("context") as { kind: "none" } | { kind: "some"; value: { value: string } } | undefined;
-      for (const b of admitted) {
-        for (let i = 0; i < b.body.pointers.length; i += 1) {
-          const p = b.body.pointers[i]!;
-          if (!sameTarget(p.target, target)) continue;
-          if (role !== undefined && p.role !== role.value) continue;
-          if (ctx !== undefined && p.context !== (ctx.kind === "none" ? null : ctx.value.value)) continue;
-          rows.push([["key", keyInput], ["value", ptr(b.ref, i, b.body)]]);
-        }
-      }
-      break;
-    }
-    case "location": {
-      const scheme = (get("scheme") as { value: string }).value;
-      const locator = (get("locator") as { value: string }).value;
-      for (const b of admitted) {
-        for (let i = 0; i < b.body.pointers.length; i += 1) {
-          const p = b.body.pointers[i]!;
-          if (p.target.kind === "external" && p.target.scheme === scheme && p.target.locator === locator) {
-            rows.push([["key", keyInput], ["value", ptr(b.ref, i, b.body)]]);
-          }
-        }
-      }
-      break;
-    }
-    case "proof": {
-      const want = (get("ref") as { address: Uint8Array }).address;
-      for (const b of admitted) {
-        if (!equal(b.ref, want)) continue;
-        for (const p of proofs) {
-          const checked = checkProof(b.ref, b.body.author, p);
-          if (!checked.ok) continue;
-          rows.push([
-            ["key", keyInput],
-            ["value", [["proof", { kind: "bytes", media: "application/cbor", contents: checked.proof }], ["ref", { kind: "ref", address: b.ref }], ["signer", { kind: "key", key: checked.signer }]]],
-          ]);
-        }
-      }
-      break;
-    }
-    case "all": {
-      for (const b of admitted) rows.push([["key", keyInput], ["value", hdr(b.ref, b.body)]]);
-      break;
-    }
-  }
-  const encoded = encodeValue(val(responseType(q), rows));
-  return { rows: encoded.bytes, digest: encoded.digest };
 }
 
 function assertComplete(a: StoreAnswer): Extract<StoreAnswer, { kind: "complete" }> {
