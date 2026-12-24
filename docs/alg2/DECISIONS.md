@@ -110,3 +110,22 @@ when it took effect.
   code that the tests exercised, and shows that each expected value from the
   vectors is still asserted. The reviewer checks that proof and adds probes.
   This method found each real fault of steps 2 to 4.
+- **2026-12-23 · Cleanup closed.** Step 4 slice 2 made the explain surface,
+  `BasisCalculation`, a plain read-only object. Source is 27,472 lines, tests
+  118,687, public exports 498. Lists that can hold one element per candidate
+  are built when read, so a large run keeps the packed form only.
+- **2026-12-23 · What the store holds (Myk).** The store holds assertions,
+  their proofs, and each container's revisions. A revision fixes membership
+  only. The store holds no View, no HyperView, no program, no trust choice and
+  no key. A user keeps a result as a chapter 16 export file. A document store
+  or derived tables for persisted Views can come later and are filled from
+  results; the assertions stay the only source of truth.
+- **2026-12-23 · Algebra in code, gathering in the store (Myk).** For the
+  first store, a local SQLite file, the store answers the seven indexes and
+  the evaluator runs the operators. The store takes all keys of one
+  instruction in one call, and each key keeps its own receipt. Operator
+  pushdown into the engine is a roadmap item for scale. It needs a rule for
+  how a pushed-down operator accounts for its requests.
+- **2026-12-23 · No spec chapter for the store.** Chapters 04, 06 and 14 to 16
+  already fix each portable byte. The file layout is private. A one-page
+  contract in the first store pull request replaces a chapter.

@@ -43,7 +43,7 @@ local store and starting Unit 5 lab use. See
 | 2 · AT Protocol carriage | Done locally | Recover the same claim and blobs over a disposable local PDS; observe server size, media, retry and repair limits. |
 | 3 · Bounded evaluation | Done (private TS) | Run all 15 `preview.1` instructions, 6 reducers, correction rules and 7 indexes; refuse incomplete evidence. |
 | 4 · Explain, compare, replay | Done (private TS) | Verify and fork One to Two and Connect to Loose offline; compare support in a declared unit. |
-| Consolidation | In progress | Purge slice docs and brief comments, simplify limits and internalize unused modules before the store. |
+| Consolidation | Done | Slice docs and brief comments purged, one limit per hazard, 9 public modules, 498 exports. |
 | 5 · Local store and AT pilot | Next | Reopen a local container across sessions, test with one lab, exchange container handoffs, then recover over AT. |
 | 6 · Stranger preview | Planned | Unaided install, authoring and withdrawal of an unseen mapping, offline policy fork, then release decision. |
 | 7 · Independent Rust witness | Planned | Clean-room build from frozen spec, vectors and neutral runner protocol alone. |
