@@ -57,6 +57,7 @@ export class Writer {
   stableBstr(value: Uint8Array): this {
     return this.head(2, value.length).push(value);
   }
+  raw(item: Uint8Array): this { return this.push(item); }
 
   integer(z: bigint): this {
     const negative = z < 0n;

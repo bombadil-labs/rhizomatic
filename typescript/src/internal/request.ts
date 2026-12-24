@@ -578,6 +578,11 @@ export function isIndexName(index: unknown): index is IndexName {
   return typeof index === "string" && INDEXES.has(index);
 }
 
+/** Key schemas and value row type for each index, read directly from INDEXES and ROWS. */
+export function indexDefinitions(): Record<IndexName, { readonly keys: ValueType[]; readonly row: ValueType }> {
+  return Object.fromEntries([...INDEXES.entries()].map(([name, { keys, row }]) => [name, { keys: keys.map(copyType), row: copyType(ROWS.get(row)!) }])) as Record<IndexName, { keys: ValueType[]; row: ValueType }>;
+}
+
 export function bindKeys(index: unknown, keys: Value): KeyBinding | null {
   if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");

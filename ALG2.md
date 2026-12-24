@@ -73,6 +73,62 @@ $CLI run --config "$WORK/config.json" --program "$PROG/one.cbor" --input "$WORK/
 echo "Session outputs kept in $WORK"
 ```
 
+## Write a program
+
+Describe a program as plain JSON, compile it with `author`, inspect it with `describe`, and run it on a local container. Run `node typescript/src/cli.ts author --reference` (or `rhizomatic author --reference`) to print all operations, result labels, expressions, reducers, and index schemas as JSON:
+
+```sh
+WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"
+cat <<'EOF' > "$WORK/census.json"
+{
+  "parameters": [
+    { "name": "ask", "kind": "relation", "type": { "kind": "set", "of": { "kind": "record", "fields": [] } } }
+  ],
+  "slots": [
+    { "name": "u", "mode": "batch" }
+  ],
+  "instructions": [
+    { "name": "check", "op": "probe", "slot": "u", "index": "all", "keys": ["ask"] },
+    { "name": "fetch", "op": "read", "slot": "u", "index": "all", "keys": ["ask"] },
+    {
+      "name": "refs",
+      "op": "project",
+      "input": ["fetch", "rows"],
+      "expr": ["record", [["ref", ["field", ["field", ["row"], "value"], "ref"]]]]
+    }
+  ],
+  "outputs": [
+    { "name": "catalog", "type": { "kind": "set", "of": { "kind": "record", "fields": [["ref", { "kind": "ref" }]] } }, "relation": ["refs", "rows"] },
+    { "name": "reports", "type": { "kind": "set", "of": { "kind": "record", "fields": [["component", { "kind": "text" }], ["disposition", { "kind": "text" }], ["key", { "kind": "record", "fields": [] }], ["qualification", { "kind": "text" }]] } }, "relation": ["check", "rows"] },
+    {
+      "name": "headers",
+      "type": {
+        "kind": "set",
+        "of": {
+          "kind": "record",
+          "fields": [
+            ["key", { "kind": "record", "fields": [] }],
+            ["value", { "kind": "record", "fields": [["author", { "kind": "key" }], ["authored", { "kind": "option", "of": { "kind": "time" } }], ["generation", { "kind": "number" }], ["lower", { "kind": "option", "of": { "kind": "time" } }], ["profile", { "kind": "text" }], ["ref", { "kind": "ref" }], ["upper", { "kind": "option", "of": { "kind": "time" } }]] }]
+          ]
+        }
+      },
+      "relation": ["fetch", "rows"]
+    }
+  ]
+}
+EOF
+$CLI author --spec "$WORK/census.json" --out "$WORK/census.cbor" > "$WORK/authored.json"
+$CLI describe "$WORK/census.cbor" > "$WORK/desc.json"
+$CLI keys --out "$WORK/keys.json" > "$WORK/pub.json"
+node -e 'const fs = require("node:fs"), w = process.argv[1], p = JSON.parse(fs.readFileSync(`${w}/pub.json`, "utf8")).publicKeys;
+  const trust = { authority: "reader", choice: "01", accepted: [{ issuer: p.issuer, observer: p.observer }] };
+  fs.writeFileSync(`${w}/config.json`, JSON.stringify({ store: "./lab.sqlite", keys: "./keys.json", containers: { lab: { source: "lab", boundary: "01" } }, trust }));
+  fs.writeFileSync(`${w}/draft.json`, JSON.stringify([{ author: "author", pointers: [{ role: "note", target: { kind: "text", value: "hello" }, context: null }] }]));
+  fs.writeFileSync(`${w}/in.json`, JSON.stringify({ arguments: { ask: [{}] }, slots: { u: ["lab"] }, answers: ["catalog", "reports"], candidates: ["headers"], batch: true }));' "$WORK"
+$CLI import --config "$WORK/config.json" --container lab --draft "$WORK/draft.json" > "$WORK/imp.json"
+$CLI run --config "$WORK/config.json" --program "$WORK/census.cbor" --input "$WORK/in.json" > "$WORK/out.json"
+```
+
 ## Current state
 
 Units 1 to 4 are done for the private TypeScript witness. The

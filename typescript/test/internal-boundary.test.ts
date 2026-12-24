@@ -17,7 +17,7 @@ const list = (folder: string) => readdirSync(new URL(`../${folder}`, import.meta
 const load = (path: string): Promise<Record<string, unknown>> => import(new URL(`../${path}`, import.meta.url).href);
 const surface = list("src").filter((name) => !name.includes("/") && name !== "cli.ts").map((name) => name.slice(0, -".ts".length));
 
-const coreSurface = ["assertion", "at", "coverage", "file", "limits", "program", "replay", "result", "value"];
+const coreSurface = ["assertion", "at", "author", "coverage", "file", "limits", "program", "replay", "result", "value"];
 
 describe("the package surface", () => {
   test("the exports map lists every public module and nothing internal", async () => {
@@ -41,6 +41,7 @@ describe("the package surface", () => {
       "internal/restricted", "internal/ed25519", "internal/proof", "internal/correct-api", "internal/shared-api",
       "internal/store", "internal/store/index", "internal/store/statements", "internal/store/keys",
       "dist/internal/store/index.js",
+      "internal/program/encode", "dist/internal/program/encode.js",
       "restricted", "ed25519", "proof", "correct", "shared", "sequence", "demands", "strict", "probe", "standing", "question", "listed",
       "corrections", "fields", "discover",
     ]) {

@@ -12,7 +12,7 @@ import { runFirstSession } from "./helpers/first-session.ts";
 const PKG_DIR = fileURLToPath(new URL("..", import.meta.url));
 const TSC = join(PKG_DIR, "node_modules", ".bin", "tsc");
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
-const ENTRIES = ["assertion", "at", "coverage", "file", "limits", "program", "replay", "result", "store", "value"];
+const ENTRIES = ["assertion", "at", "author", "coverage", "file", "limits", "program", "replay", "result", "store", "value"];
 const NETWORK_ERR = /ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ENETUNREACH|ECONNREFUSED|ECONNRESET|ERR_SOCKET_TIMEOUT|fetch failed|network/i;
 
 function runCmd(cmd: string, args: readonly string[], cwd: string) {
@@ -89,7 +89,8 @@ test("packed tarball installs cleanly outside checkout and runs CLI, exports and
     writeFileSync(join(projDir, "type-check.ts"), [
       `import { localStore, type Store } from "rhizomatic-alg2/store";`,
       `import { encodeAssertion, type AssertionBody } from "rhizomatic-alg2/assertion";`,
-      `export type Checked = [typeof localStore, Store, typeof encodeAssertion, AssertionBody];`,
+      `import { encodeProgram, T, E, Op, Red, Rule, rel, importFrom, type ProgramSpec } from "rhizomatic-alg2/author";`,
+      `export type Checked = [typeof localStore, Store, typeof encodeAssertion, AssertionBody, typeof encodeProgram, typeof T, typeof E, typeof Op, typeof Red, typeof Rule, typeof rel, typeof importFrom, ProgramSpec];`,
     ].join("\n") + "\n");
     writeFileSync(join(projDir, "tsconfig.json"), JSON.stringify({
       compilerOptions: { target: "es2024", module: "nodenext", moduleResolution: "nodenext", strict: true, noEmit: true },
