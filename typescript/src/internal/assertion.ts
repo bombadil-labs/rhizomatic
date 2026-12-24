@@ -134,6 +134,16 @@ function encodePointer(out: Writer, pointer: unknown, budget: Budget): void {
   if (role === "") throw new Invalid();
   out.head(4, 3);
   out.text(text(role));
+  writeTarget(out, target, budget);
+  if (context === null) {
+    out.simple(0xf6);
+  } else {
+    if (context === "" || !contextual((target as Target).kind)) throw new Invalid();
+    out.text(text(context));
+  }
+}
+
+function writeTarget(out: Writer, target: unknown, budget: Budget): void {
   if (!isObject(target)) throw new Invalid();
   const kind = KINDS.indexOf(target.kind as Target["kind"]);
   if (kind < 0) throw new Invalid();
@@ -183,12 +193,13 @@ function encodePointer(out: Writer, pointer: unknown, budget: Budget): void {
       break;
     }
   }
-  if (context === null) {
-    out.simple(0xf6);
-  } else {
-    if (context === "" || !contextual(target.kind as Target["kind"])) throw new Invalid();
-    out.text(text(context));
-  }
+}
+
+/** Canonical chapter 02 CBOR bytes of one checked Target. */
+export function encodeTarget(target: Target, budget: Budget = new Budget()): Uint8Array {
+  const out = new Writer(budget.limits.itemOctets);
+  writeTarget(out, target, budget);
+  return out.finish();
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

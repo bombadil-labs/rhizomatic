@@ -50,7 +50,7 @@ interface Held {
 }
 
 /** The tightest inclusive bounds of all cutoffs on a timed body, and their conjunction for untimed. */
-interface Window {
+export interface Window {
   readonly lo: bigint | null;
   readonly hi: bigint | null;
   readonly untimed: boolean;
@@ -59,7 +59,7 @@ interface Window {
 }
 
 /** Reduce the cutoffs of q once. Times are integers, so every op becomes an inclusive bound. */
-function windowOf(cutoffs: readonly (readonly [number, bigint, boolean])[], at: bigint | null): Window {
+export function windowOf(cutoffs: readonly (readonly [number, bigint, boolean])[], at: bigint | null): Window {
   let lo: bigint | null = null;
   let hi: bigint | null = null;
   let untimed = true;
@@ -79,7 +79,7 @@ function windowOf(cutoffs: readonly (readonly [number, bigint, boolean])[], at: 
   return { lo, hi, untimed, at };
 }
 
-function admits(w: Window, body: AssertionBody): boolean {
+export function admits(w: Window, body: AssertionBody): boolean {
   if (w.at !== null) {
     if (body.lower !== null && body.lower > w.at) return false;
     if (body.upper !== null && body.upper <= w.at) return false;
@@ -119,7 +119,7 @@ function sameInput(a: unknown, b: unknown): boolean {
 }
 
 /** Two checked Targets: the same variant and every field equal. Numbers are reduced on both sides. */
-function sameTarget(a: Target, b: Target): boolean {
+export function sameTarget(a: Target, b: Target): boolean {
   if (a.kind !== b.kind) return false;
   switch (a.kind) {
     case "bool": return a.value === (b as typeof a).value;
