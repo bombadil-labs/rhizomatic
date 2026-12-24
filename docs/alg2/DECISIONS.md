@@ -140,3 +140,19 @@ when it took effect.
   file format before WAL, read back each pragma, keep one statement map under
   a query-plan test, keep large rows in rowid tables, never store a Time as a
   float or a 64-bit integer, and fail closed on damage.
+- **2026-12-24 · The local store is ready for rehearsal.** Four slices landed
+  (#409 to #412): a SQLite store with containers and additive revisions
+  (`./store`, built-in `node:sqlite`), an adapter that feeds the evaluator
+  with an outside signer, a command line (`rhizomatic`) with shipped
+  programs, and a build that installs from a tarball. About 1,590 source
+  lines. A revision coordinate is a digest chained over what each revision
+  adds, so a rebuilt file cannot reuse a coordinate for other content.
+- **2026-12-24 · Known limits of the store.** Body and proof bytes are checked
+  on each read; membership and index rows are not, and there is no file check
+  tool. The store's limits and a run's limits are two budgets. A role filter
+  on a popular target and a time cutoff on a prolific author cost in
+  proportion to that key's rows. One writer at a time. Each reader of a store
+  needs the coverage key file, because a run signs coverage.
+- **2026-12-24 · Open before lab use.** A lab can run only the shipped
+  programs; there is no way to write a program except test code that builds
+  bytes. Myk clears each export before real inputs.

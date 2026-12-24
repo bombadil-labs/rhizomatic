@@ -76,8 +76,8 @@ echo "Session outputs kept in $WORK"
 ## Current state
 
 Units 1 to 4 are done for the private TypeScript witness. The
-consolidation pass is complete. The next unit is a local store, then Unit 5
-lab use. See
+consolidation pass is complete and the local store is built. The next step is
+Unit 5 lab use. See
 [docs/alg2/DECISIONS.md](docs/alg2/DECISIONS.md) for active rulings.
 
 | Unit | Status | What the reader can demonstrate |
@@ -88,7 +88,7 @@ lab use. See
 | 3 · Bounded evaluation | Done (private TS) | Run all 15 `preview.1` instructions, 6 reducers, correction rules and 7 indexes; refuse incomplete evidence. |
 | 4 · Explain, compare, replay | Done (private TS) | Verify and fork One to Two and Connect to Loose offline; compare support in a declared unit. |
 | Consolidation | Done | Slice docs and brief comments purged, one limit per hazard, 9 public modules, 498 exports. |
-| 5 · Local store and AT pilot | Next | Reopen a local container across sessions, test with one lab, exchange container handoffs, then recover over AT. |
+| 5 · Local store and AT pilot | Store done, lab use next | Reopen a local container across sessions and run the first session from an installed package. Next: test with the two labs, exchange container handoffs, then recover over AT. |
 | 6 · Stranger preview | Planned | Unaided install, authoring and withdrawal of an unseen mapping, offline policy fork, then release decision. |
 | 7 · Independent Rust witness | Planned | Clean-room build from frozen spec, vectors and neutral runner protocol alone. |
 
