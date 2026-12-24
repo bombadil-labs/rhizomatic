@@ -31,9 +31,9 @@ verification.
 
 ## Current state
 
-Units 1 to 4 are done for the private TypeScript witness. A four-step
-consolidation pass is under way to strip slice-era bloat before building a
-local store and starting Unit 5 lab use. See
+Units 1 to 4 are done for the private TypeScript witness. The
+consolidation pass is complete. The next unit is a local store, then Unit 5
+lab use. See
 [docs/alg2/DECISIONS.md](docs/alg2/DECISIONS.md) for active rulings.
 
 | Unit | Status | What the reader can demonstrate |
