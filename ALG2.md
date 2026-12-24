@@ -32,6 +32,7 @@ verification.
 ## First session
 
 Run in a clean directory. Every key created or shown here (including curator `J`) is a disposable rehearsal key anyone can use (`--help` lists flags and JSON shapes).
+From an installed package, set `CLI=node_modules/.bin/rhizomatic` (the installed command is `rhizomatic`) and `PROG="$PWD/node_modules/rhizomatic-alg2/programs"`.
 
 ```sh
 WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"; PROG="$PWD/typescript/programs"

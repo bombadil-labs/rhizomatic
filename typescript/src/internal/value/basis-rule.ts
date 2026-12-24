@@ -167,7 +167,7 @@ export function buildCalculationSites(
 }
 
 /** The pairs of one visit and the place of every received row. */
-interface CalculationVisit {
+export interface CalculationVisit {
   readonly pairs: readonly CalculationPair[];
   /** Row r of response k belongs to pair rowPair[rowStarts[k] + r] as its member rowMember[rowStarts[k] + r]. */
   readonly rowStarts: Int32Array;
