@@ -17,10 +17,12 @@ const list = (folder: string) => readdirSync(new URL(`../${folder}`, import.meta
 const load = (path: string): Promise<Record<string, unknown>> => import(new URL(`../${path}`, import.meta.url).href);
 const surface = list("src").filter((name) => !name.includes("/")).map((name) => name.slice(0, -".ts".length));
 
+const coreSurface = ["assertion", "at", "coverage", "file", "limits", "program", "replay", "result", "value"];
+
 describe("the package surface", () => {
   test("the exports map lists every public module and nothing internal", async () => {
     const { name, exports } = JSON.parse(read("package.json")) as { name: string; exports: Record<string, string> };
-    assert.deepEqual(surface.sort(), ["assertion", "at", "coverage", "file", "limits", "program", "replay", "result", "value"]);
+    assert.deepEqual(surface.sort(), [...coreSurface, "store"].sort());
     assert.deepEqual(exports, Object.fromEntries(surface.sort().map((module) => [`./${module}`, `./src/${module}.ts`])));
     for (const module of surface) {
       assert.equal(await import(`${name}/${module}`), await load(`src/${module}.ts`), `public module ${module}`);
@@ -28,11 +30,30 @@ describe("the package surface", () => {
     for (const path of [
       "internal/value/rep", "internal/value/rep.ts", "src/internal/value/rep.ts",
       "internal/restricted", "internal/ed25519", "internal/proof", "internal/correct-api", "internal/shared-api",
+      "internal/store", "internal/store/index", "internal/store/statements", "internal/store/keys",
       "restricted", "ed25519", "proof", "correct", "shared", "sequence", "demands", "strict", "probe", "standing", "question", "listed",
       "corrections", "fields", "discover",
     ]) {
       await assert.rejects(import(`${name}/${path}`), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
     }
+  });
+
+  test("the nine core modules never transitively import node:sqlite", () => {
+    const visited = new Set<string>();
+    const stack = coreSurface.map((module) => `src/${module}.ts`);
+    while (stack.length > 0) {
+      const file = stack.pop()!;
+      if (visited.has(file)) continue;
+      visited.add(file);
+      const source = read(file);
+      assert.doesNotMatch(source, /from\s+["']node:sqlite["']/, `${file} must not import node:sqlite`);
+      const dir = file.slice(0, file.lastIndexOf("/") + 1);
+      for (const [, spec] of source.matchAll(/from\s+["'](\.[^"']+\.ts)["']/g)) {
+        const resolved = new URL(spec!, `file:///${dir}`).pathname.slice(1);
+        stack.push(resolved);
+      }
+    }
+    assert.ok(visited.size > coreSurface.length);
   });
 
   test("no public module exports a function that builds or opens an unchecked sealed object", async () => {

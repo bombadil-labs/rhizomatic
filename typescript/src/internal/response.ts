@@ -10,7 +10,7 @@ import { Budget } from "./budget.ts";
 import { Encounters } from "./identity.ts";
 import { latin1 } from "./octets.ts";
 
-const PROOF_MEDIA = "application/cbor";
+export const PROOF_MEDIA = "application/cbor";
 
 export interface KeptBody {
   readonly ref: Uint8Array;
@@ -50,7 +50,7 @@ interface Held {
 }
 
 /** The tightest inclusive bounds of all cutoffs on a timed body, and their conjunction for untimed. */
-interface Window {
+export interface Window {
   readonly lo: bigint | null;
   readonly hi: bigint | null;
   readonly untimed: boolean;
@@ -59,7 +59,7 @@ interface Window {
 }
 
 /** Reduce the cutoffs of q once. Times are integers, so every op becomes an inclusive bound. */
-function windowOf(cutoffs: readonly (readonly [number, bigint, boolean])[], at: bigint | null): Window {
+export function windowOf(cutoffs: readonly (readonly [number, bigint, boolean])[], at: bigint | null): Window {
   let lo: bigint | null = null;
   let hi: bigint | null = null;
   let untimed = true;
@@ -79,7 +79,7 @@ function windowOf(cutoffs: readonly (readonly [number, bigint, boolean])[], at: 
   return { lo, hi, untimed, at };
 }
 
-function admits(w: Window, body: AssertionBody): boolean {
+export function admits(w: Window, body: AssertionBody): boolean {
   if (w.at !== null) {
     if (body.lower !== null && body.lower > w.at) return false;
     if (body.upper !== null && body.upper <= w.at) return false;
@@ -91,10 +91,10 @@ function admits(w: Window, body: AssertionBody): boolean {
 
 // Rows are decoded at their exact result type, so record fields are in canonical name order and always present.
 
-type Fields = readonly (readonly [string, ValueInput])[];
+export type Fields = readonly (readonly [string, ValueInput])[];
 const fieldsOf = (x: ValueInput) => x as unknown as Fields;
 const at = (r: Fields, i: number) => r[i]![1];
-function named(r: Fields, name: string): ValueInput | undefined {
+export function named(r: Fields, name: string): ValueInput | undefined {
   for (const [n, v] of r) if (n === name) return v;
   return undefined;
 }
@@ -119,7 +119,7 @@ function sameInput(a: unknown, b: unknown): boolean {
 }
 
 /** Two checked Targets: the same variant and every field equal. Numbers are reduced on both sides. */
-function sameTarget(a: Target, b: Target): boolean {
+export function sameTarget(a: Target, b: Target): boolean {
   if (a.kind !== b.kind) return false;
   switch (a.kind) {
     case "bool": return a.value === (b as typeof a).value;
@@ -138,9 +138,9 @@ function sameTarget(a: Target, b: Target): boolean {
   }
 }
 
-const refOf = (x: ValueInput) => (x as { readonly kind: "ref"; readonly address: Uint8Array }).address;
-const keyOf = (x: ValueInput) => (x as { readonly kind: "key"; readonly key: Uint8Array }).key;
-const textOf = (x: ValueInput) => (x as { readonly kind: "text"; readonly value: string }).value;
+export const refOf = (x: ValueInput) => (x as { readonly kind: "ref"; readonly address: Uint8Array }).address;
+export const keyOf = (x: ValueInput) => (x as { readonly kind: "key"; readonly key: Uint8Array }).key;
+export const textOf = (x: ValueInput) => (x as { readonly kind: "text"; readonly value: string }).value;
 
 /** An Option(Time) or Option(Text) input against the body's value, null for None. */
 function sameOption(x: ValueInput, body: bigint | string | null): boolean {
