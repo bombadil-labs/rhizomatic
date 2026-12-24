@@ -632,6 +632,13 @@ describe("safe stops, open refusals, locking and integrity", () => {
       // outputOctets applies across rows and bodies of one request, and cumulatively across many requests.
       assert.throws(() => store.query([qAuthor], { limits: { outputOctets: 100_000 } }), ExecutionLimit);
       assert.throws(() => store.query([qAuthor], { includeBodies: true, limits: { outputOctets: 100_000 } }), ExecutionLimit);
+      // Bodies count toward the same limit: a limit that the rows alone pass stops the call with bodies.
+      const [whole] = store.query([qAuthor], { includeBodies: true });
+      assert.ok(whole?.kind === "complete" && whole.bodies !== undefined);
+      const bodyOctets = whole.bodies.reduce((n, body) => n + body.length, 0);
+      const between = { outputOctets: whole.rows.length + Math.floor(bodyOctets / 2) };
+      assert.doesNotThrow(() => store.query([qAuthor], { limits: between }));
+      assert.throws(() => store.query([qAuthor], { includeBodies: true, limits: between }), ExecutionLimit);
       const manyBodyReqs = refs.map((r) => req(c, r1.revision, "body", val(KEY_SCHEMA.ref, [["ref", { kind: "ref", address: r }]])));
       assert.throws(() => store.query(manyBodyReqs, { limits: { outputOctets: 100_000 } }), ExecutionLimit);
       assert.throws(() => store.query(manyBodyReqs, { limits: { keyColumns: 10 } }), ExecutionLimit);
