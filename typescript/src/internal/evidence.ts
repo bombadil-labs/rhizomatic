@@ -91,7 +91,7 @@ class Size {
 const INVALID = Object.freeze({ ok: false, reason: "invalid-fields" } as const);
 
 /** A private copy of a 32-octet Key, Ref or digest, or null. */
-function fixed32(value: unknown): Uint8Array | null {
+export function fixed32(value: unknown): Uint8Array | null {
   return value instanceof Uint8Array && value.length === 32 ? new Uint8Array(value) : null;
 }
 

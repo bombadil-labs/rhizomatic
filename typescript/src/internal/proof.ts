@@ -50,22 +50,35 @@ export function signAssertion(
   const signer = ed25519Signer(seed);
   if (mode === "author" && !equal(signer.key, body.body.author)) return { ok: false, reason: "author-mismatch" };
 
-  const message = signingMessage(signer.key, body.ref);
-  const signature = signer.sign(message);
-  if (signature.length !== 64) throw new Error("the provider returned a signature of the wrong length");
+  const { message, proof } = signRef(body.ref, body.body.author, signer.key, signer.sign);
+  return { ok: true, message, proof };
+}
+
+/** Builds a 167-octet chapter 03 proof from an external signer and self-checks it against ref and author. */
+export function signRef(
+  ref: Uint8Array,
+  author: Uint8Array,
+  key: Uint8Array,
+  sign: (message: Uint8Array) => Uint8Array,
+): { readonly message: Uint8Array; readonly proof: Uint8Array } {
+  const message = signingMessage(key, ref);
+  const signature = sign(new Uint8Array(message));
+  if (!(signature instanceof Uint8Array) || signature.length !== 64) {
+    throw new TypeError("the signer must return a 64-octet signature");
+  }
   const proof = Uint8Array.from([
     ...PROOF_HEAD,
     ...KEY_HEAD,
-    ...signer.key,
+    ...key,
     ...KEY_HEAD,
-    ...body.ref,
+    ...ref,
     ...SIGNATURE_HEAD,
     ...signature,
   ]);
   // Release only a proof that satisfies 03 §3 against this same accepted body.
-  const check = checkProof(body.ref, body.body.author, proof);
-  if (!check.ok || !equal(check.signer, signer.key)) throw new Error("a generated proof failed its own check");
-  return { ok: true, message, proof };
+  const check = checkProof(ref, author, proof);
+  if (!check.ok || !equal(check.signer, key)) throw new Error("a generated proof failed its own check");
+  return { message, proof };
 }
 
 /** Checks one proposed proof against body octets, in the order of 03 §3. */

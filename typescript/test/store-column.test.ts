@@ -11,6 +11,7 @@ import {
   makeRequest, rowEvidence, type Candidates, type Cutoff, type Request, type RosterEntry, type StrictAnswer,
 } from "../src/coverage.ts";
 import { exportReplay, inspectFile, type MemberOutcome } from "../src/file.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import {
   bindRoot, rootBindingBytes, runCalls, runProgramObserved, selectionGraph,
   type Assignment, type Clock, type ContextColumn, type Decision, type Restriction, type RootColumn, type Selection,
@@ -23,7 +24,7 @@ import {
 import { encodeObservation, observationField, resultBytes } from "../src/result.ts";
 import {
   localStore, storeColumn, type ContainerId, type CoverageSigner, type KeySigner,
-  type StoreColumnConfig, type StoreTrust,
+  type Store, type StoreColumnConfig,
 } from "../src/store.ts";
 import { encodeValue, inspectValue, type Value, type ValueInput } from "../src/value.ts";
 import { ed25519Signer } from "../src/internal/ed25519.ts";
@@ -56,7 +57,6 @@ import { L9, R9, W } from "./inside-fixture.ts";
 import { makeBody, makeKey, referenceAnswer, sign, val, withTempDir } from "./helpers/store.ts";
 
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
-const TRUST_T: StoreTrust = { authority: utf8("T"), choice: Uint8Array.of(1) };
 
 function keyFromSeed(seed: Uint8Array): KeySigner & { readonly seed: Uint8Array } {
   const s = ed25519Signer(seed);
@@ -66,6 +66,10 @@ const SIGNER_K = keyFromSeed(unhex(SEEDS.K!));
 const SIGNER_J = keyFromSeed(unhex(SEEDS.J!));
 const SIGNER_L = keyFromSeed(unhex(SEEDS.L!));
 const SIGNER_KJ: CoverageSigner = { issuer: SIGNER_K, observer: SIGNER_J };
+type TrustConfig = StoreColumnConfig["trust"];
+const TRUST_T: TrustConfig = {
+  authority: utf8("T"), choice: Uint8Array.of(1), accepted: [{ issuer: SIGNER_K.key, observer: SIGNER_J.key }],
+};
 
 /** Independent deterministic observation token matching chapter 06 §2 for hand-supplied parity runs. */
 function deriveToken(q: Request, issuer: Uint8Array, observer: Uint8Array, receiptRef: Uint8Array): Uint8Array {
@@ -83,6 +87,7 @@ function handColumn(
   rawBodies: readonly Uint8Array[],
   rawProofs: readonly Uint8Array[],
   signer: { readonly issuer: KeySigner & { readonly seed: Uint8Array }; readonly observer: KeySigner & { readonly seed: Uint8Array } },
+  unavailableAll = false,
 ): RootColumn & ContextColumn {
   const bodies = rawBodies.map((bytes) => {
     const d = decodeAssertion(bytes);
@@ -90,13 +95,12 @@ function handColumn(
     return { bytes, ref: d.ref, body: d.body };
   });
   const held = new Map<string, Candidates>();
-  const allowBatch = cfg.allowBatch === true;
   const evalQ = (q: Request) =>
-    inspectRequest(q).index === "all" && !allowBatch ? null : referenceAnswer(q, bodies, rawProofs);
+    inspectRequest(q).index === "all" && unavailableAll ? null : referenceAnswer(q, bodies, rawProofs);
 
   return {
     name: cfg.name, source: cfg.source, revision: cfg.revision, boundary: cfg.boundary,
-    cutoffs: cfg.cutoffs ?? [], generation: cfg.generation ?? GENERATION, profile: cfg.profile ?? PROFILE,
+    cutoffs: cfg.cutoffs ?? [], generation: GENERATION, profile: PROFILE,
     trust: { authority: cfg.trust.authority, choice: cfg.trust.choice },
     pins(q: Request): readonly RosterEntry[] {
       const a = evalQ(q);
@@ -403,42 +407,41 @@ describe("scene 4: probe and discover parity", () => {
       assert.ok(rL.ok && rR.ok);
 
       let probeBodyRequests = 0;
-      const spyStore = {
+      const unavailableStub: Store = {
         ...store,
-        query: (qs: readonly Request[], opts?: Parameters<typeof store.query>[1]) => {
+        query: (qs, opts) => {
           if (opts?.includeBodies) probeBodyRequests += 1;
-          return store.query(qs, opts);
+          return qs.map((q) => (inspectRequest(q).index === "all" ? { kind: "unavailable", qualification: 1 } : store.query([q], opts)[0]!));
         },
       };
-      const cfgUnav: StoreColumnConfig[] = [
-        { name: "L", source: cL.source, revision: rL.revision, boundary, trust: TRUST_T, allowBatch: false },
-        { name: "R", source: cR.source, revision: rR.revision, boundary, trust: TRUST_T, allowBatch: false },
+      const cfgs: StoreColumnConfig[] = [
+        { name: "L", source: cL.source, revision: rL.revision, boundary, trust: TRUST_T },
+        { name: "R", source: cR.source, revision: rR.revision, boundary, trust: TRUST_T },
       ];
       const censusSel = selectionOf(CENSUS, []);
       const askVal = valueOf(askHex(true));
       assertFullParity({
         label: "CENSUS/probe-unavailable", selection: censusSel, args: [["ask", askVal]],
         answers: ["reports"], candidates: [], batch: true,
-        storeTable: () => cfgUnav.map((c) => storeColumn(spyStore, c, SIGNER_KJ)),
-        handTable: () => cfgUnav.map((c, i) => handColumn(c, i === 0 ? bL : bR, [], { issuer: SIGNER_K, observer: SIGNER_J })),
+        storeTable: () => cfgs.map((c) => storeColumn(unavailableStub, c, SIGNER_KJ)),
+        handTable: () => cfgs.map((c, i) => handColumn(c, i === 0 ? bL : bR, [], { issuer: SIGNER_K, observer: SIGNER_J }, true)),
         assignments: [["u", [0, 1]]],
       });
       assert.equal(probeBodyRequests, 0, "probe never fetches bodies or calls answer");
 
-      const cfgBatch = cfgUnav.map((c) => ({ ...c, allowBatch: true }));
       assertFullParity({
         label: "CENSUS/probe+read-batch", selection: censusSel, args: [["ask", askVal]],
         answers: ["catalog", "reports"], candidates: ["headers"], batch: true,
-        storeTable: () => cfgBatch.map((c) => storeColumn(store, c, SIGNER_KJ)),
-        handTable: () => cfgBatch.map((c, i) => handColumn(c, i === 0 ? bL : bR, [], { issuer: SIGNER_K, observer: SIGNER_J })),
+        storeTable: () => cfgs.map((c) => storeColumn(store, c, SIGNER_KJ)),
+        handTable: () => cfgs.map((c, i) => handColumn(c, i === 0 ? bL : bR, [], { issuer: SIGNER_K, observer: SIGNER_J })),
         assignments: [["u", [0, 1]]],
       });
 
       assertFullParity({
         label: "READY/probe+read", selection: selectionOf(READY, []), args: [["wanted", valueOf(wantedHex(["a", "f"]))]],
         answers: ["found"], candidates: ["reports", "eligible"],
-        storeTable: () => cfgUnav.map((c) => storeColumn(store, c, SIGNER_KJ)),
-        handTable: () => cfgUnav.map((c, i) => handColumn(c, i === 0 ? bL : bR, [], { issuer: SIGNER_K, observer: SIGNER_J })),
+        storeTable: () => cfgs.map((c) => storeColumn(store, c, SIGNER_KJ)),
+        handTable: () => cfgs.map((c, i) => handColumn(c, i === 0 ? bL : bR, [], { issuer: SIGNER_K, observer: SIGNER_J })),
         assignments: [["u", [0, 1]]],
       });
       store.close();
@@ -558,15 +561,11 @@ describe("carry-over checks on the store path", () => {
       const graph = selectionGraph(sel);
       const whoArg = val({ kind: "set", of: { kind: "record", fields: [["author", { kind: "key" }]] } }, [[["author", { kind: "key", key: alice.key }]]]);
       const base = { name: "S", source: c.source, revision: imp.revision, boundary: c.boundary };
-      const accepted: StoreTrust = { authority: utf8("T"), choice: Uint8Array.of(1), accepted: [{ issuer: SIGNER_K.key, observer: SIGNER_J.key }] };
-      const wrongIssuer: StoreTrust = { authority: utf8("T"), choice: Uint8Array.of(2), accepted: [{ issuer: SIGNER_L.key, observer: SIGNER_J.key }] };
-      const wrongObserver: StoreTrust = { authority: utf8("T"), choice: Uint8Array.of(3), accepted: [{ issuer: SIGNER_K.key, observer: SIGNER_L.key }] };
-      const emptyTrust: StoreTrust = { authority: utf8("T"), choice: Uint8Array.of(4), accepted: [] };
-      const qFiltered: StoreTrust = {
-        authority: utf8("T"), choice: Uint8Array.of(5),
-        accepted: (q) => inspectRequest(q).index === "body" ? [{ issuer: SIGNER_K.key, observer: SIGNER_J.key }] : [{ issuer: SIGNER_L.key, observer: SIGNER_J.key }],
-      };
-      const colOf = (trust: StoreTrust) => [storeColumn(store, { ...base, trust }, SIGNER_KJ)];
+      const accepted: TrustConfig = { authority: utf8("T"), choice: Uint8Array.of(1), accepted: [{ issuer: SIGNER_K.key, observer: SIGNER_J.key }] };
+      const wrongIssuer: TrustConfig = { authority: utf8("T"), choice: Uint8Array.of(2), accepted: [{ issuer: SIGNER_L.key, observer: SIGNER_J.key }] };
+      const wrongObserver: TrustConfig = { authority: utf8("T"), choice: Uint8Array.of(3), accepted: [{ issuer: SIGNER_K.key, observer: SIGNER_L.key }] };
+      const emptyTrust: TrustConfig = { authority: utf8("T"), choice: Uint8Array.of(4), accepted: [] };
+      const colOf = (trust: TrustConfig) => [storeColumn(store, { ...base, trust }, SIGNER_KJ)];
 
       assert.ok(runProgramObserved(graph, [["who", whoArg]], ["refs"], "answer", null, colOf(accepted), [["s", [0]]], [], () => true, ["rows"]).ok);
       assert.ok(runProgramObserved(graph, [["who", whoArg]], ["refs"], "candidates", null, colOf(accepted), [["s", [0]]], [], () => true, ["rows"]).ok);
@@ -575,7 +574,7 @@ describe("carry-over checks on the store path", () => {
 
       const rootOk = bindRoot(sel, [["who", whoArg]], ["refs"], ["rows"], "replay", false, null, colOf(accepted), [["s", [0]]], [], () => true);
       assert.ok(rootOk.ok);
-      for (const bad of [wrongIssuer, wrongObserver, emptyTrust, qFiltered]) {
+      for (const bad of [wrongIssuer, wrongObserver, emptyTrust]) {
         const rootBad = bindRoot(sel, [["who", whoArg]], ["refs"], ["rows"], "replay", false, null, colOf(bad), [["s", [0]]], [], () => true);
         assert.ok(rootBad.ok);
         assert.notDeepEqual(rootBindingBytes(rootOk.binding), rootBindingBytes(rootBad.binding));
@@ -653,8 +652,14 @@ describe("scene 5: director overview across eng (rev 1) and res (rev 2)", () => 
       const sel = selectionOf(DIRECTOR_PROG, []);
       const keysArg = val({ kind: "set", of: { kind: "record", fields: [["target", { kind: "target" }]] } }, [[["target", topic]]]);
       const makeCols = () => [
-        storeColumn(store, { name: "eng", source: engId.source, revision: engR1.revision, boundary: engId.boundary, trust: { authority: utf8("director"), choice: utf8("eng-v1") } }, engSigner),
-        storeColumn(store, { name: "res", source: resId.source, revision: resR2.revision, boundary: resId.boundary, trust: { authority: utf8("director"), choice: utf8("res-v1") } }, resSigner),
+        storeColumn(store, {
+          name: "eng", source: engId.source, revision: engR1.revision, boundary: engId.boundary,
+          trust: { authority: utf8("director"), choice: utf8("eng-v1"), accepted: [{ issuer: engSigner.issuer.key, observer: engSigner.observer.key }] },
+        }, engSigner),
+        storeColumn(store, {
+          name: "res", source: resId.source, revision: resR2.revision, boundary: resId.boundary,
+          trust: { authority: utf8("director"), choice: utf8("res-v1"), accepted: [{ issuer: resSigner.issuer.key, observer: resSigner.observer.key }] },
+        }, resSigner),
       ];
       const assignments: Assignment[] = [["both", [0, 1]], ["eng", [0]], ["res", [1]]];
 
@@ -737,22 +742,69 @@ describe("missing means incomplete and adapter boundaries", () => {
       assert.equal(unionMissing.ok, false);
       assert.equal(unionMissing.reason, "incomplete");
 
+      // Construction validation: unknown limit key and duplicate issuer in accepted fail immediately.
+      assert.throws(() => storeColumn(store, {
+        name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary, trust: TRUST_T, limits: { bogus: 1 } as never,
+      }, SIGNER_KJ), TypeError);
+      assert.throws(() => storeColumn(store, {
+        name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary,
+        trust: { authority: utf8("T"), choice: Uint8Array.of(1), accepted: [{ issuer: SIGNER_K.key, observer: SIGNER_J.key }, { issuer: SIGNER_K.key, observer: SIGNER_L.key }] },
+      }, SIGNER_KJ), TypeError);
+
+      // Foreign container and revision checks on direct pins(q) and answer(q), plus config.limits reaching answer(q).
+      const other: ContainerId = { source: eng.source, boundary: utf8("other") };
+      const impOther = store.importItems(other, [b.bytes]);
+      const impRev2 = store.importItems(eng, [makeBody({ author: makeKey().key, pointers: [{ role: "n", target: { kind: "text", value: "y" }, context: null }] }).bytes]);
+      assert.ok(impOther.ok && impRev2.ok);
+
+      let foreignQueries = 0;
+      const countingStore: Store = {
+        ...store,
+        query: (qs, opts) => { foreignQueries += 1; return store.query(qs, opts); },
+      };
       const seenMessages: number[] = [];
       const [srcBuf, revBuf] = [new Uint8Array(eng.source), new Uint8Array(imp.revision)];
-      const col = storeColumn(store, { name: "eng", source: srcBuf, revision: revBuf, boundary: eng.boundary, trust: TRUST_T }, {
+      const col = storeColumn(countingStore, { name: "eng", source: srcBuf, revision: revBuf, boundary: eng.boundary, trust: TRUST_T }, {
         issuer: { key: SIGNER_K.key, sign: (m) => { seenMessages.push(m.length); return SIGNER_K.sign(m); } },
         observer: { key: SIGNER_J.key, sign: (m) => { seenMessages.push(m.length); return SIGNER_J.sign(m); } },
       });
       srcBuf.fill(0);
       revBuf.fill(0);
       assert.equal(col.lookup(new Uint8Array(32).fill(0xaa)), null);
-      const q = makeRequest({
-        generation: GENERATION, profile: PROFILE, source: eng.source, revision: imp.revision, boundary: eng.boundary,
-        cutoffs: [], at: null, index: "body", key: val({ kind: "record", fields: [["ref", { kind: "ref" }]] }, [["ref", { kind: "ref", address: b.ref }]]),
-      });
-      assert.ok(q.ok);
-      assert.ok(col.pins(q.request)[0]!.pin !== null);
+
+      const mkBodyQ = (source: Uint8Array, revision: Uint8Array, boundary: Uint8Array) => {
+        const r = makeRequest({
+          generation: GENERATION, profile: PROFILE, source, revision, boundary, cutoffs: [], at: null, index: "body",
+          key: val({ kind: "record", fields: [["ref", { kind: "ref" }]] }, [["ref", { kind: "ref", address: b.ref }]]),
+        });
+        assert.ok(r.ok);
+        return r.request;
+      };
+      const qSelf = mkBodyQ(eng.source, imp.revision, eng.boundary);
+      const qOtherBoundaryOnly = mkBodyQ(eng.source, imp.revision, other.boundary);
+      const qOtherRevOnly = mkBodyQ(eng.source, impRev2.revision, eng.boundary);
+      const qOtherCommitted = mkBodyQ(other.source, impOther.revision, other.boundary);
+
+      // Direct pins(q) for another boundary or another revision returns a null pin, queries nothing and signs nothing.
+      assert.equal(col.pins(qOtherBoundaryOnly)[0]!.pin, null);
+      assert.equal(col.pins(qOtherRevOnly)[0]!.pin, null);
+      assert.equal(foreignQueries, 0);
+      assert.equal(seenMessages.length, 0);
+
+      // Direct answer(q) for a foreign committed container returns no response.
+      assert.deepEqual(col.answer!(qOtherCommitted), { response: null, candidates: [] });
+      assert.equal(foreignQueries, 0);
+
+      // Matching q queries the store and signs both receipt and observation (97-octet messages).
+      assert.ok(col.pins(qSelf)[0]!.pin !== null);
+      assert.equal(foreignQueries, 1);
       assert.deepEqual(seenMessages, [97, 97]);
+
+      // config.limits reaches answer(q): a low outputOctets limit stops the query with ExecutionLimit.
+      const tight = storeColumn(store, {
+        name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary, trust: TRUST_T, limits: { outputOctets: 8 },
+      }, SIGNER_KJ);
+      assert.throws(() => tight.answer!(qSelf), ExecutionLimit);
       store.close();
     }, "rhiz-s2-");
   });

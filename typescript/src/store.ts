@@ -16,10 +16,7 @@ export {
 
 export {
   storeColumn,
-  type AcceptedAuthority,
   type CoverageSigner,
   type KeySigner,
-  type StoreColumn,
   type StoreColumnConfig,
-  type StoreTrust,
 } from "./internal/store/column.ts";
