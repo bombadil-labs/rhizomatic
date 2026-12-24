@@ -1,13 +1,32 @@
 // Support comparison of two rules' disclosed results under spec/alg2/12-result-bytes.md.
 
+import { hexOf, sameBytes } from "../../src/cli/offline.ts";
 import {
-  compareSupport, type ExpectedSide, type PortableResult, resultBytes, resultDigest, type SideStatus, SUPPORT_CHANGES,
-  type SupportChange, supportBytes, supportChange, supportDigest, supportOutcome, type SupportReport, type SupportSideInput,
-  type Verification, verifySupport,
+  compareSupport, type ExpectedSide, type PortableResult, resultBytes, resultDigest, type SideStatus, SUPPORT_CHANGES, supportBytes, supportChange,
+  type SupportChange, supportDigest, supportOutcome, type SupportReport, type SupportSideInput, type Verification, verifySupport,
 } from "../../src/result.ts";
 import { inspectValue, type ValueInput } from "../../src/value.ts";
 import type { ExpectedRule, Pinned, TwoChoices } from "./choices.ts";
-import { hexOf, sameBytes } from "./check.ts";
+
+export interface Change { readonly name: SupportChange; readonly rows: readonly ValueInput[] }
+
+export class Results {
+  readonly #map = new Map<string, Uint8Array[]>();
+  add(result: PortableResult): this {
+    const key = hexOf(resultDigest(result)), bytes = resultBytes(result), list = this.#map.get(key) ?? [];
+    if (!list.some((b) => sameBytes(b, bytes))) list.push(bytes);
+    this.#map.set(key, list); return this;
+  }
+  lookup(digest: Uint8Array, work?: { lookups: number; views: number }): readonly Uint8Array[] {
+    if (work !== undefined) work.lookups += 1;
+    const list = this.#map.get(hexOf(digest)) ?? [];
+    if (work !== undefined) work.views += list.length;
+    return list;
+  }
+}
+
+const extractChanges = (report: SupportReport): Change[] =>
+  supportOutcome(report) === "changes" ? SUPPORT_CHANGES.map((name) => ({ name, rows: inspectValue(supportChange(report, name)).value as readonly ValueInput[] })) : [];
 
 export class CompareWork {
   reports = 0;
@@ -15,25 +34,6 @@ export class CompareWork {
   /** Requests to the local result table, and the result views it returned. */
   lookups = 0;
   views = 0;
-}
-
-/** Actual result bytes held locally, by the SHA-256 of each result item. One entry per distinct item. */
-export class Results {
-  readonly #map = new Map<string, Uint8Array[]>();
-  add(result: PortableResult): this {
-    const key = hexOf(resultDigest(result));
-    const bytes = resultBytes(result);
-    const list = this.#map.get(key) ?? [];
-    if (!list.some((b) => sameBytes(b, bytes))) list.push(bytes);
-    this.#map.set(key, list);
-    return this;
-  }
-  lookup(digest: Uint8Array, work: CompareWork): readonly Uint8Array[] {
-    work.lookups += 1;
-    const list = this.#map.get(hexOf(digest)) ?? [];
-    work.views += list.length;
-    return list;
-  }
 }
 
 /** One side as computed from actual evidence: T's alignment and the result it actually has. */
@@ -46,11 +46,6 @@ export const expectedOf = (t: TwoChoices, rule: ExpectedRule, candidates: Pinned
   expectedPin: rule.pin, verdictLabel: t.expect.verdictLabel, supportLabel: t.expect.supportLabel, unit: t.expect.unit, actualPin: rule.pin,
   observation: { level: "candidates", digest: candidates.digest },
 });
-
-export interface Change {
-  readonly name: SupportChange;
-  readonly rows: readonly ValueInput[];
-}
 
 export interface Compared {
   readonly report: SupportReport;
@@ -83,7 +78,7 @@ export function checkReport(report: SupportReport, expectBefore: ExpectedSide, e
   const bytes = supportBytes(report);
   const digest = supportDigest(report);
   const outcome = supportOutcome(report);
-  const changes = outcome === "changes" ? SUPPORT_CHANGES.map((name) => ({ name, rows: inspectValue(supportChange(report, name)).value as readonly ValueInput[] })) : [];
+  const changes = extractChanges(report);
   const same = bytes.length === expected.octets && sameBytes(digest, expected.digest);
   return { report, bytes, digest, outcome, changes, verification, expected: same, checked: verification === "verified" && same };
 }

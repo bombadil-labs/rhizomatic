@@ -1,21 +1,21 @@
 // Offline verification of One from supplied file bytes and reader T's independent choices.
 // Uses only public top-level modules of ../../src and Node built-ins; never reads files directly.
 
-import { createHash } from "node:crypto";
 import { decodeAssertion, verifyProof } from "../../src/assertion.ts";
-import { encodeRequest, type Request, type RosterEntry, type StrictAnswer } from "../../src/coverage.ts";
-import { inspectFile, type MemberOutcome } from "../../src/file.ts";
-import { ExecutionLimit, Unimplemented } from "../../src/limits.ts";
 import {
-  admitPublication, type Decision, type InvocationIdentity, type RootColumn, selectionGraph, selectPublications,
-} from "../../src/program.ts";
-import {
-  type BasisItem, basisRequest, evaluationInvocation, type ReplayItem, replayBasis, replayEvaluation, verifyReplay,
-} from "../../src/replay.ts";
-import { compareValues, decodeValue, encodeValue, inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
+  fieldOf, heldAt, hexOf, Index, indexDeliveries, interruption, made, resolveReplayItems, rowRefs, sameBytes, sha256,
+  type Candidate, type Intake, type Items, type Location,
+} from "../../src/cli/offline.ts";
+import { encodeRequest, type Request, type RosterEntry } from "../../src/coverage.ts";
+import { admitPublication, type Decision, type RootColumn, selectionGraph, selectPublications } from "../../src/program.ts";
+import { verifyReplay } from "../../src/replay.ts";
+import { compareValues, decodeValue, inspectValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
 import { type Choices, KEY_J } from "./choices.ts";
 import { explain, type Explanation } from "./explain.ts";
 import { runFresh, type Fresh } from "./fresh.ts";
+
+export { fieldOf, heldAt, hexOf, Index, interruption, made, rowRefs, sameBytes, sha256, type Candidate, type Intake, type Items, type Location };
+export const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 export const LIMITS = Object.freeze({ files: 4, octets: 262_144, context: 65_536 });
 
@@ -38,59 +38,6 @@ export class CheckWork {
   readonly check = new Lookups();
   readonly explain = new Lookups();
   readonly fresh = new Lookups();
-}
-
-export const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
-export const sha256 = (b: Uint8Array): Uint8Array => new Uint8Array(createHash("sha256").update(b).digest());
-
-/** Where a member arrived: the delivery and its position in that file. */
-export interface Location {
-  readonly delivery: number;
-  readonly position: number;
-}
-export interface Candidate {
-  /** The member's original bytes, refused or not. */
-  readonly bytes: Uint8Array;
-  readonly outcome: MemberOutcome;
-  readonly at: Location[];
-}
-
-export const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && Buffer.compare(a, b) === 0;
-
-/** Members by the digest of their original bytes. Built once; each lookup visits one address. */
-export class Index {
-  readonly #map = new Map<string, Candidate[]>();
-  readonly #address: (bytes: Uint8Array) => Uint8Array;
-  readonly #work: CheckWork;
-  constructor(address: (bytes: Uint8Array) => Uint8Array, work: CheckWork) {
-    this.#address = address;
-    this.#work = work;
-  }
-  add(bytes: Uint8Array, outcome: MemberOutcome, at: Location): void {
-    const key = hexOf(this.#address(bytes));
-    let list = this.#map.get(key);
-    if (list === undefined) {
-      list = [];
-      this.#map.set(key, list);
-    }
-    for (const c of list) {
-      this.#work.buildComparisons += 1;
-      if (sameBytes(c.bytes, bytes)) {
-        c.at.push(at);
-        this.#work.copiesCombined += 1;
-        return;
-      }
-    }
-    list.push({ bytes, outcome, at: [at] });
-    this.#work.indexEntries += 1;
-  }
-  /** Every candidate at one address, unequal ones included, each counted as visited. */
-  lookup(digest: Uint8Array, lookups: Lookups): readonly Candidate[] {
-    lookups.digests += 1;
-    const list = this.#map.get(hexOf(digest)) ?? [];
-    lookups.candidates += list.length;
-    return list;
-  }
 }
 
 /** One accepted observation pin: the component's question and the Ref of J's observation. */
@@ -143,21 +90,10 @@ const CONTEXT_TYPE: ValueType = {
   fields: [["publicationProof", { kind: "bytes" }], ["roster", { kind: "bytes" }], ["rosterProof", { kind: "bytes" }], ["terms", { kind: "bytes" }]],
 };
 
-export const made = (type: ValueType, input: ValueInput): Value => {
-  const r = makeValue(type, input);
-  if (!r.ok) throw new Error("a value built from T's own choices is invalid");
-  return r.value;
-};
 const refValue = (address: Uint8Array): Value => made({ kind: "ref" }, { kind: "ref", address });
 const equalValues = (a: Value, b: Value): boolean => {
   const r = compareValues(a, b);
   return r.ok && r.order === "equal";
-};
-/** A named field of an inspected record input. */
-export const fieldOf = (input: ValueInput, name: string): ValueInput => {
-  const f = (input as readonly (readonly [string, ValueInput])[]).find(([n]) => n === name);
-  if (f === undefined) throw new Error(`no field ${name}`);
-  return f[1];
 };
 
 export interface Premises {
@@ -237,36 +173,7 @@ function checkPremises(c: Choices, index: Index, ctx: Context, lookups: Lookups)
   };
 }
 
-export interface Items {
-  readonly replay: ReplayItem;
-  readonly evaluation: ReplayItem;
-  readonly basis: BasisItem;
-  readonly invocation: InvocationIdentity;
-}
-
-type ItemsResult = { readonly ok: true; readonly items: Items } | { readonly ok: false; readonly reason: string };
-
-/** One item by digest: exactly one candidate of the expected kind, else nothing. */
-function single<K extends MemberOutcome["kind"]>(index: Index, digest: Uint8Array, kind: K, lookups: Lookups): Extract<MemberOutcome, { kind: K }> | string {
-  const found = index.lookup(digest, lookups);
-  if (found.length === 0) return `the delivery lacks the ${kind} ${hexOf(digest).slice(0, 8)}…`;
-  if (found.length > 1) return `two unequal members claim the ${kind} ${hexOf(digest).slice(0, 8)}…`;
-  const o = found[0]!.outcome;
-  if (o.kind !== kind) return `the member at ${hexOf(digest).slice(0, 8)}… is not a ${kind}`;
-  return o as Extract<MemberOutcome, { kind: K }>;
-}
-
-export function resolveItems(c: Choices, index: Index, lookups: Lookups): ItemsResult {
-  const replay = single(index, c.replay, "replay", lookups);
-  if (typeof replay === "string") return { ok: false, reason: replay };
-  const evaluation = single(index, replayEvaluation(replay.item), "evaluation", lookups);
-  if (typeof evaluation === "string") return { ok: false, reason: evaluation };
-  const basis = single(index, replayBasis(replay.item), "basis", lookups);
-  if (typeof basis === "string") return { ok: false, reason: basis };
-  const invocation = single(index, evaluationInvocation(evaluation.item), "invocation", lookups);
-  if (typeof invocation === "string") return { ok: false, reason: invocation };
-  return { ok: true, items: { replay: replay.item, evaluation: evaluation.item, basis: basis.basis, invocation: invocation.identity } };
-}
+export const resolveItems = (c: Choices, index: Index, lookups: Lookups) => resolveReplayItems(c.replay, index, lookups);
 
 /** The closure resolved through T's two pins only, every candidate at each, refused bytes included. */
 export function selectOne(c: Choices, index: Index, premises: Premises, lookups: Lookups) {
@@ -294,21 +201,6 @@ export function decider(decisions: readonly string[], execution: boolean, disclo
   };
 }
 
-/** The row Refs of one strict response, in typed row order, copies kept. */
-export function rowRefs(rows: Value): Uint8Array[] {
-  return (inspectValue(rows).value as readonly ValueInput[]).map((row) => (fieldOf(fieldOf(row, "value"), "ref") as { readonly address: Uint8Array }).address);
-}
-
-/** The standalone response of Basis entry p from its embedded pair, with the file candidates at each distinct row Ref. */
-export function heldAt(basis: BasisItem, p: number, index: Index, lookups: Lookups): StrictAnswer {
-  const e = basisRequest(basis, p);
-  if (e.response.form !== "rows") return { response: null, candidates: [] };
-  const distinct = new Map<string, Uint8Array>();
-  for (const ref of rowRefs(e.response.rows)) distinct.set(hexOf(ref), ref);
-  const candidates = [...distinct.values()].flatMap((ref) => index.lookup(ref, lookups).map((x) => x.bytes));
-  return { response: encodeValue(e.response.rows).bytes, candidates };
-}
-
 export const tableOf = (c: Choices): RootColumn[] => c.columns.map((x) => ({
   name: x.name, source: x.source, revision: x.revision, boundary: x.boundary, cutoffs: [], generation: 2, profile: "preview.1", trust: c.trust,
 }));
@@ -334,11 +226,6 @@ export interface Options {
 
 export type Stage = "permission" | "limits" | "envelope" | "pins" | "roster" | "publication" | "items" | "selection" | "verification" | "mapper";
 
-export interface Intake {
-  readonly deliveries: readonly { readonly octets: number; readonly digest: Uint8Array; readonly members: number }[];
-  readonly distinct: number;
-}
-
 export interface Report {
   /** 0 verified, 1 not verified, 2 usage or local interruption. */
   readonly status: 0 | 1 | 2;
@@ -355,9 +242,6 @@ export interface Report {
   readonly work: CheckWork;
   readonly index: Index | null;
 }
-
-export const interruption = (e: unknown): { kind: "limit" | "deferred"; message: string } | null =>
-  e instanceof ExecutionLimit ? { kind: "limit", message: e.message } : e instanceof Unimplemented ? { kind: "deferred", message: e.message } : null;
 
 /** The deliveries after intake: one index, T's question table and the intake summary. */
 export interface Admitted {
@@ -390,28 +274,10 @@ export function admit(deliveries: readonly Uint8Array[], context: Context, c: Ch
     if (v.length > LIMITS.context) return end(2, "limits", `the context input ${k} exceeds ${LIMITS.context} octets`);
   }
   try {
-    const inspected = [];
-    for (const d of deliveries) {
-      work.deliveries += 1;
-      work.fileOctets += d.length;
-      const r = inspectFile(d);
-      if (r.ok) work.membersInspected += r.members.length;
-      inspected.push(r);
-    }
-    const refused = inspected.findIndex((r) => !r.ok);
-    if (refused >= 0) {
-      const r = inspected[refused]!;
-      return end(1, "envelope", `delivery ${refused} is not a file (${r.ok ? "" : r.reason}); nothing from this check is used`);
-    }
-    index = new Index(o.address ?? sha256, work);
-    const summary = [];
-    for (let k = 0; k < inspected.length; k += 1) {
-      const r = inspected[k]!;
-      if (!r.ok) throw new Error("unreachable");
-      for (const m of r.members) index.add(m.bytes, m.outcome, { delivery: k, position: m.position });
-      summary.push({ octets: deliveries[k]!.length, digest: r.digest, members: r.members.length });
-    }
-    intake = { deliveries: summary, distinct: work.indexEntries };
+    const indexed = indexDeliveries(deliveries, work, o.address ?? sha256);
+    if (!indexed.ok) return end(1, "envelope", `delivery ${indexed.delivery} is not a file (${indexed.reason}); nothing from this check is used`);
+    index = indexed.index;
+    intake = indexed.intake;
     o.afterIntake?.();
     // 3. T's observation table.
     const questions = Questions.parse(context.pins, c.columns.map((x) => x.name), work);

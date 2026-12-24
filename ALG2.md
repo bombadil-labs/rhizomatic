@@ -29,6 +29,49 @@ requires two mappings and returns no verdict. Comparing against `Start`
 exposes the lost witness, and removing the archive observation prevents
 verification.
 
+## First session
+
+Run in a clean directory. Every key created or shown here (including curator `J`) is a disposable rehearsal key anyone can use (`--help` lists flags and JSON shapes).
+
+```sh
+WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"; PROG="$PWD/typescript/programs"
+$CLI keys --out "$WORK/keys.json" > "$WORK/pub.json"           # creates mode-0600 rehearsal keys
+$CLI describe "$PROG/one.cbor" > "$WORK/desc.json"             # prints pin, 3 params, 4 slots, 2 outputs, 1 import
+node -e 'const fs = require("node:fs"), w = process.argv[1], k = JSON.parse(fs.readFileSync(`${w}/keys.json`, "utf8"));
+  k.curator = { seed: "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb" };
+  fs.writeFileSync(`${w}/keys.json`, JSON.stringify(k, null, 2));
+  const trust = { authority: "reader", choice: "01", accepted: [{ issuer: k.issuer.public, observer: k.observer.public }] };
+  fs.writeFileSync(`${w}/config.json`, JSON.stringify({ store: "./lab.sqlite", keys: "./keys.json", containers: { res: { source: "res", boundary: "01" }, eng: { source: "eng", boundary: "02" } }, trust }));
+  fs.writeFileSync(`${w}/verify.json`, JSON.stringify({ trust }));
+  fs.writeFileSync(`${w}/res1.json`, JSON.stringify([{ author: "author", pointers: [{ role: "kind", target: { kind: "text", value: "run" }, context: null }, { role: "elapsedMs", target: { kind: "number", numerator: 1000, denominator: 1 }, context: null }] }]));
+  fs.writeFileSync(`${w}/eng1.json`, JSON.stringify([{ author: "author", pointers: [{ role: "limitSeconds", target: { kind: "number", numerator: 4, denominator: 5 }, context: null }] }]));' "$WORK"
+$CLI import --config "$WORK/config.json" --container res --draft "$WORK/res1.json" > "$WORK/res.json"   # res rev 1: report O1 (1000 ms)
+$CLI import --config "$WORK/config.json" --container eng --draft "$WORK/eng1.json" > "$WORK/eng1.out.json" # eng rev 1: budget E (4/5 s)
+node -e 'const fs = require("node:fs"), [w, p] = process.argv.slice(1), j = (f) => JSON.parse(fs.readFileSync(`${w}/${f}`, "utf8"));
+  const o1 = j("res.json").refs[0], e = j("eng1.out.json").refs[0], au = j("pub.json").publicKeys.author;
+  const map = (b) => ({ author: "curator", pointers: [{ role: "measurement", target: { kind: "ref", address: o1 }, context: null }, { role: "budget", target: { kind: "ref", address: e }, context: null }, { role: "basis", target: { kind: "entity", name: b }, context: null }] });
+  fs.writeFileSync(`${w}/eng2.json`, JSON.stringify([map("01"), map("02")]));
+  const base = { imports: [`${p}/policy.cbor`], answers: ["verdicts"], candidates: ["support"],
+    arguments: { report: o1, budget: e, g: { revision: "00".repeat(31) + "01", roster: { edition: "01", members: [au], use: { account: "lab", lab: "4c", purpose: "report", scope: "75" } } } },
+    slots: { lab: ["res"], engineering: ["eng"], maps: ["eng"], changes: ["eng"] } };
+  fs.writeFileSync(`${w}/in.json`, JSON.stringify(base));
+  fs.writeFileSync(`${w}/dir.json`, JSON.stringify({ ...base, slots: { ...base.slots, changes: ["eng", "res"] } }));' "$WORK" "$PROG"
+$CLI import --config "$WORK/config.json" --container eng --draft "$WORK/eng2.json" > "$WORK/eng2.out.json" # eng rev 2: mappings a, b
+node -e 'const fs = require("node:fs"), b = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).refs[1];
+  fs.writeFileSync(process.argv[2], JSON.stringify([{ author: "curator", pointers: [{ role: "negates", target: { kind: "ref", address: b }, context: null }] }]));' "$WORK/eng2.out.json" "$WORK/eng3.json"
+$CLI import --config "$WORK/config.json" --container eng --draft "$WORK/eng3.json" > "$WORK/eng3.out.json" # eng rev 3: withdraws b
+$CLI list --config "$WORK/config.json" > "$WORK/list.json"                                                  # res head 1, eng head 3
+$CLI run --config "$WORK/config.json" --program "$PROG/one.cbor" --input "$WORK/in.json" --rev eng=2 --rev res=1 --export "$WORK/one-r2.cbor" > "$WORK/one2.json" # verdict true, witnesses [a, b]
+$CLI run --config "$WORK/config.json" --program "$PROG/one.cbor" --input "$WORK/in.json" --rev eng=3 --rev res=1 --export "$WORK/one-r3.cbor" > "$WORK/one3.json" # verdict true, witness [a]
+$CLI verify --config "$WORK/verify.json" --file "$WORK/one-r3.cbor" > "$WORK/ver.json"                     # offline verify (trust only): verified true
+$CLI compare --config "$WORK/verify.json" --before "$WORK/one-r2.cbor" --after "$WORK/one-r3.cbor" > "$WORK/cmp-rev.json"  # verdict fixed, removedSupport [b]
+$CLI run --config "$WORK/config.json" --program "$PROG/two.cbor" --input "$WORK/in.json" --rev eng=3 --rev res=1 --export "$WORK/two-r3.cbor" > "$WORK/two3.json" # verdicts [] (Two needs 2 witnesses)
+$CLI compare --config "$WORK/verify.json" --before "$WORK/one-r3.cbor" --after "$WORK/two-r3.cbor" > "$WORK/cmp-rule.json" # removedVerdicts [true]
+$CLI explain --config "$WORK/verify.json" --file "$WORK/one-r3.cbor" --output support --row 0 > "$WORK/exp.json"           # traces witness a to O1, E, a
+$CLI run --config "$WORK/config.json" --program "$PROG/one.cbor" --input "$WORK/dir.json" > "$WORK/dir.out.json"           # director union over eng & res, no write
+echo "Session outputs kept in $WORK"
+```
+
 ## Current state
 
 Units 1 to 4 are done for the private TypeScript witness. The

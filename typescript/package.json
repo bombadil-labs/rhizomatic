@@ -5,6 +5,9 @@
   "description": "Rhizomatic alg 2, the TypeScript witness.",
   "license": "MIT OR Apache-2.0",
   "type": "module",
+  "bin": {
+    "rhizomatic": "./src/cli.ts"
+  },
   "exports": {
     "./assertion": "./src/assertion.ts",
     "./at": "./src/at.ts",
