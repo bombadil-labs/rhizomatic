@@ -1,7 +1,7 @@
 // Program body checking from bytes: spec/alg2/11-program-bytes.md §§1–4.
 
 import { sha256 } from "../assertion.ts";
-import { isIndexName, keySetResponseType } from "../request.ts";
+import { indexRequiresBatch, isIndexName, keySetResponseType } from "../request.ts";
 import { Unimplemented } from "../../limits.ts";
 import { type MatchMode, type Value, type ValueType } from "../../value.ts";
 import { Budget } from "../budget.ts";
@@ -133,6 +133,9 @@ const CORRECT_TYPES: readonly ValueType[] = Object.freeze([
   { kind: "set", of: { kind: "record", fields: [["disputes", { kind: "set", of: REF_T }], ["suppressors", { kind: "set", of: REF_T }], ["target", REF_T]] } },
   { kind: "set", of: { kind: "record", fields: [["disposition", { kind: "text" }], ["effective", { kind: "bool" }], ["source", REF_T], ["target", REF_T]] } },
 ]);
+export const CORRECT_PORTS: Readonly<Record<string, ValueType>> = Object.freeze(
+  Object.fromEntries(CORRECT_LABELS.map((l, i) => [l, CORRECT_TYPES[i]!])),
+);
 
 function reportsType(response: ValueType): ValueType {
   if (response.kind !== "set" || response.of.kind !== "record" || response.of.fields[0]![0] !== "key") throw new Error("an index response type");
@@ -508,8 +511,8 @@ export function checkTree(
     if (ordinal === undefined) throw new Fault(site, `${tag} ${safeName(name)} references unknown slot ${showAtom(source)}`);
     if (!isIndexName(index)) throw new Fault(site, `${tag} ${safeName(name)} references unknown index ${showAtom(index)}`);
     // Only a batch slot may use the "all" index, checked before the key operand.
-    if (index === "all" && slotDecls[ordinal]!.mode !== "batch") {
-      throw new Fault(site, `${tag} ${safeName(name)} uses index "all" on ${slotDecls[ordinal]!.mode} slot ${safeName(source as string)}; index "all" requires a batch slot`);
+    if (indexRequiresBatch(index) && slotDecls[ordinal]!.mode !== "batch") {
+      throw new Fault(site, `${tag} ${safeName(name)} uses index ${safeName(index)} on ${slotDecls[ordinal]!.mode} slot ${safeName(source as string)}; index ${safeName(index)} requires a batch slot`);
     }
     const link = operand(keys, site);
     // The exact key schema against the operand's checked type: a parameter's or an earlier

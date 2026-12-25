@@ -10,15 +10,17 @@ import {
   type Reducer, type ReducerEntry, type RelationOperand, type RuleSpec, type SlotSpec,
 } from "./internal/program/encode.ts";
 import {
-  programDraftsIn, type AssertionDraft, type DraftPointer, type ProgramDraftsOptions, type ProgramDraftsResult,
+  programDraftsIn, reviseProgramDraftsIn, type AssertionDraft, type DeclarationRow, type DraftPointer,
+  type ProgramDraftsOptions, type ProgramDraftsResult, type ReviseDraftsResult,
 } from "./internal/program/assemble.ts";
+import { expandProgramSpec, type ExpandProgramResult, type RecordHeaderField, type RecordSpec } from "./internal/program/records.ts";
 import { checkProgram, programInterface, programPin, type DiscoverMode } from "./program.ts";
 import type { MatchMode, RuleDisposition, ScalarKind, Value, ValueType } from "./value.ts";
 
 export { authorReference };
 export type {
-  AssertionDraft, BinaryOp, CallArgSpec, DraftPointer, EncodeProgramResult, Expr, ImportSpec, InstructionSpec, JsonInt, JsonTarget, JsonValue,
-  OperationSpec, OrderSpec, OutputSpec, ParameterSpec, ProgramDraftsOptions, ProgramDraftsResult, ProgramSpec, Reducer, ReducerEntry, RelationOperand, RuleSpec, SlotSpec,
+  AssertionDraft, BinaryOp, CallArgSpec, DeclarationRow, DraftPointer, EncodeProgramResult, ExpandProgramResult, Expr, ImportSpec, InstructionSpec, JsonInt, JsonTarget, JsonValue,
+  OperationSpec, OrderSpec, OutputSpec, ParameterSpec, ProgramDraftsOptions, ProgramDraftsResult, ProgramSpec, RecordHeaderField, RecordSpec, Reducer, ReducerEntry, RelationOperand, ReviseDraftsResult, RuleSpec, SlotSpec,
 };
 
 const scalar = <K extends ScalarKind | "target">(kind: K) => Object.freeze({ kind } as const);
@@ -85,5 +87,7 @@ export const parseTarget = (raw: unknown, path = "target", limits?: Limits): { r
   parseTargetJson(raw, path, freshBudget(limits));
 export const parseValue = (type: ValueType, raw: unknown, path = "value", limits?: Limits): { readonly ok: true; readonly value: Value } | { readonly ok: false; readonly reason: string } =>
   parseValueJson(type, raw, path, freshBudget(limits));
+export const expandProgram = (spec: unknown, limits?: Limits): ExpandProgramResult => expandProgramSpec(spec, freshBudget(limits));
 export const encodeProgram = (spec: unknown, limits?: Limits): EncodeProgramResult => encodeProgramBytes(spec, freshBudget(limits));
 export const programDrafts = (spec: unknown, options: ProgramDraftsOptions, limits?: Limits): ProgramDraftsResult => programDraftsIn(spec, options, freshBudget(limits));
+export const reviseProgramDrafts = (spec: unknown, existing: Value | readonly DeclarationRow[], options: ProgramDraftsOptions, limits?: Limits): ReviseDraftsResult => reviseProgramDraftsIn(spec, existing, options, freshBudget(limits));

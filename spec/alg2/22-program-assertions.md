@@ -23,6 +23,12 @@ gathered declaration is refused. Every declaration carries these four common rol
 | `name` | Text | Nonempty local declaration name (or output label). |
 
 An author can insert between two declarations using a rational `order` between theirs.
+As informative authoring guidance, any set of drafts that gathers to the new program is
+valid; a revision tool may keep unchanged declarations in a longest increasing `order`
+subsequence and place a run of `r` new or replaced declarations in a gap at reduced
+`((r + 1 - k)a + kc) / ((r + 1 - k)b + kd)` (`1 <= k <= r`, the mediant when `r = 1`)
+between `a/b` and `c/d`, consecutive integers ending below `c/d` at the start, consecutive
+integers starting above `a/b` at the end, or `0, 1, ..., r - 1` in an empty section.
 Flat fields use scalar pointers. A relation operand `[name]` uses one Text pointer for the
 role name; `[name, label]` adds an optional Text pointer `<role>Label`. List fields repeat
 one role in authored order.

@@ -68,6 +68,11 @@ const PAIR_SHAPES: readonly PairShape[] = Object.freeze(Array.from({ length: 16 
   });
 }));
 
+export const correctRuleSchemas = (): { readonly pair: ValueType; readonly predicateRow: ValueType } => ({
+  pair: showType(PAIR_SHAPES[15]!.ty),
+  predicateRow: showType(PAIR_SHAPES[15]!.env),
+});
+
 type CheckRuleResult =
   | { readonly ok: true; readonly plan: CheckedRule }
   | { readonly ok: false; readonly reason: "invalid-program" };
