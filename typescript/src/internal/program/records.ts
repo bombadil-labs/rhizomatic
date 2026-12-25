@@ -4,21 +4,28 @@ import { Budget, ExecutionLimit, markLimit } from "../budget.ts";
 import { compareText } from "../value/order.ts";
 import { KINDS, type ScalarKind } from "../value/rep.ts";
 import { safeName, safeText, showAtom } from "../why.ts";
-import type { Expr, InstructionSpec, JsonValue, ProgramSpec, RelationOperand, RuleSpec } from "./encode.ts";
+import { parseTargetJson, type Expr, type InstructionSpec, type JsonTarget, type JsonValue, type ProgramSpec, type RelationOperand, type RuleSpec } from "./encode.ts";
 
 export const MAX_RECORDS = 256, MAX_RECORD_FIELDS = 64;
 export const RECORD_HEADER_FIELDS = ["author", "authored", "generation", "lower", "profile", "upper"] as const;
 export type RecordHeaderField = (typeof RECORD_HEADER_FIELDS)[number];
 export type RecordFieldSpec = readonly [role: string, kind: ScalarKind] | readonly [role: string, kind: ScalarKind, "optional"];
+export type RecordKeyTarget = JsonTarget | { readonly param: string } | { readonly from: string; readonly field: string };
+export interface RecordKeySpec { readonly role: string; readonly target: RecordKeyTarget }
 export interface RecordSpec {
-  readonly name: string; readonly from: string; readonly head: string;
+  readonly name: string; readonly from: string; readonly head: string; readonly key?: RecordKeySpec;
   readonly fields: Readonly<Record<string, RecordFieldSpec>>; readonly header?: readonly RecordHeaderField[];
   readonly missing?: boolean; readonly signed?: boolean;
 }
 export type ExpandProgramResult = { readonly ok: true; readonly spec: ProgramSpec } | { readonly ok: false; readonly reason: string };
 
-class RecordError extends Error { constructor(path: string, detail: string) { super(`${path}: ${detail}`); } }
-function bad(path: string, detail: string): never { throw new RecordError(path, detail); }
+const HEADER_TYPES: Readonly<Record<RecordHeaderField, readonly [ScalarKind, boolean]>> = {
+  author: ["key", false], authored: ["time", true], generation: ["number", false],
+  lower: ["time", true], profile: ["text", false], upper: ["time", true],
+};
+
+class RecordError extends Error { constructor(message: string) { super(message); } }
+function bad(path: string, detail: string): never { throw new RecordError(`${path}: ${detail}`); }
 function obj(raw: unknown, path: string, allowed?: readonly string[]): Record<string, unknown> {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) bad(path, "must be an object");
   const o = raw as Record<string, unknown>;
@@ -49,8 +56,64 @@ const sameAuthorRule = (src: string, tgt: string): RuleSpec => ({
   fallback: "ignore",
 });
 
-function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
+type ParsedKey =
+  | { readonly role: string; readonly mode: "expr"; readonly target: Expr }
+  | { readonly role: string; readonly mode: "from"; readonly source: string; readonly field: string; readonly kind: ScalarKind; readonly optional: boolean };
+interface ExpandCtx {
+  readonly params: ReadonlyMap<string, { readonly kind: unknown; readonly type: unknown }>;
+  readonly recIndex: ReadonlyMap<string, number>;
+  readonly recDep: ReadonlyMap<string, string>;
+  readonly recFields: ReadonlyMap<string, ReadonlyMap<string, readonly [ScalarKind, boolean]>>;
+  readonly recCount: number;
+  readonly index: number;
+}
+
+function parseKey(raw: unknown, rp: string, name: string, ctx: ExpandCtx, b: Budget): ParsedKey {
+  const kp = `${rp}.key`, ko = obj(raw, kp, ["role", "target"]);
+  const role = text(ko.role, `${kp}.role`, b), tp = `${kp}.target`, to = obj(ko.target, tp);
+  if (Object.hasOwn(to, "kind")) {
+    if (typeof to.kind !== "string" || !(KINDS as readonly string[]).includes(to.kind)) bad(`${tp}.kind`, `unknown scalar kind ${showAtom(to.kind)}`);
+    const parsed = parseTargetJson(to, tp, b);
+    if (!parsed.ok) throw new RecordError(parsed.reason);
+    return { role, mode: "expr", target: ["literal", { kind: "target" }, to as JsonValue] };
+  }
+  if (Object.hasOwn(to, "param")) {
+    obj(to, tp, ["param"]);
+    const pn = text(to.param, `${tp}.param`, b), p = ctx.params.get(pn);
+    if (p === undefined) bad(`${tp}.param`, `unknown parameter ${safeName(pn)}`);
+    if (p.kind !== "value") bad(`${tp}.param`, `parameter ${safeName(pn)} must have kind "value", got ${showAtom(p.kind)}`);
+    const pt = p.type;
+    if (typeof pt !== "object" || pt === null || Array.isArray(pt) || Object.keys(pt).length !== 1 || typeof (pt as Record<string, unknown>).kind !== "string")
+      bad(`${tp}.param`, `parameter ${safeName(pn)} must have a scalar or "target" type`);
+    const pk = (pt as Record<string, unknown>).kind as string;
+    if (pk !== "target" && !(KINDS as readonly string[]).includes(pk))
+      bad(`${tp}.param`, `parameter ${safeName(pn)} must have a scalar or "target" type, got ${showAtom(pk)}`);
+    return { role, mode: "expr", target: pk === "target" ? ["param", pn] : ["inject", pk as ScalarKind, ["param", pn]] };
+  }
+  if (Object.hasOwn(to, "from") || Object.hasOwn(to, "field")) {
+    obj(to, tp, ["from", "field"]);
+    const src = text(to.from, `${tp}.from`, b), field = text(to.field, `${tp}.field`, b);
+    const seen = [name];
+    let cur: string | undefined = src;
+    while (cur !== undefined) {
+      const hit = seen.indexOf(cur);
+      if (hit >= 0) bad(`${tp}.from`, `cyclic key reference: ${[...seen.slice(hit), cur].map(safeName).join(" -> ")}`);
+      if (seen.length > ctx.recCount) break;
+      seen.push(cur); cur = ctx.recDep.get(cur);
+    }
+    const srcIdx = ctx.recIndex.get(src);
+    if (srcIdx === undefined) bad(`${tp}.from`, `unknown record ${safeName(src)}`);
+    if (srcIdx >= ctx.index) bad(`${tp}.from`, `record ${safeName(src)} is declared later at records[${srcIdx}]; declare it before ${rp}`);
+    const ft = ctx.recFields.get(src)?.get(field);
+    if (ft === undefined) bad(`${tp}.field`, `record ${safeName(src)} has no field ${safeName(field)}`);
+    return { role, mode: "from", source: src, field, kind: ft[0], optional: ft[1] };
+  }
+  bad(tp, 'must be a typed target ({ kind, ... }), { param }, or { from, field }');
+}
+
+function expandOne(r: Record<string, unknown>, rp: string, ctx: ExpandCtx, b: Budget) {
   const name = text(r.name, `${rp}.name`, b), from = text(r.from, `${rp}.from`, b), head = text(r.head, `${rp}.head`, b);
+  const key = r.key === undefined ? undefined : parseKey(r.key, rp, name, ctx, b);
   const fObj = obj(r.fields, `${rp}.fields`), fKeys = Object.keys(fObj);
   if (fKeys.length > MAX_RECORD_FIELDS) bad(`${rp}.fields`, `too many fields (${fKeys.length} > ${MAX_RECORD_FIELDS})`);
   const fields: [string, string, ScalarKind, boolean][] = [];
@@ -87,19 +150,49 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
   const wantMissing = r.missing === true, wantSigned = r.signed === true;
   const ins: InstructionSpec[] = [], claimed: [string, string][] = [[name, `record ${safeName(name)}`]];
   const push = (spec: InstructionSpec, label = `instruction ${safeName(spec.name)}`) => { ins.push(spec); claimed.push([spec.name, label]); };
-  push({ name: `${name}_unit`, op: "values", type: { kind: "record", fields: [] }, rows: [["record", []]] });
-  push({ name: `${name}_all`, op: "read", slot: from, index: "all", keys: [`${name}_unit`, "rows"] });
-  push({ name: `${name}_ids`, op: "project", input: [`${name}_all`, "rows"], expr: ["record", [["ref", val("ref")]]] });
-  push({ name: `${name}_ptrs`, op: "read", slot: from, index: "pointers", keys: [`${name}_ids`, "rows"] });
-  push({ name: `${name}_heads`, op: "where", input: [`${name}_ptrs`, "rows"], expr: ["and", ["eq", val("position"), lit("number", 0)], ["eq", val("role"), lit("text", head)]] });
-  push({ name: `${name}_cand`, op: "project", input: [`${name}_heads`, "rows"], expr: ["record", [["ref", val("ref")]]] });
+  let headerSrc: RelationOperand;
+  if (key === undefined) {
+    push({ name: `${name}_unit`, op: "values", type: { kind: "record", fields: [] }, rows: [["record", []]] });
+    push({ name: `${name}_all`, op: "read", slot: from, index: "all", keys: [`${name}_unit`, "rows"] });
+    push({ name: `${name}_ids`, op: "project", input: [`${name}_all`, "rows"], expr: ["record", [["ref", val("ref")]]] });
+    push({ name: `${name}_ptrs`, op: "read", slot: from, index: "pointers", keys: [`${name}_ids`, "rows"] });
+    push({ name: `${name}_heads`, op: "where", input: [`${name}_ptrs`, "rows"], expr: ["and", ["eq", val("position"), lit("number", 0)], ["eq", val("role"), lit("text", head)]] });
+    push({ name: `${name}_cand`, op: "project", input: [`${name}_heads`, "rows"], expr: ["record", [["ref", val("ref")]]] });
+    headerSrc = [`${name}_all`, "rows"];
+  } else {
+    if (key.mode === "expr") {
+      push({ name: `${name}_keys`, op: "values", type: { kind: "record", fields: [["role", { kind: "text" }], ["target", { kind: "target" }]] },
+        rows: [["record", [["role", lit("text", key.role)], ["target", key.target]]]] });
+    } else if (key.optional) {
+      push({ name: `${name}_keys_x`, op: "expand", input: [key.source, "rows"], expr: fld(row, key.field) });
+      push({ name: `${name}_keys`, op: "project", input: [`${name}_keys_x`, "rows"],
+        expr: ["record", [["role", lit("text", key.role)], ["target", ["inject", key.kind, fld(row, "value")]]]] });
+    } else {
+      push({ name: `${name}_keys`, op: "project", input: [key.source, "rows"],
+        expr: ["record", [["role", lit("text", key.role)], ["target", ["inject", key.kind, fld(row, key.field)]]]] });
+    }
+    push({ name: `${name}_in`, op: "read", slot: from, index: "incoming", keys: [`${name}_keys`, "rows"] });
+    if (key.role === head) {
+      // Position 0 matches the head role rule; later pointers with the head role do not trigger a match.
+      push({ name: `${name}_heads`, op: "where", input: [`${name}_in`, "rows"], expr: ["eq", val("position"), lit("number", 0)] });
+    } else {
+      push({ name: `${name}_ids`, op: "project", input: [`${name}_in`, "rows"], expr: ["record", [["ref", val("ref")]]] });
+      push({ name: `${name}_ptrs`, op: "read", slot: from, index: "pointers", keys: [`${name}_ids`, "rows"] });
+      push({ name: `${name}_heads`, op: "where", input: [`${name}_ptrs`, "rows"], expr: ["and", ["eq", val("position"), lit("number", 0)], ["eq", val("role"), lit("text", head)]] });
+    }
+    push({ name: `${name}_cand`, op: "project", input: [`${name}_heads`, "rows"], expr: ["record", [["ref", val("ref")]]] });
+    headerSrc = [`${name}_bodies`, "rows"];
+  }
   push({ name: `${name}_neg`, op: "values", type: { kind: "record", fields: [["role", { kind: "text" }]] }, rows: [["record", [["role", lit("text", "negates")]]]] });
   push({ name: `${name}_live`, op: "correct", seeds: [`${name}_cand`, "rows"], slot: from, roles: [`${name}_neg`, "rows"], headers: from, proofs: from, rule: sameAuthorRule(`${name}_src`, `${name}_tgt`) });
   claimed.push([`${name}_src`, `rule binder ${safeName(`${name}_src`)}`], [`${name}_tgt`, `rule binder ${safeName(`${name}_tgt`)}`]);
   let live: RelationOperand = [`${name}_live`, "survivors"];
+  if (key !== undefined && (wantSigned || header.length > 0)) {
+    push({ name: `${name}_bodies`, op: "read", slot: from, index: "body", keys: live });
+  }
   if (wantSigned) {
     push({ name: `${name}_proofs`, op: "read", slot: from, index: "proof", keys: live });
-    push({ name: `${name}_signed_m`, op: "match", left: [`${name}_all`, "rows"], right: [`${name}_proofs`, "rows"],
+    push({ name: `${name}_signed_m`, op: "match", left: headerSrc, right: [`${name}_proofs`, "rows"],
       leftKey: ["tuple", [val("ref"), val("author")]], rightKey: ["tuple", [val("ref"), val("signer")]], mode: "present" });
     push({ name: `${name}_signed`, op: "project", input: [`${name}_signed_m`, "rows"], expr: ["record", [["ref", val("ref")]]] });
     live = [`${name}_signed`, "rows"];
@@ -113,7 +206,14 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
         ? ["and", ["eq", val("position"), lit("number", 0)], ["eq", val("role"), lit("text", role)]]
         : ["eq", val("role"), lit("text", role)];
       push({ name: pn, op: "where", input: [`${name}_live_ptrs`, "rows"], expr: roleExpr }, fl(pn));
-      push({ name: xn, op: "expand", input: [pn, "rows"], expr: ["extract", kind, val("target")] }, fl(xn));
+      let extractIn = pn;
+      if (key !== undefined && role === key.role && role !== head) {
+        const kn = `${name}_f_${fk}_k`;
+        push({ name: kn, op: "match", left: [pn, "rows"], right: [`${name}_keys`, "rows"],
+          leftKey: val("target"), rightKey: fld(row, "target"), mode: "present" }, fl(kn));
+        extractIn = kn;
+      }
+      push({ name: xn, op: "expand", input: [extractIn, "rows"], expr: ["extract", kind, val("target")] }, fl(xn));
       if (opt) {
         const sn = `${name}_f_${fk}_s`, an = `${name}_f_${fk}_a`, nn = `${name}_f_${fk}_n`;
         push({ name: sn, op: "project", input: [xn, "rows"],
@@ -137,7 +237,7 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
   }
   if (header.length > 0) {
     const hn = `${name}_hdr`;
-    push({ name: hn, op: "join", left: cur, right: [`${name}_all`, "rows"], leftKey: fld(row, ...refPath), rightKey: val("ref") });
+    push({ name: hn, op: "join", left: cur, right: headerSrc, leftKey: fld(row, ...refPath), rightKey: val("ref") });
     fPaths = [...fPaths.map(([fn, p]): [string, string[]] => [fn, ["left", ...p]]), ...header.map((hf): [string, string[]] => [hf, ["right", "value", hf]])];
     refPath = ["right", "value", "ref"]; cur = [hn, "rows"];
   }
@@ -187,7 +287,12 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
       }
     }
   }
-  return { from, instructions: ins, claimed };
+  const outFields = new Map<string, readonly [ScalarKind, boolean]>([
+    ["ref", ["ref", false]],
+    ...fields.map(([fk, , kind, opt]): [string, readonly [ScalarKind, boolean]] => [fk, [kind, opt]]),
+    ...header.map((hf): [string, readonly [ScalarKind, boolean]] => [hf, HEADER_TYPES[hf]]),
+  ]);
+  return { name, from, keyed: key !== undefined, outFields, instructions: ins, claimed };
 }
 
 export function expandProgramSpec(raw: unknown, budget: Budget = new Budget()): ExpandProgramResult {
@@ -199,32 +304,52 @@ export function expandProgramSpec(raw: unknown, budget: Budget = new Budget()): 
     const slotsList = o.slots === undefined ? [] : [...arr(o.slots, "slots", budget)];
     const userIns = o.instructions === undefined ? [] : arr(o.instructions, "instructions", budget);
     const slotModes = new Map<string, string>(), owners = new Map<string, string>();
+    const explicitSlots = new Set<string>(), autoSlotIdx = new Map<string, number>();
+    const params = new Map<string, { readonly kind: unknown; readonly type: unknown }>();
     for (const [sec, list] of [["parameters", o.parameters], ["slots", slotsList], ["imports", o.imports], ["instructions", userIns]] as const) {
       if (!Array.isArray(list)) continue;
       for (let i = 0; i < list.length; i += 1) {
         const it = list[i] as Record<string, unknown> | null;
         if (typeof it === "object" && it !== null && !Array.isArray(it) && typeof it.name === "string") {
           if (!owners.has(it.name)) owners.set(it.name, `${sec}[${i}] ${safeName(it.name)}`);
-          if (sec === "slots" && typeof it.mode === "string") slotModes.set(it.name, it.mode);
+          if (sec === "parameters" && !params.has(it.name)) params.set(it.name, { kind: it.kind, type: it.type });
+          if (sec === "slots" && typeof it.mode === "string") { slotModes.set(it.name, it.mode); explicitSlots.add(it.name); }
         }
       }
     }
+    const recIndex = new Map<string, number>(), recDep = new Map<string, string>();
+    for (let i = 0; i < recs.length; i += 1) {
+      const it = recs[i] as Record<string, unknown> | null;
+      if (typeof it !== "object" || it === null || Array.isArray(it) || typeof it.name !== "string" || recIndex.has(it.name)) continue;
+      recIndex.set(it.name, i);
+      const k = it.key as Record<string, unknown> | null | undefined;
+      const t = typeof k === "object" && k !== null && !Array.isArray(k) ? k.target as Record<string, unknown> | null | undefined : undefined;
+      if (typeof t === "object" && t !== null && !Array.isArray(t) && typeof t.from === "string") recDep.set(it.name, t.from);
+    }
+    const recFields = new Map<string, ReadonlyMap<string, readonly [ScalarKind, boolean]>>();
     const expandedIns: InstructionSpec[] = [];
     for (let i = 0; i < recs.length; i += 1) {
       const rp = `records[${i}]`;
-      const { from, instructions, claimed } = expandOne(
-        obj(recs[i], rp, ["name", "from", "head", "fields", "header", "missing", "signed"]), rp, budget,
+      const { name, from, keyed, outFields, instructions, claimed } = expandOne(
+        obj(recs[i], rp, ["name", "from", "head", "key", "fields", "header", "missing", "signed"]), rp,
+        { params, recIndex, recDep, recFields, recCount: recs.length, index: i }, budget,
       );
       const mode = slotModes.get(from);
-      if (mode === "indexed") bad(`${rp}.from`, `slot ${safeName(from)} is declared "indexed"; records require mode "batch" (or omit it from slots)`);
+      if (!keyed && mode === "indexed") {
+        if (explicitSlots.has(from)) bad(`${rp}.from`, `slot ${safeName(from)} is declared "indexed"; records require mode "batch" (or omit it from slots)`);
+        slotsList[autoSlotIdx.get(from)!] = { name: from, mode: "batch" }; slotModes.set(from, "batch");
+      }
       if (mode === undefined) {
         if (owners.has(from)) bad(`${rp}.from`, `slot ${safeName(from)} collides with ${owners.get(from)}`);
-        slotsList.push({ name: from, mode: "batch" }); slotModes.set(from, "batch"); owners.set(from, `${rp}.from slot ${safeName(from)}`);
+        const wantMode = keyed ? "indexed" : "batch";
+        autoSlotIdx.set(from, slotsList.length);
+        slotsList.push({ name: from, mode: wantMode }); slotModes.set(from, wantMode); owners.set(from, `${rp}.from slot ${safeName(from)}`);
       }
       for (const [n, label] of claimed) {
         if (owners.has(n)) bad(rp, `name collision: ${label} collides with ${owners.get(n)}`);
         owners.set(n, `${rp} ${label}`);
       }
+      recFields.set(name, outFields);
       expandedIns.push(...instructions);
     }
     const out: Record<string, unknown> = { ...(o.parameters !== undefined ? { parameters: o.parameters } : {}), ...(slotsList.length > 0 || o.slots !== undefined ? { slots: slotsList } : {}), ...(o.imports !== undefined ? { imports: o.imports } : {}), instructions: [...expandedIns, ...userIns], ...(o.outputs !== undefined ? { outputs: o.outputs } : {}) };

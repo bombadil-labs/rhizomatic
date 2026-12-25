@@ -349,8 +349,9 @@ export const authorReference = () => {
     records: {
       entry: {
         name: "output relation name",
-        from: 'source slot name (auto-declared mode "batch" if omitted from slots; refused if declared "indexed")',
+        from: 'source slot name (auto-declared "indexed" if all records on it are keyed, else "batch"; an explicit "indexed" slot is refused for unkeyed records)',
         head: "pointer role required at position 0",
+        key: 'optional { role, target } for indexed lookup via `incoming`; target is a typed target ({ kind, ... }), { param: "<valueParam>" }, or { from: "<earlierRecord>", field: "<field>" }',
         fields: '{ [fieldName]: [role, scalarKind] | [role, scalarKind, "optional"] } (ref, head-repeated, unsigned reserved; unique roles)',
         header: 'optional array of extra header fields (e.g. ["author"])',
         missing: "optional boolean; emits <name>_missing { field, ref } for unsigned (with signed), absent required fields, wrong kinds, or repeated head",
@@ -358,7 +359,11 @@ export const authorReference = () => {
       },
       limits: { maxRecords: MAX_RECORDS, maxFieldsPerRecord: MAX_RECORD_FIELDS },
       semantics: [
-        "By default a record lists every body in the slot whose position-0 pointer has role `head`, signed or not. The `author` header field is the claimed",
+        "By default a record lists every body in the slot whose position-0 pointer has role `head`, signed or not. With `key: { role, target }`, the record",
+        "reads only bodies holding a pointer with that role to that target through the `incoming` index (at position 0 only when key.role equals head, at",
+        "any position otherwise, still requiring `head` at position 0) and applies the same withdrawal, signed, field, optional and missing rules; when a",
+        "field uses key.role (for key.role != head), it extracts only values matching the requested key target(s). A keyed record's coverage proves absence",
+        "only for the queried (role, target) keys in the bound containers, not container-wide. The `author` header field is the claimed",
         'author. With "signed": true, the record keeps only assertions that carry a valid proof by their claimed author (another key\'s proof alone does not',
         'count); when "missing": true is also set, each standing assertion without such a proof emits { field: "unsigned", ref } in <name>_missing.',
         'A "negates" withdrawal counts when its own author signed it and equals the target\'s claimed author (removing a target proof cannot undo withdrawal);',
@@ -373,6 +378,7 @@ export const authorReference = () => {
       reservedNames: [
         "Each record <name> reserves field names `ref`, `head-repeated` and `unsigned` and instructions <name>, <name>_unit, <name>_all, <name>_ids,",
         "<name>_ptrs, <name>_heads, <name>_cand, <name>_neg, <name>_live, <name>_live_ptrs, <name>_f_<field>, <name>_f_<field>_p, <name>_f_<field>_x,",
+        "(keyed) <name>_keys, <name>_keys_x, <name>_in, <name>_bodies and <name>_f_<field>_k,",
         "(optional) <name>_f_<field>_s, <name>_f_<field>_a, <name>_f_<field>_n, <name>_j<k>, <name>_hdr, rule binders <name>_src and <name>_tgt,",
         "(when signed is true) <name>_proofs, <name>_signed_m and <name>_signed, and (when missing is true) <name>_missing, <name>_m_<field>,",
         "<name>_m_<field>_a, <name>_m_<field>_w, <name>_m_<field>_wp, <name>_head_rep_p, <name>_head_rep, <name>_unsigned_a, <name>_unsigned and",

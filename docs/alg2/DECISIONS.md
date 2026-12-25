@@ -232,3 +232,10 @@ when it took effect.
   slower). An entity that is a plain value in an answer prints as hex. A
   record reads all assertions of its head role, so a query for one name is
   not an indexed lookup. About 90 rare refusals from raw bytes give no reason.
+- **2026-12-25 · Keyed records stay in the authoring layer.** A `"records"`
+  entry may carry `"key": { "role", "target" }`, where `"target"` is a typed
+  constant, `{ "param": "<name>" }`, or `{ "from": "<record>", "field": "<field>" }`.
+  It expands solely to existing instructions (`incoming`, `pointers`, `correct`,
+  `body`, `proof`) with no algebra, spec or export format change, auto-declares
+  `"indexed"` slots when no unkeyed record shares the slot, and bounds absence
+  coverage to the queried `(role, target)` keys.
