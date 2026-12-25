@@ -1,7 +1,7 @@
 // Detached proofs over assertions: spec/alg2/03-proofs.md §§1–3 and 5.
 
 import { bound, decodeAssertion, GENERATION, PROFILE, readHead, type DecodeRefusal } from "./assertion.ts";
-import { clearEd25519Cache, ed25519Predicate, ed25519Signer } from "./ed25519.ts";
+import { clearEd25519Cache, ed25519Predicate, isIdentityPoint, localSigner, readLocalSigner, scalarBelowOrder, type KeySigner } from "./ed25519.ts";
 import { latin1 } from "./octets.ts";
 import { equal, Reader } from "./restricted.ts";
 
@@ -40,50 +40,40 @@ const PROOF_HEAD = [0x86, 0x74, ...ascii(SIGNATURE_DOMAIN), ...BINDING];
 const KEY_HEAD = [0x58, 0x20];
 const SIGNATURE_HEAD = [0x58, 0x40];
 
-/** Mode "author" requires the seed's key to match the claimed author; "co-sign" permits any key. Mode never enters the signed bytes. */
-export function signAssertion(
-  bodyBytes: Uint8Array,
-  mode: SignMode,
-  seed: Uint8Array,
-): SignResult {
+function resolveSigner(s: Uint8Array | KeySigner): KeySigner {
+  if (s instanceof Uint8Array) return localSigner(s);
+  if (readLocalSigner(s) !== undefined) return s;
+  if (typeof s === "object" && s !== null && s.key instanceof Uint8Array && s.key.length === 32 && typeof s.sign === "function") {
+    return { key: new Uint8Array(s.key), sign: s.sign };
+  }
+  throw new TypeError("the signer must be a 32-octet seed or KeySigner");
+}
+
+/** Mode "author" requires the signer's key to match the claimed author; "co-sign" permits any key. Mode never enters the signed bytes. */
+export function signAssertion(bodyBytes: Uint8Array, mode: SignMode, seedOrSigner: Uint8Array | KeySigner): SignResult {
   if (!(bodyBytes instanceof Uint8Array)) throw new TypeError("the body must be a Uint8Array");
   if (mode !== "author" && mode !== "co-sign") throw new TypeError('the mode must be "author" or "co-sign"');
-  if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new TypeError("the seed must be 32 octets");
-
+  const signer = resolveSigner(seedOrSigner);
   const body = decodeAssertion(bodyBytes, undefined);
   if (!body.ok) return body.reason === "address-mismatch" ? unreachable() : { ok: false, reason: body.reason };
-  const signer = ed25519Signer(seed);
-  if (mode === "author" && !equal(signer.key, body.body.author)) return { ok: false, reason: "author-mismatch" };
-
-  const { message, proof } = signRef(body.ref, body.body.author, signer.key, signer.sign);
+  if (mode === "author" && !equal(readLocalSigner(signer)?.key ?? signer.key, body.body.author)) return { ok: false, reason: "author-mismatch" };
+  const { message, proof } = signRef(body.ref, signer);
   return { ok: true, message, proof };
 }
 
-/** Builds a 167-octet chapter 03 proof from an external signer and self-checks it against ref and author. */
-export function signRef(
-  ref: Uint8Array,
-  author: Uint8Array,
-  key: Uint8Array,
-  sign: (message: Uint8Array) => Uint8Array,
-): { readonly message: Uint8Array; readonly proof: Uint8Array } {
-  const message = signingMessage(key, ref);
-  const signature = sign(new Uint8Array(message));
-  if (!(signature instanceof Uint8Array) || signature.length !== 64) {
-    throw new TypeError("the signer must return a 64-octet signature");
+/** Builds a 167-octet 03 proof. Local seed signers verify on first use; every other signer verifies every signature (03 §§2–3). */
+export function signRef(ref: Uint8Array, signer: KeySigner): { readonly message: Uint8Array; readonly proof: Uint8Array } {
+  const local = readLocalSigner(signer), key = local ? local.key : signer.key, sign = local ? local.sign : signer.sign;
+  const message = signingMessage(key, ref), raw = sign(new Uint8Array(message));
+  if (!(raw instanceof Uint8Array) || raw.length !== 64) throw new TypeError("the signer must return a 64-octet signature");
+  const signature = new Uint8Array(raw), r = signature.subarray(0, 32);
+  if (local?.verified) {
+    if (!scalarBelowOrder(signature.subarray(32)) || isIdentityPoint(r) || r.every((b) => b === 0)) throw new Error("signer returned a malformed signature");
+  } else {
+    if (!ed25519Predicate(key, message, signature)) throw new Error("a generated proof failed its own check");
+    if (local !== undefined) local.verified = true;
   }
-  const proof = Uint8Array.from([
-    ...PROOF_HEAD,
-    ...KEY_HEAD,
-    ...key,
-    ...KEY_HEAD,
-    ...ref,
-    ...SIGNATURE_HEAD,
-    ...signature,
-  ]);
-  // Release only a proof that satisfies 03 §3 against this same accepted body.
-  const check = checkProof(ref, author, proof);
-  if (!check.ok || !equal(check.signer, key)) throw new Error("a generated proof failed its own check");
-  return { message, proof };
+  return { message, proof: Uint8Array.from([...PROOF_HEAD, ...KEY_HEAD, ...key, ...KEY_HEAD, ...ref, ...SIGNATURE_HEAD, ...signature]) };
 }
 
 /** Checks one proposed proof against body octets, in the order of 03 §3. */

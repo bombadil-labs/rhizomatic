@@ -3,7 +3,8 @@
 import { GENERATION, PROFILE, sha256 } from "../assertion.ts";
 import type { StrictAnswer } from "../acquire.ts";
 import { Budget, resolveLimits, type Limits } from "../budget.ts";
-import type { Candidates, RosterEntry } from "../coverage.ts";
+import { registerSelfSignedLookup, type Candidates, type RosterEntry } from "../coverage.ts";
+import { primeOrderPoint, readLocalSigner, type KeySigner } from "../ed25519.ts";
 import { fixed32, makeObservation, makeReceipt } from "../evidence.ts";
 import { scanItem } from "../framing.ts";
 import { latin1 } from "../octets.ts";
@@ -17,11 +18,7 @@ import type { Store } from "./index.ts";
 
 const OBSERVATION_TOKEN_DOMAIN = "rhizomatic.store.observation";
 
-/** External signing handle for one Ed25519 key; private key material stays outside the store. */
-export interface KeySigner {
-  readonly key: Uint8Array;
-  readonly sign: (message: Uint8Array) => Uint8Array;
-}
+export type { KeySigner };
 
 /** External signer pair for coverage receipts (issuer K) and observations (observer J). */
 export interface CoverageSigner {
@@ -64,10 +61,12 @@ function require32(value: unknown, what: string): Uint8Array {
   return copy;
 }
 
-function readSigner(value: unknown, what: string): { readonly key: Uint8Array; readonly sign: (message: Uint8Array) => Uint8Array } {
+function readSigner(value: unknown, what: string): KeySigner {
+  if (readLocalSigner(value) !== undefined) return value as KeySigner;
   if (typeof value !== "object" || value === null) throw new TypeError(`${what} must be an object with key and sign`);
   const s = value as Record<string, unknown>;
   const key = require32(s.key, `${what}.key`);
+  if (!primeOrderPoint(key)) throw new TypeError(`${what}.key must be a valid Ed25519 public key`);
   if (typeof s.sign !== "function") throw new TypeError(`${what}.sign must be a function`);
   return { key, sign: s.sign as (message: Uint8Array) => Uint8Array };
 }
@@ -156,14 +155,14 @@ export function storeColumn(store: Store, config: StoreColumnConfig, signer: Cov
       answer: ans.kind === "complete" ? ans.digest : null,
     }, limits);
     if (!receipt.ok) throw new Error("failed to encode coverage receipt");
-    const receiptProof = signRef(receipt.ref, issuer.key, issuer.key, issuer.sign).proof;
+    const receiptProof = signRef(receipt.ref, issuer).proof;
 
     const token = observationToken(q, issuer.key, observer.key, receipt.ref);
     const obs = makeObservation({
       request: q, author: observer.key, issuer: issuer.key, token, members: [receipt.ref],
     }, limits);
     if (!obs.ok) throw new Error("failed to encode coverage observation");
-    const obsProof = signRef(obs.ref, observer.key, observer.key, observer.sign).proof;
+    const obsProof = signRef(obs.ref, observer).proof;
 
     held.set(latin1(receipt.ref), { body: receipt.bytes, proof: receiptProof });
     held.set(latin1(obs.ref), { body: obs.bytes, proof: obsProof });
@@ -180,6 +179,7 @@ export function storeColumn(store: Store, config: StoreColumnConfig, signer: Cov
     const hit = held.get(latin1(ref));
     return hit === undefined ? null : { bodies: [new Uint8Array(hit.body)], proofs: [new Uint8Array(hit.proof)] };
   }
+  registerSelfSignedLookup(lookup, (ref, proof) => { const hit = held.get(latin1(ref)); return hit !== undefined && equal(hit.proof, proof); });
 
   function answer(q: Request): StrictAnswer {
     if (!isRequest(q)) throw new TypeError("expected a checked Request");

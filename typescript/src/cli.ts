@@ -1,7 +1,7 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
 // Command-line entry for the local alg 2 store and offline file exchange.
 
-import { createPrivateKey, createPublicKey, randomBytes, sign as edSign } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +22,7 @@ import {
 import { compareSupport, observationField, observationFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome } from "./result.ts";
 import { type PortableResult, type SupportSideInput } from "./result.ts";
 import { gatherProgram, localStore, standingPublications, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
-import { storeStanding } from "./store.ts";
+import { localSigner, storeStanding } from "./store.ts";
 import { inspectValue, setSize, type Value, type ValueInput, type ValueType } from "./value.ts";
 import { calculateExport, exportOutputs, findAdditions, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries } from "./cli/offline.ts";
 import { interruption, made, resolveReplayItems, safeName, sameBytes, sha256, short, traceOutputRow, type ExportOutput } from "./cli/offline.ts";
@@ -39,13 +39,6 @@ const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 const textOf = (b: Uint8Array): string => new TextDecoder().decode(b);
 const msg = (e: unknown): string => e instanceof Error ? e.message : String(e);
 const MAX_OCTETS = DEFAULT_LIMITS.suppliedOctets;
-const PKCS8_PREFIX = Uint8Array.from(Buffer.from("302e020100300506032b657004220420", "hex"));
-
-function edSigner(seed: Uint8Array): KeySigner & { readonly seed: Uint8Array } {
-  const der = new Uint8Array(PKCS8_PREFIX.length + 32); der.set(PKCS8_PREFIX); der.set(seed, PKCS8_PREFIX.length);
-  const sk = createPrivateKey({ key: Buffer.from(der), format: "der", type: "pkcs8" }); der.fill(0);
-  return { seed: new Uint8Array(seed), key: new Uint8Array(createPublicKey(sk).export({ format: "der", type: "spki" }).subarray(12)), sign: (m) => new Uint8Array(edSign(null, m, sk)) };
-}
 function parseHex(raw: unknown, what: string, exactOctets?: number): Uint8Array {
   const expect = exactOctets === undefined ? "nonempty lowercase hex" : `${exactOctets} octets (${exactOctets * 2} lowercase hex chars)`;
   if (typeof raw !== "string" || raw.length === 0 || raw.length % 2 !== 0 || !/^[0-9a-f]+$/.test(raw)) fail(`${what} must be ${expect}`);
@@ -89,7 +82,7 @@ function writeExclusive(filePath: string, data: string | Uint8Array, mode?: numb
   catch (e) { fail((e as NodeJS.ErrnoException).code === "EEXIST" ? `refusing to overwrite existing file: ${filePath}` : `cannot write ${filePath}: ${msg(e)}`); }
 }
 
-type NamedKey = KeySigner & { readonly seed: Uint8Array };
+type NamedKey = { readonly signer: KeySigner; readonly key: Uint8Array };
 type KeyBundle = { readonly author: NamedKey; readonly issuer: NamedKey; readonly observer: NamedKey; readonly byName: ReadonlyMap<string, NamedKey> };
 interface Config {
   readonly store: string | null; readonly keys: string | null; readonly containers: ReadonlyMap<string, ContainerId>;
@@ -105,9 +98,9 @@ function loadKeys(filePath: string): KeyBundle {
   for (const [role, raw] of Object.entries(obj)) {
     if (role === "rehearsal") { if (typeof raw !== "boolean") fail("key file rehearsal must be boolean"); continue; }
     const e = asObj(raw, `key file "${role}"`, ["seed", "public"]);
-    const s = edSigner(parseHex(e.seed, `key file ${role}.seed`, 32));
-    if (e.public !== undefined && !sameBytes(s.key, parseHex(e.public, `key file ${role}.public`, 32))) fail(`key file ${role}.public does not match seed`);
-    byName.set(role, s);
+    const signer = localSigner(parseHex(e.seed, `key file ${role}.seed`, 32)), key = signer.key;
+    if (e.public !== undefined && !sameBytes(key, parseHex(e.public, `key file ${role}.public`, 32))) fail(`key file ${role}.public does not match seed`);
+    byName.set(role, { signer, key });
   }
   const req = (r: string) => byName.get(r) ?? fail(`key file (${filePath}) missing required "${r}" key`);
   return { author: req("author"), issuer: req("issuer"), observer: req("observer"), byName };
@@ -171,7 +164,7 @@ const requireRev = (store: Store, cid: ContainerId, name: string, want?: number)
 
 function cmdKeys(opts: Map<string, string[]>): unknown {
   const abs = resolve(opts.get("--out")?.[0] ?? fail("missing required --out <file>", 2));
-  const mk = () => { const s = edSigner(new Uint8Array(randomBytes(32))); return { seed: hexOf(s.seed), public: hexOf(s.key) }; };
+  const mk = () => { const seed = new Uint8Array(randomBytes(32)); return { seed: hexOf(seed), public: hexOf(localSigner(seed).key) }; };
   const payload = { rehearsal: true, author: mk(), issuer: mk(), observer: mk() };
   writeExclusive(abs, `${JSON.stringify(payload, null, 2)}\n`, 0o600);
   process.stderr.write(`Rehearsal keys written to ${abs} (mode 0600). Keep outside the store.\n`);
@@ -248,7 +241,8 @@ function cmdDescribe(programFile: string | undefined, limits?: Limits): unknown 
 function gatherFromStore(opts: Map<string, string[]>, containerName: string, programId: string, verb: string, limits?: Limits) {
   if (programId.length === 0 || !programId.isWellFormed()) fail("--program-id must be nonempty text", 2);
   const wantRev = opts.get("--rev")?.[0] === undefined ? undefined : parsePosInt(opts.get("--rev")![0]!, "--rev");
-  const cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: true }), keys = loadKeys(cfg.keys!), signer: CoverageSigner = { issuer: keys.issuer, observer: keys.observer };
+  const cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: true }), keys = loadKeys(cfg.keys!);
+  const signer: CoverageSigner = { issuer: keys.issuer.signer, observer: keys.observer.signer };
   if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
   const c = requireContainer(cfg, containerName), rawAuthors = opts.get("--authors")?.flatMap((s) => s.split(","));
   const authors = rawAuthors === undefined ? [keys.author.key] : !rawAuthors.length || rawAuthors.some((s) => !s) ? fail("--authors must name one or more keys", 2) : rawAuthors.map((a) => resolveKey(a, keys, "--authors"));
@@ -344,11 +338,14 @@ function cmdImport(opts: Map<string, string[]>, limits?: Limits): unknown {
       const enc = encodeAssertion({ generation: GENERATION, profile: PROFILE, author: authorKey.key, authored, lower: null, upper: null, pointers } satisfies AssertionBody);
       if (!enc.ok) fail(`${what} failed encoding (${enc.reason})`);
       const draftItems: Uint8Array[] = [enc.bytes], refHex = hexOf(enc.ref);
-      const addSig = (mode: "author" | "co-sign", seed: Uint8Array) => {
-        const s = signAssertion(enc.bytes, mode, seed); if (!s.ok) fail(`${what} failed ${mode} signing (${s.reason})`); draftItems.push(s.proof);
+      const addSig = (mode: "author" | "co-sign", signer: KeySigner) => {
+        const s = signAssertion(enc.bytes, mode, signer); if (!s.ok) fail(`${what} failed ${mode} signing (${s.reason})`); draftItems.push(s.proof);
       };
-      addSig("author", authorKey.seed);
-      if (d.cosigners !== undefined) { if (!Array.isArray(d.cosigners)) fail(`${what}.cosigners must be an array`); for (const r of d.cosigners) addSig("co-sign", lookupKey(r, `${what}.cosigners`).seed); }
+      addSig("author", authorKey.signer);
+      if (d.cosigners !== undefined) {
+        if (!Array.isArray(d.cosigners)) fail(`${what}.cosigners must be an array`);
+        for (const r of d.cosigners) addSig("co-sign", lookupKey(r, `${what}.cosigners`).signer);
+      }
       items.push(...draftItems); refs.push(refHex);
       drafts.push({ index: i, ref: enc.ref, refHex, author: authorKey.key, headRole: pointers[0]?.role ?? "", items: draftItems });
     }
@@ -365,7 +362,7 @@ function cmdImport(opts: Map<string, string[]>, limits?: Limits): unknown {
   try {
     const head = store.head(container);
     if (sync) {
-      const plan = (allow: boolean) => planSync(store, container, head, drafts, syncAuthor ?? keys!.author, allow, limits);
+      const plan = (allow: boolean) => planSync(store, container, head, drafts, (syncAuthor ?? keys!.author).signer, allow, limits);
       const strict = plan(allowM), planned = !strict.ok && dryRun ? plan(true) : strict, wouldRefuse = strict.ok ? null : strict.reason;
       if (!planned.ok) fail(planned.reason);
       const { additions, revivals, withdrawals, items: syncItems } = planned.plan, base = { container: containerName, additions, revivals, withdrawals };
@@ -431,7 +428,7 @@ function cmdPublish(opts: Map<string, string[]>, limits?: Limits): unknown {
     else {
       const enc = encodeAssertion({ generation: GENERATION, profile: PROFILE, author: keys.author.key, authored: null, lower: null, upper: null, pointers: publicationPointers(g.bytes, g.pin, utf8(programId)) });
       if (!enc.ok) fail(`publication encoding refused (${enc.reason})`);
-      const sig = signAssertion(enc.bytes, "author", keys.author.seed);
+      const sig = signAssertion(enc.bytes, "author", keys.author.signer);
       if (!sig.ok) fail(`publication signing refused (${sig.reason})`);
       pubRefHex = hexOf(enc.ref);
       if (!dryRun) {
@@ -480,7 +477,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
     const at = fromRaw.indexOf("@"), fromName = at < 0 ? fromRaw : fromRaw.slice(0, at), fromWant = at < 0 ? undefined : parsePosInt(fromRaw.slice(at + 1), "--from revision");
     const fromCid = fromName ? requireContainer(cfg, fromName) : fail(`invalid --from ${JSON.stringify(fromRaw)} (expected <container>[@<rev>])`, 2), pubStore = localStore(cfg.store!);
     try {
-      const fromInfo = requireRev(pubStore, fromCid, fromName, fromWant), cov = { issuer: keys.issuer, observer: keys.observer };
+      const fromInfo = requireRev(pubStore, fromCid, fromName, fromWant), cov = { issuer: keys.issuer.signer, observer: keys.observer.signer };
       const pubs = pubKeysRaw.map((p) => resolveKey(p, keys, "--publisher")), chosen = (pubRefsRaw ?? []).map((r) => parseHex(r, "--publication", 32));
       const closed = resolvePublishedClosure(pubStore, fromCid, fromInfo.revision, rootPin, pubs, cov, cfg.trust, chosen, limits);
       if (!closed.ok) fail(`publication resolution refused (${closed.reason})${closed.pin ? ` for pin ${hexOf(closed.pin)}` : ""}${closed.path?.length ? ` at import path ${closed.path.map(String).join("/")}` : closed.pin ? " at root" : ""}${closed.refs?.length ? ` [refs: ${closed.refs.map(hexOf).join(", ")}]` : ""}${closed.why ? `: ${closed.why}` : ""}`);
@@ -528,7 +525,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
 
     const store = localStore(cfg.store!);
   try {
-    const signer: CoverageSigner = { issuer: keys.issuer, observer: keys.observer }, revisions: Record<string, string> = {};
+    const signer: CoverageSigner = { issuer: keys.issuer.signer, observer: keys.observer.signer }, revisions: Record<string, string> = {};
     const table: (RootColumn & ContextColumn)[] = colNames.map((name) => {
       const cid = requireContainer(cfg, name), info = requireRev(store, cid, name, revOverrides.get(name));
       revisions[name] = hexOf(info.revision);
@@ -632,7 +629,7 @@ function loadExport(filePath: string, cfg: Config, limits?: Limits) {
   const args: [string, Value][] = Array.from({ length: identityArguments(items.invocation) }, (_, i) => [iface.parameters[i]!.name, identityArgument(items.invocation, i)]);
   const revisions = Object.fromEntries([...revByName.entries()].map(([k, rv]) => [k, hexOf(rv)]));
   const publications = pubChoices.map(([path, ref, pin]) => ({ path: path.map(Number), pin: hexOf(pin), ref: hexOf(ref) }));
-  const outputs = exportOutputs(items.basis, graph);
+  const outputs = exportOutputs(items.basis);
   return {
     filePath, fileDigest: hexOf(idx.intake.deliveries[0]!.digest), members: idx.intake.deliveries[0]!.members, requests: reqCount,
     digest, items, graph, revisions, publications, outputs, index: idx.index,
@@ -726,7 +723,7 @@ function cmdExplain(opts: Map<string, string[]>, limits?: Limits): unknown {
   const cfg = loadConfig(opts.get("--config")?.[0], {}), lim = opLimits(cfg.verifyLimits, limits, "verify limits");
   const filePath = opts.get("--file")?.[0] ?? fail("missing required --file <export.cbor>", 2);
   const loaded = verifyExport(filePath, cfg, lim), calc = calculateExport(loaded.items.basis, loaded.graph, lim);
-  const outs = exportOutputs(loaded.items.basis, loaded.graph, calc), avail = outs.map((o) => o.label);
+  const outs = exportOutputs(loaded.items.basis, calc), avail = outs.map((o) => o.label);
   const outName = opts.get("--output")?.[0] ?? (avail.length === 1 ? avail[0]! : fail(`missing --output <label> (available: ${avail.join(", ")})`, 2));
   const res = outs.find((o) => o.label === outName) ?? fail(`unknown output ${safeName(outName)} (available: ${avail.join(", ")})`);
   const inspected = inspectValue(res.value), outRows = inspected.value as readonly ValueInput[], rowRaw = opts.get("--row")?.[0] ?? "0";

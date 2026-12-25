@@ -85,6 +85,7 @@ In `compare` output, when a removed verdict or support row traces to an assertio
 - **Shared store file:** on one shared SQLite file with the CLI, all roles use one store `(issuer, observer)` pair in their `keys.json` and `trust.accepted`. Chapter 06 requires a pinned observation from every accepted pair, and the local store signs with one pair.
 - **What a signature shows:** a signature shows which key wrote an assertion. It does not show that two keys belong to two independent parties. One holder can have many keys.
 - **Trust boundary:** a holder of the store pair can vouch for completeness of any container trusted under that pair, and cannot forge another role's signed assertions (signed proofs and same-author withdrawals require the author's private seed; note that `records` lists bare bodies in a slot unless the record sets `"signed": true` or the program checks the `proof` index). A holder of the store pair can also sign a receipt for an answer that leaves out a body: leaving out a withdrawal brings a withdrawn assertion back, and leaving out an assertion hides it (chapter 06, "An observer who omits a receipt can mislead"), so the store pair must be held only by parties that every reader of the store trusts for completeness.
+- **Signature checks:** a signature by a key that the tool derived from a seed in the key file is checked once when the key is first used, and not on every use; a signature by any other signer is checked every time it is made. Offline `verify` checks every proof in an export.
 
 ## Records
 
