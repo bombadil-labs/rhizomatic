@@ -443,19 +443,30 @@ describe("config limits never apply to outside-reading commands", () => {
       assert.match(rSize.stderr, new RegExp(`exceeds suppliedOctets limit.*limit ${DEFAULT_LIMITS.suppliedOctets}`));
       assert.doesNotMatch(rSize.stderr, /^limits:/m);
 
-      // Even with a tight hook limit on itemOctets, config.limits.itemOctets must NOT override it on import --file.
-      const rDec = captureCli(["import", "--config", raisedCfg, "--container", "data", "--file", smallFile], { itemOctets: 4 });
+      // Even with a tight hook limit on itemOctets, neither config.limits nor config.verifyLimits overrides it on import --file.
+      const bothCfg = writeJson(join(dir, "both-import-file.json"), {
+        ...JSON.parse(readFileSync(raisedCfg, "utf8")),
+        verifyLimits: { suppliedOctets: 134_217_728, itemOctets: 33_554_432, depth: 200, candidates: 200_000 },
+      });
+      const rBothSize = captureCli(["import", "--config", bothCfg, "--container", "data", "--file", huge]);
+      assert.notEqual(rBothSize.status, 0);
+      assert.match(rBothSize.stderr, new RegExp(`exceeds suppliedOctets limit.*limit ${DEFAULT_LIMITS.suppliedOctets}`));
+      assert.doesNotMatch(rBothSize.stderr, /^(verify )?limits:/m);
+
+      const rDec = captureCli(["import", "--config", bothCfg, "--container", "data", "--file", smallFile], { itemOctets: 4 });
       assert.equal(rDec.status, 2);
       assert.match(rDec.stderr, /limit itemOctets exceeded.*limit 4/);
-      assert.doesNotMatch(rDec.stderr, /^limits:/m);
+      assert.doesNotMatch(rDec.stderr, /^(verify )?limits:/m);
     });
   });
 
-  test("import --draft ignores config limits (neither raised nor lowered config limits apply)", () => {
+  test("import --draft ignores both limits and verifyLimits (neither raised nor lowered applies)", () => {
     withDir((dir) => {
       const { baseCfg } = initWorkspace(dir);
       const raisedCfg = writeJson(join(dir, "raised-draft.json"), {
-        ...baseCfg, limits: { suppliedOctets: 134_217_728, itemOctets: 33_554_432, steps: 500_000_000 },
+        ...baseCfg,
+        limits: { suppliedOctets: 134_217_728, itemOctets: 33_554_432, steps: 500_000_000 },
+        verifyLimits: { suppliedOctets: 134_217_728, itemOctets: 33_554_432, steps: 500_000_000 },
       });
       const hugeDraft = join(dir, "huge-draft.json");
       writeFileSync(hugeDraft, "");
@@ -463,27 +474,186 @@ describe("config limits never apply to outside-reading commands", () => {
       const rSize = captureCli(["import", "--config", raisedCfg, "--container", "data", "--draft", hugeDraft]);
       assert.notEqual(rSize.status, 0);
       assert.match(rSize.stderr, new RegExp(`exceeds suppliedOctets limit.*limit ${DEFAULT_LIMITS.suppliedOctets}`));
-      assert.doesNotMatch(rSize.stderr, /^limits:/m);
+      assert.doesNotMatch(rSize.stderr, /^(verify )?limits:/m);
 
       const smallDraft = writeJson(join(dir, "small-draft.json"), [
         { author: "author", pointers: [{ role: "k", target: { kind: "text", value: "draft-ok" }, context: null }] },
       ]);
-      // Tight hook limit is NOT overridden by raised config.limits.
+      // Tight hook limit is NOT overridden by raised config.limits or config.verifyLimits.
       const rHook = captureCli(["import", "--config", raisedCfg, "--container", "data", "--draft", smallDraft], { itemOctets: 4 });
       assert.equal(rHook.status, 2);
       assert.match(rHook.stderr, /limit itemOctets exceeded.*limit 4/);
-      assert.doesNotMatch(rHook.stderr, /^limits:/m);
+      assert.doesNotMatch(rHook.stderr, /^(verify )?limits:/m);
 
-      // Lowered config.limits (itemOctets: 4) does NOT restrict import --draft either.
-      const lowCfg = writeJson(join(dir, "low-draft.json"), { ...baseCfg, limits: { itemOctets: 4 } });
+      // Lowered config.limits and config.verifyLimits do NOT restrict import --draft either.
+      const lowCfg = writeJson(join(dir, "low-draft.json"), { ...baseCfg, limits: { itemOctets: 4 }, verifyLimits: { itemOctets: 4 } });
       const rLow = cliOk(["import", "--config", lowCfg, "--container", "data", "--draft", smallDraft]);
-      assert.doesNotMatch(rLow.stderr, /^limits:/m);
+      assert.doesNotMatch(rLow.stderr, /^(verify )?limits:/m);
+    });
+  });
+});
+
+describe("verifyLimits: separate checker limits for verify, compare, and explain", () => {
+  test("verifyLimits enforces the same names, positive-integer checks, and ceilings as limits", () => {
+    withDir((dir) => {
+      const { baseCfg } = initWorkspace(dir);
+      const runWith = (verifyLimits: unknown) => {
+        const p = writeJson(join(dir, "vl-bad.json"), { ...baseCfg, verifyLimits });
+        return captureCli(["list", "--config", p]);
+      };
+      for (const bad of [null, [], 1, "depth", false]) {
+        const r = runWith(bad);
+        assert.notEqual(r.status, 0);
+        assert.match(r.stderr, /config\.verifyLimits must be a JSON object/);
+      }
+      const unk = runWith({ notALimit: 10 });
+      assert.notEqual(unk.status, 0);
+      assert.match(unk.stderr, /unknown limit "notALimit" in config\.verifyLimits/);
+
+      for (const badVal of [0, -1, 1.5, "10", null, true]) {
+        const r = runWith({ depth: badVal });
+        assert.notEqual(r.status, 0);
+        assert.match(r.stderr, /config\.verifyLimits\.depth must be a positive integer/);
+      }
+      for (const k of LIMIT_KEYS) {
+        const over = ExecutionLimit.ceilings[k] + 1;
+        const r = runWith({ [k]: over });
+        assert.notEqual(r.status, 0);
+        assert.match(r.stderr, new RegExp(`config\\.verifyLimits\\.${k} \\(${over}\\) exceeds ceiling ${ExecutionLimit.ceilings[k]}`));
+      }
+      const atCeil = writeJson(join(dir, "vl-ceil.json"), { ...baseCfg, verifyLimits: { ...ExecutionLimit.ceilings } });
+      assert.equal(captureCli(["list", "--config", atCeil]).status, 0);
+    });
+  });
+
+  test("raised-limit export is refused by default and by limits-only, accepted by verifyLimits on verify, compare, and explain; verifyLimits never reaches run/publish/author --against", () => {
+    withDir((dir) => {
+      const { baseCfg, cfgPath, trust } = initWorkspace(dir);
+      cliOk(["import", "--config", cfgPath, "--container", "data", "--draft", writeJson(join(dir, "d1.json"), [
+        { author: "author", pointers: [{ role: "k", target: { kind: "text", value: "a" }, context: null }] },
+      ])]);
+      cliOk(["import", "--config", cfgPath, "--container", "data", "--draft", writeJson(join(dir, "d2.json"), [
+        { author: "author", pointers: [{ role: "k", target: { kind: "text", value: "b" }, context: null }] },
+      ])]);
+
+      // Build a verdict+support program with a 132-deep expression so verify, compare, and explain all exercise it without hooks,
+      // plus also exercise candidates with a small hook.
+      let deepExpr: unknown = ["literal", { kind: "bool" }, true];
+      for (let i = 0; i < 132; i += 1) deepExpr = ["not", deepExpr];
+      const supRow = T.record({ question: T.text, verdict: T.bool, witness: T.ref });
+      const verRow = T.record({ question: T.text, verdict: T.bool });
+      const enc = encodeProgram({
+        slots: [{ name: "s", mode: "batch" }],
+        instructions: [
+          { name: "u", op: "values", type: { kind: "record", fields: [] }, rows: [["record", []]] },
+          { name: "all", op: "read", slot: "s", index: "all", keys: ["u", "rows"] },
+          { name: "filt", op: "where", input: ["all", "rows"], expr: deepExpr },
+          {
+            name: "sup", op: "project", input: ["filt", "rows"],
+            expr: ["record", [
+              ["question", ["literal", { kind: "text" }, "q"]],
+              ["verdict", ["literal", { kind: "bool" }, true]],
+              ["witness", ["field", ["field", ["row"], "value"], "ref"]],
+            ]],
+          },
+          {
+            name: "ver", op: "project", input: ["sup", "rows"],
+            expr: ["record", [["question", ["field", ["row"], "question"]], ["verdict", ["field", ["row"], "verdict"]]]],
+          },
+        ],
+        outputs: [
+          { name: "verdicts", type: T.set(verRow), relation: ["ver", "rows"] },
+          { name: "support", type: T.set(supRow), relation: ["sup", "rows"] },
+        ],
+      }, { depth: 200 });
+      assert.ok(enc.ok, enc.ok ? "" : enc.reason);
+      const progPath = join(dir, "deep-cmp.cbor");
+      writeFileSync(progPath, enc.bytes);
+      const inPath = writeJson(join(dir, "deep-cmp-in.json"), {
+        arguments: {}, slots: { s: ["data"] }, answers: ["verdicts"], candidates: ["support"], batch: true,
+      });
+
+      const runOnlyCfg = writeJson(join(dir, "run-only.json"), { ...baseCfg, limits: { depth: 200, candidates: 200_000 } });
+      const verifyOnlyCfg = writeJson(join(dir, "verify-only.json"), { ...baseCfg, verifyLimits: { depth: 200, candidates: 200_000 } });
+      const verifyTrustOnly = writeJson(join(dir, "verify-trust-vl.json"), { trust, verifyLimits: { depth: 200, candidates: 200_000 } });
+      const defaultVerifyCfg = writeJson(join(dir, "verify-def.json"), { trust });
+
+      // Config with ONLY verifyLimits does NOT help run!
+      const runWithVerifyOnly = captureCli(["run", "--config", verifyOnlyCfg, "--program", progPath, "--input", inPath]);
+      assert.equal(runWithVerifyOnly.status, 2);
+      assert.match(runWithVerifyOnly.stderr, /limit depth exceeded.*limit 128/);
+      assert.doesNotMatch(runWithVerifyOnly.stderr, /^verify limits:/m);
+
+      // Run succeeds with config.limits and produces two exports (rev 1 and rev 2).
+      const exp1 = join(dir, "exp1.cbor"), exp2 = join(dir, "exp2.cbor");
+      cliOk(["run", "--config", runOnlyCfg, "--program", progPath, "--input", inPath, "--rev", "data=1", "--export", exp1]);
+      cliOk(["run", "--config", runOnlyCfg, "--program", progPath, "--input", inPath, "--rev", "data=2", "--export", exp2]);
+
+      // 1. verify: refused under defaults AND under limits-only; accepted under verifyLimits with checker stderr line.
+      for (const badCfg of [defaultVerifyCfg, runOnlyCfg]) {
+        const vFail = captureCli(["verify", "--config", badCfg, "--file", exp1]);
+        assert.equal(vFail.status, 2);
+        assert.match(vFail.stderr, /limit depth exceeded.*limit 128/);
+        assert.doesNotMatch(vFail.stderr, /^verify limits:/m);
+      }
+      const vOk = cliOk(["verify", "--config", verifyTrustOnly, "--file", exp1]);
+      assert.equal(vOk.json.verified, true);
+      assert.match(vOk.stderr, /^verify limits: depth=200 \(default 128\), candidates=200000 \(default 65536\)$/m);
+      // Also test candidates work limit via small hook: refused at hook 5, refused under limits-only, accepted under verifyLimits.
+      const vCandFail = captureCli(["verify", "--config", runOnlyCfg, "--file", exp1], { depth: 200, candidates: 5 });
+      assert.equal(vCandFail.status, 2);
+      assert.match(vCandFail.stderr, /limit candidates exceeded.*limit 5/);
+      const vCandOk = cliOk(["verify", "--config", verifyTrustOnly, "--file", exp1], { depth: 200, candidates: 5 });
+      assert.equal(vCandOk.json.verified, true);
+      assert.equal(vCandOk.stdout, vOk.stdout, "stdout JSON must be unchanged");
+
+      // 2. compare: refused under defaults AND limits-only; accepted under verifyLimits with one checker stderr line.
+      for (const badCfg of [defaultVerifyCfg, runOnlyCfg]) {
+        const cFail = captureCli(["compare", "--config", badCfg, "--before", exp1, "--after", exp2]);
+        assert.equal(cFail.status, 2);
+        assert.match(cFail.stderr, /limit depth exceeded.*limit 128/);
+      }
+      const cOk = cliOk(["compare", "--config", verifyTrustOnly, "--before", exp1, "--after", exp2]);
+      assert.equal(cOk.json.outcome, "changes");
+      const cLimLines = cOk.stderr.split("\n").filter((l) => l.startsWith("verify limits:"));
+      assert.equal(cLimLines.length, 1);
+      assert.equal(cLimLines[0], "verify limits: depth=200 (default 128), candidates=200000 (default 65536)");
+
+      // 3. explain: refused under defaults AND limits-only; accepted under verifyLimits with checker stderr line.
+      for (const badCfg of [defaultVerifyCfg, runOnlyCfg]) {
+        const eFail = captureCli(["explain", "--config", badCfg, "--file", exp1, "--output", "support", "--row", "0"]);
+        assert.equal(eFail.status, 2);
+        assert.match(eFail.stderr, /limit depth exceeded.*limit 128/);
+      }
+      const eOk = cliOk(["explain", "--config", verifyTrustOnly, "--file", exp1, "--output", "support", "--row", "0"]);
+      assert.equal(eOk.json.output, "support");
+      assert.match(eOk.stderr, /^verify limits: depth=200 \(default 128\), candidates=200000 \(default 65536\)$/m);
+
+      // 4. verifyLimits also never reaches publish or author --against.
+      const t = { kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }]] } };
+      const pSpec = writeJson(join(dir, "p.json"), {
+        parameters: [{ name: "r", kind: "relation", type: t }],
+        instructions: [{ name: "a", op: "where", input: ["r"], expr: ["gt", ["field", ["row"], "n"], ["literal", { kind: "number" }, 0]] }],
+        outputs: [{ name: "out", type: t, relation: ["a", "rows"] }],
+      });
+      const pDrafts = join(dir, "p.drafts.json");
+      cliOk(["author", "--spec", pSpec, "--drafts", pDrafts, "--program-id", "vl_p"]);
+      cliOk(["import", "--config", cfgPath, "--container", "director", "--draft", pDrafts]);
+      const pubFail = captureCli(["publish", "--config", verifyOnlyCfg, "--container", "director", "--program-id", "vl_p"], { candidates: 2 });
+      assert.equal(pubFail.status, 2);
+      assert.match(pubFail.stderr, /limit candidates exceeded.*limit 2/);
+      const agFail = captureCli(
+        ["author", "--spec", pSpec, "--program-id", "vl_p", "--against", "director", "--config", verifyOnlyCfg, "--drafts", join(dir, "ag.json")],
+        { candidates: 2 },
+      );
+      assert.equal(agFail.status, 2);
+      assert.match(agFail.stderr, /limit candidates exceeded.*limit 2/);
     });
   });
 });
 
 describe("docs and ceilings table", () => {
-  test("ExecutionLimit.ceilings matches DEFAULT_LIMITS keys and appears in run --help and ALG2.md with scope rules", () => {
+  test("ExecutionLimit.ceilings matches DEFAULT_LIMITS keys and appears in run --help, verify --help, and ALG2.md with scope rules", () => {
     assert.ok(Object.isFrozen(ExecutionLimit.ceilings));
     assert.deepEqual(Object.keys(ExecutionLimit.ceilings), LIMIT_KEYS);
     for (const k of LIMIT_KEYS) {
@@ -497,8 +667,17 @@ describe("docs and ceilings table", () => {
     assert.match(help.stdout, /below or above default/i);
     assert.match(help.stdout, /applies to everything those commands read/i);
     assert.match(help.stdout, /Ceilings bound typing errors, not\s+memory/i);
-    assert.match(help.stdout, /never apply to verify,\s+compare, explain, or import/i);
-    assert.match(help.stdout, /Exports made under raised limits can be refused by verify under defaults/i);
+    assert.match(help.stdout, /never applies to verify,\s+compare, explain, or import/i);
+    assert.match(help.stdout, /refused by verify under defaults \(on size, nesting, candidates/i);
+    assert.match(help.stdout, /verifyLimits/);
+
+    for (const cmd of ["verify", "compare", "explain"] as const) {
+      const ch = captureCli([cmd, "--help"]);
+      assert.equal(ch.status, 0);
+      assert.match(ch.stdout, /verifyLimits/);
+      assert.match(ch.stdout, /hostile export can cost up to the value set/i);
+      assert.match(ch.stdout, /Config "limits" is ignored here/i);
+    }
 
     const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
     assert.match(alg2, /hostile or oversized input/i);
@@ -506,8 +685,9 @@ describe("docs and ceilings table", () => {
     assert.match(alg2, /ceilings bound a typing error; they do not bound memory/i);
     assert.match(alg2, /on the order of 100 KB of memory per assertion/i);
     assert.match(alg2, /applies to everything a local `run`, `publish`, or `author --against` reads/i);
-    assert.match(alg2, /never applies to `verify`, `compare`, `explain`, or `import`/i);
-    assert.match(alg2, /can be refused by `verify` under the defaults/i);
+    assert.match(alg2, /`"verifyLimits"`/);
+    assert.match(alg2, /not only on file size or nesting depth, but also on `candidates`/i);
+    assert.match(alg2, /person who verifies decides how much work they will spend on a file from elsewhere/i);
     for (const k of LIMIT_KEYS) {
       assert.ok(help.stdout.includes(String(ExecutionLimit.ceilings[k])), `run --help missing ceiling for ${k}`);
       assert.ok(alg2.includes(`\`${ExecutionLimit.ceilings[k]}\``), `ALG2.md missing ceiling for ${k}`);

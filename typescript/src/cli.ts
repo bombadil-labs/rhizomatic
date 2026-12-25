@@ -75,8 +75,8 @@ function readJson(filePath: string, what: string): unknown {
   checkSize(filePath, what);
   try { return JSON.parse(readFileSync(filePath, "utf8")); } catch (e) { fail(`cannot read/parse JSON in ${what} (${filePath}): ${msg(e)}`); }
 }
-function readBin(filePath: string, what: string): Uint8Array {
-  checkSize(filePath, what);
+function readBin(filePath: string, what: string, limits?: Limits): Uint8Array {
+  checkSize(filePath, what, limits);
   try { return new Uint8Array(readFileSync(filePath)); } catch (e) { fail(`cannot read ${what} (${filePath}): ${msg(e)}`); }
 }
 function writeExclusive(filePath: string, data: string | Uint8Array, mode?: number): void {
@@ -89,7 +89,7 @@ type KeyBundle = { readonly author: NamedKey; readonly issuer: NamedKey; readonl
 interface Config {
   readonly store: string | null; readonly keys: string | null; readonly containers: ReadonlyMap<string, ContainerId>;
   readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array; readonly accepted: readonly { readonly issuer: Uint8Array; readonly observer: Uint8Array }[] };
-  readonly limits?: Limits;
+  readonly limits?: Limits; readonly verifyLimits?: Limits;
 }
 
 function loadKeys(filePath: string): KeyBundle {
@@ -108,36 +108,36 @@ function loadKeys(filePath: string): KeyBundle {
   return { author: req("author"), issuer: req("issuer"), observer: req("observer"), byName };
 }
 
-function parseLimits(raw: unknown): Limits | undefined {
+function parseLimits(raw: unknown, field: string): Limits | undefined {
   if (raw === undefined) return undefined;
-  const lo = asObj(raw, "config.limits"), out: Record<string, number> = {};
+  const lo = asObj(raw, field), out: Record<string, number> = {};
   for (const [k, v] of Object.entries(lo)) {
     if (!Object.hasOwn(DEFAULT_LIMITS, k)) {
-      fail(`unknown limit ${safeName(k)} in config.limits (allowed: ${Object.keys(DEFAULT_LIMITS).join(", ")})`);
+      fail(`unknown limit ${safeName(k)} in ${field} (allowed: ${Object.keys(DEFAULT_LIMITS).join(", ")})`);
     }
-    if (typeof v !== "number" || !Number.isFinite(v) || !Number.isInteger(v) || v <= 0) fail(`config.limits.${k} must be a positive integer`);
+    if (typeof v !== "number" || !Number.isFinite(v) || !Number.isInteger(v) || v <= 0) fail(`${field}.${k} must be a positive integer`);
     const max = ExecutionLimit.ceilings[k as keyof Limits];
-    if (v > max) fail(`config.limits.${k} (${v}) exceeds ceiling ${max}`);
+    if (v > max) fail(`${field}.${k} (${v}) exceeds ceiling ${max}`);
     out[k] = v;
   }
   return Object.keys(out).length === 0 ? undefined : (out as Limits);
 }
 
-function opLimits(cfg: Config, hook?: Limits): Limits | undefined {
-  const eff = cfg.limits === undefined ? hook : hook === undefined ? cfg.limits : { ...hook, ...cfg.limits };
+function opLimits(base: Limits | undefined, hook?: Limits, label = "limits"): Limits | undefined {
+  const eff = base === undefined ? hook : hook === undefined ? base : { ...hook, ...base };
   if (eff !== undefined) {
     const changed = (Object.keys(DEFAULT_LIMITS) as (keyof Limits)[])
       .filter((k) => eff[k] !== undefined && eff[k] !== DEFAULT_LIMITS[k])
       .map((k) => `${k}=${eff[k]} (default ${DEFAULT_LIMITS[k]})`);
-    if (changed.length > 0) process.stderr.write(`limits: ${changed.join(", ")}\n`);
+    if (changed.length > 0) process.stderr.write(`${label}: ${changed.join(", ")}\n`);
   }
   return eff;
 }
 
 function loadConfig(configPath: string | undefined, need: { store?: boolean; keys?: boolean }): Config {
   const abs = resolve(configPath ?? fail("missing required --config <file>", 2)), base = dirname(abs);
-  const obj = asObj(readJson(abs, "config"), "config", ["store", "keys", "containers", "trust", "limits"]);
-  const limits = parseLimits(obj.limits);
+  const obj = asObj(readJson(abs, "config"), "config", ["store", "keys", "containers", "trust", "limits", "verifyLimits"]);
+  const limits = parseLimits(obj.limits, "config.limits"), verifyLimits = parseLimits(obj.verifyLimits, "config.verifyLimits");
   const t = asObj(obj.trust, "config.trust", ["authority", "choice", "accepted"]);
   const authority = utf8(reqStr(t.authority, "config.trust.authority")), choice = parseHex(t.choice, "config.trust.choice");
   if (!Array.isArray(t.accepted) || t.accepted.length === 0) fail("config.trust.accepted must name at least one accepted coverage authority");
@@ -151,8 +151,8 @@ function loadConfig(configPath: string | undefined, need: { store?: boolean; key
   }));
   const optPath = (v: unknown, f: string, req?: boolean) => v === undefined ? (req ? fail(`config.${f} is required`) : null) : resolve(base, reqStr(v, `config.${f}`));
   const cfg: Config = {
-    store: optPath(obj.store, "store", need.store), keys: optPath(obj.keys, "keys", need.keys),
-    containers, trust: { authority, choice, accepted }, ...(limits === undefined ? {} : { limits }),
+    store: optPath(obj.store, "store", need.store), keys: optPath(obj.keys, "keys", need.keys), containers,
+    trust: { authority, choice, accepted }, ...(limits ? { limits } : {}), ...(verifyLimits ? { verifyLimits } : {}),
   };
   return cfg;
 }
@@ -247,7 +247,7 @@ function gatherFromStore(opts: Map<string, string[]>, containerName: string, pro
   if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
   const c = requireContainer(cfg, containerName), rawAuthors = opts.get("--authors")?.flatMap((s) => s.split(","));
   const authors = rawAuthors === undefined ? [keys.author.key] : !rawAuthors.length || rawAuthors.some((s) => !s) ? fail("--authors must name one or more keys", 2) : rawAuthors.map((a) => resolveKey(a, keys, "--authors"));
-  const eff = opLimits(cfg, limits), store = localStore(cfg.store!);
+  const eff = opLimits(cfg.limits, limits), store = localStore(cfg.store!);
   try {
     const info = requireRev(store, c, containerName, wantRev);
     const g = gatherProgram({
@@ -451,7 +451,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
   if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) {
     fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
   }
-  limits = opLimits(cfg, limits);
+  limits = opLimits(cfg.limits, limits);
   const inputAbs = resolve(inputPath), inputObj = asObj(readJson(inputAbs, "run input"), "run input", ["arguments", "slots", "answers", "candidates", "batch", "at", "imports"]);
   let rootPin: Uint8Array, sel: ReturnType<typeof selectPublications>, fromOut: { container: string; rev: number; revision: string } | undefined, pubsOut: { path: number[]; pin: string; ref: string }[] | undefined;
   if (progPath !== undefined) {
@@ -549,8 +549,8 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
 }
 
 /** Loads a chapter 16 Replay export and prepares offline verification inputs without running verifyReplay yet. */
-function loadExport(filePath: string, cfg: Config) {
-  const idx = indexDeliveries([readBin(resolve(filePath), "export file")]);
+function loadExport(filePath: string, cfg: Config, limits?: Limits) {
+  const idx = indexDeliveries([readBin(resolve(filePath), "export file", limits)], undefined, undefined, limits);
   if (!idx.ok) fail(`export file (${filePath}) is not a valid chapter 16 file: ${idx.reason}`);
   const replays = idx.index.allOf("replay");
   if (replays.length !== 1) fail(`export file (${filePath}) must contain exactly 1 Replay item, found ${replays.length}`);
@@ -561,10 +561,15 @@ function loadExport(filePath: string, cfg: Config) {
     const p = invocationPublication(items.invocation, i), hit = idx.index.lookup(p.ref);
     if (hit.length !== 1) fail(`export file (${filePath}) lacks publication ${short(p.ref)}`);
     let cur = rootPin;
-    for (const step of p.importPath) { const h = idx.index.lookup(cur)[0], cp = h === undefined ? null : checkProgram(h.bytes); if (cp === null) fail(`export file (${filePath}) lacks program ${short(cur)}`); if (!cp.ok) fail(`export file (${filePath}) program ${short(cur)} refused: ${cp.reason}${siteOf(cp)}${whyOf(cp)}`); cur = programImport(cp.plan, Number(step)).pin; }
+    for (const step of p.importPath) {
+      const h = idx.index.lookup(cur)[0], cp = h === undefined ? null : checkProgram(h.bytes, limits);
+      if (cp === null) fail(`export file (${filePath}) lacks program ${short(cur)}`);
+      if (!cp.ok) fail(`export file (${filePath}) program ${short(cur)} refused: ${cp.reason}${siteOf(cp)}${whyOf(cp)}`);
+      cur = programImport(cp.plan, Number(step)).pin;
+    }
     return [p.importPath, p.ref, cur, hit[0]!.bytes];
   });
-  const sel = selectPublications(rootPin, (pin) => idx.index.lookup(pin).map((x) => x.bytes), pubChoices);
+  const sel = selectPublications(rootPin, (pin) => idx.index.lookup(pin).map((x) => x.bytes), pubChoices, limits);
   if (!sel.ok) fail(`export file (${filePath}) program closure failed: ${sel.reason}${siteOf(sel)}${whyOf(sel)}`);
   const graph = selectionGraph(sel.selection), iface = programInterface(graphProgram(graph, 0));
   const revByName = new Map(Array.from({ length: evaluationRevisions(items.evaluation) }, (_, i) => { const r = evaluationRevision(items.evaluation, i); return [r.name, r.revision] as const; }));
@@ -595,7 +600,11 @@ function loadExport(filePath: string, cfg: Config) {
   for (let p = 0; p < reqCount; p += 1) {
     const er = evaluationRequest(items.evaluation, p), col = table[colIndex.get(er.name) ?? -1];
     if (col === undefined) continue;
-    const q = makeRequest({ generation: col.generation, profile: col.profile, source: col.source, revision: evaluationRevision(items.evaluation, er.revision).revision, boundary: col.boundary, cutoffs: col.cutoffs, at, index: er.index, key: er.key });
+    const req = {
+      generation: col.generation, profile: col.profile, source: col.source, revision: evaluationRevision(items.evaluation, er.revision).revision,
+      boundary: col.boundary, cutoffs: col.cutoffs, at, index: er.index, key: er.key,
+    };
+    const q = makeRequest(req, limits);
     if (!q.ok) continue;
     let answered = false;
     pinMap.set(`${er.name}\0${hexOf(encodeRequest(q.request))}`, cfg.trust.accepted.map((acc) => {
@@ -623,7 +632,8 @@ function loadExport(filePath: string, cfg: Config) {
         () => true, evaluationContext(items.evaluation),
         (col, q) => pinMap.get(`${table[col]!.name}\0${hexOf(encodeRequest(q))}`) ?? null,
         (ref) => { const h = idx.index.lookup(ref); return h.length === 0 ? null : h.map((x) => x.bytes); },
-        (pos) => heldAt(items.basis, pos, idx.index),
+        (pos) => heldAt(items.basis, pos, idx.index, undefined, limits),
+        limits,
       );
       if (!v.ok) fail(unaccepted
         ? `verification failed for replay ${short(digest)} in ${filePath}: no coverage authority accepted by config.trust.accepted answered`
@@ -631,16 +641,17 @@ function loadExport(filePath: string, cfg: Config) {
     },
   };
 }
-function verifyExport(filePath: string, cfg: Config) { const loaded = loadExport(filePath, cfg); loaded.verify(); return loaded; }
+function verifyExport(filePath: string, cfg: Config, limits?: Limits) { const loaded = loadExport(filePath, cfg, limits); loaded.verify(); return loaded; }
 
-function cmdVerify(opts: Map<string, string[]>): unknown {
+function cmdVerify(opts: Map<string, string[]>, limits?: Limits): unknown {
   const filePath = opts.get("--file")?.[0] ?? fail("missing required --file <export.cbor>", 2);
-  const loaded = verifyExport(filePath, loadConfig(opts.get("--config")?.[0], {}));
+  const cfg = loadConfig(opts.get("--config")?.[0], {}), lim = opLimits(cfg.verifyLimits, limits, "verify limits");
+  const loaded = verifyExport(filePath, cfg, lim);
   process.stderr.write(`VERIFIED replay ${short(loaded.digest)} (${loaded.members} members, ${loaded.requests} requests, ${loaded.publications.length} publications)\n`);
   return { verified: true, fileDigest: loaded.fileDigest, replay: hexOf(loaded.digest), programPin: hexOf(invocationPin(loaded.items.invocation)), publications: loaded.publications, revisions: loaded.revisions, requests: loaded.requests, members: loaded.members };
 }
 
-function cmdCompare(opts: Map<string, string[]>): unknown {
+function cmdCompare(opts: Map<string, string[]>, limits?: Limits): unknown {
   const oneOpt = (flag: string) => { const vs = opts.get(flag); if (vs !== undefined && vs.length > 1) fail(`option ${flag} may be given at most once`, 2); return vs?.[0]; };
   const configPath = oneOpt("--config") ?? fail("missing required --config <file>", 2);
   const beforePath = oneOpt("--before") ?? fail("missing required --before <export.cbor>", 2);
@@ -649,9 +660,9 @@ function cmdCompare(opts: Map<string, string[]>): unknown {
   if (verdictOpt !== undefined && verdictOpt.length === 0) fail("--verdict must be nonempty", 2);
   if (supportOpt !== undefined && supportOpt.length === 0) fail("--support must be nonempty", 2);
   if (verdictOpt !== undefined && supportOpt !== undefined && verdictOpt === supportOpt) fail("--verdict and --support must name distinct outputs", 2);
-  const cfg = loadConfig(configPath, {});
-  const before = loadExport(beforePath, cfg), after = loadExport(afterPath, cfg);
-  const bRes = projectBasis(before.items.basis, "candidates"), aRes = projectBasis(after.items.basis, "candidates");
+  const cfg = loadConfig(configPath, {}), lim = opLimits(cfg.verifyLimits, limits, "verify limits");
+  const before = loadExport(beforePath, cfg, lim), after = loadExport(afterPath, cfg, lim);
+  const bRes = projectBasis(before.items.basis, "candidates", lim), aRes = projectBasis(after.items.basis, "candidates", lim);
   const fieldsOf = (res: PortableResult, kind: "answer" | "candidates") => Array.from({ length: resultFields(res, kind) }, (_, i) => resultField(res, kind, i));
   const shapeHint = 'compare requires a verdict output Set({question: Q, verdict: V}) in "answers" (--verdict) and a support output Set({question: Q, verdict: V, witness: W}) in "candidates" (--support)';
   const pickLabel = (flag: string, kind: "answer" | "candidates", given: string | undefined) => {
@@ -666,7 +677,7 @@ function cmdCompare(opts: Map<string, string[]>): unknown {
   before.verify(); after.verify();
   const unit = "witness", bPin = invocationPin(before.items.invocation), aPin = invocationPin(after.items.invocation);
   const side = (pin: Uint8Array, res: PortableResult): SupportSideInput => ({ expectedPin: pin, verdictLabel, supportLabel, unit, actualPin: pin, observation: res });
-  const report = compareSupport(side(bPin, bRes), side(aPin, aRes)), outcome = supportOutcome(report);
+  const report = compareSupport(side(bPin, bRes), side(aPin, aRes), lim), outcome = supportOutcome(report);
   if (outcome !== "changes") {
     if (outcome === "incompatible-comparison") {
       const shape = (res: PortableResult, kind: "answer" | "candidates", label: string) => formatType(inspectValue(fieldsOf(res, kind).find((f) => f.label === label)!.value).type);
@@ -677,19 +688,20 @@ function cmdCompare(opts: Map<string, string[]>): unknown {
   const changes = Object.fromEntries(SUPPORT_CHANGES.map((name) => [name, formatValue(supportChange(report, name))]));
   const remV = supportChange(report, "removedVerdicts"), remS = supportChange(report, "removedSupport");
   const addV = supportChange(report, "addedVerdicts"), addS = supportChange(report, "addedSupport");
-  const afterCalc = setSize(remV) > 0 || setSize(remS) > 0 || setSize(addV) > 0 || setSize(addS) > 0 ? calculateExport(after.items.basis, after.graph) : undefined;
-  const withdrawals = findWithdrawals(before, after, verdictLabel, supportLabel, remV, remS, afterCalc);
-  const additions = findAdditions(before.index, after, verdictLabel, supportLabel, addV, addS, afterCalc);
+  const needCalc = setSize(remV) > 0 || setSize(remS) > 0 || setSize(addV) > 0 || setSize(addS) > 0;
+  const afterCalc = needCalc ? calculateExport(after.items.basis, after.graph, lim) : undefined;
+  const withdrawals = findWithdrawals(before, after, verdictLabel, supportLabel, remV, remS, afterCalc, lim);
+  const additions = findAdditions(before.index, after, verdictLabel, supportLabel, addV, addS, afterCalc, lim);
   const wLog = withdrawals.length === 0 ? "" : `; withdrawn: ${withdrawals.map((w) => `${w.withdrawn} by ${w.by}`).join(", ")}`;
   const aLog = additions.length === 0 ? "" : `; added: ${additions.map((a) => a.added).join(", ")}`;
   process.stderr.write(`compare: changes (${SUPPORT_CHANGES.map((k) => `${k}=${(changes[k] as unknown[]).length}`).join(", ")})${wLog}${aLog}\n`);
   return { before: { file: resolve(beforePath), replay: hexOf(before.digest), programPin: hexOf(bPin), revisions: before.revisions }, after: { file: resolve(afterPath), replay: hexOf(after.digest), programPin: hexOf(aPin), revisions: after.revisions }, verdictLabel, supportLabel, unit, outcome, reportDigest: hexOf(supportDigest(report)), changes, ...(withdrawals.length === 0 ? {} : { withdrawals }), ...(additions.length === 0 ? {} : { additions }) };
 }
 
-function cmdExplain(opts: Map<string, string[]>): unknown {
-  const cfg = loadConfig(opts.get("--config")?.[0], {});
+function cmdExplain(opts: Map<string, string[]>, limits?: Limits): unknown {
+  const cfg = loadConfig(opts.get("--config")?.[0], {}), lim = opLimits(cfg.verifyLimits, limits, "verify limits");
   const filePath = opts.get("--file")?.[0] ?? fail("missing required --file <export.cbor>", 2);
-  const loaded = verifyExport(filePath, cfg), calc = calculateExport(loaded.items.basis, loaded.graph);
+  const loaded = verifyExport(filePath, cfg, lim), calc = calculateExport(loaded.items.basis, loaded.graph, lim);
   const iface = programInterface(graphProgram(loaded.graph, 0));
   const rootResults = [
     ...invocationOutputs(loaded.items.invocation).map((o, i) => ({ output: Number(o), value: calc.outputs[i]! })),
@@ -753,7 +765,7 @@ Lossless JSON (breaking for readers of answer JSON): bool, text and safe integer
   prints as {"kind", ...} matching drafts (entity keeps "name" hex and adds "text" when clean UTF-8; numbers use
   "numerator"/"denominator"; times use "microseconds"). Options print as null or {"some":...}; records as objects;
   sets/lists/tuples as arrays. Every printed value parses back as an argument in --input. No env vars or default trust.
-Config (--config; verify/compare/explain need only "trust"; optional "limits" applies only to local run/publish/author --against):
+Config (--config; verify/compare/explain need only "trust"; "limits" for run/publish/author --against, "verifyLimits" for verify/compare/explain):
   { "store": "./lab.sqlite", "keys": "./keys.json", "containers": { "eng": { "source": "eng", "boundary": "01" } },
     "trust": { "authority": "reader", "choice": "01", "accepted": [{ "issuer": "<64-hex>", "observer": "<64-hex>" }] } }
 Draft (--draft array; ADDS assertions; author & optional cosigners name keys in keys.json):
@@ -805,12 +817,18 @@ function commandHelp(cmd: string): string | null {
       + "Optional config \"limits\": { \"<name>\": <positive integer> } lets an operator set limits (below or above default, up to each ceiling)\n"
       + "  for local run, publish, and author --against. It applies to everything those commands read, including programs or data written by\n"
       + "  another party or passed on the command line; hostile input can then use up to the value set. Ceilings bound typing errors, not\n"
-      + "  memory (~100 KB/assertion; runs near a ceiling can hit a Node OOM abort with no export). Config limits never apply to verify,\n"
-      + "  compare, explain, or import. Exports made under raised limits can be refused by verify under defaults. Non-default limits print one stderr line.\n"
+      + "  memory (~100 KB/assertion; runs near a ceiling can hit a Node OOM abort with no export). Config \"limits\" never applies to verify,\n"
+      + "  compare, explain, or import. Exports made under raised limits can be refused by verify under defaults (on size, nesting, candidates,\n"
+      + "  or other work limits); the verifier sets separate \"verifyLimits\" to decide how much work to spend on a file from elsewhere.\n"
+      + "  Non-default limits print one stderr line.\n"
       + "Usage line (>50%) reports the evaluation budget only; it omits separate budgets for program check, --input parsing, publication lookup and\n"
       + "  item sizing (so itemOctets, valueNodes, suppliedOctets or outputOctets there may not appear). To stay under a limit: pass fewer keys per\n"
       + "  read or split a slot (keyColumns); shorten call chains/nesting (callInstances, depth); use smaller input sets or split the program\n"
       + "  (steps, runNodes, valueNodes, itemOctets, outputOctets, candidates, suppliedOctets); use smaller big integers (arithmetic).\n"
+    : cmd === "verify" || cmd === "compare" || cmd === "explain"
+      ? "\nChecker limits: optional config \"verifyLimits\": { \"<name>\": <positive integer> } (same names and ceilings as \"limits\") lets the\n"
+        + "  verifier decide how much work to spend on a file from elsewhere; a hostile export can cost up to the value set, while defaults spend\n"
+        + "  little. Config \"limits\" is ignored here; non-default checker limits print one stderr line.\n"
     : cmd === "import" ? "\nFractions in drafts are reduced on the way in (gcd, sign on the numerator), so 18/1000 is stored and printed as 9/500."
       + " Canonical files passed to --file are not changed: unreduced fractions in canonical bytes stay refused.\n" : "";
   const out = "Output: results go to stdout as JSON only; messages and warnings go to stderr.";

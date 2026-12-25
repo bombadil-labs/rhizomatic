@@ -4,7 +4,7 @@ import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { type StrictAnswer } from "../coverage.ts";
 import { inspectFile, type MemberOutcome } from "../file.ts";
-import { ExecutionLimit, Unimplemented } from "../limits.ts";
+import { ExecutionLimit, Unimplemented, type Limits } from "../limits.ts";
 import { graphProgram, invocationCandidates, invocationOutputs, programImport, programInstruction, programInterface, programOutput, type InvocationIdentity, type OperandLink, type ProgramGraph, type ProgramPlan } from "../program.ts";
 import { basisRequest, calculateBasis, checkBasisInputs, evaluationInvocation, inputsInstance, replayBasis, replayEvaluation, type BasisCalculation, type BasisItem, type ReplayItem } from "../replay.ts";
 import { encodeValue, inspectValue, makeValue, setSize, type Value, type ValueInput, type ValueType } from "../value.ts";
@@ -74,11 +74,11 @@ export class Index {
 }
 
 export function indexDeliveries(
-  deliveries: readonly Uint8Array[], work?: IndexWork, address: (bytes: Uint8Array) => Uint8Array = sha256,
+  deliveries: readonly Uint8Array[], work?: IndexWork, address: (bytes: Uint8Array) => Uint8Array = sha256, limits?: Limits,
 ): { readonly ok: true; readonly index: Index; readonly intake: Intake } | { readonly ok: false; readonly delivery: number; readonly reason: string } {
   const inspected = deliveries.map((d) => {
     if (work !== undefined) { work.deliveries += 1; work.fileOctets += d.length; }
-    const r = inspectFile(d);
+    const r = inspectFile(d, undefined, limits);
     if (r.ok && work !== undefined) work.membersInspected += r.members.length;
     return r;
   });
@@ -109,12 +109,15 @@ export function resolveReplayItems(expected: Uint8Array, index: Index, counts?: 
 export const rowRefs = (rows: Value): Uint8Array[] =>
   (inspectValue(rows).value as readonly ValueInput[]).map((row) => (fieldOf(fieldOf(row, "value"), "ref") as { readonly address: Uint8Array }).address);
 
-export function heldAt(basis: BasisItem, p: number, index: Index, counts?: LookupCounts): StrictAnswer {
+export function heldAt(basis: BasisItem, p: number, index: Index, counts?: LookupCounts, limits?: Limits): StrictAnswer {
   const e = basisRequest(basis, p);
   if (e.response.form !== "rows") return { response: null, candidates: [] };
   const distinct = new Map<string, Uint8Array>();
   for (const ref of rowRefs(e.response.rows)) distinct.set(hexOf(ref), ref);
-  return { response: encodeValue(e.response.rows).bytes, candidates: [...distinct.values()].flatMap((ref) => index.lookup(ref, counts).map((x) => x.bytes)) };
+  return {
+    response: encodeValue(e.response.rows, limits).bytes,
+    candidates: [...distinct.values()].flatMap((ref) => index.lookup(ref, counts).map((x) => x.bytes)),
+  };
 }
 
 export const rowsOf = (v: Value): readonly ValueInput[] => inspectValue(v).value as readonly ValueInput[];
@@ -159,10 +162,10 @@ export function formatTyped(ty: ValueType, val: ValueInput): unknown {
 export const formatValue = (v: Value): unknown => { const i = inspectValue(v); return formatTyped(i.type, i.value); };
 
 /** Checks Basis inputs against its program graph and runs conditional Basis calculation. */
-export function calculateExport(basis: BasisItem, graph: ProgramGraph): BasisCalculation {
-  const inputs = checkBasisInputs(basis, graph);
+export function calculateExport(basis: BasisItem, graph: ProgramGraph, limits?: Limits): BasisCalculation {
+  const inputs = checkBasisInputs(basis, graph, limits);
   if (!inputs.ok) throw new Error("Basis inputs do not match program closure");
-  const calculated = calculateBasis(inputs.inputs);
+  const calculated = calculateBasis(inputs.inputs, limits);
   if (!calculated.ok) throw new Error("Basis calculation failed");
   return calculated.calculation;
 }
@@ -254,13 +257,13 @@ export function findWithdrawals(
   before: { readonly items: Items; readonly graph: ProgramGraph },
   after: { readonly items: Items; readonly graph: ProgramGraph },
   verdictLabel: string, supportLabel: string, removedVerdicts: Value, removedSupport: Value,
-  afterCalc?: BasisCalculation,
+  afterCalc?: BasisCalculation, limits?: Limits,
 ): { readonly change: "removedVerdicts" | "removedSupport"; readonly withdrawn: string; readonly by: string }[] {
   if (setSize(removedVerdicts) === 0 && setSize(removedSupport) === 0) return [];
-  const aCalc = afterCalc ?? calculateExport(after.items.basis, after.graph);
+  const aCalc = afterCalc ?? calculateExport(after.items.basis, after.graph, limits);
   const afterSup = aCalc.corrections.flatMap((c) => c.pairs.filter((p) => p.disposition === "suppress" && p.effective));
   if (afterSup.length === 0) return [];
-  const beforeCalc = calculateExport(before.items.basis, before.graph);
+  const beforeCalc = calculateExport(before.items.basis, before.graph, limits);
   const prev = new Set(beforeCalc.corrections.flatMap((c) => c.pairs.filter((p) => p.disposition === "suppress" && p.effective).map((p) => `${hexOf(p.target)}:${hexOf(p.source)}`)));
   const byTarget = new Map<string, string[]>();
   for (const p of afterSup) {
@@ -287,10 +290,10 @@ export function findAdditions(
   beforeIndex: Index,
   after: { readonly items: Items; readonly graph: ProgramGraph },
   verdictLabel: string, supportLabel: string, addedVerdicts: Value, addedSupport: Value,
-  afterCalc?: BasisCalculation,
+  afterCalc?: BasisCalculation, limits?: Limits,
 ): { readonly change: "addedVerdicts" | "addedSupport"; readonly added: string }[] {
   if (setSize(addedVerdicts) === 0 && setSize(addedSupport) === 0) return [];
-  const aCalc = afterCalc ?? calculateExport(after.items.basis, after.graph);
+  const aCalc = afterCalc ?? calculateExport(after.items.basis, after.graph, limits);
   const seen = new Set<string>(), found: { readonly change: "addedVerdicts" | "addedSupport"; readonly added: string }[] = [];
   for (const [change, label, added] of [["addedVerdicts", verdictLabel, addedVerdicts], ["addedSupport", supportLabel, addedSupport]] as const) {
     for (const ref of matchingRefs(aCalc, after.items, after.graph, label, added)) {
