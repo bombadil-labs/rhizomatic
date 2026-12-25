@@ -255,6 +255,38 @@ $CLI run --config "$WORK/config.json" --pin "$PIN1" --from director --publisher 
 $CLI run --config "$WORK/config.json" --pin "$PIN2" --from director --publisher "$PUB" --input "$WORK/in.json" > "$WORK/run2.json"
 ```
 
+## Keep a container in step with your files
+
+`import --draft` warns and exits `3` without writing when a draft matches an assertion already withdrawn in the container (unless `--allow-withdrawn` is given). Two repairs exist: withdraw the withdrawal, or give the new state its own `authored` time so that it is a different assertion; prefer giving a distinct `authored` time for state that has a time.
+
+Use `import --draft --sync` (preview with `--dry-run`) to match a container to a draft file in one revision. It signs with the drafts' `author` key (all drafts in the file must share one author) and acts only on assertions whose head role is neither `negates` nor in the reserved `rhizomatic.*` namespace: it adds missing drafts (and missing author proofs on existing bodies), revives withdrawn matches, and withdraws this author's standing non-reserved assertions absent from the file. Drafts with `negates` or `rhizomatic.*` head roles are refused (use `author`/`publish` for `rhizomatic.*`, and omit assertions to withdraw them). Without `--allow-mass-withdrawal`, sync refuses an empty file and refuses withdrawing more than 10 assertions AND more than 20% of this author's standing non-reserved assertions. Use `list --container <name> --dump [--author <key>]` (no default limit; an explicit `--limit` that omits rows exits `4`) to dump standing assertions in draft shape; in a multi-author container, filter with `--author` before feeding the dump back into `--sync`:
+
+```sh
+WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"
+$CLI keys --out "$WORK/keys.json" > "$WORK/pub.json"
+node -e 'const fs = require("node:fs"), w = process.argv[1], p = JSON.parse(fs.readFileSync(`${w}/pub.json`, "utf8")).publicKeys, z = "00".repeat(32);
+  const trust = { authority: "reader", choice: "01", accepted: [{ issuer: p.issuer, observer: p.observer }] };
+  fs.writeFileSync(`${w}/config.json`, JSON.stringify({ store: "./lab.sqlite", keys: "./keys.json", containers: { lab: { source: "lab", boundary: "01" } }, trust }));
+  fs.writeFileSync(`${w}/drafts.json`, JSON.stringify([
+    { author: "author", pointers: [{ role: "state", target: { kind: "text", value: "ready" }, context: null }, { role: "ok", target: { kind: "bool", value: true }, context: null }, { role: "ratio", target: { kind: "number", numerator: 4, denominator: 5 }, context: null }, { role: "at", target: { kind: "time", microseconds: 1700000000000000 }, context: null }, { role: "raw", target: { kind: "bytes", media: "text/plain", contents: "6f6b" }, context: null }] },
+    { author: "author", pointers: [{ role: "item", target: { kind: "entity", name: "e001" }, context: null }, { role: "cite", target: { kind: "ref", address: z }, context: null }, { role: "who", target: { kind: "key", key: p.author }, context: null }, { role: "ext", target: { kind: "external", scheme: "https", locator: "example.test/r1", version: "1" }, context: null }, { role: "part", target: { kind: "occurrence", address: z, position: 0 }, context: null }] }
+  ]));
+  fs.writeFileSync(`${w}/states.json`, JSON.stringify({ records: [{ name: "st", from: "lab", head: "state", fields: { state: ["state", "text"] } }], outputs: [{ name: "states", type: { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }], ["state", { kind: "text" }]] } }, relation: ["st", "rows"] }] }));
+  fs.writeFileSync(`${w}/in.json`, JSON.stringify({ arguments: {}, slots: { lab: ["lab"] }, answers: ["states"], batch: true }));' "$WORK"
+$CLI import --config "$WORK/config.json" --container lab --draft "$WORK/drafts.json" --sync --dry-run > "$WORK/dry.json"
+$CLI import --config "$WORK/config.json" --container lab --draft "$WORK/drafts.json" --sync > "$WORK/sync.json"
+$CLI list --config "$WORK/config.json" --container lab --count > "$WORK/count.json"
+$CLI list --config "$WORK/config.json" --container lab --dump > "$WORK/dump.json"
+$CLI author --spec "$WORK/states.json" --out "$WORK/states.cbor" > "$WORK/authored.json"
+$CLI run --config "$WORK/config.json" --program "$WORK/states.cbor" --input "$WORK/in.json" > "$WORK/run.json"
+```
+
+`run` prints output rows under `result.answer` (and `result.candidates` when requested):
+
+```json
+{ "result": { "answer": { "states": [{ "ref": "<64-hex>", "state": "ready" }] }, "candidates": {} } }
+```
+
 ## Current state
 
 Units 1 to 4 are done for the private TypeScript witness. The

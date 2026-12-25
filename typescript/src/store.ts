@@ -22,3 +22,4 @@ export {
 } from "./internal/store/column.ts";
 
 export { gatherProgram, standingPublications, type GatherProgramInput, type StandingPublicationsInput } from "./internal/store/gather.ts";
+export { storeStanding, type StandingAssertion, type StandingQueryInput, type StandingResult } from "./internal/store/gather.ts";
