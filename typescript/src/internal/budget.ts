@@ -7,7 +7,13 @@ export { DEFAULT_LIMITS, ExecutionLimit, type Limits, type ResolvedLimits };
 /** Fixed run-node charge per executed program instruction for its retained run state. */
 export const INSTRUCTION_RUN_NODES = 64;
 
-const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as (keyof ResolvedLimits)[];
+export type LimitKey = keyof ResolvedLimits;
+const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as LimitKey[];
+export const LIMIT_COUNTS = ExecutionLimit.counts;
+export const markLimit = ExecutionLimit.mark;
+export const limitDetail = ExecutionLimit.detail;
+export const formatLimit = ExecutionLimit.format;
+export const formatLimitsTable = ExecutionLimit.table;
 
 /** Validates consumer-supplied limits once at a public boundary. Omitted or undefined fields take DEFAULT_LIMITS. */
 export function resolveLimits(limits?: unknown): ResolvedLimits {
@@ -47,6 +53,8 @@ export class Budget {
   keyColumns: number;
   candidates: number;
   suppliedOctets: number;
+  place: string | undefined = undefined;
+  private readonly peak = { itemOctets: 0, depth: 0, valueNodes: 0, callInstances: 0, keyColumns: 0 };
 
   constructor(limits: ResolvedLimits = DEFAULT_LIMITS) {
     this.limits = limits;
@@ -60,52 +68,45 @@ export class Budget {
     this.suppliedOctets = limits.suppliedOctets;
   }
 
+  private fail(name: LimitKey, reached: number | bigint, message: string): never {
+    throw markLimit(new ExecutionLimit(message), name, reached, this.limits[name], this.place);
+  }
+  private check(k: "itemOctets" | "depth" | "valueNodes" | "callInstances" | "keyColumns", n: number, msg: string): void {
+    if (n > this.peak[k]) this.peak[k] = n;
+    if (n > this.limits[k]) this.fail(k, n, msg);
+  }
+  private spend(k: "outputOctets" | "runNodes" | "steps" | "keyColumns" | "candidates" | "suppliedOctets", n: number, msg: string): void {
+    if (n > this[k]) this.fail(k, this.limits[k] - this[k] + n, msg);
+    this[k] -= n;
+  }
+
+  highUsage(): readonly { readonly name: LimitKey; readonly used: number; readonly limit: number }[] {
+    const l = this.limits, p = this.peak;
+    const used: Record<LimitKey, number> = {
+      itemOctets: p.itemOctets, outputOctets: l.outputOctets - this.outputOctets, depth: p.depth, valueNodes: p.valueNodes,
+      runNodes: l.runNodes - this.runNodes, steps: l.steps - this.steps, arithmetic: l.arithmetic - this.arithmetic, callInstances: p.callInstances,
+      keyColumns: Math.max(p.keyColumns, l.keyColumns - this.keyColumns),
+      candidates: l.candidates - this.candidates, suppliedOctets: l.suppliedOctets - this.suppliedOctets,
+    };
+    return LIMIT_KEYS.filter((k) => used[k] > l[k] / 2).map((k) => ({ name: k, used: used[k], limit: l[k] }));
+  }
+
   /** Maximum expanded nodes allowed for one value within the remaining run budget. */
   nodeCeiling(): number {
     return Math.min(this.limits.valueNodes, this.runNodes);
   }
 
-  checkItemOctets(n: number, what = "item"): void {
-    if (n > this.limits.itemOctets) {
-      throw new ExecutionLimit(`${what} exceeds ${this.limits.itemOctets} octets`);
-    }
-  }
-
-  spendOutputOctets(n: number, what = "output"): void {
-    if (n > this.outputOctets) {
-      throw new ExecutionLimit(`${what} exceeds ${this.limits.outputOctets} output octets`);
-    }
-    this.outputOctets -= n;
-  }
-
-  checkDepth(level: number, what = "nesting"): void {
-    if (level > this.limits.depth) {
-      throw new ExecutionLimit(`${what} exceeds ${this.limits.depth} levels`);
-    }
-  }
+  checkItemOctets(n: number, what = "item"): void { this.check("itemOctets", n, `${what} exceeds ${this.limits.itemOctets} octets`); }
+  spendOutputOctets(n: number, what = "output"): void { this.spend("outputOctets", n, `${what} exceeds ${this.limits.outputOctets} output octets`); }
+  checkDepth(level: number, what = "nesting"): void { this.check("depth", level, `${what} exceeds ${this.limits.depth} levels`); }
 
   checkValueNodes(n: number, what = "value"): void {
-    if (n > this.limits.valueNodes) {
-      throw new ExecutionLimit(`${what} exceeds ${this.limits.valueNodes} expanded nodes`);
-    }
-    if (n > this.runNodes) {
-      throw new ExecutionLimit(`${what} exceeds ${this.limits.runNodes} run nodes`);
-    }
+    this.check("valueNodes", n, `${what} exceeds ${this.limits.valueNodes} expanded nodes`);
+    if (n > this.runNodes) this.fail("runNodes", this.limits.runNodes - this.runNodes + n, `${what} exceeds ${this.limits.runNodes} run nodes`);
   }
 
-  spendRunNodes(n: number, what = "run"): void {
-    if (n > this.runNodes) {
-      throw new ExecutionLimit(`${what} exceeds ${this.limits.runNodes} run nodes`);
-    }
-    this.runNodes -= n;
-  }
-
-  step(n = 1): void {
-    if (n > this.steps) {
-      throw new ExecutionLimit(`run exceeds ${this.limits.steps} steps`);
-    }
-    this.steps -= n;
-  }
+  spendRunNodes(n: number, what = "run"): void { this.spend("runNodes", n, `${what} exceeds ${this.limits.runNodes} run nodes`); }
+  step(n = 1): void { this.spend("steps", n, `run exceeds ${this.limits.steps} steps`); }
 
   /** Remaining compared octets before the step budget runs out (16 compared octets per step). */
   remainingCompareOctets(): number {
@@ -118,16 +119,14 @@ export class Budget {
     if (n <= 0) return;
     const total = this.octetRem + n;
     const cost = Math.floor(total / 16);
-    if (cost > this.steps) {
-      throw new ExecutionLimit(`run exceeds ${this.limits.steps} steps`);
-    }
-    this.steps -= cost;
+    this.spend("steps", cost, `run exceeds ${this.limits.steps} steps`);
     this.octetRem = total - cost * 16;
   }
 
   spendArithmetic(charge: number): void {
     if (!Number.isSafeInteger(charge) || charge > this.arithmetic) {
-      throw new ExecutionLimit(`run exceeds ${this.limits.arithmetic} arithmetic units`);
+      const reached = Number.isSafeInteger(charge) ? BigInt(this.limits.arithmetic - this.arithmetic) + BigInt(charge) : charge;
+      this.fail("arithmetic", reached, `run exceeds ${this.limits.arithmetic} arithmetic units`);
     }
     this.arithmetic -= charge;
   }
@@ -137,43 +136,17 @@ export class Budget {
       throw new TypeError("arithmetic widths must be positive safe integers");
     }
     if (a > this.arithmetic || b > this.arithmetic || a > Math.floor(this.arithmetic / b)) {
-      throw new ExecutionLimit(`run exceeds ${this.limits.arithmetic} arithmetic units`);
+      const reached = BigInt(this.limits.arithmetic - this.arithmetic) + BigInt(a) * BigInt(b);
+      this.fail("arithmetic", reached, `run exceeds ${this.limits.arithmetic} arithmetic units`);
     }
     this.arithmetic -= a * b;
   }
 
-  checkCallInstances(n: number): void {
-    if (n > this.limits.callInstances) {
-      throw new ExecutionLimit(`program exceeds ${this.limits.callInstances} call instances`);
-    }
-  }
-
-  checkKeyColumns(n: number): void {
-    if (n > this.limits.keyColumns) {
-      throw new ExecutionLimit(`run exceeds ${this.limits.keyColumns} key-column positions`);
-    }
-  }
-
-  spendKeyColumns(n: number): void {
-    if (n > this.keyColumns) {
-      throw new ExecutionLimit(`run exceeds ${this.limits.keyColumns} key-column positions`);
-    }
-    this.keyColumns -= n;
-  }
-
-  spendCandidates(n: number): void {
-    if (n > this.candidates) {
-      throw new ExecutionLimit(`run exceeds ${this.limits.candidates} candidates`);
-    }
-    this.candidates -= n;
-  }
-
-  spendSuppliedOctets(n: number): void {
-    if (n > this.suppliedOctets) {
-      throw new ExecutionLimit(`run exceeds ${this.limits.suppliedOctets} supplied octets`);
-    }
-    this.suppliedOctets -= n;
-  }
+  checkCallInstances(n: number): void { this.check("callInstances", n, `program exceeds ${this.limits.callInstances} call instances`); }
+  checkKeyColumns(n: number): void { this.check("keyColumns", n, `run exceeds ${this.limits.keyColumns} key-column positions`); }
+  spendKeyColumns(n: number): void { this.spend("keyColumns", n, `run exceeds ${this.limits.keyColumns} key-column positions`); }
+  spendCandidates(n: number): void { this.spend("candidates", n, `run exceeds ${this.limits.candidates} candidates`); }
+  spendSuppliedOctets(n: number): void { this.spend("suppliedOctets", n, `run exceeds ${this.limits.suppliedOctets} supplied octets`); }
 }
 
 export function freshBudget(limits?: Limits): Budget {

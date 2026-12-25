@@ -31,8 +31,10 @@ export function resolvePublishedClosure(
   const cache = new Map<string, { readonly ref: Uint8Array; readonly body: Uint8Array; readonly imports: readonly Uint8Array[] }>();
   let visited = 0;
   const walk = (pin: Uint8Array, path: readonly bigint[]): ClosureResult | null => {
-    if (path.length > maxDepth) throw new ExecutionLimit(`import path exceeds ${maxDepth} levels (depth)`);
-    if (++visited > maxPaths) throw new ExecutionLimit(`import closure exceeds ${maxPaths} paths (callInstances)`);
+    if (path.length > maxDepth)
+      throw ExecutionLimit.mark(new ExecutionLimit(`import path exceeds ${maxDepth} levels (depth)`), "depth", path.length, maxDepth);
+    if (++visited > maxPaths)
+      throw ExecutionLimit.mark(new ExecutionLimit(`import closure exceeds ${maxPaths} paths (callInstances)`), "callInstances", visited, maxPaths);
     const pinHex = hexOf(pin);
     let node = cache.get(pinHex);
     if (node === undefined) {

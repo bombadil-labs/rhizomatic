@@ -2,7 +2,7 @@
 
 import type { StrictAnswer } from "./internal/acquire.ts";
 import { decodeBasisIn, projectBasisIn, sameBasisIn, type BasisItem, type DecodeBasis } from "./internal/basis.ts";
-import { freshBudget, type Limits } from "./internal/budget.ts";
+import { ExecutionLimit, freshBudget, type Limits } from "./internal/budget.ts";
 import { calculateIn, type CalculateBasis } from "./internal/calculation.ts";
 import { runBasisIn, runReplayIn, verifyReplayIn, type RunBasisResult, type RunReplayResult, type VerifyResult } from "./internal/calls.ts";
 import { checkInputsIn, type BasisInputs, type CheckInputs } from "./internal/inputs.ts";
@@ -117,7 +117,10 @@ export function runReplay(
   context: Value,
   limits?: Limits,
 ): RunReplayResult {
-  return runReplayIn(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, context, freshBudget(limits));
+  const budget = freshBudget(limits);
+  const r = runReplayIn(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, context, budget);
+  if (r.outcome.ok) ExecutionLimit.usage(r, budget.highUsage());
+  return r;
 }
 
 export function verifyReplay(

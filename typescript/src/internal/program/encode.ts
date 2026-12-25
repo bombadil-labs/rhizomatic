@@ -1,7 +1,7 @@
 // Program description validation and chapter 11 CBOR encoding: spec/alg2/05-typed-bytes.md and 11-program-bytes.md.
 
-import type { Target } from "../assertion.ts";
-import { Budget, ExecutionLimit } from "../budget.ts";
+import { width, type Target } from "../assertion.ts";
+import { Budget, ExecutionLimit, limitDetail, markLimit } from "../budget.ts";
 import { indexDefinitions, isIndexName, type IndexName } from "../request.ts";
 import { Writer } from "../restricted.ts";
 import { encodeValuePairIn } from "../value/bytes.ts";
@@ -60,45 +60,63 @@ export type EncodeProgramResult = { readonly ok: true; readonly bytes: Uint8Arra
 
 class SpecError extends Error { constructor(path: string, detail: string) { super(`${path}: ${detail}`); } }
 function fail(path: string, detail: string): never { throw new SpecError(path, detail); }
-function asObj(raw: unknown, path: string, allowed?: readonly string[]): Record<string, unknown> {
+const itemLim = (n: number, b: Budget, p: string, u = "octets"): never => {
+  throw markLimit(new ExecutionLimit(`${p} exceeds ${b.limits.itemOctets} ${u}`), "itemOctets", n, b.limits.itemOctets, p);
+};
+function asObj(raw: unknown, path: string, allowed?: readonly string[], kind?: string): Record<string, unknown> {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) fail(path, "must be an object");
   const o = raw as Record<string, unknown>;
-  if (allowed !== undefined) for (const k of Object.keys(o)) if (!allowed.includes(k)) fail(`${path}.${k}`, `unknown field "${k}"`);
+  if (allowed !== undefined) for (const k of Object.keys(o)) if (!allowed.includes(k))
+    fail(`${path}.${k}`, kind ? `unknown field "${k}" for "${kind}" (allowed: ${allowed.join(", ")})` : `unknown field "${k}"`);
   return o;
 }
 function asArr(raw: unknown, path: string, b: Budget, exact?: number): readonly unknown[] {
   if (!Array.isArray(raw)) fail(path, "must be an array");
   if (exact !== undefined && raw.length !== exact) fail(path, `expected length ${exact}, got ${raw.length}`);
-  if (raw.length > b.limits.itemOctets) throw new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} items`);
+  if (raw.length > b.limits.itemOctets) itemLim(raw.length, b, path, "items");
   b.step(raw.length);
   return raw;
 }
 function checkText(raw: unknown, path: string, b: Budget, allowEmpty = false): string {
   if (typeof raw !== "string") fail(path, "must be a string");
   if (!allowEmpty && raw.length === 0) fail(path, "must be a nonempty string");
-  if (raw.length > b.limits.itemOctets) throw new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} octets`);
+  if (raw.length > b.limits.itemOctets) itemLim(raw.length, b, path);
   for (let i = 0; i < raw.length;) { const cp = raw.codePointAt(i)!; if (cp >= 0xd800 && cp <= 0xdfff) fail(path, "contains a lone surrogate"); i += cp > 0xffff ? 2 : 1; }
   return raw;
 }
 function parseHex(raw: unknown, path: string, b: Budget, exact?: number, allowEmpty = false): Uint8Array {
   if (typeof raw !== "string") fail(path, "must be lowercase hex");
-  if (raw.length > b.limits.itemOctets * 2) throw new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} octets`);
-  if ((!allowEmpty && raw.length === 0) || raw.length % 2 !== 0 || !/^[0-9a-f]*$/.test(raw)) fail(path, exact === undefined ? "must be lowercase hex" : `must be ${exact} octets (${exact * 2} lowercase hex chars)`);
+  if (raw.length > b.limits.itemOctets * 2) itemLim(Math.ceil(raw.length / 2), b, path);
+  if ((!allowEmpty && raw.length === 0) || raw.length % 2 !== 0 || !/^[0-9a-f]*$/.test(raw)) {
+    const exp = exact !== undefined ? `${exact} octets (${exact * 2} lowercase hex chars)` : allowEmpty ? "lowercase hex" : "nonempty lowercase hex";
+    fail(path, `must be ${exp}`);
+  }
   const bytes = new Uint8Array(Buffer.from(raw, "hex"));
   if (exact !== undefined && bytes.length !== exact) fail(path, `must be ${exact} octets, got ${bytes.length}`);
   return bytes;
 }
 function parseBigInt(raw: unknown, path: string, b: Budget): bigint {
   if (typeof raw === "number" && Number.isSafeInteger(raw)) return BigInt(raw);
-  if (typeof raw === "string") { if (raw.length > b.limits.itemOctets * 3) throw new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} octets`); if (/^-?[0-9]+$/.test(raw)) return BigInt(raw); }
+  if (typeof raw === "string") {
+    if (raw.length > b.limits.itemOctets * 3) itemLim(Math.ceil(raw.length / 3), b, path);
+    if (/^-?[0-9]+$/.test(raw)) return BigInt(raw);
+  }
   fail(path, "must be a safe integer or decimal integer string");
+}
+function reduceFraction(n: bigint, d: bigint, path: string, b: Budget): readonly [bigint, bigint] {
+  if (d === 0n) fail(path, "denominator must not be 0");
+  if (d < 0n) { n = -n; d = -d; }
+  if (n === 0n) return [0n, 1n];
+  b.spendArithmeticProduct(width(n), width(d));
+  let a = n < 0n ? -n : n, c = d; while (c !== 0n) [a, c] = [c, a % c];
+  return [n / a, d / a];
 }
 function parseNumber(raw: unknown, path: string, b: Budget): readonly [bigint, bigint] {
   if (typeof raw === "number" && Number.isSafeInteger(raw)) return [BigInt(raw), 1n];
   if (typeof raw === "string") {
-    if (raw.length > b.limits.itemOctets * 3) throw new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} octets`);
-    const m = /^(-?[0-9]+)(?:\/([0-9]+))?$/.exec(raw);
-    if (m !== null) { const den = m[2] === undefined ? 1n : BigInt(m[2]); if (den === 0n) fail(path, "denominator must not be 0"); return [BigInt(m[1]!), den]; }
+    if (raw.length > b.limits.itemOctets * 3) itemLim(Math.ceil(raw.length / 3), b, path);
+    const m = /^(-?[0-9]+)(?:\/(-?[0-9]+))?$/.exec(raw);
+    if (m !== null) return reduceFraction(BigInt(m[1]!), m[2] === undefined ? 1n : BigInt(m[2]), path, b);
   }
   fail(path, 'must be a safe integer, decimal integer string, or rational string "n/d"');
 }
@@ -131,7 +149,7 @@ function parseEntityTarget(o: Record<string, unknown>, path: string, b: Budget):
   let fromText: Uint8Array | null = null;
   if (hasText) {
     fromText = utf8Enc.encode(checkText(o.text, `${path}.text`, b));
-    if (fromText.length > b.limits.itemOctets) throw new ExecutionLimit(`${path}.text exceeds ${b.limits.itemOctets} octets`);
+    if (fromText.length > b.limits.itemOctets) itemLim(fromText.length, b, `${path}.text`);
   }
   if (fromName !== null && fromText !== null && Buffer.compare(fromName, fromText) !== 0) {
     fail(path, 'entity "name" and "text" encode different bytes');
@@ -148,10 +166,10 @@ const isPlainObj = (v: unknown): v is Record<string, unknown> => typeof v === "o
 function parseScalarBody(kind: ScalarKind, o: Record<string, unknown>, path: string, b: Budget): Target {
   if (kind === "bytes" || kind === "external" || kind === "occurrence") return parseStructScalar(kind, o, path, b);
   if (kind === "number") {
-    const d = o.denominator === undefined ? 1n : parseBigInt(o.denominator, `${path}.denominator`, b);
-    if (d === 0n) fail(`${path}.denominator`, "denominator must not be 0");
-    if (d < 0n) fail(`${path}.denominator`, "must be positive");
-    return { kind, numerator: parseBigInt(o.numerator, `${path}.numerator`, b), denominator: d };
+    const num = parseBigInt(o.numerator, `${path}.numerator`, b);
+    const den = o.denominator === undefined ? 1n : parseBigInt(o.denominator, `${path}.denominator`, b);
+    const [numerator, denominator] = reduceFraction(num, den, `${path}.denominator`, b);
+    return { kind, numerator, denominator };
   }
   if (kind === "entity") return { kind, name: parseEntityTarget(o, path, b) };
   if (kind === "bool") return typeof o.value === "boolean" ? { kind, value: o.value } : fail(`${path}.value`, "must be boolean");
@@ -162,7 +180,7 @@ function parseScalarBody(kind: ScalarKind, o: Record<string, unknown>, path: str
 }
 function parseTypedObj(kind: ScalarKind, o: Record<string, unknown>, path: string, b: Budget): Target {
   if (o.kind !== kind) fail(`${path}.kind`, `must be "${kind}"`);
-  asObj(o, path, TARGET_FIELDS[kind]);
+  asObj(o, path, TARGET_FIELDS[kind], kind);
   return parseScalarBody(kind, o, path, b);
 }
 function parseTarget(raw: unknown, path: string, b: Budget): Target {
@@ -313,7 +331,8 @@ export const authorReference = () => {
         '"microseconds"; entity "name" hex and "text" UTF-8 are two spellings of the same bytes, and output adds "text" when clean UTF-8). Options',
         'are null or {"some": value}. A record or an option in an answer is read by the output type; a record with fields named "kind" and "name"',
         "prints like a typed scalar, and only the output type tells them apart. Every printed value parses back on input (--input and literals also",
-        "accept shorthand strings for number/time/ref/key/entity and bare objects for bytes/external/occurrence).",
+        "accept shorthand strings for number/time/ref/key/entity and bare objects for bytes/external/occurrence). Fractions are reduced on the way in",
+        "(gcd, sign on the numerator), so what is stored and printed can differ in spelling from what was written (18/1000 is stored and printed as 9/500).",
       ].join(" "),
     },
     operations: Object.fromEntries(Object.entries(OP_FIELDS).map(([op, fs]) => {
@@ -490,7 +509,12 @@ export function encodeExpandedBytes(expanded: unknown, budget: Budget = new Budg
       writeSeq(w, o.imports, "imports", b, (it, ip) => { const im = asObj(it, ip, ["name", "pin", "interface"]); w.head(4, 3).text(checkText(im.name, `${ip}.name`, b)).bstr(parseHex(im.pin, `${ip}.pin`, b, 32)); writeInterface(w, im.interface, `${ip}.interface`, b); }, true);
       writeSeq(w, o.instructions, "instructions", b, (it, ip) => {
         try { const inst = asObj(it, ip); w.head(4, 2).text(checkText(inst.name, `${ip}.name`, b)); writeOp(w, inst, ip, b, true); }
-        catch (e) { if (e instanceof ExecutionLimit && !e.message.startsWith(ip)) throw new ExecutionLimit(`${ip}: ${e.message}`); throw e; }
+        catch (e) {
+          if (e instanceof ExecutionLimit && !e.message.startsWith(ip)) {
+            const d = limitDetail(e), err = new ExecutionLimit(`${ip}: ${e.message}`);
+            throw d ? markLimit(err, d.name, d.reached, d.limit, d.place ?? ip) : err;
+          } throw e;
+        }
       }, true);
       writeSeq(w, o.outputs, "outputs", b, (it, ip) => { const out = asObj(it, ip, ["name", "type", "relation"]); w.head(4, 3).text(checkText(out.name, `${ip}.name`, b)); writeType(w, out.type, `${ip}.type`, b, 1); writeRel(w, out.relation, `${ip}.relation`, b); });
     }, budget);

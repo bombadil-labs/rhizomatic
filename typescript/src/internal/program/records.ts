@@ -1,6 +1,6 @@
 // Authoring record-form expansion into ordinary alg 2 instructions: spec/alg2/07-relations.md, 08-discovery.md and 09-programs.md.
 
-import { Budget, ExecutionLimit } from "../budget.ts";
+import { Budget, ExecutionLimit, markLimit } from "../budget.ts";
 import { compareText } from "../value/order.ts";
 import { KINDS, type ScalarKind } from "../value/rep.ts";
 import { safeName, safeText, showAtom } from "../why.ts";
@@ -27,12 +27,14 @@ function obj(raw: unknown, path: string, allowed?: readonly string[]): Record<st
 function arr(raw: unknown, path: string, b: Budget, exact?: number): readonly unknown[] {
   if (!Array.isArray(raw)) bad(path, "must be an array");
   if (exact !== undefined && raw.length !== exact) bad(path, `expected length ${exact}, got ${raw.length}`);
-  if (raw.length > b.limits.itemOctets) throw new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} items`);
+  if (raw.length > b.limits.itemOctets)
+    throw markLimit(new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} items`), "itemOctets", raw.length, b.limits.itemOctets, path);
   b.step(raw.length); return raw;
 }
 function text(raw: unknown, path: string, b: Budget): string {
   if (typeof raw !== "string" || raw.length === 0) bad(path, "must be a nonempty string");
-  if (raw.length > b.limits.itemOctets) throw new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} octets`);
+  if (raw.length > b.limits.itemOctets)
+    throw markLimit(new ExecutionLimit(`${path} exceeds ${b.limits.itemOctets} octets`), "itemOctets", raw.length, b.limits.itemOctets, path);
   if (!raw.isWellFormed()) bad(path, "contains a lone surrogate");
   return raw;
 }

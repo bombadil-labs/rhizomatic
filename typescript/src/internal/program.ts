@@ -4,7 +4,7 @@ import { comparePrefixes, prefixOctets } from "./request.ts";
 import { compareBytes } from "./restricted.ts";
 import { type StrictRead } from "./strict.ts";
 import { isValue, setSize, type Value } from "../value.ts";
-import { Budget, INSTRUCTION_RUN_NODES } from "./budget.ts";
+import { Budget, ExecutionLimit, INSTRUCTION_RUN_NODES, limitDetail, markLimit } from "./budget.ts";
 import { assembleStrictIn } from "./strict.ts";
 import { buildSharedBindings } from "./value/evaluate.ts";
 import { programTypeMatches } from "./value/plan.ts";
@@ -33,7 +33,7 @@ import {
 import {
   type BasisCapture, type BasisInputs, runBasisInputs, type VerifySupply,
 } from "./program/basis-inputs.ts";
-import { fmtType, refusalWhy, safeName, withWhy } from "./why.ts";
+import { fmtType, refusalWhy, safeName, safeText, withWhy } from "./why.ts";
 
 export {
   type Body as CheckedBody, boundByName, type CheckProgramResult, type DiscoverMode,
@@ -404,16 +404,27 @@ function execute(
     executed: number;
   }
 
+  function pathStr(list: readonly { readonly body: number; readonly parent: number; readonly call: number }[], id: number): string {
+    const parts: string[] = [];
+    for (let cur = id; cur > 0; cur = list[cur]!.parent) {
+      const rec = list[cur]!, up = bodies[list[rec.parent]!.body]!.state, ins = up.instructions[rec.call]!;
+      parts.push(`${safeText(ins.name)}:${safeText(up.imports[ins.call!.import]!.name)}`);
+    }
+    return parts.length === 0 ? "root" : `root/${parts.reverse().join("/")}`;
+  }
+
   function bindContext(): Site | null {
+    budget.place = "root";
     const declaredCount = size(0);
     budget.checkCallInstances(declaredCount);
     const build = (b: number, parent: number, call: number, path: readonly number[]): number => {
       const id = records.length;
       const st = bodies[b]!.state;
-      budget.step(st.instructions.length);
-      budget.spendRunNodes(st.instructions.length, "run");
       const children = new Int32Array(st.instructions.length).fill(-1);
       records.push({ body: b, parent, call, path, children, bySlot: null, missing: false, slots: new Array(st.slots.length), executed: -1 });
+      budget.place = pathStr(records, id);
+      budget.step(st.instructions.length);
+      budget.spendRunNodes(st.instructions.length, "run");
       for (let k = 0; k < st.instructions.length; k += 1) {
         const c = st.instructions[k]!.call;
         if (c !== null) children[k] = build(bodies[b]!.targets[c.import]!, id, k, [...path, k]);
@@ -421,6 +432,7 @@ function execute(
       return id;
     };
     build(0, -1, -1, []);
+    budget.place = "root";
     // Every path against the graph first; host order chooses nothing.
     let unknownPath = false;
     for (const r of restricted) {
@@ -608,7 +620,9 @@ function execute(
       }
       return null;
     };
-    return walk(0);
+    const r = walk(0);
+    budget.place = undefined;
+    return r;
   }
 
   // Demand per instance, back from selected outputs/ports; a demanded call demands every argument producer and all its selected ports.
@@ -653,6 +667,11 @@ function execute(
   let probes = 0;
   const demandedSlots = new Set<readonly number[]>();
   const originOf = (p: Prepared, link: Link): number => (link.kind === "parameter" ? p.origins[link.parameter]! : -1);
+  let kcPlace: string | undefined;
+  const addKnown = (n: number, p: Prepared, name: string): void => {
+    known += n;
+    if (kcPlace === undefined && known > budget.keyColumns) kcPlace = `${pathStr(prepared, prepared.indexOf(p))} instruction ${safeName(name)}`;
+  };
   for (const p of prepared) {
     const st = bodies[p.body]!.state;
     for (let k = 0; k < st.instructions.length; k += 1) {
@@ -670,11 +689,7 @@ function execute(
         }
         const d = originOf(p, ins.operands[0]!);
         const r = originOf(p, ins.operands[1]!);
-        if (d >= 0 && r >= 0) {
-          // Each factor is bounded by the run's own inputs; the product is checked before it is kept.
-          const product = setSize(rootArgs[d]!) * setSize(rootArgs[r]!) * S.length;
-          known += product;
-        }
+        if (d >= 0 && r >= 0) addKnown(setSize(rootArgs[d]!) * setSize(rootArgs[r]!) * S.length, p, ins.name);
         continue;
       }
       if (ins.operation === "discover") {
@@ -685,7 +700,7 @@ function execute(
         demandedSlots.add(S);
         const kk = originOf(p, ins.operands[0]!);
         const r = originOf(p, ins.operands[1]!);
-        if (kk >= 0 && r >= 0) known += setSize(rootArgs[kk]!) * demandsPerRef(ins.discover!.mode, setSize(rootArgs[r]!), S.length);
+        if (kk >= 0 && r >= 0) addKnown(setSize(rootArgs[kk]!) * demandsPerRef(ins.discover!.mode, setSize(rootArgs[r]!), S.length), p, ins.name);
         continue;
       }
       if (ins.operation !== "read" && ins.operation !== "probe") continue;
@@ -696,7 +711,7 @@ function execute(
       if (ins.operation === "read") demandedSlots.add(slot);
       else probes += 1;
       const link = ins.operands[0]!;
-      if (link.kind === "parameter" && p.origins[link.parameter]! >= 0) known += setSize(rootArgs[p.origins[link.parameter]!]!) * slot.length;
+      if (link.kind === "parameter" && p.origins[link.parameter]! >= 0) addKnown(setSize(rootArgs[p.origins[link.parameter]!]!) * slot.length, p, ins.name);
     }
   }
   // Visit each distinct list once. Even before the width check, these lists contain at most
@@ -706,13 +721,10 @@ function execute(
   const checkedColumns = { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects };
   const evaluator = programEvaluator(budget);
   const ordinary = corrections === 0 && discoveries === 0 && probes === 0;
-  const session = ordinary
-    ? beginSequence(demandedReads, widths, answering, known, budget, checkedColumns)
-    : null;
-  const mixed = ordinary
-    ? null
-    : beginProgramShared(demandedReads, widths, answering, known, budget, checkedColumns,
-      evaluator.rules());
+  if (kcPlace !== undefined && demandedReads + widths <= budget.steps) budget.place = kcPlace;
+  const session = ordinary ? beginSequence(demandedReads, widths, answering, known, budget, checkedColumns) : null;
+  const mixed = ordinary ? null : beginProgramShared(demandedReads, widths, answering, known, budget, checkedColumns, evaluator.rules());
+  budget.place = undefined;
   const names = session !== null ? session.names : mixed!.names;
   const chargeRows = (n: number) => {
     budget.step(n);
@@ -737,12 +749,16 @@ function execute(
       const r = runs[link.instruction]!;
       return r.ports === null ? r.value! : r.ports[link.port]!;
     };
+    const prevPlace = budget.place, progPath = pathStr(prepared, id);
+    budget.place = progPath;
+    try {
     budget.step(st.parameters.length);
     budget.spendRunNodes(st.parameters.length, "run");
     const sharedValues = buildSharedBindings(st.valueDecls, st.valueOrder, values);
     for (let k = 0; k < n; k += 1) {
       const ins = st.instructions[k]!;
       if (p.marked[k] !== 1) continue;
+      budget.place = `${progPath} instruction ${safeName(ins.name)}`;
       budget.spendRunNodes(INSTRUCTION_RUN_NODES, "executed instruction");
       if (ins.operation === "read") {
         const link = ins.operands[0]!;
@@ -912,6 +928,12 @@ function execute(
       children: p.children.slice(), results: results, slots: p.slots,
     };
     return null;
+    } catch (e) {
+      const d = limitDetail(e);
+      if (e instanceof ExecutionLimit && d !== undefined && d.place === undefined && budget.place !== undefined)
+        markLimit(e, d.name, d.reached, d.limit, budget.place);
+      throw e;
+    } finally { budget.place = prevPlace; }
   };
   const failed = run(0, rootArgs);
   if (failed !== null) return refuse(failed.reason, failed.site, refusalWhy(failed));

@@ -109,7 +109,7 @@ $CLI run --config "$WORK/config.json" --program "$WORK/findings.cbor" --input "$
 
 ### Answer JSON (breaking for readers of bare strings)
 
-In `run`, `compare`, and `explain` (and `list --dump` targets), `bool`, `text`, and safe integers stay plain JSON; every other scalar value (`entity`, `ref`, `key`, `time`, non-safe or rational `number`, `bytes`, `external`, `occurrence`) and every `target` prints as `{"kind", ...}` matching drafts (`entity` keeps `name` hex and adds `text` when clean UTF-8; numbers use `numerator`/`denominator`; times use `microseconds`). Every printed value parses back as an argument in `--input`. A record or an option in an answer is read by the output type; a record with fields named `kind` and `name` prints like a typed scalar, and only the output type tells them apart.
+In `run`, `compare`, and `explain` (and `list --dump` targets), `bool`, `text`, and safe integers stay plain JSON; every other scalar value (`entity`, `ref`, `key`, `time`, non-safe or rational `number`, `bytes`, `external`, `occurrence`) and every `target` prints as `{"kind", ...}` matching drafts (`entity` keeps `name` hex and adds `text` when clean UTF-8; numbers use `numerator`/`denominator`; times use `microseconds`). Every printed value parses back as an argument in `--input`. A fraction is reduced on the way in (gcd, sign on the numerator) in drafts, program descriptions and `--input`, so what is stored and printed can differ in spelling from what was written (`18/1000` is stored and printed as `9/500`); canonical files brought in with `import --file` are not changed, so an unreduced fraction in canonical bytes stays refused. A record or an option in an answer is read by the output type; a record with fields named `kind` and `name` prints like a typed scalar, and only the output type tells them apart.
 
 | Kind | Before | After |
 |---|---|---|
@@ -296,6 +296,24 @@ $CLI run --config "$WORK/config.json" --program "$WORK/states.cbor" --input "$WO
 ```json
 { "result": { "answer": { "states": [{ "ref": { "kind": "ref", "address": "<64-hex>" }, "state": "ready" }] }, "candidates": {} } }
 ```
+
+## Execution limits
+
+Every run is bounded by host limits; called programs share the budget of the run that calls them. CLI runs use the default limits below (no flag or config option changes them). After a successful `run`, stderr prints one usage line listing any limit that reached more than half of its value.
+
+| Limit | Default | What it counts |
+|---|---:|---|
+| `itemOctets` | `16777216` | octets of one encoded or decoded item |
+| `outputOctets` | `67108864` | total output, recorded question, or exported octets in one call |
+| `depth` | `128` | nesting depth of types, expressions, slot unions, and refusal sites |
+| `valueNodes` | `1048576` | expanded nodes of one value or type |
+| `runNodes` | `4194304` | expanded nodes across one run or decoded aggregate |
+| `steps` | `67108864` | work steps in one run (including 1 step per 16 compared octets) |
+| `arithmetic` | `16777216` | octet-width-product units of big-integer arithmetic, comparisons, and fraction reduction |
+| `callInstances` | `1024` | declared call instances in a program graph |
+| `keyColumns` | `65536` | keys x columns (demands or slot positions) in one read or run |
+| `candidates` | `65536` | host-callback candidates examined in one call or run |
+| `suppliedOctets` | `67108864` | host-callback supplied octets examined in one call or run |
 
 ## Current state
 

@@ -1,6 +1,6 @@
 // Total value order and type equality: spec/alg2/01-values.md §1.
 
-import { Budget, DEFAULT_LIMITS, ExecutionLimit } from "../budget.ts";
+import { Budget, DEFAULT_LIMITS, ExecutionLimit, markLimit } from "../budget.ts";
 import {
   type Byt, type Int, KINDS, LIST, NONE, type Num, type Occ, OPTION, type P, RECORD, SET, type Some,
   TARGET, type Tgt, TUPLE, type Ty,
@@ -88,12 +88,12 @@ export function hasPrefix(e: string, f: string, budget?: Budget): boolean {
     if (x !== y) {
       const wy = utf8Width(y);
       const cost = wx + wy;
-      if (cost > left) throw new ExecutionLimit(`run exceeds ${budget!.limits.steps} steps`);
+      if (cost > left) budget!.compareOctets(startLeft - left + cost);
       if (budget !== undefined) budget.compareOctets(startLeft - left + cost);
       return false;
     }
     const cost = 2 * wx;
-    if (cost > left) throw new ExecutionLimit(`run exceeds ${budget!.limits.steps} steps`);
+    if (cost > left) budget!.compareOctets(startLeft - left + cost);
     left -= cost;
     i += x > 0xffff ? 2 : 1;
   }
@@ -159,7 +159,7 @@ function crossWidth(p: number, q: number, budget?: Budget): void {
   }
   const max = DEFAULT_LIMITS.arithmetic;
   if (p > max || q > max || p > Math.floor(max / q)) {
-    throw new ExecutionLimit(`run exceeds ${max} arithmetic units`);
+    throw markLimit(new ExecutionLimit(`run exceeds ${max} arithmetic units`), "arithmetic", BigInt(p) * BigInt(q), max);
   }
 }
 
@@ -175,12 +175,12 @@ export function compareText(a: string, b: string, budget?: Budget): number {
     if (x !== y) {
       const wy = utf8Width(y);
       const cost = wx + wy;
-      if (cost > left) throw new ExecutionLimit(`run exceeds ${budget!.limits.steps} steps`);
+      if (cost > left) budget!.compareOctets(startLeft - left + cost);
       if (budget !== undefined) budget.compareOctets(startLeft - left + cost);
       return sign(x - y);
     }
     const cost = 2 * wx;
-    if (cost > left) throw new ExecutionLimit(`run exceeds ${budget!.limits.steps} steps`);
+    if (cost > left) budget!.compareOctets(startLeft - left + cost);
     left -= cost;
     i += x > 0xffff ? 2 : 1;
   }
@@ -199,7 +199,7 @@ function compareOctets(a: Uint8Array, b: Uint8Array, budget?: Budget): number {
     return a[i]! < b[i]! ? -1 : 1;
   }
   if (budget !== undefined) {
-    if (i < n) throw new ExecutionLimit(`run exceeds ${budget.limits.steps} steps`);
+    if (i < n) budget.compareOctets(2 * (i + 1));
     budget.compareOctets(2 * i);
   }
   return sign(a.length - b.length);

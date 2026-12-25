@@ -5,9 +5,47 @@ export class Unimplemented extends Error {
   override name = "Unimplemented";
 }
 
+type LimitKey = keyof ResolvedLimits;
+type LimitDetail = { readonly name: LimitKey; readonly limit: number; readonly reached: number | bigint; readonly place?: string };
+type LimitUsage = { readonly name: LimitKey; readonly used: number; readonly limit: number };
+const limitDetails = new WeakMap<ExecutionLimit, LimitDetail>();
+const runUsages = new WeakMap<object, readonly LimitUsage[]>();
+
 /** Execution stopped at a host limit. This is not a semantic outcome. */
 export class ExecutionLimit extends Error {
   override name = "ExecutionLimit";
+  static readonly counts: Readonly<Record<LimitKey, string>> = Object.freeze({
+    itemOctets: "octets of one encoded or decoded item",
+    outputOctets: "total output, recorded question, or exported octets in one call",
+    depth: "nesting depth of types, expressions, slot unions, and refusal sites",
+    valueNodes: "expanded nodes of one value or type",
+    runNodes: "expanded nodes across one run or decoded aggregate",
+    steps: "work steps in one run (including 1 step per 16 compared octets)",
+    arithmetic: "octet-width-product units of big-integer arithmetic, comparisons, and fraction reduction",
+    callInstances: "declared call instances in a program graph",
+    keyColumns: "keys x columns (demands or slot positions) in one read or run",
+    candidates: "host-callback candidates examined in one call or run",
+    suppliedOctets: "host-callback supplied octets examined in one call or run",
+  });
+  static mark(err: ExecutionLimit, name: LimitKey, reached: number | bigint, limit: number, place?: string): ExecutionLimit {
+    limitDetails.set(err, place === undefined ? { name, limit, reached } : { name, limit, reached, place }); return err;
+  }
+  static detail(e: unknown): LimitDetail | undefined { return e instanceof ExecutionLimit ? limitDetails.get(e) : undefined; }
+  static format(e: ExecutionLimit): string {
+    const d = limitDetails.get(e);
+    if (d === undefined) return e.message;
+    return `limit ${d.name} exceeded${d.place ? ` at ${d.place}` : ""} (reached ${d.reached}, limit ${d.limit}; counts ${ExecutionLimit.counts[d.name]})`;
+  }
+  static table(): string {
+    const rows = (Object.keys(DEFAULT_LIMITS) as LimitKey[]).map((k) => [k, String(DEFAULT_LIMITS[k]), ExecutionLimit.counts[k]] as const);
+    const w0 = Math.max(5, ...rows.map((r) => r[0].length)), w1 = Math.max(7, ...rows.map((r) => r[1].length));
+    const r = (a: string, b: string, c: string) => `  ${a.padEnd(w0)}  ${b.padStart(w1)}  ${c}`;
+    return [r("Limit", "Default", "What it counts"), ...rows.map(([a, b, c]) => r(a, b, c))].join("\n");
+  }
+  static usage(result: object, list?: readonly LimitUsage[]): readonly LimitUsage[] {
+    if (list !== undefined) runUsages.set(result, list);
+    return runUsages.get(result) ?? [];
+  }
 }
 
 /** Optional resource limits accepted by entry points that can do unbounded work.
