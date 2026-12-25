@@ -38,8 +38,8 @@ export class ExecutionLimit extends Error {
     return `limit ${d.name} exceeded${at}: ${e.message} (reached ${d.reached}, limit ${d.limit}; counts ${ExecutionLimit.counts[d.name]})`;
   }
   static readonly ceilings: ResolvedLimits = Object.freeze({
-    itemOctets: 134_217_728, outputOctets: 536_870_912, depth: 512, valueNodes: 16_777_216, runNodes: 67_108_864,
-    steps: 1_073_741_824, arithmetic: 268_435_456, callInstances: 16_384, keyColumns: 1_048_576, candidates: 2_097_152, suppliedOctets: 1_073_741_824,
+    itemOctets: 134_217_728, outputOctets: 536_870_912, depth: 512, valueNodes: 8_388_608, runNodes: 33_554_432,
+    steps: 536_870_912, arithmetic: 268_435_456, callInstances: 16_384, keyColumns: 1_048_576, candidates: 524_288, suppliedOctets: 1_073_741_824,
   });
   static table(): string {
     const keys = Object.keys(DEFAULT_LIMITS) as LimitKey[];

@@ -302,22 +302,24 @@ $CLI run --config "$WORK/config.json" --program "$WORK/states.cbor" --input "$WO
 
 Every run is bounded by host limits to stop hostile or oversized input before it exhausts time, memory, or stack space; called programs share the budget of the run that calls them. By default, CLI commands use the defaults below.
 
-An operator reading their own store may set an optional `"limits": { "<name>": <positive integer>, ... }` object in the config file using the exact limit names below. Each value must be a positive integer at or below its hard ceiling (chosen so a typing error cannot ask for the whole machine); unknown names, non-integers, zero, negatives, and values above the ceiling are refused. Setting a config limit is the operator's own decision for their own store: it applies only to local `run`, `publish`, and `author --against` reading that store. It never applies to `verify`, `compare`, `explain`, `import --file`, or any path reading bytes from outside — those always keep the default limits so a config never loosens a check on anything received.
+An operator may set an optional `"limits": { "<name>": <positive integer>, ... }` object in the config file using the exact limit names below. Each value must be a positive integer at or below its hard ceiling (values below the default are also accepted and apply on the local paths only); unknown names, non-integers, zero, negatives, and values above the ceiling are refused. The ceilings bound a typing error; they do not bound memory — a run near a ceiling can stop with a Node out-of-memory abort and no export, and by measurement a read costs on the order of 100 KB of memory per assertion.
 
-A run that uses any non-default limit prints one stderr line listing each changed limit with its default and its value; stdout JSON is unchanged. An export made under raised limits is byte-identical to one made under default limits when both complete, and verifies on a machine with default limits unless its own size or nesting exceeds them, in which case `verify` refuses it under the defaults. After a successful `run`, stderr also prints one usage line listing any limit that reached more than half of its value; this line reports the evaluation budget only and does not cover separate budgets used by program checking, `--input` parsing, publication selection, store queries, or item sizing (so `itemOctets`, `valueNodes`, `suppliedOctets`, or `outputOctets` in those steps do not appear there).
+A config limit applies to everything a local `run`, `publish`, or `author --against` reads, including a program or data that another party wrote into the store or that the operator passed on the command line (program files and imports, `--input`, publications by `--publisher`, bound containers, and declarations by `--authors`). The operator takes that decision for what they chose to run; a hostile program or hostile data can then use resources up to the value set. A config limit never applies to `verify`, `compare`, `explain`, or `import`, where a file from elsewhere is checked — those commands always keep the default limits.
+
+A run that uses any non-default limit prints one stderr line listing each changed limit with its default and its value; stdout JSON is unchanged. An export made under raised limits is byte-identical to one made under default limits when both complete, and can be refused by `verify` under the defaults if its own size or nesting exceeds them. After a successful `run`, stderr also prints one usage line listing any limit that reached more than half of its value; this line reports the evaluation budget only and does not cover separate budgets used by program checking, `--input` parsing, publication selection, store queries, or item sizing (so `itemOctets`, `valueNodes`, `suppliedOctets`, or `outputOctets` in those steps do not appear there).
 
 | Limit | Default | Ceiling | What it counts |
 |---|---:|---:|---|
 | `itemOctets` | `16777216` | `134217728` | octets of one encoded or decoded item |
 | `outputOctets` | `67108864` | `536870912` | total output, recorded question, or exported octets in one call |
 | `depth` | `128` | `512` | nesting depth of types, expressions, slot unions, and refusal sites |
-| `valueNodes` | `1048576` | `16777216` | expanded nodes of one value or type |
-| `runNodes` | `4194304` | `67108864` | expanded nodes across one run or decoded aggregate |
-| `steps` | `67108864` | `1073741824` | work steps in one run (including 1 step per 16 compared octets) |
+| `valueNodes` | `1048576` | `8388608` | expanded nodes of one value or type |
+| `runNodes` | `4194304` | `33554432` | expanded nodes across one run or decoded aggregate |
+| `steps` | `67108864` | `536870912` | work steps in one run (including 1 step per 16 compared octets) |
 | `arithmetic` | `16777216` | `268435456` | octet-width-product units of big-integer arithmetic, comparisons, and fraction reduction |
 | `callInstances` | `1024` | `16384` | declared call instances in a program graph |
 | `keyColumns` | `65536` | `1048576` | keys x columns (demands or slot positions) in one read or run |
-| `candidates` | `65536` | `2097152` | host-callback candidates examined in one call or run |
+| `candidates` | `65536` | `524288` | host-callback candidates examined in one call or run |
 | `suppliedOctets` | `67108864` | `1073741824` | host-callback supplied octets examined in one call or run |
 
 When a limit stops a run:

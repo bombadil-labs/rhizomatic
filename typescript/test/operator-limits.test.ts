@@ -272,6 +272,90 @@ describe("operator config limits apply to local run, publish, and author --again
       assert.match(agOk.stderr, /^limits: candidates=200000 \(default 65536\)$/m);
     });
   });
+
+  test("per-site limit wiring: run storeColumn, publish checkProgram, publish importItems, author --against reviseProgramDrafts", () => {
+    withDir((dir) => {
+      const { baseCfg, cfgPath } = initWorkspace(dir);
+      const longText = "a".repeat(600);
+      cliOk(["import", "--config", cfgPath, "--container", "data", "--draft", writeJson(join(dir, "d.json"), [
+        { author: "author", pointers: [{ role: "k", target: { kind: "text", value: "a" }, context: null }, { role: "p", target: { kind: "text", value: longText }, context: null }] },
+        { author: "author", pointers: [{ role: "k", target: { kind: "text", value: "b" }, context: null }, { role: "p", target: { kind: "text", value: longText }, context: null }] },
+      ])]);
+
+      // 1. run storeColumn: lowered outputOctets passes sequence questions (294) and stops inside store.query ("query rows").
+      const { progPath, inPath } = makeSimpleProgram(dir);
+      const lowOutCfg = writeJson(join(dir, "low-out.json"), { ...baseCfg, limits: { outputOctets: 350 } });
+      const scRes = captureCli(["run", "--config", lowOutCfg, "--program", progPath, "--input", inPath]);
+      assert.equal(scRes.status, 2);
+      assert.match(scRes.stderr, /limit outputOctets exceeded.*query bodies exceeds 350 output octets/);
+
+      // 2. publish checkProgram: deep program (depth 132 > default 128) with an unpublished import.
+      let deepExpr: unknown = ["literal", { kind: "bool" }, true];
+      for (let i = 0; i < 132; i += 1) deepExpr = ["not", deepExpr];
+      const t = { kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }]] } };
+      const deepSpec = writeJson(join(dir, "deep-pub.json"), {
+        parameters: [{ name: "r", kind: "relation", type: t }],
+        imports: [{ name: "dep", pin: "11".repeat(32), interface: { parameters: [], slots: [], outputs: [{ name: "o", type: t }] } }],
+        instructions: [{ name: "a", op: "where", input: ["r"], expr: deepExpr }],
+        outputs: [{ name: "out", type: t, relation: ["a", "rows"] }],
+      });
+      const deepDrafts = join(dir, "deep-pub.drafts.json");
+      cliOk(["author", "--spec", deepSpec, "--drafts", deepDrafts, "--program-id", "deep_p"], { depth: 200 });
+      cliOk(["import", "--config", cfgPath, "--container", "director", "--draft", deepDrafts]);
+      const depthCfg = writeJson(join(dir, "depth-cfg.json"), { ...baseCfg, limits: { depth: 200 } });
+      const deepPub = cliOk(["publish", "--config", depthCfg, "--container", "director", "--program-id", "deep_p"]);
+      assert.match(deepPub.stderr, /warning: import "dep".*has no standing publication/);
+
+      // 3. publish importItems: lowered itemOctets passes gather/standing/checkProgram (--dry-run succeeds),
+      //    but stops store.importItems on the assembled publication assertion body.
+      const v1 = writeJson(join(dir, "v1.json"), {
+        parameters: [{ name: "r", kind: "relation", type: t }],
+        instructions: [{ name: "a", op: "where", input: ["r"], expr: ["gt", ["field", ["row"], "n"], ["literal", { kind: "number" }, 0]] }],
+        outputs: [{ name: "out", type: t, relation: ["a", "rows"] }],
+      });
+      const v1Drafts = join(dir, "v1.drafts.json");
+      cliOk(["author", "--spec", v1, "--drafts", v1Drafts, "--program-id", "small_p"]);
+      cliOk(["import", "--config", cfgPath, "--container", "director", "--draft", v1Drafts]);
+
+      const bigLitObj = {
+        parameters: [{ name: "r", kind: "relation", type: t }],
+        instructions: [
+          { name: "a", op: "where", input: ["r"], expr: ["eq", ["literal", { kind: "text" }, "x".repeat(400)], ["literal", { kind: "text" }, "x".repeat(400)]] },
+          { name: "b", op: "where", input: ["a", "rows"], expr: ["eq", ["literal", { kind: "text" }, "y".repeat(400)], ["literal", { kind: "text" }, "y".repeat(400)]] },
+          { name: "c", op: "where", input: ["b", "rows"], expr: ["eq", ["literal", { kind: "text" }, "z".repeat(400)], ["literal", { kind: "text" }, "z".repeat(400)]] },
+        ],
+        outputs: [{ name: "out", type: t, relation: ["c", "rows"] }],
+      };
+      const encBig = encodeProgram(bigLitObj);
+      assert.ok(encBig.ok);
+      const bigLitSpec = writeJson(join(dir, "biglit.json"), bigLitObj);
+      const bigLitDrafts = join(dir, "biglit.drafts.json");
+      cliOk(["author", "--spec", bigLitSpec, "--drafts", bigLitDrafts, "--program-id", "biglit_p"]);
+      cliOk(["import", "--config", cfgPath, "--container", "director", "--draft", bigLitDrafts]);
+      // Publication assertion wraps g.bytes with ~210 octets of assertion header + pin + entity;
+      // setting itemOctets to g.bytes.length + 50 lets gather/standing/checkProgram pass (--dry-run exits 0)
+      // and trips store.importItems on the assembled publication member.
+      const boundOctets = encBig.bytes.length + 50;
+      const lowItemCfg = writeJson(join(dir, "low-item.json"), { ...baseCfg, limits: { itemOctets: boundOctets } });
+      const dryLow = captureCli(["publish", "--config", lowItemCfg, "--container", "director", "--program-id", "biglit_p", "--dry-run"]);
+      assert.equal(dryLow.status, 0, `dry-run must pass gather/standing/checkProgram at itemOctets=${boundOctets}: ${dryLow.stderr}`);
+      const pubLow = captureCli(["publish", "--config", lowItemCfg, "--container", "director", "--program-id", "biglit_p"]);
+      assert.equal(pubLow.status, 2);
+      assert.match(pubLow.stderr, new RegExp(`limit itemOctets exceeded: member exceeds ${boundOctets} octets`));
+
+      // 4. author --against reviseProgramDrafts: shallow v1 in store, deep v2 (depth 132) in --spec.
+      const deepV2 = writeJson(join(dir, "deep-v2.json"), {
+        parameters: [{ name: "r", kind: "relation", type: t }],
+        instructions: [{ name: "a", op: "where", input: ["r"], expr: deepExpr }],
+        outputs: [{ name: "out", type: t, relation: ["a", "rows"] }],
+      });
+      const revFail = captureCli(["author", "--spec", deepV2, "--program-id", "small_p", "--against", "director", "--config", cfgPath, "--drafts", join(dir, "rev-fail.json")]);
+      assert.equal(revFail.status, 2);
+      assert.match(revFail.stderr, /limit depth exceeded.*limit 128/);
+      const revOk = cliOk(["author", "--spec", deepV2, "--program-id", "small_p", "--against", "director", "--config", depthCfg, "--drafts", join(dir, "rev-ok.json")]);
+      assert.match(revOk.stderr, /^limits: depth=200 \(default 128\)$/m);
+    });
+  });
 });
 
 describe("config limits never apply to outside-reading commands", () => {
@@ -366,6 +450,36 @@ describe("config limits never apply to outside-reading commands", () => {
       assert.doesNotMatch(rDec.stderr, /^limits:/m);
     });
   });
+
+  test("import --draft ignores config limits (neither raised nor lowered config limits apply)", () => {
+    withDir((dir) => {
+      const { baseCfg } = initWorkspace(dir);
+      const raisedCfg = writeJson(join(dir, "raised-draft.json"), {
+        ...baseCfg, limits: { suppliedOctets: 134_217_728, itemOctets: 33_554_432, steps: 500_000_000 },
+      });
+      const hugeDraft = join(dir, "huge-draft.json");
+      writeFileSync(hugeDraft, "");
+      truncateSync(hugeDraft, DEFAULT_LIMITS.suppliedOctets + 1);
+      const rSize = captureCli(["import", "--config", raisedCfg, "--container", "data", "--draft", hugeDraft]);
+      assert.notEqual(rSize.status, 0);
+      assert.match(rSize.stderr, new RegExp(`exceeds suppliedOctets limit.*limit ${DEFAULT_LIMITS.suppliedOctets}`));
+      assert.doesNotMatch(rSize.stderr, /^limits:/m);
+
+      const smallDraft = writeJson(join(dir, "small-draft.json"), [
+        { author: "author", pointers: [{ role: "k", target: { kind: "text", value: "draft-ok" }, context: null }] },
+      ]);
+      // Tight hook limit is NOT overridden by raised config.limits.
+      const rHook = captureCli(["import", "--config", raisedCfg, "--container", "data", "--draft", smallDraft], { itemOctets: 4 });
+      assert.equal(rHook.status, 2);
+      assert.match(rHook.stderr, /limit itemOctets exceeded.*limit 4/);
+      assert.doesNotMatch(rHook.stderr, /^limits:/m);
+
+      // Lowered config.limits (itemOctets: 4) does NOT restrict import --draft either.
+      const lowCfg = writeJson(join(dir, "low-draft.json"), { ...baseCfg, limits: { itemOctets: 4 } });
+      const rLow = cliOk(["import", "--config", lowCfg, "--container", "data", "--draft", smallDraft]);
+      assert.doesNotMatch(rLow.stderr, /^limits:/m);
+    });
+  });
 });
 
 describe("docs and ceilings table", () => {
@@ -380,13 +494,20 @@ describe("docs and ceilings table", () => {
     const help = captureCli(["run", "--help"]);
     assert.equal(help.status, 0);
     assert.match(help.stdout, /hostile or oversized input/i);
-    assert.match(help.stdout, /operator's decision for their own store/i);
-    assert.match(help.stdout, /never loosens checks on\s+received files/i);
+    assert.match(help.stdout, /below or above default/i);
+    assert.match(help.stdout, /applies to everything those commands read/i);
+    assert.match(help.stdout, /Ceilings bound typing errors, not\s+memory/i);
+    assert.match(help.stdout, /never apply to verify,\s+compare, explain, or import/i);
+    assert.match(help.stdout, /Exports made under raised limits can be refused by verify under defaults/i);
 
     const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
     assert.match(alg2, /hostile or oversized input/i);
-    assert.match(alg2, /operator's own decision for their own store/i);
-    assert.match(alg2, /never loosens a check on anything received/i);
+    assert.match(alg2, /values below the default are also accepted/i);
+    assert.match(alg2, /ceilings bound a typing error; they do not bound memory/i);
+    assert.match(alg2, /on the order of 100 KB of memory per assertion/i);
+    assert.match(alg2, /applies to everything a local `run`, `publish`, or `author --against` reads/i);
+    assert.match(alg2, /never applies to `verify`, `compare`, `explain`, or `import`/i);
+    assert.match(alg2, /can be refused by `verify` under the defaults/i);
     for (const k of LIMIT_KEYS) {
       assert.ok(help.stdout.includes(String(ExecutionLimit.ceilings[k])), `run --help missing ceiling for ${k}`);
       assert.ok(alg2.includes(`\`${ExecutionLimit.ceilings[k]}\``), `ALG2.md missing ceiling for ${k}`);
