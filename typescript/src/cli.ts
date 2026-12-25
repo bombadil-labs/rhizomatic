@@ -89,6 +89,7 @@ type KeyBundle = { readonly author: NamedKey; readonly issuer: NamedKey; readonl
 interface Config {
   readonly store: string | null; readonly keys: string | null; readonly containers: ReadonlyMap<string, ContainerId>;
   readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array; readonly accepted: readonly { readonly issuer: Uint8Array; readonly observer: Uint8Array }[] };
+  readonly limits?: Limits;
 }
 
 function loadKeys(filePath: string): KeyBundle {
@@ -107,9 +108,36 @@ function loadKeys(filePath: string): KeyBundle {
   return { author: req("author"), issuer: req("issuer"), observer: req("observer"), byName };
 }
 
+function parseLimits(raw: unknown): Limits | undefined {
+  if (raw === undefined) return undefined;
+  const lo = asObj(raw, "config.limits"), out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(lo)) {
+    if (!Object.hasOwn(DEFAULT_LIMITS, k)) {
+      fail(`unknown limit ${safeName(k)} in config.limits (allowed: ${Object.keys(DEFAULT_LIMITS).join(", ")})`);
+    }
+    if (typeof v !== "number" || !Number.isFinite(v) || !Number.isInteger(v) || v <= 0) fail(`config.limits.${k} must be a positive integer`);
+    const max = ExecutionLimit.ceilings[k as keyof Limits];
+    if (v > max) fail(`config.limits.${k} (${v}) exceeds ceiling ${max}`);
+    out[k] = v;
+  }
+  return Object.keys(out).length === 0 ? undefined : (out as Limits);
+}
+
+function opLimits(cfg: Config, hook?: Limits): Limits | undefined {
+  const eff = cfg.limits === undefined ? hook : hook === undefined ? cfg.limits : { ...hook, ...cfg.limits };
+  if (eff !== undefined) {
+    const changed = (Object.keys(DEFAULT_LIMITS) as (keyof Limits)[])
+      .filter((k) => eff[k] !== undefined && eff[k] !== DEFAULT_LIMITS[k])
+      .map((k) => `${k}=${eff[k]} (default ${DEFAULT_LIMITS[k]})`);
+    if (changed.length > 0) process.stderr.write(`limits: ${changed.join(", ")}\n`);
+  }
+  return eff;
+}
+
 function loadConfig(configPath: string | undefined, need: { store?: boolean; keys?: boolean }): Config {
   const abs = resolve(configPath ?? fail("missing required --config <file>", 2)), base = dirname(abs);
-  const obj = asObj(readJson(abs, "config"), "config", ["store", "keys", "containers", "trust"]);
+  const obj = asObj(readJson(abs, "config"), "config", ["store", "keys", "containers", "trust", "limits"]);
+  const limits = parseLimits(obj.limits);
   const t = asObj(obj.trust, "config.trust", ["authority", "choice", "accepted"]);
   const authority = utf8(reqStr(t.authority, "config.trust.authority")), choice = parseHex(t.choice, "config.trust.choice");
   if (!Array.isArray(t.accepted) || t.accepted.length === 0) fail("config.trust.accepted must name at least one accepted coverage authority");
@@ -122,7 +150,11 @@ function loadConfig(configPath: string | undefined, need: { store?: boolean; key
     return [name, { source: utf8(reqStr(co.source, `containers.${name}.source`)), boundary: parseHex(co.boundary, `containers.${name}.boundary`) }] as const;
   }));
   const optPath = (v: unknown, f: string, req?: boolean) => v === undefined ? (req ? fail(`config.${f} is required`) : null) : resolve(base, reqStr(v, `config.${f}`));
-  return { store: optPath(obj.store, "store", need.store), keys: optPath(obj.keys, "keys", need.keys), containers, trust: { authority, choice, accepted } };
+  const cfg: Config = {
+    store: optPath(obj.store, "store", need.store), keys: optPath(obj.keys, "keys", need.keys),
+    containers, trust: { authority, choice, accepted }, ...(limits === undefined ? {} : { limits }),
+  };
+  return cfg;
 }
 const requireContainer = (cfg: Config, name: string): ContainerId =>
   cfg.containers.get(name) ?? fail(`unknown container ${safeName(name)} (configured: ${[...cfg.containers.keys()].join(", ") || "none"})`);
@@ -208,19 +240,22 @@ function cmdDescribe(programFile: string | undefined, limits?: Limits): unknown 
   process.stderr.write(`describe ${short(pin)}: ${iface.parameters.length} param(s), ${iface.slots.length} slot(s), ${iface.outputs.length} output(s), ${imports.length} import(s)\n`);
   return { file: abs, pin, parameters: iface.parameters, slots: iface.slots, outputs: iface.outputs, imports };
 }
-function gatherFromStore(opts: Map<string, string[]>, containerName: string, programId: string, verb: string) {
+function gatherFromStore(opts: Map<string, string[]>, containerName: string, programId: string, verb: string, limits?: Limits) {
   if (programId.length === 0 || !programId.isWellFormed()) fail("--program-id must be nonempty text", 2);
   const wantRev = opts.get("--rev")?.[0] === undefined ? undefined : parsePosInt(opts.get("--rev")![0]!, "--rev");
   const cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: true }), keys = loadKeys(cfg.keys!), signer: CoverageSigner = { issuer: keys.issuer, observer: keys.observer };
   if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
   const c = requireContainer(cfg, containerName), rawAuthors = opts.get("--authors")?.flatMap((s) => s.split(","));
   const authors = rawAuthors === undefined ? [keys.author.key] : !rawAuthors.length || rawAuthors.some((s) => !s) ? fail("--authors must name one or more keys", 2) : rawAuthors.map((a) => resolveKey(a, keys, "--authors"));
-  const store = localStore(cfg.store!);
+  const eff = opLimits(cfg, limits), store = localStore(cfg.store!);
   try {
-    const info = requireRev(store, c, containerName, wantRev), g = gatherProgram({ store, container: c, revision: info.revision, program: programId, authors, signer, trust: cfg.trust });
+    const info = requireRev(store, c, containerName, wantRev);
+    const g = gatherProgram({
+      store, container: c, revision: info.revision, program: programId, authors, signer, trust: cfg.trust, ...(eff ? { limits: eff } : {}),
+    });
     const declCount = g.declarations ? (inspectValue(g.declarations).value as readonly unknown[]).length : -1;
     if (!g.ok) fail(declCount === 0 ? `no declarations for program id ${JSON.stringify(programId)} by ${authors.map(hexOf).join(", ")} at ${containerName}@${info.rev}` : `${verb} refused (${g.reason}${fmtSite(g.site)})${g.message ? `: ${g.message}` : whyOf(g)}${g.refs?.length ? ` [refs: ${g.refs.join(", ")}]` : ""}`);
-    return { store, cfg, keys, signer, c, info, g, declCount, authors };
+    return { store, cfg, keys, signer, c, info, g, declCount, authors, eff };
   } catch (e) { store.close(); throw e; }
 }
 function cmdAuthor(opts: Map<string, string[]>, limits?: Limits): unknown {
@@ -238,10 +273,10 @@ function cmdAuthor(opts: Map<string, string[]>, limits?: Limits): unknown {
   }
   if (draftsPath !== undefined) {
     if (against !== undefined) {
-      const ctx = gatherFromStore(opts, against, programId!, "gather");
+      const ctx = gatherFromStore(opts, against, programId!, "gather", limits);
       try {
         if (!ctx.authors.some((a) => sameBytes(a, ctx.keys.author.key))) fail(`--against refused: signing key "author" (${hexOf(ctx.keys.author.key)}) is not in --authors`);
-        const res = reviseProgramDrafts(raw, ctx.g.declarations!, { program: programId! }, limits);
+        const res = reviseProgramDrafts(raw, ctx.g.declarations!, { program: programId! }, ctx.eff);
         if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${fmtSite(res.site)}${res.message ? `: ${res.message}` : whyOf(res)}`);
         const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);
         process.stderr.write(`author --against ${against}@${ctx.info.rev} -> ${short(pin)}: ${res.withdrawals} withdrawal(s), ${res.additions} addition(s), ${res.unchanged} unchanged -> ${abs}\n`);
@@ -367,14 +402,24 @@ function cmdImport(opts: Map<string, string[]>, limits?: Limits): unknown {
   } finally { store.close(); }
 }
 
-function cmdPublish(opts: Map<string, string[]>): unknown {
-  const containerName = opts.get("--container")?.[0] ?? fail("missing required --container <name>", 2), programId = opts.get("--program-id")?.[0] ?? fail("missing required --program-id <text>", 2);
-  const dryRun = opts.has("--dry-run"), { store, cfg, keys, signer, c, info, g, declCount } = gatherFromStore(opts, containerName, programId, "publish");
+function cmdPublish(opts: Map<string, string[]>, limits?: Limits): unknown {
+  const containerName = opts.get("--container")?.[0] ?? fail("missing required --container <name>", 2);
+  const programId = opts.get("--program-id")?.[0] ?? fail("missing required --program-id <text>", 2);
+  const dryRun = opts.has("--dry-run");
+  const { store, cfg, keys, signer, c, info, g, declCount, eff } = gatherFromStore(opts, containerName, programId, "publish", limits);
   try {
-    const head = store.head(c)!, existing = standingPublications({ store, container: c, revision: head.revision, pin: g.pin, publishers: [keys.author.key], signer, trust: cfg.trust });
+    const head = store.head(c)!, pubIn = {
+      store, container: c, revision: head.revision, publishers: [keys.author.key], signer, trust: cfg.trust, ...(eff ? { limits: eff } : {}),
+    };
+    const existing = standingPublications({ ...pubIn, pin: g.pin });
     if (!existing.ok) fail(`publish refused (${existing.reason})${whyOf(existing)}`);
-    const cp = checkProgram(g.bytes);
-    if (cp.ok) for (let i = 0; i < programImportCount(cp.plan); i += 1) { const im = programImport(cp.plan, i), r = standingPublications({ store, container: c, revision: head.revision, pin: im.pin, publishers: [keys.author.key], signer, trust: cfg.trust }); if (r.ok && r.publications.length === 0) process.stderr.write(`warning: import "${im.name}" (${hexOf(im.pin)}) has no standing publication by ${short(keys.author.key)} in ${containerName}\n`); }
+    const cp = checkProgram(g.bytes, eff);
+    if (cp.ok) for (let i = 0; i < programImportCount(cp.plan); i += 1) {
+      const im = programImport(cp.plan, i), r = standingPublications({ ...pubIn, pin: im.pin });
+      if (r.ok && r.publications.length === 0) {
+        process.stderr.write(`warning: import "${im.name}" (${hexOf(im.pin)}) has no standing publication by ${short(keys.author.key)} in ${containerName}\n`);
+      }
+    }
     let rev = info.rev, revHex = hexOf(info.revision), pubRefHex: string, created = false;
     const wouldCreate = existing.publications.length === 0;
     if (!wouldCreate) pubRefHex = hexOf(existing.publications[0]!.ref);
@@ -384,7 +429,11 @@ function cmdPublish(opts: Map<string, string[]>): unknown {
       const sig = signAssertion(enc.bytes, "author", keys.author.seed);
       if (!sig.ok) fail(`publication signing refused (${sig.reason})`);
       pubRefHex = hexOf(enc.ref);
-      if (!dryRun) { const imp = store.importItems(c, [enc.bytes, sig.proof]); if (!imp.ok) fail(`publication import refused (${imp.reason})`); rev = imp.rev; revHex = hexOf(imp.revision); created = imp.created; }
+      if (!dryRun) {
+        const imp = store.importItems(c, [enc.bytes, sig.proof], eff);
+        if (!imp.ok) fail(`publication import refused (${imp.reason})`);
+        rev = imp.rev; revHex = hexOf(imp.revision); created = imp.created;
+      }
     }
     const pinHex = hexOf(g.pin), publisher = hexOf(keys.author.key);
     process.stderr.write(`publish${dryRun ? " (dry-run)" : ""}: ${containerName}@${rev} (${short(revHex)}), pin ${short(pinHex)}, pub ${short(pubRefHex)}, ${declCount} declaration(s), ${dryRun ? `wouldCreate=${wouldCreate}` : `created=${created}`}\n`);
@@ -402,6 +451,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
   if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) {
     fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
   }
+  limits = opLimits(cfg, limits);
   const inputAbs = resolve(inputPath), inputObj = asObj(readJson(inputAbs, "run input"), "run input", ["arguments", "slots", "answers", "candidates", "batch", "at", "imports"]);
   let rootPin: Uint8Array, sel: ReturnType<typeof selectPublications>, fromOut: { container: string; rev: number; revision: string } | undefined, pubsOut: { path: number[]; pin: string; ref: string }[] | undefined;
   if (progPath !== undefined) {
@@ -703,7 +753,7 @@ Lossless JSON (breaking for readers of answer JSON): bool, text and safe integer
   prints as {"kind", ...} matching drafts (entity keeps "name" hex and adds "text" when clean UTF-8; numbers use
   "numerator"/"denominator"; times use "microseconds"). Options print as null or {"some":...}; records as objects;
   sets/lists/tuples as arrays. Every printed value parses back as an argument in --input. No env vars or default trust.
-Config (--config; verify/compare/explain need only "trust"):
+Config (--config; verify/compare/explain need only "trust"; optional "limits" applies only to local run/publish/author --against):
   { "store": "./lab.sqlite", "keys": "./keys.json", "containers": { "eng": { "source": "eng", "boundary": "01" } },
     "trust": { "authority": "reader", "choice": "01", "accepted": [{ "issuer": "<64-hex>", "observer": "<64-hex>" }] } }
 Draft (--draft array; ADDS assertions; author & optional cosigners name keys in keys.json):
@@ -750,7 +800,11 @@ function commandHelp(cmd: string): string | null {
   const usage = lines.slice(start, end).map((l) => l.trim()).join("\n  ");
   const opts = cmd === "describe" ? "<program.cbor>" : (FLAGS[cmd] ?? []).join(" ");
   const extra = cmd === "run"
-    ? `\nLimits (called programs share the budget of the run that calls them; CLI uses defaults, no flag or config raises them):\n${ExecutionLimit.table()}\n`
+    ? "\nLimits (stop hostile or oversized input before exhausting the machine; called programs share the budget of the run that calls them):\n"
+      + `${ExecutionLimit.table()}\n`
+      + "Optional config \"limits\": { \"<name>\": <positive integer> } lets an operator raise limits up to each ceiling for their own store\n"
+      + "  (local run, publish, and author --against only). It is the operator's decision for their own store and never loosens checks on\n"
+      + "  received files (verify, compare, explain, and import --file always use defaults). Non-default limits print one stderr line.\n"
       + "Usage line (>50%) reports the evaluation budget only; it omits separate budgets for program check, --input parsing, publication lookup and\n"
       + "  item sizing (so itemOctets, valueNodes, suppliedOctets or outputOctets there may not appear). To stay under a limit: pass fewer keys per\n"
       + "  read or split a slot (keyColumns); shorten call chains/nesting (callInstances, depth); use smaller input sets or split the program\n"

@@ -300,21 +300,25 @@ $CLI run --config "$WORK/config.json" --program "$WORK/states.cbor" --input "$WO
 
 ## Execution limits
 
-Every run is bounded by host limits; called programs share the budget of the run that calls them. CLI runs use the default limits below (no flag or config option changes them). After a successful `run`, stderr prints one usage line listing any limit that reached more than half of its value; this line reports the evaluation budget only and does not cover separate budgets used by program checking, `--input` parsing, publication selection, store queries, or item sizing (so `itemOctets`, `valueNodes`, `suppliedOctets`, or `outputOctets` in those steps do not appear there).
+Every run is bounded by host limits to stop hostile or oversized input before it exhausts time, memory, or stack space; called programs share the budget of the run that calls them. By default, CLI commands use the defaults below.
 
-| Limit | Default | What it counts |
-|---|---:|---|
-| `itemOctets` | `16777216` | octets of one encoded or decoded item |
-| `outputOctets` | `67108864` | total output, recorded question, or exported octets in one call |
-| `depth` | `128` | nesting depth of types, expressions, slot unions, and refusal sites |
-| `valueNodes` | `1048576` | expanded nodes of one value or type |
-| `runNodes` | `4194304` | expanded nodes across one run or decoded aggregate |
-| `steps` | `67108864` | work steps in one run (including 1 step per 16 compared octets) |
-| `arithmetic` | `16777216` | octet-width-product units of big-integer arithmetic, comparisons, and fraction reduction |
-| `callInstances` | `1024` | declared call instances in a program graph |
-| `keyColumns` | `65536` | keys x columns (demands or slot positions) in one read or run |
-| `candidates` | `65536` | host-callback candidates examined in one call or run |
-| `suppliedOctets` | `67108864` | host-callback supplied octets examined in one call or run |
+An operator reading their own store may set an optional `"limits": { "<name>": <positive integer>, ... }` object in the config file using the exact limit names below. Each value must be a positive integer at or below its hard ceiling (chosen so a typing error cannot ask for the whole machine); unknown names, non-integers, zero, negatives, and values above the ceiling are refused. Setting a config limit is the operator's own decision for their own store: it applies only to local `run`, `publish`, and `author --against` reading that store. It never applies to `verify`, `compare`, `explain`, `import --file`, or any path reading bytes from outside — those always keep the default limits so a config never loosens a check on anything received.
+
+A run that uses any non-default limit prints one stderr line listing each changed limit with its default and its value; stdout JSON is unchanged. An export made under raised limits is byte-identical to one made under default limits when both complete, and verifies on a machine with default limits unless its own size or nesting exceeds them, in which case `verify` refuses it under the defaults. After a successful `run`, stderr also prints one usage line listing any limit that reached more than half of its value; this line reports the evaluation budget only and does not cover separate budgets used by program checking, `--input` parsing, publication selection, store queries, or item sizing (so `itemOctets`, `valueNodes`, `suppliedOctets`, or `outputOctets` in those steps do not appear there).
+
+| Limit | Default | Ceiling | What it counts |
+|---|---:|---:|---|
+| `itemOctets` | `16777216` | `134217728` | octets of one encoded or decoded item |
+| `outputOctets` | `67108864` | `536870912` | total output, recorded question, or exported octets in one call |
+| `depth` | `128` | `512` | nesting depth of types, expressions, slot unions, and refusal sites |
+| `valueNodes` | `1048576` | `16777216` | expanded nodes of one value or type |
+| `runNodes` | `4194304` | `67108864` | expanded nodes across one run or decoded aggregate |
+| `steps` | `67108864` | `1073741824` | work steps in one run (including 1 step per 16 compared octets) |
+| `arithmetic` | `16777216` | `268435456` | octet-width-product units of big-integer arithmetic, comparisons, and fraction reduction |
+| `callInstances` | `1024` | `16384` | declared call instances in a program graph |
+| `keyColumns` | `65536` | `1048576` | keys x columns (demands or slot positions) in one read or run |
+| `candidates` | `65536` | `2097152` | host-callback candidates examined in one call or run |
+| `suppliedOctets` | `67108864` | `1073741824` | host-callback supplied octets examined in one call or run |
 
 When a limit stops a run:
 - `keyColumns`: pass fewer keys per read, or split a slot across fewer containers.
