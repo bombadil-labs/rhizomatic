@@ -249,7 +249,7 @@ export interface ProgramState {
   readonly type: (item: unknown) => ValueType | null;
   /** Every parameter, slot, import and instruction name, later ones included, in Text order. */
   readonly names: readonly string[];
-  readonly kinds?: ReadonlyMap<string, string>;
+  readonly kindOf?: (name: string) => string;
 }
 
 /** The program state that checkProgramOperation passes to the shared expression compiler. */
@@ -259,10 +259,10 @@ export function makeProgramContext(
   names: readonly string[],
   literal: (pair: readonly unknown[]) => Value | null,
   type: (item: unknown) => ValueType | null,
-  kinds?: ReadonlyMap<string, string>,
+  kindOf?: (name: string) => string,
 ): ProgramContext {
   const sorted = names.slice().sort((x, y) => compareText(x, y));
-  return kinds === undefined ? { literal, type, names: sorted } : { literal, type, names: sorted, kinds };
+  return kindOf === undefined ? { literal, type, names: sorted } : { literal, type, names: sorted, kindOf };
 }
 
 // A projection can double the expanded size of a type with just two row expressions.

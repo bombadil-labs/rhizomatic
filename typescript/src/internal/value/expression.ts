@@ -8,8 +8,8 @@ import {
 } from "./rep.ts";
 import { compareText, findName, typeEqual } from "./order.ts";
 import { Build, checkType, emptyRecord, Invalid, sequence } from "./construct.ts";
-import { isPosition, showType } from "./inspect.ts";
-import { fmtType, showAtom, withWhy } from "../why.ts";
+import { isPosition } from "./inspect.ts";
+import { fmtType, safeName, safeText, showAtom, withWhy } from "../why.ts";
 import {
   BOOL, BYTES, NUMBER, OCCURRENCE, OCTETS_TY, optionOf, POINTER_TY, recordTy, REF, TEXT, TIME,
 } from "./types.ts";
@@ -45,7 +45,7 @@ export function isRowType(ty: Ty): boolean {
 
 type InvalidProgram = { readonly ok: false; readonly reason: "invalid-program" };
 
-export const fmtTy = (ty: Ty): string => fmtType(showType(ty));
+export const fmtTy = (ty: Ty): string => fmtType(ty);
 
 /** One check under one allowance of type nodes. The first fault is invalid-program; limits and host errors propagate. */
 export function checkSyntax<T>(check: (b: Build) => T, budget: Budget = new Budget()): T | InvalidProgram {
@@ -313,8 +313,13 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       const name: unknown = form[1];
       if (typeof name !== "string") throw new Invalid();
       const at = findName(c.decls.names, name);
-      if (at < 0) throw new Invalid(`unknown value parameter "${name}"`);
-      if (c.decls.kinds[at] !== "value") throw new Invalid(`parameter "${name}" is a relation, not a value parameter`);
+      if (at < 0) {
+        if (c.context?.kindOf?.(name) === "relation parameter") {
+          throw new Invalid(`parameter ${safeName(name)} is a relation parameter and must be used as a relation operand`);
+        }
+        throw new Invalid(`unknown value parameter ${safeName(name)}`);
+      }
+      if (c.decls.kinds[at] !== "value") throw new Invalid(`parameter ${safeName(name)} is a relation parameter and must be used as a relation operand`);
       result = node(X_PARAM, c.decls.types[at]!, [], at);
       break;
     }
@@ -455,13 +460,13 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       const absent = operand(2);
       const name = localName(c, form[3]);
       // A binder never shadows a parameter, slot, import, instruction, active binder or enclosing rule binder (11 §2).
-      if (findBinder(c, name) >= 0 || isReserved(c, name)) throw new Invalid(`local name "${name}" collides with enclosing local binder "${name}"`);
+      if (findBinder(c, name) >= 0 || isReserved(c, name)) throw new Invalid(`local name ${safeName(name)} collides with enclosing local binder ${safeName(name)}`);
       if (c.context !== undefined && findName(c.context.names, name) >= 0) {
-        const kind = c.context.kinds?.get(name);
-        throw new Invalid(`local name "${name}" collides with ${kind ?? "declaration"} "${name}" in scope`);
+        const kind = c.context.kindOf?.(name);
+        throw new Invalid(`local name ${safeName(name)} collides with ${kind === "relation parameter" ? "parameter" : kind ?? "declaration"} ${safeName(name)} in scope`);
       }
       if (findName(c.decls.names, name) >= 0 || (c.decls.relations !== undefined && findName(c.decls.relations.names, name) >= 0)) {
-        throw new Invalid(`local name "${name}" collides with parameter "${name}" in scope`);
+        throw new Invalid(`local name ${safeName(name)} collides with parameter ${safeName(name)} in scope`);
       }
       c.binders.push(name);
       c.binderTypes.push((option.ty as { of: Ty }).of);
@@ -476,7 +481,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(2);
       const name = localName(c, form[1]);
       const at = findBinder(c, name);
-      if (at < 0) throw new Invalid(`unknown local "${name}"`);
+      if (at < 0) throw new Invalid(`unknown local ${safeName(name)}`);
       result = node(X_LOCAL, c.binderTypes[at]!, [], at);
       break;
     }
@@ -560,7 +565,7 @@ function selected(c: Compile, of: Node, selector: unknown): Node {
   if (ty.k === RECORD) {
     const r = ty as Extract<Ty, { k: typeof RECORD }>;
     const at = findName(r.names, selector);
-    if (at < 0) throw new Invalid(`unknown field "${selector}" on record {${r.names.join(", ")}}`);
+    if (at < 0) throw new Invalid(`unknown field ${safeName(selector)} on record {${r.names.slice(0, 16).map((n) => safeText(n)).join(", ")}${r.names.length > 16 ? ", …" : ""}}`);
     return node(X_FIELD, r.types[at]!, [of], at);
   }
   // The scalar tag alone decides, with no structural visit.
@@ -575,7 +580,7 @@ function selected(c: Compile, of: Node, selector: unknown): Node {
     // octets gives List(Number): its two inferred type nodes are counted here.
     return selector === "media" ? node(X_MEDIA, TEXT, [of]) : constructed(OCTETS_TY, [of], c.b.budget, X_OCTETS);
   }
-  throw new Invalid(`unknown field "${selector}" on type ${fmtTy(ty)}`);
+  throw new Invalid(`unknown field ${safeName(selector)} on type ${fmtTy(ty)}`);
 }
 
 /** One correction form, whose predicate must be Bool, as the next site of the current test. */

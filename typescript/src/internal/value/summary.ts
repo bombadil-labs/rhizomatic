@@ -10,6 +10,7 @@ import {
 import { compareText, element, typeEqual } from "./order.ts";
 import { Invalid, typeFits } from "./construct.ts";
 import { at, isPosition } from "./inspect.ts";
+import { safeName } from "../why.ts";
 import { EMPTY_LIST, EMPTY_SET, NUMBER, optionOf } from "./types.ts";
 import {
   type Binding, type CheckedSummary, type Declarations, declType, makeSummary, type Node,
@@ -209,7 +210,7 @@ function reducerEntries(
       nodes += 1;
       c.b.budget.checkValueNodes(nodes, "result type");
       const term = compile(c, reducer[1], 1);
-      if (term.ty.k !== NUMBER.k) throw new Invalid(`${tag} reducer "${name}" expects Number, got ${fmtTy(term.ty)}`);
+      if (term.ty.k !== NUMBER.k) throw new Invalid(`${tag} reducer ${safeName(name)} expects Number, got ${fmtTy(term.ty)}`);
       terms[i] = term;
       numeric += 1;
     } else if (tag === "list" || tag === "first") {
@@ -259,7 +260,7 @@ function resultNames(reducers: readonly string[]): { names: string[]; keyAt: num
   const compare = (x: string, y: string): number => compareText(x, y);
   const order = mergeSort(reducers.map((_, i) => i), (i, j) => compare(reducers[i]!, reducers[j]!));
   for (let s = 1; s < order.length; s += 1) {
-    if (compare(reducers[order[s - 1]!]!, reducers[order[s]!]!) === 0) throw new Invalid(`duplicate reducer name "${reducers[order[s]!]!}"`);
+    if (compare(reducers[order[s - 1]!]!, reducers[order[s]!]!) === 0) throw new Invalid(`duplicate reducer name ${safeName(reducers[order[s]!]!)}`);
   }
   // The insertion point of "key", by binary search.
   let lo = 0;

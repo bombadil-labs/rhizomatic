@@ -10,12 +10,12 @@ import { authorReference, encodeProgram, parseTarget, parseValue, programDrafts 
 import { encodeRequest, makeRequest, type RosterEntry } from "./coverage.ts";
 import { exportReplay, inspectFile } from "./file.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
-import { checkProgram, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, refusalWhy, selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice, type Restriction, type Retained, type RootColumn } from "./program.ts";
+import { checkProgram, formatType, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, refusalWhy, selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice, type Restriction, type Retained, type RootColumn } from "./program.ts";
 import { evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay } from "./replay.ts";
 import { compareSupport, observationField, observationFields, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type PortableResult, type SupportSideInput } from "./result.ts";
 import { gatherProgram, localStore, standingPublications, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
 import { inspectValue, type Value, type ValueInput, type ValueType } from "./value.ts";
-import { calculateExport, findWithdrawals, formatType, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
+import { calculateExport, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
 import { publicationPointers, resolvePublishedClosure } from "./cli/publish.ts";
 
 class CliError extends Error { readonly code: 1 | 2; constructor(m: string, code: 1 | 2 = 1) { super(m); this.code = code; } }
@@ -456,8 +456,9 @@ function cmdCompare(opts: Map<string, string[]>): unknown {
   const report = compareSupport(side(bPin, bRes), side(aPin, aRes)), outcome = supportOutcome(report);
   if (outcome !== "changes") {
     if (outcome === "incompatible-comparison") {
+      const q = (s: string) => JSON.stringify(s.length > 64 ? `${s.slice(0, 64)}…` : s).replace(/[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
       const shape = (res: PortableResult, kind: "answer" | "candidates", label: string) => formatType(inspectValue(fieldsOf(res, kind).find((f) => f.label === label)!.value).type);
-      fail(`cannot compare exports: incompatible-comparison: compare requires verdict output Set({question: Q, verdict: V}) and support output Set({question: Q, verdict: V, witness: W}) with matching field types across both exports; got before --verdict "${verdictLabel}" = ${shape(bRes, "answer", verdictLabel)}, --support "${supportLabel}" = ${shape(bRes, "candidates", supportLabel)}; after --verdict "${verdictLabel}" = ${shape(aRes, "answer", verdictLabel)}, --support "${supportLabel}" = ${shape(aRes, "candidates", supportLabel)}`);
+      fail(`cannot compare exports: incompatible-comparison: compare requires verdict output Set({question: Q, verdict: V}) and support output Set({question: Q, verdict: V, witness: W}) with matching field types across both exports; got before --verdict ${q(verdictLabel)} = ${shape(bRes, "answer", verdictLabel)}, --support ${q(supportLabel)} = ${shape(bRes, "candidates", supportLabel)}; after --verdict ${q(verdictLabel)} = ${shape(aRes, "answer", verdictLabel)}, --support ${q(supportLabel)} = ${shape(aRes, "candidates", supportLabel)}`);
     }
     fail(`cannot compare exports: ${outcome}`);
   }

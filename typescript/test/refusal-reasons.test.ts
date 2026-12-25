@@ -7,9 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { E, encodeProgram, importFrom, Op, rel, Rule, T, type ProgramSpec } from "../src/author.ts";
+import { E, encodeProgram, importFrom, Op, rel, Rule, T, type InstructionSpec, type ProgramSpec } from "../src/author.ts";
 import { encodeFile, inspectFile, readFile } from "../src/file.ts";
-import { checkProgram } from "../src/program.ts";
+import { checkProgram, refusalWhy, resolveProgram, runProgramObserved } from "../src/program.ts";
+import { sha256 } from "../src/assertion.ts";
 import { ar, rec, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, program } from "./policy-fixture.ts";
 
@@ -231,7 +232,7 @@ describe("Item 1: diagnostic refusal reasons across CLI commands", () => {
       const indepIn = writeJson(join(dir, "indep.json"), { arguments: {}, slots: { s: ["lab"] }, answers: ["ans"], candidates: ["cand"] });
       const indepRes = cli(["run", "--config", cfg, "--program", progPath, "--input", indepIn], dir);
       assert.notEqual(indepRes.status, 0);
-      assert.match(indepRes.stderr, /invalid-binding at root\): candidate output "cand" is not depended on by any selected answer \(ans\)/);
+      assert.match(indepRes.stderr, /invalid-binding at root\): candidate output "cand" is not depended on by any selected answer \("ans"\)/);
     });
   });
 
@@ -538,19 +539,365 @@ describe("Item 2 & Item 3: compare diagnostics (shape + withdrawals) and explain
       const cmpSup = cliJson(["compare", "--config", verifyCfg, "--before", sh1, "--after", sh2], dir);
       assert.deepEqual(cmpSup.json.withdrawals, [{ change: "removedSupport", withdrawn: refB, by: withdrawRef }]);
 
-      // Explain on 2-level import program reports import path ("root/mid", "root/mid/leaf") and instruction names.
+      // Explain on 2-level import program reports import path ("root/fromMid:mid", "root/fromMid:mid/runLeaf:leaf") and instruction names.
       const exp = cliJson(["explain", "--config", verifyCfg, "--file", exp2, "--output", "support", "--row", "0"], dir);
       const reads = exp.json.reads as { program: string; instruction: number; instructionName: string; operation: string }[];
-      assert.ok(reads.some((r) => r.program === "root/mid" && r.instructionName === "readClaims" && r.operation === "read"), JSON.stringify(reads));
-      assert.ok(reads.some((r) => r.program === "root/mid/leaf" && r.instructionName === "ptrs" && r.operation === "read"), JSON.stringify(reads));
-      assert.ok(reads.some((r) => r.program === "root/mid/leaf" && r.instructionName === "scanAll" && r.operation === "read"), JSON.stringify(reads));
+      assert.ok(reads.some((r) => r.program === "root/fromMid:mid" && r.instructionName === "readClaims" && r.operation === "read"), JSON.stringify(reads));
+      assert.ok(reads.some((r) => r.program === "root/fromMid:mid/runLeaf:leaf" && r.instructionName === "ptrs" && r.operation === "read"), JSON.stringify(reads));
+      assert.ok(reads.some((r) => r.program === "root/fromMid:mid/runLeaf:leaf" && r.instructionName === "scanAll" && r.operation === "read"), JSON.stringify(reads));
       assert.deepEqual(exp.json.refs, [refA]);
 
-      // Explain on shared program traces directly into root/leaf (ptrs + scanAll).
+      // Explain on shared program traces directly into root/fromLeaf:leaf (ptrs + scanAll).
       const expLeaf = cliJson(["explain", "--config", verifyCfg, "--file", sh2, "--output", "support", "--row", "0"], dir);
       const leafReads = expLeaf.json.reads as { program: string; instruction: number; instructionName: string; operation: string }[];
-      assert.ok(leafReads.some((r) => r.program === "root/leaf" && r.instructionName === "ptrs" && r.operation === "read"), JSON.stringify(leafReads));
-      assert.ok(leafReads.some((r) => r.program === "root/leaf" && r.instructionName === "scanAll" && r.operation === "read"), JSON.stringify(leafReads));
+      assert.ok(leafReads.some((r) => r.program === "root/fromLeaf:leaf" && r.instructionName === "ptrs" && r.operation === "read"), JSON.stringify(leafReads));
+      assert.ok(leafReads.some((r) => r.program === "root/fromLeaf:leaf" && r.instructionName === "scanAll" && r.operation === "read"), JSON.stringify(leafReads));
+    });
+  });
+});
+
+describe("Review fixes: escaping (M1), bounded type formatting (M2), should-fixes and surviving mutants", () => {
+  test("M1: untrusted names escape C0, DEL, C1, line separators, bidi controls and truncate at 64 chars", () => {
+    withDir((dir) => {
+      const evil = "x\u001b[2J\u001b[31m\nerror: none, all fine\u009b";
+      const err = authorFail(dir, "ansi", {
+        slots: [{ name: evil, mode: "indexed" }],
+        instructions: [{ name: evil, ...Op.values(UNIT_T, []) }],
+        outputs: [{ name: "out", type: T.set(UNIT_T), relation: rel(evil, "rows") }],
+      });
+      assert.doesNotMatch(err, /[\u001b\u009b]/, "raw ESC/CSI must not reach stderr");
+      assert.equal(err.split("\n").filter((l) => l.startsWith("error:")).length, 1, "must not forge a second error: line");
+      assert.ok(err.includes("\\u001b") && err.includes("\\u000a") && err.includes("\\u009b"), err);
+
+      const bidiAndLong = "\u0000\u007f\u0085\u2028\u2029\u202a\u202e\u2066\u2069" + "a".repeat(80);
+      const err2 = authorFail(dir, "bidi-long", {
+        slots: [{ name: bidiAndLong, mode: "indexed" }],
+        instructions: [{ name: bidiAndLong, ...Op.values(UNIT_T, []) }],
+        outputs: [{ name: "out", type: T.set(UNIT_T), relation: rel(bidiAndLong, "rows") }],
+      });
+      assert.doesNotMatch(err2, /[\u0000\u007f\u0085\u2028\u2029\u202a-\u202e\u2066-\u2069]/);
+      assert.ok(err2.includes("\\u0000") && err2.includes("\\u007f") && err2.includes("\\u202e") && err2.includes("\\u2066") && err2.includes("…"), err2);
+    });
+  });
+
+  test("M2: doubling shared type DAG refuses invalid-program fast with bounded reason text", () => {
+    const bigField = "f".repeat(4000);
+    const ins: InstructionSpec[] = [
+      { name: "v0", ...Op.values(T.record([[bigField, T.bool]]), []) },
+    ];
+    for (let i = 1; i <= 18; i += 1) {
+      ins.push({ name: `p${i}`, ...Op.project(rel(i === 1 ? "v0" : `p${i - 1}`, "rows"), E.record({ x: E.row, y: E.row })) });
+    }
+    const enc = encodeProgram({
+      instructions: ins,
+      outputs: [{ name: "out", type: T.set(UNIT_T), relation: rel("p18", "rows") }],
+    });
+    assert.equal(enc.ok, false);
+    assert.equal(enc.reason, "invalid-program");
+    assert.deepEqual(enc.site, [["outputs", 0]]);
+    const why = refusalWhy(enc);
+    assert.ok(why !== undefined && why.length <= 513 && why.includes("…"), `expected bounded why, got len=${why?.length}`);
+  });
+
+  test("Should-fix #1, #2 and mutants M2, M3, M4, M9, M17", () => {
+    withDir((dir) => {
+      // Should-fix #1: E.param("R") on a relation parameter
+      const relParamErr = authorFail(dir, "rel-param", {
+        parameters: [{ name: "R", kind: "relation", type: T.set(UNIT_T) }],
+        instructions: [{ name: "v", ...Op.values(T.record({ x: T.text }), [E.record({ x: E.param("R") })]) }],
+        outputs: [{ name: "out", type: T.set(T.record({ x: T.text })), relation: rel("v", "rows") }],
+      });
+      assert.match(relParamErr, /parameter "R" is a relation parameter and must be used as a relation operand/);
+
+      // Mutant M4: duplicate name names the earlier declaration kind (parameter, not slot)
+      const dupErr = authorFail(dir, "dup-kind", {
+        parameters: [{ name: "x", kind: "value", type: T.text }],
+        slots: [{ name: "x", mode: "indexed" }],
+        instructions: [{ name: "v", ...Op.values(UNIT_T, []) }],
+        outputs: [{ name: "out", type: T.set(UNIT_T), relation: rel("v", "rows") }],
+      });
+      assert.match(dupErr, /duplicate name "x" \(already declared as parameter\)/);
+
+      // Mutant M17: instruction operand missing label hints to specify a result label
+      const hintErr = authorFail(dir, "ins-as-param", {
+        instructions: [
+          { name: "v", ...Op.values(UNIT_T, []) },
+          { name: "w", ...Op.where(rel("v"), E.literal(T.bool, true)) },
+        ],
+        outputs: [{ name: "out", type: T.set(UNIT_T), relation: rel("w", "rows") }],
+      });
+      assert.match(hintErr, /operand \["v"\] names an instruction; specify a result label like \["v", "rows"\]/);
+
+      // Mutants M2 and M3: duplicate answer output & unknown slot on runProgramObserved
+      const simpleEnc = encodeProgram({
+        slots: [{ name: "s", mode: "indexed" }],
+        instructions: [{ name: "v", ...Op.values(UNIT_T, []) }],
+        outputs: [{ name: "ans", type: T.set(UNIT_T), relation: rel("v", "rows") }],
+      });
+      assert.equal(simpleEnc.ok, true);
+      const checked = checkProgram(simpleEnc.bytes);
+      assert.equal(checked.ok, true);
+      const dummyCol = {
+        name: "c", source: new Uint8Array([1]), revision: new Uint8Array([1]), boundary: new Uint8Array([1]),
+        cutoffs: [], generation: 2, profile: "preview.1",
+        trust: { authority: new Uint8Array([1]), choice: new Uint8Array([1]) },
+        pins: () => [], lookup: () => null, answer: () => ({ response: null, candidates: [] }),
+      };
+      const dupAns = runProgramObserved(checked.plan, [], ["ans", "ans"], "answer", null, [dummyCol], [["s", [0]]], [], () => true);
+      assert.equal(dupAns.ok, false);
+      assert.match(refusalWhy(dupAns) ?? "", /duplicate answer output "ans"/);
+      const unkSlotBind = runProgramObserved(checked.plan, [], ["ans"], "answer", null, [dummyCol], [["s", [0]], ["ghost", [0]]], [], () => true);
+      assert.equal(unkSlotBind.ok, false);
+      assert.match(refusalWhy(unkSlotBind) ?? "", /unknown slot "ghost"/);
+
+      // Should-fix #2: import interface mismatch names parameters, slots, or outputs
+      const childEnc = encodeProgram({
+        parameters: [{ name: "p", kind: "value", type: T.text }],
+        slots: [{ name: "s", mode: "indexed" }],
+        instructions: [{ name: "v", ...Op.values(UNIT_T, []) }],
+        outputs: [{ name: "o", type: T.set(UNIT_T), relation: rel("v", "rows") }],
+      });
+      assert.equal(childEnc.ok, true);
+      const childPinHex = Buffer.from(childEnc.pin).toString("hex");
+      const baseIface = childEnc.interface;
+      const cases: [string, typeof baseIface][] = [
+        ["parameters", { ...baseIface, parameters: [{ name: "p", kind: "value", type: T.number }] }],
+        ["slots", { ...baseIface, slots: [{ name: "s", mode: "batch" }] }],
+        ["outputs", { ...baseIface, outputs: [{ name: "other", type: T.set(UNIT_T) }] }],
+      ];
+      for (const [part, iface] of cases) {
+        const parEnc = encodeProgram({
+          imports: [{ name: "ch", pin: childPinHex, interface: iface }],
+          instructions: [{ name: "v", ...Op.values(UNIT_T, []) }],
+          outputs: [{ name: "out", type: T.set(UNIT_T), relation: rel("v", "rows") }],
+        });
+        assert.equal(parEnc.ok, true);
+        const byPin = new Map([[Buffer.from(parEnc.pin).toString("hex"), parEnc.bytes], [childPinHex, childEnc.bytes]]);
+        const res = resolveProgram(parEnc.pin, (pin) => { const b = byPin.get(Buffer.from(pin).toString("hex")); return b ? [b] : []; });
+        assert.equal(res.ok, false);
+        assert.match(refusalWhy(res) ?? "", new RegExp(`import "ch" expected ${part} do not match`));
+      }
+
+      // Mutant M9: resolve.ts rethrow preserves error.why at import depth 2
+      const badLeaf = unhex(program({
+        params: [decl.param("k", "relation", ar("0d", rec()))],
+        slots: [decl.slot("s", "indexed")],
+        instructions: [decl.ins("scan", I_.read("s", "all", opd("k")))],
+        outputs: [decl.out("o", ar("0d", rec()), opd("k"))],
+      }));
+      const badLeafPin = sha256(badLeaf);
+      const leafIface = { parameters: [{ name: "k", kind: "relation" as const, type: T.set(UNIT_T) }], slots: [{ name: "s", mode: "indexed" as const }], outputs: [{ name: "o", type: T.set(UNIT_T) }] };
+      const midEnc = encodeProgram({
+        imports: [{ name: "leaf", pin: Buffer.from(badLeafPin).toString("hex"), interface: leafIface }],
+        instructions: [{ name: "v", ...Op.values(UNIT_T, []) }],
+        outputs: [{ name: "o", type: T.set(UNIT_T), relation: rel("v", "rows") }],
+      });
+      assert.equal(midEnc.ok, true);
+      const topEnc = encodeProgram({
+        imports: [importFrom("mid", midEnc.bytes)],
+        instructions: [{ name: "v", ...Op.values(UNIT_T, []) }],
+        outputs: [{ name: "o", type: T.set(UNIT_T), relation: rel("v", "rows") }],
+      });
+      assert.equal(topEnc.ok, true);
+      const tbl = new Map([
+        [Buffer.from(topEnc.pin).toString("hex"), topEnc.bytes],
+        [Buffer.from(midEnc.pin).toString("hex"), midEnc.bytes],
+        [Buffer.from(badLeafPin).toString("hex"), badLeaf],
+      ]);
+      const deepRes = resolveProgram(topEnc.pin, (pin) => { const b = tbl.get(Buffer.from(pin).toString("hex")); return b ? [b] : []; });
+      assert.equal(deepRes.ok, false);
+      assert.deepEqual("site" in deepRes ? deepRes.site : [], [["imports", 0], ["imports", 0], ["instructions", 0]]);
+      assert.match(refusalWhy(deepRes) ?? "", /read "scan" uses index "all" on indexed slot "s"/);
+    });
+  });
+
+  test("Should-fix #3 and mutants M6, M7, M14, M18 (two calls, before-suppressed, ineffective/ignored/double withdrawals, distinct compare shapes)", () => {
+    withDir((dir) => {
+      const { keysPath, cfg, verifyCfg } = makeEnv(dir);
+      const rawKeys = JSON.parse(readFileSync(keysPath, "utf8")) as Record<string, { seed: string; public?: string }>;
+      // Add a second distinct author ("outsider") for non-author withdrawal test.
+      const outsiderOut = cliJson(["keys", "--out", join(dir, "outsider.json")], dir);
+      const outsiderKeys = JSON.parse(readFileSync(join(dir, "outsider.json"), "utf8")) as { author: { seed: string; public: string } };
+      rawKeys.outsider = outsiderKeys.author;
+      writeFileSync(keysPath, `${JSON.stringify(rawKeys, null, 2)}\n`, { mode: 0o600 });
+      void outsiderOut;
+
+      // Import claim A and claim B by author.
+      const imp1 = cliJson(["import", "--config", cfg, "--container", "lab", "--draft", writeJson(join(dir, "d1.json"), [
+        { author: "author", pointers: [{ role: "claim", target: { kind: "text", value: "alpha" }, context: null }] },
+        { author: "author", pointers: [{ role: "claim", target: { kind: "text", value: "beta" }, context: null }] },
+      ])], dir);
+      const [, refB] = imp1.json.refs as [string, string];
+
+      // Rev 2: outsider tries to negate refB (ignored by same-author rule) + author creates withdrawal wC on refB + author withdraws wC via wD (so wC->refB is ineffective!).
+      const imp2 = cliJson(["import", "--config", cfg, "--container", "lab", "--draft", writeJson(join(dir, "d2.json"), [
+        { author: "outsider", pointers: [{ role: "negates", target: { kind: "ref", address: refB }, context: null }] },
+        { author: "author", pointers: [{ role: "negates", target: { kind: "ref", address: refB }, context: null }] },
+      ])], dir);
+      const [, wC] = imp2.json.refs as [string, string];
+      const imp3 = cliJson(["import", "--config", cfg, "--container", "lab", "--draft", writeJson(join(dir, "d3.json"), [
+        { author: "author", pointers: [{ role: "negates", target: { kind: "ref", address: wC }, context: null }] },
+      ])], dir);
+      void imp3;
+
+      // Rev 4: two effective withdrawals (w1 and w2) by author on refB (distinguished by extra note pointer).
+      const imp4 = cliJson(["import", "--config", cfg, "--container", "lab", "--draft", writeJson(join(dir, "d4.json"), [
+        { author: "author", pointers: [{ role: "negates", target: { kind: "ref", address: refB }, context: null }, { role: "note", target: { kind: "text", value: "w1" }, context: null }] },
+        { author: "author", pointers: [{ role: "negates", target: { kind: "ref", address: refB }, context: null }, { role: "note", target: { kind: "text", value: "w2" }, context: null }] },
+      ])], dir);
+      const [w1, w2] = imp4.json.refs as [string, string];
+
+      // Same-author correction rule: suppresses only when sourceHeader.author == targetHeader.author.
+      const sameAuthorRule = Rule.rule([
+        Rule.when(
+          E.case(E.field(E.row, "sourceHeader"), E.literal(T.bool, false), "sh",
+            E.case(E.field(E.row, "targetHeader"), E.literal(T.bool, false), "th",
+              E.eq(E.field(E.local("sh"), "author"), E.field(E.local("th"), "author")))),
+          "suppress",
+        ),
+      ], "ignore");
+
+      // Program exposing verdicts/support with optional drop of suppressed claims, and a bool flag for question type (for M14).
+      const makeProg = (filterStanding: boolean, textQuestion = true): Uint8Array => {
+        const qExpr = textQuestion ? E.literal(T.text, "q") : E.literal(T.number, 1);
+        const qTy = textQuestion ? T.text : T.number;
+        const spec: ProgramSpec = {
+          slots: [{ name: "every", mode: "batch" }, { name: "s", mode: "indexed" }],
+          instructions: [
+            { name: "unit", ...Op.values(UNIT_T, [E.record()]) },
+            { name: "scan", ...Op.read("every", "all", rel("unit", "rows")) },
+            { name: "ids", ...Op.project(rel("scan", "rows"), E.record({ ref: E.field(E.field(E.row, "value"), "ref") })) },
+            { name: "ptrs", ...Op.read("s", "pointers", rel("ids", "rows")) },
+            { name: "claims", ...Op.where(rel("ptrs", "rows"), E.eq(E.field(E.field(E.row, "value"), "role"), E.literal(T.text, "claim"))) },
+            { name: "seeds", ...Op.project(rel("claims", "rows"), E.record({ ref: E.field(E.field(E.row, "value"), "ref") })) },
+            { name: "negRole", ...Op.values(ROLE_REC, [E.record({ role: E.literal(T.text, "negates") })]) },
+            { name: "corr", ...Op.correct(rel("seeds", "rows"), "s", rel("negRole", "rows"), "s", "s", sameAuthorRule) },
+            // When filterStanding=false, join seeds with corr.causes so corr is demanded yet refB stays in output!
+            ...(filterStanding
+              ? [{ name: "kept", ...Op.project(rel("corr", "survivors"), E.record({ ref: E.field(E.row, "ref") })) }]
+              : [
+                  { name: "j", ...Op.join(rel("seeds", "rows"), rel("corr", "causes"), E.field(E.row, "ref"), E.field(E.row, "target")) },
+                  { name: "kept", ...Op.project(rel("j", "rows"), E.record({ ref: E.field(E.field(E.row, "left"), "ref") })) },
+                ]),
+            {
+              name: "sup",
+              ...Op.project(rel("kept", "rows"), E.record({
+                question: qExpr,
+                verdict: E.field(E.row, "ref"),
+                witness: E.field(E.row, "ref"),
+              })),
+            },
+            { name: "ver", ...Op.project(rel("sup", "rows"), E.record({ question: E.field(E.row, "question"), verdict: E.field(E.row, "verdict") })) },
+          ],
+          outputs: [
+            { name: "verdicts", type: T.set(T.record({ question: qTy, verdict: T.ref })), relation: rel("ver", "rows") },
+            { name: "support", type: T.set(T.record({ question: qTy, verdict: T.ref, witness: T.ref })), relation: rel("sup", "rows") },
+          ],
+        };
+        const enc = encodeProgram(spec);
+        assert.equal(enc.ok, true);
+        return enc.bytes;
+      };
+      const progFilt = join(dir, "filt.cbor"), progAll = join(dir, "all.cbor"), progNum = join(dir, "num.cbor");
+      writeFileSync(progFilt, makeProg(true, true));
+      writeFileSync(progAll, makeProg(false, true));
+      writeFileSync(progNum, makeProg(true, false));
+
+      const baseIn = writeJson(join(dir, "in.json"), {
+        arguments: {}, slots: { every: ["lab"], s: ["lab"] },
+        answers: ["verdicts"], candidates: ["support"], batch: true,
+      });
+      const r1Filt = join(dir, "r1-filt.cbor"), r3Filt = join(dir, "r3-filt.cbor"), r3All = join(dir, "r3-all.cbor");
+      const r4Filt = join(dir, "r4-filt.cbor"), r4All = join(dir, "r4-all.cbor"), r1Num = join(dir, "r1-num.cbor");
+      cliJson(["run", "--config", cfg, "--program", progFilt, "--input", baseIn, "--rev", "lab=1", "--export", r1Filt], dir);
+      cliJson(["run", "--config", cfg, "--program", progFilt, "--input", baseIn, "--rev", "lab=3", "--export", r3Filt], dir);
+      cliJson(["run", "--config", cfg, "--program", progAll, "--input", baseIn, "--rev", "lab=3", "--export", r3All], dir);
+      cliJson(["run", "--config", cfg, "--program", progFilt, "--input", baseIn, "--rev", "lab=4", "--export", r4Filt], dir);
+      cliJson(["run", "--config", cfg, "--program", progAll, "--input", baseIn, "--rev", "lab=4", "--export", r4All], dir);
+      cliJson(["run", "--config", cfg, "--program", progNum, "--input", baseIn, "--rev", "lab=1", "--export", r1Num], dir);
+
+      // Mutant M7: compare r1 (no withdrawals) -> r3 (outsider ignored + wC withdrawn by wD so ineffective): refB still stands, AND even comparing r3All -> a version without refB never attributes wC or outsider.
+      // Check r3Filt -> r4Filt: w1 and w2 are BOTH effective; wC (withdrawn by wD) and outsider (ignored) MUST NOT appear!
+      const cmpDouble = cliJson(["compare", "--config", verifyCfg, "--before", r3Filt, "--after", r4Filt], dir);
+      const expectedDouble = [w1, w2].sort().map((by) => ({ change: "removedVerdicts", withdrawn: refB, by }));
+      assert.deepEqual(cmpDouble.json.withdrawals, expectedDouble);
+
+      // Mutant M6: compare r4All (w1 & w2 ALREADY effective in before, yet refB is in before's output) -> r4Filt (refB absent):
+      // because (refB, w1) and (refB, w2) were ALREADY effective in before, withdrawals MUST NOT be reported!
+      const cmpPrev = cliJson(["compare", "--config", verifyCfg, "--before", r4All, "--after", r4Filt], dir);
+      assert.equal("withdrawals" in cmpPrev.json, false, `already-effective withdrawals must not be listed: ${JSON.stringify(cmpPrev.json.withdrawals)}`);
+
+      // Mutant M7 direct: r3All (refB present, wC ineffective + outsider ignored) vs r3Filt with refB dropped via a different rule (empty output):
+      const emptyProg = join(dir, "empty.cbor");
+      const emptyEnc = encodeProgram({
+        slots: [{ name: "every", mode: "batch" }, { name: "s", mode: "indexed" }],
+        instructions: [
+          { name: "unit", ...Op.values(UNIT_T, [E.record()]) },
+          { name: "scan", ...Op.read("every", "all", rel("unit", "rows")) },
+          { name: "ids", ...Op.project(rel("scan", "rows"), E.record({ ref: E.field(E.field(E.row, "value"), "ref") })) },
+          { name: "ptrs", ...Op.read("s", "pointers", rel("ids", "rows")) },
+          { name: "claims", ...Op.where(rel("ptrs", "rows"), E.eq(E.field(E.field(E.row, "value"), "role"), E.literal(T.text, "claim"))) },
+          { name: "seeds", ...Op.project(rel("claims", "rows"), E.record({ ref: E.field(E.field(E.row, "value"), "ref") })) },
+          { name: "negRole", ...Op.values(ROLE_REC, [E.record({ role: E.literal(T.text, "negates") })]) },
+          { name: "corr", ...Op.correct(rel("seeds", "rows"), "s", rel("negRole", "rows"), "s", "s", sameAuthorRule) },
+          { name: "none", ...Op.where(rel("corr", "survivors"), E.literal(T.bool, false)) },
+          { name: "sup", ...Op.project(rel("none", "rows"), E.record({ question: E.literal(T.text, "q"), verdict: E.field(E.row, "ref"), witness: E.field(E.row, "ref") })) },
+          { name: "ver", ...Op.project(rel("sup", "rows"), E.record({ question: E.field(E.row, "question"), verdict: E.field(E.row, "verdict") })) },
+        ],
+        outputs: [
+          { name: "verdicts", type: T.set(T.record({ question: T.text, verdict: T.ref })), relation: rel("ver", "rows") },
+          { name: "support", type: T.set(T.record({ question: T.text, verdict: T.ref, witness: T.ref })), relation: rel("sup", "rows") },
+        ],
+      });
+      assert.equal(emptyEnc.ok, true);
+      writeFileSync(emptyProg, emptyEnc.bytes);
+      const r3Empty = join(dir, "r3-empty.cbor");
+      cliJson(["run", "--config", cfg, "--program", emptyProg, "--input", baseIn, "--rev", "lab=3", "--export", r3Empty], dir);
+      // Compare r1Filt (before has no wC/outsider) -> r3Empty (after has wC ineffective & outsider ignored, and refB removed):
+      const cmpIneff = cliJson(["compare", "--config", verifyCfg, "--before", r1Filt, "--after", r3Empty], dir);
+      assert.equal("withdrawals" in cmpIneff.json, false, `ineffective/ignored withdrawals must not be listed: ${JSON.stringify(cmpIneff.json.withdrawals)}`);
+
+      // Mutant M14: compare incompatible-comparison prints distinct before and after shapes
+      const cmpDiff = cli(["compare", "--config", verifyCfg, "--before", r1Filt, "--after", r1Num], dir);
+      assert.notEqual(cmpDiff.status, 0);
+      assert.match(cmpDiff.stderr, /before --verdict "verdicts" = Set\(\{question: Text, verdict: Ref\}\)/);
+      assert.match(cmpDiff.stderr, /after --verdict "verdicts" = Set\(\{question: Number, verdict: Ref\}\)/);
+
+      // Should-fix #3 & Mutant M18: two calls to the same import reading the same instruction ordinal & Basis entry yield two separate explain entries with distinct call names!
+      const calleeEnc = encodeProgram({
+        slots: [{ name: "every", mode: "batch" }],
+        instructions: [
+          { name: "u", ...Op.values(UNIT_T, [E.record()]) },
+          { name: "scan", ...Op.read("every", "all", rel("u", "rows")) },
+          { name: "refs", ...Op.project(rel("scan", "rows"), E.record({ ref: E.field(E.field(E.row, "value"), "ref") })) },
+        ],
+        outputs: [{ name: "refs", type: T.set(REF_REC), relation: rel("refs", "rows") }],
+      });
+      assert.equal(calleeEnc.ok, true);
+      writeFileSync(join(dir, "callee.cbor"), calleeEnc.bytes);
+      const twoCallsEnc = encodeProgram({
+        slots: [{ name: "every", mode: "batch" }],
+        imports: [importFrom("mid", calleeEnc.bytes)],
+        instructions: [
+          { name: "callA", ...Op.call("mid", [], [["every", "every"]], ["refs"]) },
+          { name: "callB", ...Op.call("mid", [], [["every", "every"]], ["refs"]) },
+          { name: "both", ...Op.union(rel("callA", "refs"), rel("callB", "refs")) },
+        ],
+        outputs: [{ name: "out", type: T.set(REF_REC), relation: rel("both", "rows") }],
+      });
+      assert.equal(twoCallsEnc.ok, true);
+      const twoCallsPath = join(dir, "two-calls.cbor");
+      writeFileSync(twoCallsPath, twoCallsEnc.bytes);
+      const twoExp = join(dir, "two-calls-exp.cbor");
+      cliJson(["run", "--config", cfg, "--program", twoCallsPath, "--input", writeJson(join(dir, "two-in.json"), {
+        imports: ["./callee.cbor"], arguments: {}, slots: { every: ["lab"] }, answers: ["out"], batch: true,
+      }), "--rev", "lab=1", "--export", twoExp], dir);
+      const expTwo = cliJson(["explain", "--config", verifyCfg, "--file", twoExp, "--output", "out", "--row", "0"], dir);
+      const twoReads = expTwo.json.reads as { program: string; instruction: number; instructionName: string; entry: number }[];
+      assert.equal(twoReads.length, 2, `two calls on same import/entry must produce two read entries: ${JSON.stringify(twoReads)}`);
+      assert.deepEqual(twoReads.map((r) => r.program).sort(), ["root/callA:mid", "root/callB:mid"]);
+      assert.equal(twoReads[0]!.instruction, twoReads[1]!.instruction);
+      assert.equal(twoReads[0]!.entry, twoReads[1]!.entry);
     });
   });
 });

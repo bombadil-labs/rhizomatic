@@ -47,7 +47,7 @@ export {
   type RunCallsResult,
 } from "./internal/calls.ts";
 
-export { refusalWhy } from "./internal/why.ts";
+export { formatType, refusalWhy } from "./internal/why.ts";
 
 /** One selected publication: [importPath, expectedRef, expectedPin, assertionBytes]. */
 export type PublicationChoice = readonly [importPath: readonly bigint[], expectedRef: Uint8Array, expectedPin: Uint8Array, assertion: Uint8Array];

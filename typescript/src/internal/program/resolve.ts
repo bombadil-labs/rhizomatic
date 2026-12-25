@@ -11,7 +11,8 @@ import {
   at, checkTree, decodeTree, DOMAIN, Fault, GENERATION, type ImportHook, isName, isPin, prefixed,
   PROFILE, ROOT,
 } from "./check.ts";
-import { withWhy } from "../why.ts";
+import { safeName, withWhy } from "../why.ts";
+const IFACE_PARTS = ["parameters", "slots", "outputs"] as const;
 
 /** One reached pin: no resolution, or the single matching item, framed once and decoded once. */
 interface Resolved {
@@ -134,16 +135,16 @@ function resolve(
     const hook: ImportHook = {
       resolve(k, decl) {
         const child = fetch(decl.pin);
-        if (child.status !== "matching") throw new Fault(at("imports", k), `import "${decl.name}" program pin is ${child.status}`);
+        if (child.status !== "matching") throw new Fault(at("imports", k), `import ${safeName(decl.name)} program pin is ${child.status}`);
         const actual = childInterface(child);
-        if (actual === null) throw new Fault(at("imports", k), `import "${decl.name}" has an invalid interface`);
+        if (actual === null) throw new Fault(at("imports", k), `import ${safeName(decl.name)} has an invalid interface`);
         const parentBytes = entry.bytes!;
         for (let s = 0; s < 3; s += 1) {
           const [a, b] = decl.iface.spans[s]!;
           const x = actual[s]!;
           // Lengths before octets.
           if (b - a !== x.length || compareBytes(parentBytes.subarray(a, b), x) !== 0) {
-            throw new Fault(at("imports", k), `import "${decl.name}" expected interface does not match the imported program`);
+            throw new Fault(at("imports", k), `import ${safeName(decl.name)} expected ${IFACE_PARTS[s]} do not match the imported program`);
           }
         }
         resolvedChildren.push(child);
@@ -153,7 +154,7 @@ function resolve(
       descend(k, target) {
         const child = resolvedChildren[target]!;
         // An import naming a program on the active path closes a cycle there.
-        if (child.active) throw new Fault(at("imports", k), `import "${resolvedNames[target]}" creates an import cycle`);
+        if (child.active) throw new Fault(at("imports", k), `import ${safeName(resolvedNames[target]!)} creates an import cycle`);
         // A body checked earlier is not checked again, nor its subgraph expanded.
         if (child.body >= 0) return;
         try {

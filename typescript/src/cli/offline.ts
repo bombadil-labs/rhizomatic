@@ -118,15 +118,6 @@ export function formatTyped(ty: ValueType, val: ValueInput): unknown {
 }
 export const formatValue = (v: Value): unknown => { const i = inspectValue(v); return formatTyped(i.type, i.value); };
 
-export function formatType(t: ValueType): string {
-  if (t.kind === "option") return `Option(${formatType(t.of)})`;
-  if (t.kind === "list") return `List(${formatType(t.of)})`;
-  if (t.kind === "set") return `Set(${formatType(t.of)})`;
-  if (t.kind === "tuple") return `(${t.items.map(formatType).join(", ")})`;
-  if (t.kind === "record") return `{${t.fields.map(([n, f]) => `${n}: ${formatType(f)}`).join(", ")}}`;
-  return t.kind[0]!.toUpperCase() + t.kind.slice(1);
-}
-
 /** Checks Basis inputs against its program graph and runs conditional Basis calculation. */
 export function calculateExport(basis: BasisItem, graph: ProgramGraph): BasisCalculation {
   const inputs = checkBasisInputs(basis, graph);
@@ -136,8 +127,8 @@ export function calculateExport(basis: BasisItem, graph: ProgramGraph): BasisCal
   return calculated.calculation;
 }
 
-/** Traces one output row backward through BasisCalculation to its reads, contributors and assertion Refs. */
-export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basis: BasisItem, outputOrdinal: number, rowIndex: number) {
+/** Traces one or more output rows backward through BasisCalculation to reads, contributors and assertion Refs. */
+export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basis: BasisItem, outputOrdinal: number, rowIndex: number | readonly number[]) {
   const rootPlan = graphProgram(graph, 0), planFor = new Map<number, ProgramPlan>([[0, rootPlan]]), pathFor = new Map<number, readonly string[]>([[0, []]]);
   const readsMap = new Map<string, { program: string; instruction: number; instructionName: string; operation: string; component: string; index: string; entry: number; contributors: { use: number; row: number; ref: string | null }[] }>();
   const refs = new Set<string>(), seen = new Set<string>();
@@ -188,15 +179,16 @@ export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basi
         return;
       }
       case "call": {
-        const c = ci.child, parentPlan = planFor.get(inst)!, p = graphProgram(graph, inputsInstance(calc.inputs, c).body);
-        planFor.set(c, p); pathFor.set(c, [...pathFor.get(inst)!, programImport(parentPlan, programInstruction(parentPlan, ins).call!.import).name]);
+        const c = ci.child, parentPlan = planFor.get(inst)!, pi = programInstruction(parentPlan, ins), p = graphProgram(graph, inputsInstance(calc.inputs, c).body);
+        planFor.set(c, p); pathFor.set(c, [...pathFor.get(inst)!, `${pi.name}:${programImport(parentPlan, pi.call!.import).name}`]);
         traceLink(c, programOutput(p, calc.instances[c]!.results[port]!.output).operand, row);
         return;
       }
       case "values": return;
     }
   };
-  traceLink(0, programOutput(rootPlan, outputOrdinal).operand, rowIndex);
+  const opd = programOutput(rootPlan, outputOrdinal).operand;
+  for (const r of Array.isArray(rowIndex) ? rowIndex : [rowIndex]) traceLink(0, opd, r);
   return { reads: [...readsMap.values()], refs: [...refs].sort() };
 }
 
@@ -233,13 +225,13 @@ export function findWithdrawals(
     const out = outs.find((o) => o.name === label);
     if (out === undefined) continue;
     const oi = inspectValue(out.value), outTy = (oi.type as { readonly of: ValueType }).of, rows = oi.value as readonly ValueInput[];
-    for (let i = 0; i < rows.length; i += 1) {
-      if (!wanted.has(JSON.stringify(formatTyped(outTy, rows[i]!)))) continue;
-      for (const ref of traceOutputRow(beforeCalc, before.graph, before.items.basis, out.output, i).refs) {
-        for (const by of byTarget.get(ref) ?? []) {
-          const k = `${change}:${ref}:${by}`;
-          if (!seen.has(k)) { seen.add(k); found.push({ change, withdrawn: ref, by }); }
-        }
+    const matching: number[] = [];
+    for (let i = 0; i < rows.length; i += 1) if (wanted.has(JSON.stringify(formatTyped(outTy, rows[i]!)))) matching.push(i);
+    if (matching.length === 0) continue;
+    for (const ref of traceOutputRow(beforeCalc, before.graph, before.items.basis, out.output, matching).refs) {
+      for (const by of byTarget.get(ref) ?? []) {
+        const k = `${change}:${ref}:${by}`;
+        if (!seen.has(k)) { seen.add(k); found.push({ change, withdrawn: ref, by }); }
       }
     }
   }
