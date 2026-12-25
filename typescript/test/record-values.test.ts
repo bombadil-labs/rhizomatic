@@ -635,7 +635,7 @@ describe('Item 4: record "signed": true', () => {
 
       const signedA = mkBody(kA.key, [cites, textPtr("stance", "supports"), textPtr("note", "n1")]);
       const signedA2 = mkBody(kA.key, [cites, textPtr("stance", "replicates")]);
-      const bareB = mkBody(kB.key, [cites, textPtr("stance", "bare")]);
+      const bareB = mkBody(kB.key, [cites, textPtr("stance", "bare"), textPtr("note", "bare-note")]);
       const cosignedOnlyC = mkBody(kC.key, [cites, textPtr("stance", "cosigned-only")]);
       const cosignedAndAuthorF = mkBody(kF.key, [cites, textPtr("stance", "both-proofs")]);
       const withdrawnSignedD = mkBody(kD.key, [cites, textPtr("stance", "withdrawn-signed")]);
@@ -715,7 +715,7 @@ describe('Item 4: record "signed": true', () => {
       ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
       const allStandingRows = [
         ...signedRows,
-        { author: keyObj(kB.key), note: null, ref: refObj(bareB.ref), stance: "bare", topic: topicEnt },
+        { author: keyObj(kB.key), note: { some: "bare-note" }, ref: refObj(bareB.ref), stance: "bare", topic: topicEnt },
         { author: keyObj(kC.key), note: null, ref: refObj(cosignedOnlyC.ref), stance: "cosigned-only", topic: topicEnt },
       ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
@@ -798,6 +798,25 @@ describe('Item 4: record "signed": true', () => {
         ["unsigned", hex(bareMissingFieldB.ref)],
         ["unsigned", hex(cosignedOnlyC.ref)],
       ].sort());
+
+      // 7. Required-fields-only record with signed: true excludes bare and co-signed-only bodies that carry all required fields
+      const reqCbor = join(dir, "req-signed.cbor");
+      cliJson(["author", "--spec", writeJson(join(dir, "req-signed.json"), {
+        records: [{ name: "req", from: "res", head: "cites", signed: true, fields: { stance: ["stance", "text"], topic: ["cites", "entity"] } }],
+        outputs: [
+          { name: "rows", type: T.set(T.record({ ref: T.ref, stance: T.text, topic: T.entity })), relation: rel("req", "rows") },
+        ],
+      }), "--out", reqCbor], dir);
+      const ranReq = cliJson(["run", "--config", cfgPath, "--program", reqCbor, "--input", writeJson(join(dir, "req-in.json"), {
+        arguments: {}, slots: { res: ["res"] }, answers: ["rows"], batch: true,
+      })], dir);
+      const ansReq = [...(ranReq.json.result as { answer: { rows: unknown[] } }).answer.rows]
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+      assert.deepEqual(ansReq, [
+        { ref: refObj(signedA.ref), stance: "supports", topic: topicEnt },
+        { ref: refObj(signedA2.ref), stance: "replicates", topic: topicEnt },
+        { ref: refObj(cosignedAndAuthorF.ref), stance: "both-proofs", topic: topicEnt },
+      ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
     });
   });
 
@@ -867,6 +886,7 @@ describe('Item 4: record "signed": true', () => {
 
     const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
     assert.match(alg2, /a signature shows which key wrote an assertion\. It does not show that two keys belong to two independent parties\. One holder can have many keys\./);
+    assert.match(alg2, /an unsigned withdrawal of a signed body has no effect/);
     assert.match(alg2, /"signed": true/);
     assert.match(alg2, /"unsigned"/);
   });
