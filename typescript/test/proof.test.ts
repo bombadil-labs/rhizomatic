@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { Point } from "@noble/ed25519";
-import { decodePoint, ed25519Signer, primeOrderPoint, scalarBelowOrder } from "../src/internal/ed25519.ts";
+import { clearEd25519Cache, decodePoint, ed25519Signer, primeOrderPoint, scalarBelowOrder } from "../src/internal/ed25519.ts";
 import { clearProofCache, signRef } from "../src/internal/proof.ts";
 import { encodeAssertion, localSigner, signAssertion, verifyProof, type KeySigner, type SignMode } from "../src/assertion.ts";
 import { corpusRows, dir, runner, suite, write, type Row } from "./claim-corpus.ts";
@@ -294,18 +294,34 @@ describe("signing", () => {
     assert.throws(() => { (loc as { sign: unknown }).sign = () => new Uint8Array(64); }, TypeError);
     assert.throws(() => { (loc as { key: unknown }).key = new Uint8Array(32); }, TypeError);
 
-    // First signature by a localSigner is verified in full: a point-decoding failure rejects it and leaves it unverified.
+    // First signature by a localSigner is verified in full: a failing check throws and MUST NOT mark the signer verified.
+    clearEd25519Cache();
     {
       const mock = t.mock.method(Point, "fromBytes", () => { throw new Error("bad point: y not sqrt"); });
       assert.throws(() => signAssertion(A, "author", loc), /failed its own check/);
+      // Still mocked after a failed first check: a second attempt must still run the full check and throw.
+      clearEd25519Cache();
+      assert.throws(() => signAssertion(B, "author", loc), /failed its own check/);
       mock.mock.restore();
-      clearProofCache();
+      clearEd25519Cache();
     }
 
-    // After the first signature succeeds and verifies, subsequent signatures by the same localSigner skip verification.
-    const first = signAssertion(A, "author", loc);
-    assert.ok(first.ok);
-    assert.equal(verified(A, first.proof), `ok ${A_REF} ${K} true`);
+    // After restoring Point.fromBytes, the next sign still runs a FULL check and only then marks the signer verified.
+    {
+      const origFromBytes = Point.fromBytes.bind(Point);
+      let decodeCalls = 0;
+      const spy = t.mock.method(Point, "fromBytes", (bytes: Uint8Array, zip215?: boolean) => {
+        decodeCalls += 1;
+        return origFromBytes(bytes, zip215);
+      });
+      const first = signAssertion(A, "author", loc);
+      spy.mock.restore();
+      assert.ok(first.ok);
+      assert.ok(decodeCalls > 0, "signer must run a full check after an earlier failed check");
+      assert.equal(verified(A, first.proof), `ok ${A_REF} ${K} true`);
+    }
+
+    // Only after that passing full check do subsequent signatures by the same localSigner skip verification.
     clearProofCache();
     {
       const mock = t.mock.method(Point, "fromBytes", () => { throw new Error("bad point: y not sqrt"); });
