@@ -21,4 +21,4 @@ export {
   type StoreColumnConfig,
 } from "./internal/store/column.ts";
 
-export { gatherProgram, type GatherProgramInput } from "./internal/store/gather.ts";
+export { gatherProgram, standingPublications, type GatherProgramInput, type StandingPublicationsInput } from "./internal/store/gather.ts";
