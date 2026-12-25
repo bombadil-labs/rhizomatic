@@ -682,10 +682,11 @@ Roles & shipped programs (typescript/programs/): the store holds any role; progr
   E (limitSeconds at pos 0); eng/maps holds measurement (pos 0) & budget (pos 1); changes holds negates (pos 0);
   mappings & withdrawals signed by curator J=3d4017c3...; outputs: verdicts, support.
   connect.cbor / loose.cbor: maps/negates on slots catalog, tools. census.cbor: batch slot u.
-Lossless JSON: numbers ("1000","4/5"), times, occurrence positions as strings; target values use the
-  same {"kind", ...} shape as drafts (entity targets keep "name" hex and add "text" when clean UTF-8; entity
-  values print as bare hex strings); options as null or {"some":...}; records as objects; sets/lists/tuples as
-  arrays; ref/key/entity/bytes as lowercase hex. No env vars or default trust.
+Lossless JSON (breaking for readers of answer JSON): bool, text and safe integers stay plain JSON; every other
+  scalar value (entity, ref, key, time, non-safe or rational number, bytes, external, occurrence) and every target
+  prints as {"kind", ...} matching drafts (entity keeps "name" hex and adds "text" when clean UTF-8; numbers use
+  "numerator"/"denominator"; times use "microseconds"). Options print as null or {"some":...}; records as objects;
+  sets/lists/tuples as arrays. Every printed value parses back as an argument in --input. No env vars or default trust.
 Config (--config; verify/compare/explain need only "trust"):
   { "store": "./lab.sqlite", "keys": "./keys.json", "containers": { "eng": { "source": "eng", "boundary": "01" } },
     "trust": { "authority": "reader", "choice": "01", "accepted": [{ "issuer": "<64-hex>", "observer": "<64-hex>" }] } }

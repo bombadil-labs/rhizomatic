@@ -63,15 +63,16 @@ export function runFirstSession(opts: FirstSessionOptions): FirstSessionResult {
   const [a, b] = readOut("eng2.out.json").refs as [string, string];
   assert.equal(readOut("desc.json").pin, "c60fb884bb5f2ec97133e89d4f7bf9b1b665a9c5c3ba3f491c05754b60e3cefa");
 
-  const one2 = readOut("one2.json").result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: string }[] } };
+  const refObj = (address: string) => ({ kind: "ref", address });
+  const one2 = readOut("one2.json").result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: { kind: string; address: string } }[] } };
   assert.equal(one2.answer.verdicts.length, 1);
   assert.equal(one2.answer.verdicts[0]?.verdict, true);
-  assert.deepEqual(one2.candidates.support.map((s) => s.witness).sort(), [a, b].sort());
+  assert.deepEqual(one2.candidates.support.map((s) => s.witness), [a, b].sort().map(refObj));
 
-  const one3 = readOut("one3.json").result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: string }[] } };
+  const one3 = readOut("one3.json").result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: { kind: string; address: string } }[] } };
   assert.equal(one3.answer.verdicts.length, 1);
   assert.equal(one3.answer.verdicts[0]?.verdict, true);
-  assert.deepEqual(one3.candidates.support.map((s) => s.witness), [a]);
+  assert.deepEqual(one3.candidates.support.map((s) => s.witness), [refObj(a)]);
 
   const ver = readOut("ver.json");
   assert.equal(ver.verified, true);
@@ -79,7 +80,7 @@ export function runFirstSession(opts: FirstSessionOptions): FirstSessionResult {
 
   const cmpRev = readOut("cmp-rev.json");
   assert.equal(cmpRev.outcome, "changes");
-  assert.deepEqual((cmpRev.changes as { removedSupport: { witness: string }[] }).removedSupport.map((s) => s.witness), [b]);
+  assert.deepEqual((cmpRev.changes as { removedSupport: { witness: { kind: string; address: string } }[] }).removedSupport.map((s) => s.witness), [refObj(b)]);
 
   const two3 = readOut("two3.json").result as { answer: { verdicts: unknown[] }; candidates: { support: unknown[] } };
   assert.deepEqual(two3.answer.verdicts, []);
@@ -90,12 +91,12 @@ export function runFirstSession(opts: FirstSessionOptions): FirstSessionResult {
   assert.equal((cmpRule.changes as { removedVerdicts: { verdict: boolean }[] }).removedVerdicts[0]?.verdict, true);
 
   const exp = readOut("exp.json");
-  assert.equal((exp.row as { witness: string }).witness, a);
+  assert.deepEqual((exp.row as { witness: unknown }).witness, refObj(a));
   assert.deepEqual((exp.refs as string[]).sort(), [a, e, o1].sort());
 
-  const dirOut = readOut("dir.out.json").result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: string }[] } };
+  const dirOut = readOut("dir.out.json").result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: { kind: string; address: string } }[] } };
   assert.equal(dirOut.answer.verdicts[0]?.verdict, true);
-  assert.deepEqual(dirOut.candidates.support.map((s) => s.witness), [a]);
+  assert.deepEqual(dirOut.candidates.support.map((s) => s.witness), [refObj(a)]);
 
   const listed = readOut("list.json").containers as { name: string; head: number }[];
   assert.equal(listed.find((c) => c.name === "res")?.head, 1);

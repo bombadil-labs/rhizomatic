@@ -186,10 +186,10 @@ describe("Proof 1 & Proof 2: Director to lab session, pin is a promise", () => {
 
       // Answers equal --program run, and invocation identities match in every field except publications.
       assert.deepEqual(runPub1.json.result, runFile.json.result);
-      const ans1 = runPub1.json.result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: string }[] } };
+      const ans1 = runPub1.json.result as { answer: { verdicts: { verdict: boolean }[] }; candidates: { support: { witness: { kind: string; address: string } }[] } };
       assert.equal(ans1.answer.verdicts.length, 1);
       assert.equal(ans1.answer.verdicts[0]?.verdict, true);
-      assert.deepEqual(ans1.candidates.support.map((s) => s.witness), [mapA]);
+      assert.deepEqual(ans1.candidates.support.map((s) => s.witness), [{ kind: "ref", address: mapA }]);
 
       const idxPub = indexDeliveries([readFileSync(expPub1)]), idxFile = indexDeliveries([readFileSync(expFile)]);
       assert.equal(idxPub.ok, true); assert.equal(idxFile.ok, true);

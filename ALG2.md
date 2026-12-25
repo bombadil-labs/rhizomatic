@@ -87,7 +87,9 @@ In `compare` output, when a removed verdict or support row traces to an assertio
 
 ## Records
 
-Declare a standing assertion shape under `"records"` to avoid writing the standing and pointer-extraction boilerplate by hand. `author --expand` prints the expanded program; `author` compiles it directly, declaring one `batch` slot per source. Set `"missing": true` on a record to also emit `<name>_missing` with `{ field, ref }` for each standing assertion with `head` that lacks a required field or has a wrong target kind. `run`, `compare` and `explain` spell a target value as drafts do (entity targets keep `name` hex and add `text` when clean UTF-8; entity-typed columns print as bare hex strings; numbers use `numerator`/`denominator`; times use `microseconds`):
+Declare a standing assertion shape under `"records"` to avoid writing the standing and pointer-extraction boilerplate by hand. `author --expand` prints the expanded program; `author` compiles it directly, declaring one `batch` slot per source. One field may use the `head` role to read the head pointer's target; two fields sharing a role are refused. Mark an optional field as `[role, kind, "optional"]` (row field type `option`, printed as `null` or `{"some": v}`); an assertion lacking it or carrying a wrong target kind still gives a row with `null`. Set `"missing": true` on a record to also emit `<name>_missing` with `{ field, ref }` for each standing assertion with `head` that lacks a required field or has a wrong target kind on a required or optional field.
+
+**Answer JSON (breaking for readers of bare strings):** in `run`, `compare`, `explain` (and `list --dump` targets), `bool`, `text`, and safe integers stay plain JSON; every other scalar value (`entity`, `ref`, `key`, `time`, non-safe or rational `number`, `bytes`, `external`, `occurrence`) and every `target` prints as `{"kind", ...}` matching drafts (`entity` keeps `name` hex and adds `text` when clean UTF-8; numbers use `numerator`/`denominator`; times use `microseconds`), so distinct kinds never print alike and every printed value parses back as an argument in `--input`:
 
 ```sh
 WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"
@@ -284,7 +286,7 @@ $CLI run --config "$WORK/config.json" --program "$WORK/states.cbor" --input "$WO
 `run` prints output rows under `result.answer` (and `result.candidates` when requested):
 
 ```json
-{ "result": { "answer": { "states": [{ "ref": "<64-hex>", "state": "ready" }] }, "candidates": {} } }
+{ "result": { "answer": { "states": [{ "ref": { "kind": "ref", "address": "<64-hex>" }, "state": "ready" }] }, "candidates": {} } }
 ```
 
 ## Current state
