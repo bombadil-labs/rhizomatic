@@ -177,3 +177,21 @@ when it took effect.
   is plain data, so the same structure can be a JSON file. A form for humans
   ("a Movie has a cast, read from these roles") compiles to it and takes its
   shape from the director session and the lab rehearsal, not before.
+- **2026-12-25 · Programs as assertions landed (#413 to #415).** A program
+  description is plain JSON (`./author`, `rhizomatic author`). Chapter 22
+  fixes one assertion per declaration; `gather.cbor` gathers them and
+  rebuilds its own bytes from its own 19 assertions. That is a check of
+  consistency, not an anchor of trust: a reader trusts the gather pin, their
+  assembly code, the author set and their coverage trust. `publish` writes
+  the chapter 11 publication; `run --pin --from` runs it for a lab that names
+  the publisher keys it accepts. About 820 source lines.
+- **2026-12-25 · Which publications stand is a program.** `published.cbor`
+  answers it, as `gather.cbor` answers which declarations stand. A
+  publication withdrawn by an accepted publisher is not a candidate at later
+  revisions. A lab that needs a fixed answer names a revision.
+- **2026-12-25 · Gathering uses no clock.** The validity times of a
+  declaration do not change what is built.
+- **2026-12-25 · Open after the authoring slices.** A lab learns a pin and a
+  publisher key only from the director's `publish` output; no command lists
+  the published programs of a container. A fault in program logic gives only
+  `invalid-program` and a site.
