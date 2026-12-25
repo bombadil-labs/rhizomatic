@@ -300,21 +300,29 @@ $CLI run --config "$WORK/config.json" --program "$WORK/states.cbor" --input "$WO
 
 ## Execution limits
 
-Every run is bounded by host limits; called programs share the budget of the run that calls them. CLI runs use the default limits below (no flag or config option changes them). After a successful `run`, stderr prints one usage line listing any limit that reached more than half of its value; this line reports the evaluation budget only and does not cover separate budgets used by program checking, `--input` parsing, publication selection, store queries, or item sizing (so `itemOctets`, `valueNodes`, `suppliedOctets`, or `outputOctets` in those steps do not appear there).
+Every run is bounded by host limits to stop hostile or oversized input before it exhausts time, memory, or stack space; called programs share the budget of the run that calls them. By default, CLI commands use the defaults below.
 
-| Limit | Default | What it counts |
-|---|---:|---|
-| `itemOctets` | `16777216` | octets of one encoded or decoded item |
-| `outputOctets` | `67108864` | total output, recorded question, or exported octets in one call |
-| `depth` | `128` | nesting depth of types, expressions, slot unions, and refusal sites |
-| `valueNodes` | `1048576` | expanded nodes of one value or type |
-| `runNodes` | `4194304` | expanded nodes across one run or decoded aggregate |
-| `steps` | `67108864` | work steps in one run (including 1 step per 16 compared octets) |
-| `arithmetic` | `16777216` | octet-width-product units of big-integer arithmetic, comparisons, and fraction reduction |
-| `callInstances` | `1024` | declared call instances in a program graph |
-| `keyColumns` | `65536` | keys x columns (demands or slot positions) in one read or run |
-| `candidates` | `65536` | host-callback candidates examined in one call or run |
-| `suppliedOctets` | `67108864` | host-callback supplied octets examined in one call or run |
+An operator may set an optional `"limits": { "<name>": <positive integer>, ... }` object in the config file using the exact limit names below. Each value must be a positive integer at or below its hard ceiling (values below the default are also accepted and apply on the local paths only); unknown names, non-integers, zero, negatives, and values above the ceiling are refused. The ceilings bound a typing error; they do not bound memory — a run near a ceiling can stop with a Node out-of-memory abort and no export, and by measurement a read costs on the order of 100 KB of memory per assertion.
+
+A config `"limits"` setting applies to everything a local `run`, `publish`, or `author --against` reads, including a program or data that another party wrote into the store or that the operator passed on the command line (program files and imports, `--input`, publications by `--publisher`, bound containers, and declarations by `--authors`). The operator takes that decision for what they chose to run; a hostile program or hostile data can then use resources up to the value set. `"limits"` never applies to `verify`, `compare`, `explain`, or `import`.
+
+An export made under raised `"limits"` can be refused by `verify`, `compare`, or `explain` under the defaults — not only on file size or nesting depth, but also on `candidates`, `runNodes`, `steps`, `keyColumns`, and other work limits. Checking an export can need more than the run did, up to about twice in the case measured, so copying `"limits"` into `"verifyLimits"` may not be enough; a run that passes half of `candidates`, `suppliedOctets`, or `keyColumns` under the defaults can write an export that default `verify` refuses. To check such an export, a config file may set a separate optional `"verifyLimits": { "<name>": <positive integer>, ... }` with the same limit names, ceilings, and validation rules as `"limits"`. `"verifyLimits"` is read only by `verify`, `compare`, and `explain`, and never reaches `run`, `publish`, `author --against`, or `import`. The person who verifies decides how much work they will spend on a file from elsewhere: a hostile export can cost them up to the value they set, while the default spends little. `import` (`--file` and `--draft`) always keeps the default limits regardless of `"limits"` or `"verifyLimits"`.
+
+Any run or check that uses a non-default limit prints one stderr line listing each changed limit with its default and its value (`limits: ...` for local runs, `verify limits: ...` for `verify`/`compare`/`explain`); stdout JSON is unchanged. An export made under raised `"limits"` is byte-identical to one made under default limits when both complete. After a successful `run`, stderr also prints one usage line listing any limit that reached more than half of its value, and when the evaluation uses more than half of the default value of any limit (compared against the default even when `"limits"` is raised) prints a warning that `verify` under default limits may refuse the export and names `verifyLimits`; these lines report the evaluation budget only and do not cover separate budgets used by program checking, `--input` parsing, publication selection, store queries, or item sizing (so `itemOctets`, `valueNodes`, `suppliedOctets`, or `outputOctets` in those steps do not appear there).
+
+| Limit | Default | Ceiling | What it counts |
+|---|---:|---:|---|
+| `itemOctets` | `16777216` | `134217728` | octets of one encoded or decoded item |
+| `outputOctets` | `67108864` | `536870912` | total output, recorded question, or exported octets in one call |
+| `depth` | `128` | `512` | nesting depth of types, expressions, slot unions, and refusal sites |
+| `valueNodes` | `1048576` | `8388608` | expanded nodes of one value or type |
+| `runNodes` | `4194304` | `33554432` | expanded nodes across one run or decoded aggregate |
+| `steps` | `67108864` | `536870912` | work steps in one run (including 1 step per 16 compared octets) |
+| `arithmetic` | `16777216` | `268435456` | octet-width-product units of big-integer arithmetic, comparisons, and fraction reduction |
+| `callInstances` | `1024` | `16384` | declared call instances in a program graph |
+| `keyColumns` | `65536` | `1048576` | keys x columns (demands or slot positions) in one read or run |
+| `candidates` | `65536` | `524288` | host-callback candidates examined in one call or run |
+| `suppliedOctets` | `67108864` | `1073741824` | host-callback supplied octets examined in one call or run |
 
 When a limit stops a run:
 - `keyColumns`: pass fewer keys per read, or split a slot across fewer containers.

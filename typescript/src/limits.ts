@@ -37,11 +37,17 @@ export class ExecutionLimit extends Error {
     const at = d.place ? ` at ${d.place}` : "";
     return `limit ${d.name} exceeded${at}: ${e.message} (reached ${d.reached}, limit ${d.limit}; counts ${ExecutionLimit.counts[d.name]})`;
   }
+  static readonly ceilings: ResolvedLimits = Object.freeze({
+    itemOctets: 134_217_728, outputOctets: 536_870_912, depth: 512, valueNodes: 8_388_608, runNodes: 33_554_432,
+    steps: 536_870_912, arithmetic: 268_435_456, callInstances: 16_384, keyColumns: 1_048_576, candidates: 524_288, suppliedOctets: 1_073_741_824,
+  });
   static table(): string {
-    const rows = (Object.keys(DEFAULT_LIMITS) as LimitKey[]).map((k) => [k, String(DEFAULT_LIMITS[k]), ExecutionLimit.counts[k]] as const);
+    const keys = Object.keys(DEFAULT_LIMITS) as LimitKey[];
+    const rows = keys.map((k) => [k, String(DEFAULT_LIMITS[k]), String(ExecutionLimit.ceilings[k]), ExecutionLimit.counts[k]] as const);
     const w0 = Math.max(5, ...rows.map((r) => r[0].length)), w1 = Math.max(7, ...rows.map((r) => r[1].length));
-    const r = (a: string, b: string, c: string) => `  ${a.padEnd(w0)}  ${b.padStart(w1)}  ${c}`;
-    return [r("Limit", "Default", "What it counts"), ...rows.map(([a, b, c]) => r(a, b, c))].join("\n");
+    const w2 = Math.max(7, ...rows.map((r) => r[2].length));
+    const r = (a: string, b: string, c: string, d: string) => `  ${a.padEnd(w0)}  ${b.padStart(w1)}  ${c.padStart(w2)}  ${d}`;
+    return [r("Limit", "Default", "Ceiling", "What it counts"), ...rows.map(([a, b, c, d]) => r(a, b, c, d))].join("\n");
   }
   static usage(result: object, list?: readonly LimitUsage[]): readonly LimitUsage[] {
     if (list !== undefined) runUsages.set(result, list);
