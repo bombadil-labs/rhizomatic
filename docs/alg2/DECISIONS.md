@@ -195,3 +195,25 @@ when it took effect.
   publisher key only from the director's `publish` output; no command lists
   the published programs of a container. A fault in program logic gives only
   `invalid-program` and a site.
+- **2026-12-25 · The cold director session, and what it changed (#416, #417).**
+  An agent with only the help text wrote, published and ran three programs.
+  All answers were right. Running a pin was easy; writing a program was not.
+  Two slices followed, about 560 source lines. A refusal now says which rule
+  failed; the sentence is for people and enters no result, pin or vector.
+  A `records` section in the description says "a finding has an experiment,
+  a stance and a reason" and expands, in the authoring layer only, to the
+  instructions that exist. The session's programs went from 18 or 19
+  hand-written instructions to 2 or 3. This is the first piece of the human
+  form. `author --against` writes only the drafts that revise a published
+  program.
+- **2026-12-25 · A record follows chapter 08 §4.** It lists every body in the
+  slot, signed or not, and `author` is the claimed author. A withdrawal counts
+  when its author signed it and equals the target's claimed author. A lab that
+  wants signed bodies only filters on its coverage trust or in the program.
+- **2026-12-25 · Revise is authoring guidance, not a rule.** Any set of drafts
+  that gathers to the new program is valid. Order numbers grow with each
+  insert at one place; after some hundreds, revise refuses and the program
+  takes a new program id. No renumbering.
+- **2026-12-25 · One batch slot is enough.** The session declared two slots
+  for one container because no message said otherwise. Chapter 09 §2 needs a
+  batch slot only for the `all` index, and a batch slot serves the rest.
