@@ -182,32 +182,33 @@ describe("Proof 1: session programs rewritten with records, expansion, required/
       const expR1 = join(dir, "res-r1.cbor"), expHead = join(dir, "res-head.cbor");
       cliJson(["run", "--config", cfgPath, "--program", resCbor, "--input", resIn, "--rev", "eng=1", "--export", expR1], dir);
       const runHead = cliJson(["run", "--config", cfgPath, "--program", resCbor, "--input", resIn, "--export", expHead], dir);
-      const ansResults = (runHead.json.result as { answer: { results: { author: string; experiment: string; metric: string; ref: string; value: string }[] } }).answer.results;
+      const ansResults = (runHead.json.result as { answer: { results: { author: { kind: string; key: string }; experiment: { kind: string; name: string }; metric: string; ref: { kind: string; address: string }; value: unknown }[] } }).answer.results;
       assert.equal(ansResults.length, 5);
+      const frac = (n: string, d: string) => ({ kind: "number", numerator: n, denominator: d });
       assert.deepEqual(
-        ansResults.map((r) => [r.experiment, r.metric, r.value, r.author === pub.author]).sort(),
+        ansResults.map((r) => [r.experiment, r.metric, r.value, r.author.kind === "key" && r.author.key === pub.author]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
         [
-          ["e001", "accuracy", "91/100", true],
-          ["e001", "accuracy", "93/100", true],
-          ["e002", "latencyMs", "120", true],
-          ["e003", "accuracy", "3/4", true],
-          ["e003", "latencyMs", "80", true],
-        ].sort(),
+          [{ kind: "entity", name: "e001" }, "accuracy", frac("91", "100"), true],
+          [{ kind: "entity", name: "e001" }, "accuracy", frac("93", "100"), true],
+          [{ kind: "entity", name: "e002" }, "latencyMs", 120, true],
+          [{ kind: "entity", name: "e003" }, "accuracy", frac("3", "4"), true],
+          [{ kind: "entity", name: "e003" }, "latencyMs", 80, true],
+        ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
       );
       const cmp = cliJson(["compare", "--config", verifyCfg, "--before", expR1, "--after", expHead, "--verdict", "verdicts", "--support", "support"], dir);
       assert.deepEqual((cmp.json.changes as { removedVerdicts: unknown[] }).removedVerdicts, [
-        { question: { experiment: "e004" }, verdict: { metric: "recall", value: "1/2" } },
+        { question: { experiment: { kind: "entity", name: "e004" } }, verdict: { metric: "recall", value: frac("1", "2") } },
       ]);
 
       // Run contradicted and unreviewed (each has just two slots: eng, res!).
       const crossIn = (ans: string) => writeJson(join(dir, `in-${ans}.json`), { arguments: {}, slots: { eng: ["eng"], res: ["res"] }, answers: [ans], batch: true });
       const runCon = cliJson(["run", "--config", cfgPath, "--program", conCbor, "--input", crossIn("contradicted")], dir);
       assert.deepEqual((runCon.json.result as { answer: { contradicted: unknown[] } }).answer.contradicted, [
-        { experiment: "e002", finding: resRefs[1], reason: "latency measured with a warm cache", result: engRefs[2] },
+        { experiment: { kind: "entity", name: "e002" }, finding: { kind: "ref", address: resRefs[1] }, reason: "latency measured with a warm cache", result: { kind: "ref", address: engRefs[2] } },
       ]);
       const runUnr = cliJson(["run", "--config", cfgPath, "--program", unrCbor, "--input", crossIn("unreviewed")], dir);
       assert.deepEqual((runUnr.json.result as { answer: { unreviewed: unknown[] } }).answer.unreviewed, [
-        { experiment: "e003" },
+        { experiment: { kind: "entity", name: "e003" } },
       ]);
     });
   });
@@ -237,8 +238,8 @@ describe("Proof 1: session programs rewritten with records, expansion, required/
       cliJson(["author", "--spec", specPath, "--out", cbor], dir);
       const ran = cliJson(["run", "--config", cfgPath, "--program", cbor, "--input", writeJson(join(dir, "in.json"), { arguments: {}, slots: { res: ["res"] }, answers: ["out"], batch: true })], dir);
       assert.deepEqual((ran.json.result as { answer: { out: unknown[] } }).answer.out, [
-        { experiment: "e002", reason: "r1", ref: refs[1], stance: "supports" },
-        { experiment: "e002", reason: "r2", ref: refs[1], stance: "supports" },
+        { experiment: { kind: "entity", name: "e002" }, reason: "r1", ref: { kind: "ref", address: refs[1] }, stance: "supports" },
+        { experiment: { kind: "entity", name: "e002" }, reason: "r2", ref: { kind: "ref", address: refs[1] }, stance: "supports" },
       ]);
 
       // 0-field record (standing refs only) and 1-field record both encode cleanly, and JSON field order does not affect pin!
@@ -332,7 +333,7 @@ describe("Proof 1: session programs rewritten with records, expansion, required/
       // Rev 1: bare body IS listed with its claimed author.
       const before = cliJson(["run", "--config", cfgPath, "--program", cbor, "--input", inp], dir);
       assert.deepEqual((before.json.result as { answer: { out: unknown[] } }).answer.out, [
-        { author: pub.author, experiment: "e001", ref: hex(bare.ref), stance: "supports" },
+        { author: { kind: "key", key: pub.author }, experiment: { kind: "entity", name: "e001" }, ref: { kind: "ref", address: hex(bare.ref) }, stance: "supports" },
       ]);
 
       // Rev 2: signed withdrawal by the same author suppresses the unsigned bare body!
@@ -386,7 +387,8 @@ describe("Proof 2: completed author --reference and unified target spelling", ()
     assert.deepEqual(ref.records.limits, { maxRecords: 256, maxFieldsPerRecord: 64 });
     assert.match(ref.records.semantics, /signed or not/);
     assert.match(ref.records.semantics, /claimed author/);
-    assert.match(ref.records.semantics, /Every field is required/);
+    assert.match(ref.records.semantics, /required field/);
+    assert.match(ref.records.semantics, /optional field/);
     assert.match(ref.records.semantics, /one row per value/);
     assert.match(ref.records.reservedNames, /<name>_unit/);
     assert.match(ref.records.reservedNames, /a_p/);
@@ -488,7 +490,7 @@ describe("Proof 3: revise (--against) with rational ordering, minimal drafts, an
       const inPath = writeJson(join(dir, "in.json"), { arguments: { r: [{ n: 10 }, { n: 50 }, { n: 90 }] }, slots: {}, answers: ["out"] });
       const expOldBefore = join(dir, "old-before.cbor");
       const runOld1 = cliJson(["run", "--config", cfgPath, "--pin", pin1, "--from", `director@${rev1}`, "--publisher", pub.author, "--input", inPath, "--export", expOldBefore], dir);
-      assert.deepEqual((runOld1.json.result as { answer: { out: { n: string }[] } }).answer.out, [{ n: "10" }, { n: "50" }, { n: "90" }]);
+      assert.deepEqual((runOld1.json.result as { answer: { out: { n: number }[] } }).answer.out, [{ n: 10 }, { n: 50 }, { n: 90 }]);
 
       // Revise against director: only `b` withdrawn, `mid` and new `b` added with rational orders between 0/1 and 2/1 (2/3 and 4/3).
       const patchPath = join(dir, "patch.json");
@@ -515,7 +517,7 @@ describe("Proof 3: revise (--against) with rational ordering, minimal drafts, an
       cliJson(["run", "--config", cfgPath, "--pin", pin1, "--from", `director@${rev1}`, "--publisher", pub.author, "--input", inPath, "--export", expOldAfter], dir);
       assert.equal(Buffer.compare(readFileSync(expOldBefore), readFileSync(expOldAfter)), 0);
       const runNew = cliJson(["run", "--config", cfgPath, "--pin", pin2, "--from", "director", "--publisher", pub.author, "--input", inPath], dir);
-      assert.deepEqual((runNew.json.result as { answer: { out: { n: string }[] } }).answer.out, [{ n: "10" }]);
+      assert.deepEqual((runNew.json.result as { answer: { out: { n: number }[] } }).answer.out, [{ n: 10 }]);
 
       // Pure insert in the middle (between a=0/1 and mid=2/3) -> 0 withdrawals, 1 addition at mediant 1/2!
       const v3 = makeSpec([
@@ -695,18 +697,18 @@ describe("Proof 4: ALG2.md Records and Revise sections execute verbatim", () => 
         if (heading === "Records") {
           const exp = JSON.parse(readFileSync(join(dir, "expanded.json"), "utf8")) as ProgramSpec;
           assert.deepEqual(exp.slots, [{ name: "res", mode: "batch" }]);
-          const out = JSON.parse(readFileSync(join(dir, "out.json"), "utf8")) as { result: { answer: { findings: { experiment: string; stance: string }[] } } };
+          const out = JSON.parse(readFileSync(join(dir, "out.json"), "utf8")) as { result: { answer: { findings: { experiment: unknown; stance: string }[] } } };
           assert.equal(out.result.answer.findings.length, 1);
-          assert.equal(out.result.answer.findings[0]?.experiment, "e001");
+          assert.deepEqual(out.result.answer.findings[0]?.experiment, { kind: "entity", name: "e001" });
           assert.equal(out.result.answer.findings[0]?.stance, "supports");
         } else {
           const rev = JSON.parse(readFileSync(join(dir, "rev.json"), "utf8")) as { withdrawals: number; additions: number; unchanged: number };
           assert.equal(rev.withdrawals, 1);
           assert.equal(rev.additions, 2);
-          const run1 = JSON.parse(readFileSync(join(dir, "run1.json"), "utf8")) as { result: { answer: { out: { n: string }[] } } };
-          const run2 = JSON.parse(readFileSync(join(dir, "run2.json"), "utf8")) as { result: { answer: { out: { n: string }[] } } };
-          assert.deepEqual(run1.result.answer.out, [{ n: "5" }, { n: "20" }]);
-          assert.deepEqual(run2.result.answer.out, [{ n: "5" }]);
+          const run1 = JSON.parse(readFileSync(join(dir, "run1.json"), "utf8")) as { result: { answer: { out: { n: number }[] } } };
+          const run2 = JSON.parse(readFileSync(join(dir, "run2.json"), "utf8")) as { result: { answer: { out: { n: number }[] } } };
+          assert.deepEqual(run1.result.answer.out, [{ n: 5 }, { n: 20 }]);
+          assert.deepEqual(run2.result.answer.out, [{ n: 5 }]);
         }
       });
     });

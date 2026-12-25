@@ -130,15 +130,16 @@ describe("B: record missing rows", () => {
       const ran = cliJson(["run", "--config", cfgPath, "--program", cbor, "--input", writeJson(join(dir, "in.json"), {
         arguments: {}, slots: { res: ["res"] }, answers: ["findings", "missing"], batch: true,
       })], dir);
-      const ans = (ran.json.result as { answer: { findings: { ref: string }[]; missing: { field: string; ref: string }[] } }).answer;
-      assert.deepEqual(ans.findings.map((r) => r.ref), [refs[0]]);
+      const refObj = (address: string) => ({ kind: "ref", address });
+      const ans = (ran.json.result as { answer: { findings: { ref: { kind: string; address: string } }[]; missing: { field: string; ref: { kind: string; address: string } }[] } }).answer;
+      assert.deepEqual(ans.findings.map((r) => r.ref), [refObj(refs[0]!)]);
       const expectedMissing = [
-        { field: "reason", ref: refs[1]! },
-        { field: "stance", ref: refs[2]! },
-        { field: "reason", ref: refs[3]! },
-        { field: "stance", ref: refs[3]! },
-      ].sort((a, b) => a.field.localeCompare(b.field) || a.ref.localeCompare(b.ref));
-      const gotMissing = [...ans.missing].sort((a, b) => a.field.localeCompare(b.field) || a.ref.localeCompare(b.ref));
+        { field: "reason", ref: refObj(refs[1]!) },
+        { field: "stance", ref: refObj(refs[2]!) },
+        { field: "reason", ref: refObj(refs[3]!) },
+        { field: "stance", ref: refObj(refs[3]!) },
+      ].sort((a, b) => a.field.localeCompare(b.field) || a.ref.address.localeCompare(b.ref.address));
+      const gotMissing = [...ans.missing].sort((a, b) => a.field.localeCompare(b.field) || a.ref.address.localeCompare(b.ref.address));
       assert.deepEqual(gotMissing, expectedMissing);
 
       // 0-field and 1-field records with missing: true encode and run.
@@ -161,8 +162,8 @@ describe("B: record missing rows", () => {
         arguments: {}, slots: { res: ["res"] }, answers: ["miss"], batch: true,
       })], dir);
       assert.deepEqual(
-        ((ranO.json.result as { answer: { miss: { field: string; ref: string }[] } }).answer.miss).sort((a, b) => a.ref.localeCompare(b.ref)),
-        [{ field: "stance", ref: refs[2]! }, { field: "stance", ref: refs[3]! }].sort((a, b) => a.ref.localeCompare(b.ref)),
+        ((ranO.json.result as { answer: { miss: { field: string; ref: { kind: string; address: string } }[] } }).answer.miss).sort((a, b) => a.ref.address.localeCompare(b.ref.address)),
+        [{ field: "stance", ref: refObj(refs[2]!) }, { field: "stance", ref: refObj(refs[3]!) }].sort((a, b) => a.ref.address.localeCompare(b.ref.address)),
       );
     });
 

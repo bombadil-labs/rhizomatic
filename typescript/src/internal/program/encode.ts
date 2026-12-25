@@ -144,9 +144,8 @@ function parseStructScalar(kind: "bytes" | "external" | "occurrence", o: Record<
   const pos = parseBigInt(o.position, `${path}.position`, b);
   return pos < 0n ? fail(`${path}.position`, "must be nonnegative") : { kind, address: parseHex(o.address, `${path}.address`, b, 32), position: pos };
 }
-function parseTarget(raw: unknown, path: string, b: Budget): Target {
-  const o = asObj(raw, path), kind = oneOf(o.kind, KINDS, `${path}.kind`, "scalar kind");
-  asObj(o, path, TARGET_FIELDS[kind]);
+const isPlainObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+function parseScalarBody(kind: ScalarKind, o: Record<string, unknown>, path: string, b: Budget): Target {
   if (kind === "bytes" || kind === "external" || kind === "occurrence") return parseStructScalar(kind, o, path, b);
   if (kind === "number") {
     const d = o.denominator === undefined ? 1n : parseBigInt(o.denominator, `${path}.denominator`, b);
@@ -155,8 +154,20 @@ function parseTarget(raw: unknown, path: string, b: Budget): Target {
     return { kind, numerator: parseBigInt(o.numerator, `${path}.numerator`, b), denominator: d };
   }
   if (kind === "entity") return { kind, name: parseEntityTarget(o, path, b) };
-  const f = TARGET_FIELDS[kind][1]!;
-  return parseJsonValue(o[f], { kind }, `${path}.${f}`, b) as Target;
+  if (kind === "bool") return typeof o.value === "boolean" ? { kind, value: o.value } : fail(`${path}.value`, "must be boolean");
+  if (kind === "text") return { kind, value: checkText(o.value, `${path}.value`, b, true) };
+  if (kind === "time") return { kind, microseconds: parseBigInt(o.microseconds, `${path}.microseconds`, b) };
+  if (kind === "ref") return { kind, address: parseHex(o.address, `${path}.address`, b, 32) };
+  return { kind, key: parseHex(o.key, `${path}.key`, b, 32) };
+}
+function parseTypedObj(kind: ScalarKind, o: Record<string, unknown>, path: string, b: Budget): Target {
+  if (o.kind !== kind) fail(`${path}.kind`, `must be "${kind}"`);
+  asObj(o, path, TARGET_FIELDS[kind]);
+  return parseScalarBody(kind, o, path, b);
+}
+function parseTarget(raw: unknown, path: string, b: Budget): Target {
+  const o = asObj(raw, path);
+  return parseTypedObj(oneOf(o.kind, KINDS, `${path}.kind`, "scalar kind"), o, path, b);
 }
 /** Parses a typed JSON value guided by an already depth-checked ValueType. */
 function parseJsonValue(raw: unknown, ty: ValueType, path: string, b: Budget): ValueInput {
@@ -183,20 +194,20 @@ function parseJsonValue(raw: unknown, ty: ValueType, path: string, b: Budget): V
     case "tuple": return asArr(raw, path, b, ty.items.length).map((x, i) => parseJsonValue(x, ty.items[i]!, `${path}[${i}]`, b));
     case "record": { const o = asObj(raw, path, ty.fields.map(([n]) => n)); return ty.fields.map(([n, t]) => Object.hasOwn(o, n) ? [n, parseJsonValue(o[n], t, `${path}.${n}`, b)] as const : fail(`${path}.${n}`, `missing field "${n}"`)); }
     case "bool": return typeof raw === "boolean" ? { kind: "bool", value: raw } : fail(path, "must be boolean");
-    case "number": { const [numerator, denominator] = parseNumber(raw, path, b); return { kind: "number", numerator, denominator }; }
-    case "text": return { kind: "text", value: checkText(raw, path, b, true) };
-    case "time": return { kind: "time", microseconds: parseBigInt(raw, path, b) };
-    case "entity": {
-      if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
-        const o = asObj(raw, path, TARGET_FIELDS.entity);
-        if (o.kind !== "entity") fail(`${path}.kind`, 'must be "entity"');
-        return { kind: "entity", name: parseEntityTarget(o, path, b) };
-      }
-      return { kind: "entity", name: parseHex(raw, path, b) };
+    case "number": {
+      if (isPlainObj(raw)) return parseTypedObj("number", raw, path, b);
+      const [numerator, denominator] = parseNumber(raw, path, b); return { kind: "number", numerator, denominator };
     }
-    case "ref": return { kind: "ref", address: parseHex(raw, path, b, 32) };
-    case "key": return { kind: "key", key: parseHex(raw, path, b, 32) };
-    case "bytes": case "external": case "occurrence": return parseStructScalar(ty.kind, asObj(raw, path, TARGET_FIELDS[ty.kind].slice(1)), path, b);
+    case "text": return { kind: "text", value: checkText(raw, path, b, true) };
+    case "time": return isPlainObj(raw) ? parseTypedObj("time", raw, path, b) : { kind: "time", microseconds: parseBigInt(raw, path, b) };
+    case "entity": return isPlainObj(raw) ? parseTypedObj("entity", raw, path, b) : { kind: "entity", name: parseHex(raw, path, b) };
+    case "ref": return isPlainObj(raw) ? parseTypedObj("ref", raw, path, b) : { kind: "ref", address: parseHex(raw, path, b, 32) };
+    case "key": return isPlainObj(raw) ? parseTypedObj("key", raw, path, b) : { kind: "key", key: parseHex(raw, path, b, 32) };
+    case "bytes": case "external": case "occurrence": {
+      const o = asObj(raw, path);
+      if (Object.hasOwn(o, "kind")) return parseTypedObj(ty.kind, o, path, b);
+      return parseStructScalar(ty.kind, asObj(o, path, TARGET_FIELDS[ty.kind].slice(1)), path, b);
+    }
   }
 }
 
@@ -296,7 +307,14 @@ export const authorReference = () => {
       records: "Record types and record expressions use [name, x] pairs; record literal values use JSON objects.",
       relations: "Relation operands are [name] for a relation parameter or [name, label] for an earlier instruction result.",
       indexRows: "read returns Set({ key, value }) using the index key and row types below; probe returns Set({ component, disposition, key, qualification }).",
-      values: 'Numbers take safe integers or "n"/"n/d" strings; options take null or {"some": value}; bytes/external/occurrence take objects; ref/key take lowercase hex; entity takes lowercase hex or {"kind":"entity","text":"..."} on input (entity values print as bare hex strings); target takes {"kind", ...} matching draft pointers (time uses "microseconds"; entity "name" hex and "text" UTF-8 are two spellings of the same bytes, and target outputs add "text" when clean UTF-8).',
+      values: [
+        "In output, bool, text and safe integers stay plain JSON; every other scalar value (entity, ref, key, time, non-safe or rational number,",
+        'bytes, external, occurrence) and every target prints as {"kind", ...} matching drafts (numbers use "numerator"/"denominator"; times use',
+        '"microseconds"; entity "name" hex and "text" UTF-8 are two spellings of the same bytes, and output adds "text" when clean UTF-8). Options',
+        'are null or {"some": value}. A record or an option in an answer is read by the output type; a record with fields named "kind" and "name"',
+        "prints like a typed scalar, and only the output type tells them apart. Every printed value parses back on input (--input and literals also",
+        "accept shorthand strings for number/time/ref/key/entity and bare objects for bytes/external/occurrence).",
+      ].join(" "),
     },
     operations: Object.fromEntries(Object.entries(OP_FIELDS).map(([op, fs]) => {
       const slotMode = op === "read" || op === "probe" ? idxSlotMode : OP_NON_INDEX_SLOT_MODE[op as Operation];
@@ -317,10 +335,32 @@ export const authorReference = () => {
       indexed: { servesIndexes: anyIndexes, alsoServesOps: ["discover", "correct", "call(indexed)"] },
     },
     records: {
-      entry: { name: "output relation name", from: 'source slot name (auto-declared mode "batch" if omitted from slots; refused if declared "indexed")', head: "pointer role required at position 0", fields: "{ [fieldName]: [role, scalarKind] } (ref is reserved and always included)", header: "optional array of extra header fields (e.g. [\"author\"])", missing: 'optional boolean; when true, also emits <name>_missing with rows { field, ref } for standing assertions with head lacking a field or matching target kind' },
+      entry: {
+        name: "output relation name",
+        from: 'source slot name (auto-declared mode "batch" if omitted from slots; refused if declared "indexed")',
+        head: "pointer role required at position 0",
+        fields: '{ [fieldName]: [role, scalarKind] | [role, scalarKind, "optional"] } (ref, head-repeated reserved; no duplicate roles; one may use head)',
+        header: 'optional array of extra header fields (e.g. ["author"])',
+        missing: "optional boolean; when true, emits <name>_missing with { field, ref } for absent required fields, wrong kinds, or repeated head pointers",
+      },
       limits: { maxRecords: MAX_RECORDS, maxFieldsPerRecord: MAX_RECORD_FIELDS },
-      semantics: 'A record lists every body in the slot whose position-0 pointer has role `head`, signed or not. The `author` header field is the claimed author. A "negates" withdrawal counts when its own author signed it and equals the target\'s claimed author (removing a target proof cannot undo withdrawal). Rows have shape { ref, ...header, ...fields }. Every field is required: an assertion lacking a field or matching target kind yields no row (with "missing": true, each absent field appears as { field, ref } in <name>_missing). A role occurring multiple times yields one row per value. No optional fields.',
-      reservedNames: "Each record <name> reserves <name>, <name>_unit, <name>_all, <name>_ids, <name>_ptrs, <name>_heads, <name>_cand, <name>_neg, <name>_live, <name>_live_ptrs, <name>_f_<field>, <name>_f_<field>_p, <name>_f_<field>_x, <name>_j<k>, <name>_hdr, rule binders <name>_src and <name>_tgt, and (when missing is true) <name>_missing, <name>_m_<field>, <name>_m_<field>_a and <name>_mu<k>; none may collide with any parameter, slot, import, instruction, other record, or another field of the same record (e.g. fields `a` and `a_p`).",
+      semantics: [
+        "A record lists every body in the slot whose position-0 pointer has role `head`, signed or not. The `author` header field is the claimed author.",
+        'A "negates" withdrawal counts when its own author signed it and equals the target\'s claimed author (removing a target proof cannot undo withdrawal).',
+        "At most one field may use the `head` role, and it reads position 0 only (later pointers with the `head` role are ignored by that field and",
+        'reported as field "head-repeated" in <name>_missing when "missing": true); any two fields sharing a role (including `head`) are refused.',
+        "Rows have shape { ref, ...header, ...fields }. A required field [role, kind] omits assertions lacking it or with only wrong target kinds.",
+        'An optional field [role, kind, "optional"] has type Option(kind) (null or {"some": v}); absent or wrong-kind assertions still yield a row with',
+        'null. When "missing": true, any wrong-kind pointer on a required or optional field emits { field, ref } in <name>_missing. A non-head role',
+        "occurring multiple times yields one row per value.",
+      ].join(" "),
+      reservedNames: [
+        "Each record <name> reserves field names `ref` and `head-repeated` and instructions <name>, <name>_unit, <name>_all, <name>_ids, <name>_ptrs,",
+        "<name>_heads, <name>_cand, <name>_neg, <name>_live, <name>_live_ptrs, <name>_f_<field>, <name>_f_<field>_p, <name>_f_<field>_x, (optional)",
+        "<name>_f_<field>_s, <name>_f_<field>_a, <name>_f_<field>_n, <name>_j<k>, <name>_hdr, rule binders <name>_src and <name>_tgt, and (when",
+        "missing is true) <name>_missing, <name>_m_<field>, <name>_m_<field>_a, <name>_m_<field>_w, <name>_m_<field>_wp, <name>_head_rep_p,",
+        "<name>_head_rep and <name>_mu<k>; none may collide with any parameter, slot, import, instruction, other record, or field (e.g. `a` and `a_p`).",
+      ].join(" "),
       inspect: "Use `author --spec <json> --expand` to print the expanded program description.",
     },
     compare: {

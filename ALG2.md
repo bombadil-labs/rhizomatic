@@ -87,7 +87,7 @@ In `compare` output, when a removed verdict or support row traces to an assertio
 
 ## Records
 
-Declare a standing assertion shape under `"records"` to avoid writing the standing and pointer-extraction boilerplate by hand. `author --expand` prints the expanded program; `author` compiles it directly, declaring one `batch` slot per source. Set `"missing": true` on a record to also emit `<name>_missing` with `{ field, ref }` for each standing assertion with `head` that lacks a required field or has a wrong target kind. `run`, `compare` and `explain` spell a target value as drafts do (entity targets keep `name` hex and add `text` when clean UTF-8; entity-typed columns print as bare hex strings; numbers use `numerator`/`denominator`; times use `microseconds`):
+Declare a standing assertion shape under `"records"` to avoid writing the standing and pointer-extraction boilerplate by hand. `author --expand` prints the expanded program; `author` compiles it directly, declaring one `batch` slot per source. At most one field may use the `head` role, and it reads position 0 only (later pointers with the `head` role are ignored by that field and reported as `"head-repeated"` in `<name>_missing` when `"missing": true`); two fields sharing a role are refused. Mark an optional field as `[role, kind, "optional"]` (row field type `option`, printed as `null` or `{"some": v}`); an assertion lacking it or carrying a wrong target kind still gives a row with `null`. Set `"missing": true` on a record to also emit `<name>_missing` with `{ field, ref }` for each standing assertion with `head` that lacks a required field, carries any wrong-kind pointer on a required or optional field, or repeats the `head` role after position 0:
 
 ```sh
 WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"
@@ -106,6 +106,16 @@ node -e 'const fs = require("node:fs"), ref = JSON.parse(fs.readFileSync(process
 $CLI import --config "$WORK/config.json" --container res --draft "$WORK/res2.json" > "$WORK/imp2.json"
 $CLI run --config "$WORK/config.json" --program "$WORK/findings.cbor" --input "$WORK/in.json" > "$WORK/out.json"
 ```
+
+### Answer JSON (breaking for readers of bare strings)
+
+In `run`, `compare`, and `explain` (and `list --dump` targets), `bool`, `text`, and safe integers stay plain JSON; every other scalar value (`entity`, `ref`, `key`, `time`, non-safe or rational `number`, `bytes`, `external`, `occurrence`) and every `target` prints as `{"kind", ...}` matching drafts (`entity` keeps `name` hex and adds `text` when clean UTF-8; numbers use `numerator`/`denominator`; times use `microseconds`). Every printed value parses back as an argument in `--input`. A record or an option in an answer is read by the output type; a record with fields named `kind` and `name` prints like a typed scalar, and only the output type tells them apart.
+
+| Kind | Before | After |
+|---|---|---|
+| `ref` | `"<64-hex>"` | `{"kind":"ref","address":"<64-hex>"}` |
+| `entity` (clean UTF-8 / raw) | `"38"`, `"e001"` | `{"kind":"entity","name":"38","text":"8"}`, `{"kind":"entity","name":"e001"}` |
+| `number` (safe int / fraction) | `"38"`, `"4/5"` | `38`, `{"kind":"number","numerator":"4","denominator":"5"}` |
 
 ### Compare a record program
 
@@ -284,7 +294,7 @@ $CLI run --config "$WORK/config.json" --program "$WORK/states.cbor" --input "$WO
 `run` prints output rows under `result.answer` (and `result.candidates` when requested):
 
 ```json
-{ "result": { "answer": { "states": [{ "ref": "<64-hex>", "state": "ready" }] }, "candidates": {} } }
+{ "result": { "answer": { "states": [{ "ref": { "kind": "ref", "address": "<64-hex>" }, "state": "ready" }] }, "candidates": {} } }
 ```
 
 ## Current state

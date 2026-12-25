@@ -327,7 +327,7 @@ describe("Proof 2: refusals, set repeats, reviewer mutants and resource limits",
       ["zero denominator string", { parameters: baseParam, instructions: [{ name: "x", op: "where", input: ["r"], expr: ["eq", ["literal", T.number, "1/0"], ["literal", T.number, 1]] }], outputs: baseOut }, /denominator must not be 0/],
       ["empty string number literal", { parameters: baseParam, instructions: [{ name: "x", op: "where", input: ["r"], expr: ["eq", ["literal", T.number, ""], ["literal", T.number, 1]] }], outputs: baseOut }, /instructions\[0\]\.expr\[1\]\[2\]: must be a safe integer/],
       ["empty string target numerator", { parameters: baseParam, instructions: [{ name: "x", op: "where", input: ["r"], expr: ["eq", ["literal", T.target, { kind: "number", numerator: "" }], ["literal", T.target, { kind: "number", numerator: 1 }]] }], outputs: baseOut }, /instructions\[0\]\.expr\[1\]\[2\]\.numerator: must be a safe integer/],
-      ["old tagged number in typed number literal", { parameters: baseParam, instructions: [{ name: "x", op: "where", input: ["r"], expr: ["eq", ["literal", T.number, { kind: "number", numerator: 4, denominator: 5 }], ["literal", T.number, 1]] }], outputs: baseOut }, /instructions\[0\]\.expr\[1\]\[2\]: must be a safe integer/],
+      ["wrong-kind tagged number in typed number literal", { parameters: baseParam, instructions: [{ name: "x", op: "where", input: ["r"], expr: ["eq", ["literal", T.number, { kind: "text", value: "4" } as never], ["literal", T.number, 1]] }], outputs: baseOut }, /instructions\[0\]\.expr\[1\]\[2\]\.kind: must be "number"/],
       ["bad number string does not mention numerator", { parameters: baseParam, instructions: [{ name: "x", op: "where", input: ["r"], expr: ["eq", ["literal", T.number, "nope"], ["literal", T.number, 1]] }], outputs: baseOut }, /^(?!.*numerator).*instructions\[0\]\.expr\[1\]\[2\]/],
       ["float number", { parameters: baseParam, instructions: [{ name: "x", op: "where", input: ["r"], expr: ["eq", ["literal", T.number, 1.5], ["literal", T.number, 1]] }], outputs: baseOut }, /safe integer/],
       ["zero denominator in target", { parameters: baseParam, instructions: [{ name: "x", op: "where", input: ["r"], expr: ["eq", ["literal", T.target, { kind: "number", numerator: 1, denominator: 0 }], ["literal", T.target, { kind: "number", numerator: 1 }]] }], outputs: baseOut }, /denominator must not be 0/],
@@ -513,7 +513,7 @@ describe("Requirement 4, Reference & Proof 4: CLI author command, --reference an
       assert.equal(desc.pin, authored.pin);
       assert.deepEqual(desc.slots, [{ name: "u", mode: "batch" }]);
       assert.equal(out.programPin, authored.pin);
-      assert.deepEqual(out.result.answer.catalog, [{ ref: imp.refs[0] }]);
+      assert.deepEqual(out.result.answer.catalog, [{ ref: { kind: "ref", address: imp.refs[0] } }]);
       assert.equal(out.result.answer.reports[0]?.component, "lab");
       assert.equal(out.result.answer.reports[0]?.disposition, "complete");
     });

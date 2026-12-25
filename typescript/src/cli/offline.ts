@@ -118,34 +118,42 @@ export function heldAt(basis: BasisItem, p: number, index: Index, counts?: Looku
 
 export const rowsOf = (v: Value): readonly ValueInput[] => inspectValue(v).value as readonly ValueInput[];
 
-/** Lossless JSON guided by ValueType: numbers/times/positions as strings, targets use the draft {kind, ...} shape, options null/{some}, records as objects, sets/lists/tuples as arrays, hex for octets. */
+const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER), MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+function formatTarget(o: { kind: string } & Record<string, unknown>): unknown {
+  if (o.kind === "bool" || o.kind === "text") return { kind: o.kind, value: o.value };
+  if (o.kind === "number") return { kind: "number", numerator: (o.numerator as bigint).toString(), denominator: (o.denominator as bigint).toString() };
+  if (o.kind === "time") return { kind: "time", microseconds: (o.microseconds as bigint).toString() };
+  if (o.kind === "entity") {
+    const b = o.name as Uint8Array, text = entityText(b);
+    return text === null ? { kind: "entity", name: hexOf(b) } : { kind: "entity", name: hexOf(b), text };
+  }
+  if (o.kind === "ref") return { kind: "ref", address: hexOf(o.address as Uint8Array) };
+  if (o.kind === "key") return { kind: "key", key: hexOf(o.key as Uint8Array) };
+  if (o.kind === "bytes") return { kind: "bytes", media: o.media, contents: hexOf(o.contents as Uint8Array) };
+  if (o.kind === "external") return { kind: "external", scheme: o.scheme, locator: o.locator, version: o.version };
+  if (o.kind === "occurrence") return { kind: "occurrence", address: hexOf(o.address as Uint8Array), position: (o.position as bigint).toString() };
+  return o;
+}
+/** Lossless JSON: bool, text and safe integers stay plain; targets and other scalars print as {kind, ...}. */
 export function formatTyped(ty: ValueType, val: ValueInput): unknown {
-  if (ty.kind === "record") { const fs = val as readonly (readonly [string, ValueInput])[]; return Object.fromEntries(ty.fields.map(([n, t], i) => [n, formatTyped(t, fs[i]![1])])); }
+  if (ty.kind === "record") {
+    const fs = val as readonly (readonly [string, ValueInput])[];
+    return Object.fromEntries(ty.fields.map(([n, t], i) => [n, formatTyped(t, fs[i]![1])]));
+  }
   if (ty.kind === "set" || ty.kind === "list") return (val as readonly ValueInput[]).map((x) => formatTyped(ty.of, x));
   if (ty.kind === "tuple") return (val as readonly ValueInput[]).map((x, i) => formatTyped(ty.items[i]!, x));
-  if (ty.kind === "option") { const o = val as { kind: "none" } | { kind: "some"; value: ValueInput }; return o.kind === "none" ? null : { some: formatTyped(ty.of, o.value) }; }
-  const o = val as { kind: string } & Record<string, unknown>;
-  if (ty.kind === "target") {
-    if (o.kind === "bool" || o.kind === "text") return { kind: o.kind, value: o.value };
-    if (o.kind === "number") return { kind: "number", numerator: (o.numerator as bigint).toString(), denominator: (o.denominator as bigint).toString() };
-    if (o.kind === "time") return { kind: "time", microseconds: (o.microseconds as bigint).toString() };
-    if (o.kind === "entity") {
-      const b = o.name as Uint8Array, text = entityText(b);
-      return text === null ? { kind: "entity", name: hexOf(b) } : { kind: "entity", name: hexOf(b), text };
-    }
-    if (o.kind === "ref") return { kind: "ref", address: hexOf(o.address as Uint8Array) };
-    if (o.kind === "key") return { kind: "key", key: hexOf(o.key as Uint8Array) };
-    if (o.kind === "bytes") return { kind: "bytes", media: o.media, contents: hexOf(o.contents as Uint8Array) };
-    if (o.kind === "external") return { kind: "external", scheme: o.scheme, locator: o.locator, version: o.version };
-    if (o.kind === "occurrence") return { kind: "occurrence", address: hexOf(o.address as Uint8Array), position: (o.position as bigint).toString() };
+  if (ty.kind === "option") {
+    const o = val as { kind: "none" } | { kind: "some"; value: ValueInput };
+    return o.kind === "none" ? null : { some: formatTyped(ty.of, o.value) };
   }
-  return o.kind === "bool" || o.kind === "text" ? o.value
-    : o.kind === "number" ? ((o.denominator as bigint) === 1n ? (o.numerator as bigint).toString() : `${o.numerator}/${o.denominator}`)
-    : o.kind === "time" ? (o.microseconds as bigint).toString()
-    : o.kind === "ref" || o.kind === "key" || o.kind === "entity" ? hexOf((o.address ?? o.key ?? o.name) as Uint8Array)
-    : o.kind === "bytes" ? { media: o.media, contents: hexOf(o.contents as Uint8Array) }
-    : o.kind === "external" ? { scheme: o.scheme, locator: o.locator, version: o.version }
-    : o.kind === "occurrence" ? { address: hexOf(o.address as Uint8Array), position: (o.position as bigint).toString() } : o;
+  const o = val as { kind: string } & Record<string, unknown>;
+  if (ty.kind === "target") return formatTarget(o);
+  if (o.kind === "bool" || o.kind === "text") return o.value;
+  if (o.kind === "number" && (o.denominator as bigint) === 1n) {
+    const n = o.numerator as bigint;
+    if (n >= MIN_SAFE && n <= MAX_SAFE) return Number(n);
+  }
+  return formatTarget(o);
 }
 export const formatValue = (v: Value): unknown => { const i = inspectValue(v); return formatTyped(i.type, i.value); };
 

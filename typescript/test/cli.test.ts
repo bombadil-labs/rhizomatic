@@ -199,13 +199,14 @@ describe("CLI end-to-end session (steps 1 to 7)", () => {
       assert.equal(Buffer.compare(readFileSync(exp1), readFileSync(exp1b)), 0, "identical runs produce byte-identical exports");
       assert.equal(r1.json.digest, r1b.json.digest);
       assert.equal((r1.json.revisions as Record<string, string>).engineering, imp1.json.revision);
-      const r1Sup = ((r1.json.result as { candidates: { support: { witness: string }[] } }).candidates.support);
-      assert.deepEqual(r1Sup.map((s) => s.witness), [ref1]);
+      const refObj = (address: string) => ({ kind: "ref", address });
+      const r1Sup = ((r1.json.result as { candidates: { support: { witness: { kind: string; address: string } }[] } }).candidates.support);
+      assert.deepEqual(r1Sup.map((s) => s.witness), [refObj(ref1)]);
 
       const r2 = cliJson(["run", "--config", cfgPath, "--program", ruleTrue, "--input", runInput, "--export", exp2], dir);
       assert.equal((r2.json.revisions as Record<string, string>).engineering, imp2.json.revision);
-      const r2Sup = ((r2.json.result as { candidates: { support: { witness: string }[] } }).candidates.support);
-      assert.deepEqual(r2Sup.map((s) => s.witness).sort(), [ref1, ref2].sort());
+      const r2Sup = ((r2.json.result as { candidates: { support: { witness: { kind: string; address: string } }[] } }).candidates.support);
+      assert.deepEqual(r2Sup.map((s) => s.witness.address).sort(), [ref1, ref2].sort());
 
       cliJson(["run", "--config", cfgPath, "--program", ruleFalse, "--input", runInput, "--export", expFalse], dir);
 
@@ -217,11 +218,11 @@ describe("CLI end-to-end session (steps 1 to 7)", () => {
       // 5. Compare rev 1 -> rev 2 and ruleTrue -> ruleFalse (both require --config).
       const cmpRev = cliJson(["compare", "--config", verifyCfg, "--before", exp1, "--after", exp2], dir);
       assert.equal(cmpRev.json.outcome, "changes");
-      const revCh = cmpRev.json.changes as { addedSupport: { witness: string }[]; removedSupport: unknown[]; addedVerdicts: unknown[]; removedVerdicts: unknown[] };
+      const revCh = cmpRev.json.changes as { addedSupport: { witness: { kind: string; address: string } }[]; removedSupport: unknown[]; addedVerdicts: unknown[]; removedVerdicts: unknown[] };
       assert.equal(revCh.addedVerdicts.length, 0);
       assert.equal(revCh.removedVerdicts.length, 0);
       assert.equal(revCh.removedSupport.length, 0);
-      assert.deepEqual(revCh.addedSupport.map((s) => s.witness), [ref2]);
+      assert.deepEqual(revCh.addedSupport.map((s) => s.witness), [refObj(ref2)]);
 
       const cmpRule = cliJson(["compare", "--config", verifyCfg, "--before", exp2, "--after", expFalse], dir);
       const ruleCh = cmpRule.json.changes as { addedVerdicts: { verdict: boolean }[]; removedVerdicts: { verdict: boolean }[] };
@@ -233,23 +234,23 @@ describe("CLI end-to-end session (steps 1 to 7)", () => {
       // 6. Explain row 0 and row 1 of rev 2 support (requires --config), and distinct output of directorTwo.
       const expRow = cliJson(["explain", "--config", verifyCfg, "--file", exp1, "--output", "support", "--row", "0"], dir);
       assert.equal(expRow.json.output, "support");
-      assert.equal((expRow.json.row as { witness: string }).witness, ref1);
+      assert.deepEqual((expRow.json.row as { witness: unknown }).witness, refObj(ref1));
       assert.deepEqual(expRow.json.refs, [ref1]);
       assert.equal((expRow.json.reads as unknown[]).length, 1);
       const exp2r0 = cliJson(["explain", "--config", verifyCfg, "--file", exp2, "--output", "support", "--row", "0"], dir);
       const exp2r1 = cliJson(["explain", "--config", verifyCfg, "--file", exp2, "--output", "support", "--row", "1"], dir);
-      assert.notEqual((exp2r0.json.row as { witness: string }).witness, (exp2r1.json.row as { witness: string }).witness);
-      assert.deepEqual(exp2r1.json.refs, [(exp2r1.json.row as { witness: string }).witness]);
+      assert.notEqual((exp2r0.json.row as { witness: { address: string } }).witness.address, (exp2r1.json.row as { witness: { address: string } }).witness.address);
+      assert.deepEqual(exp2r1.json.refs, [(exp2r1.json.row as { witness: { address: string } }).witness.address]);
 
-      // 7. Director across two containers (union slot and two-slot), no write to store, lossless fraction "4/5".
+      // 7. Director across two containers (union slot and two-slot), no write to store, lossless fraction.
       const storeBytesBefore = readFileSync(join(dir, "lab.sqlite"));
       const unionInput = writeJson(join(dir, "union.json"), {
         arguments: { keys: [{ role: "supports", target: { kind: "text", value: "claim-alpha" } }] },
         slots: { u: ["engineering", "research"] }, answers: ["verdicts"], candidates: ["support"],
       });
       const dirUnion = cliJson(["run", "--config", cfgPath, "--program", ruleTrue, "--input", unionInput], dir);
-      const unionSup = ((dirUnion.json.result as { candidates: { support: { witness: string }[] } }).candidates.support);
-      assert.deepEqual(unionSup.map((s) => s.witness).sort(), [ref1, ref2, refRes].sort());
+      const unionSup = ((dirUnion.json.result as { candidates: { support: { witness: { address: string } }[] } }).candidates.support);
+      assert.deepEqual(unionSup.map((s) => s.witness.address).sort(), [ref1, ref2, refRes].sort());
 
       const twoInput = writeJson(join(dir, "two.json"), {
         arguments: { keys: [{ role: "supports", target: { kind: "text", value: "claim-alpha" } }] },
@@ -257,10 +258,10 @@ describe("CLI end-to-end session (steps 1 to 7)", () => {
       });
       const dirTwoExp = join(dir, "dir-two.cbor");
       const dirTwo = cliJson(["run", "--config", cfgPath, "--program", directorTwo, "--input", twoInput, "--export", dirTwoExp], dir);
-      const twoAns = (dirTwo.json.result as { answer: { engRefs: { ref: string; val: string }[]; resRefs: { ref: string; val: string }[] } }).answer;
-      assert.deepEqual(twoAns.engRefs.map((x) => x.ref).sort(), [ref1, ref2].sort());
-      assert.deepEqual(twoAns.resRefs.map((x) => x.ref), [refRes]);
-      assert.equal(twoAns.resRefs[0]?.val, "4/5", "fraction must render as numerator/denominator string, not numerator only");
+      const twoAns = (dirTwo.json.result as { answer: { engRefs: { ref: { address: string }; val: unknown }[]; resRefs: { ref: { kind: string; address: string }; val: unknown }[] } }).answer;
+      assert.deepEqual(twoAns.engRefs.map((x) => x.ref.address).sort(), [ref1, ref2].sort());
+      assert.deepEqual(twoAns.resRefs.map((x) => x.ref), [refObj(refRes)]);
+      assert.deepEqual(twoAns.resRefs[0]?.val, { kind: "number", numerator: "4", denominator: "5" }, "fraction must render as typed number object");
       const expRes = cliJson(["explain", "--config", verifyCfg, "--file", dirTwoExp, "--output", "resRefs", "--row", "0"], dir);
       assert.deepEqual(expRes.json.refs, [refRes]);
       assert.equal(Buffer.compare(storeBytesBefore, readFileSync(join(dir, "lab.sqlite"))), 0, "director runs must not write store");
@@ -540,17 +541,17 @@ describe("CLI fixes (B1–B9) and refusals", () => {
   });
 
   test("B8 & Round 2 #2: lossless JSON formatting distinguishes all targets & nested options; colliding digest", () => {
-    assert.equal(formatTyped({ kind: "number" }, { kind: "number", numerator: 4n, denominator: 5n }), "4/5");
-    assert.equal(formatTyped({ kind: "number" }, { kind: "number", numerator: 9007199254740993n, denominator: 1n }), "9007199254740993");
+    assert.deepEqual(formatTyped({ kind: "number" }, { kind: "number", numerator: 4n, denominator: 5n }), { kind: "number", numerator: "4", denominator: "5" });
+    assert.deepEqual(formatTyped({ kind: "number" }, { kind: "number", numerator: 9007199254740993n, denominator: 1n }), { kind: "number", numerator: "9007199254740993", denominator: "1" });
     assert.deepEqual(
       formatTyped({ kind: "occurrence" }, { kind: "occurrence", address: new Uint8Array(32), position: 9007199254740993n }),
-      { address: "00".repeat(32), position: "9007199254740993" },
+      { kind: "occurrence", address: "00".repeat(32), position: "9007199254740993" },
     );
     const listOfPairs = formatTyped(
       { kind: "list", of: { kind: "tuple", items: [{ kind: "text" }, { kind: "number" }] } },
       [[{ kind: "text", value: "a" }, { kind: "number", numerator: 1n, denominator: 1n }], [{ kind: "text", value: "a" }, { kind: "number", numerator: 2n, denominator: 1n }]],
     );
-    assert.deepEqual(listOfPairs, [["a", "1"], ["a", "2"]]);
+    assert.deepEqual(listOfPairs, [["a", 1], ["a", 2]]);
 
     // Distinct target values never print the same.
     const targets = [
