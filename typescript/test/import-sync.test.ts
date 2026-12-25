@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { encodeAssertion, GENERATION, PROFILE, sha256, signAssertion } from "../src/assertion.ts";
+import { encodeAssertion, GENERATION, localSigner, PROFILE, sha256, signAssertion, type KeySigner } from "../src/assertion.ts";
 import { rel, T } from "../src/author.ts";
 import { hexOf, short } from "../src/cli/offline.ts";
 import { planSync, type PreparedDraft } from "../src/cli/sync.ts";
@@ -802,6 +802,74 @@ describe("Review fixes M1, M2, S1-S5 and mutant-killing proofs", () => {
         assert.ok(store.importItems(cid, pM7.plan.items).ok);
         const stAfterM7 = storeStanding({ store, container: cid, revision: store.head(cid)!.revision, refs: [c.ref] });
         assert.ok(stAfterM7.ok && stAfterM7.standing.length === 1, "m7: reviving c must withdraw both suppressors");
+      } finally { store.close(); }
+    });
+  });
+
+  test("right-once-wrong-after non-local signer is refused on import and sync paths with nothing written", () => {
+    withDir((dir) => {
+      const store = localStore(join(dir, "flaky-sync.sqlite"));
+      const cid: ContainerId = { source: utf8("res"), boundary: Uint8Array.of(1) };
+      const k1 = makeKey();
+      const k2 = makeKey();
+      const loc1 = localSigner(k1.seed);
+      const loc2 = localSigner(k2.seed);
+
+      const mkBody = (label: string) => {
+        const enc = encodeAssertion({
+          generation: GENERATION, profile: PROFILE, author: loc1.key, authored: null, lower: null, upper: null,
+          pointers: [{ role: "note", target: { kind: "text", value: label }, context: null }],
+        });
+        assert.ok(enc.ok);
+        return enc;
+      };
+
+      const variants: readonly [string, (m: Uint8Array) => Uint8Array][] = [
+        ["wrong-key-on-call-2", (m) => loc2.sign(m)],
+        ["flipped-S-on-call-2", (m) => { const s = loc1.sign(m); s[63] = s[63]! ^ 0x01; return s; }],
+      ];
+
+      // Seed store with 3 standing assertions so sync withdrawing 2 of them signs twice.
+      const keep = mkBody("keep"), drop1 = mkBody("drop1"), drop2 = mkBody("drop2");
+      const sKeep = signAssertion(keep.bytes, "author", loc1);
+      const sDrop1 = signAssertion(drop1.bytes, "author", loc1);
+      const sDrop2 = signAssertion(drop2.bytes, "author", loc1);
+      assert.ok(sKeep.ok && sDrop1.ok && sDrop2.ok);
+      assert.ok(store.importItems(cid, [keep.bytes, sKeep.proof, drop1.bytes, sDrop1.proof, drop2.bytes, sDrop2.proof]).ok);
+      const headBefore = store.head(cid)!;
+      const keepDraft: PreparedDraft = {
+        index: 0, ref: keep.ref, refHex: hexOf(keep.ref), author: loc1.key, headRole: "note", items: [keep.bytes, sKeep.proof],
+      };
+
+      try {
+        for (const [name, badSign] of variants) {
+          // Import path: signing two drafted assertions with a right-once-wrong-after non-local signer throws before store.importItems.
+          let impCalls = 0;
+          const flakyImport: KeySigner = { key: loc1.key, sign: (m) => (++impCalls === 1 ? loc1.sign(m) : badSign(m)) };
+          const d1 = mkBody(`imp-a-${name}`), d2 = mkBody(`imp-b-${name}`);
+          assert.throws(() => {
+            const p1 = signAssertion(d1.bytes, "author", flakyImport);
+            assert.ok(p1.ok);
+            const p2 = signAssertion(d2.bytes, "author", flakyImport);
+            assert.ok(p2.ok);
+            store.importItems(cid, [d1.bytes, p1.proof, d2.bytes, p2.proof]);
+          }, /a generated proof failed its own check/, `${name}: import path must throw on call 2`);
+
+          // Sync path: planSync withdrawing 2 assertions with a right-once-wrong-after non-local signer throws before returning any items.
+          let syncCalls = 0;
+          const flakySync: KeySigner = { key: loc1.key, sign: (m) => (++syncCalls === 1 ? loc1.sign(m) : badSign(m)) };
+          assert.throws(
+            () => planSync(store, cid, headBefore, [keepDraft], flakySync, true),
+            /a generated proof failed its own check/,
+            `${name}: sync path must throw on call 2`,
+          );
+
+          assert.deepEqual(store.head(cid), headBefore, `${name}: store head must be unchanged`);
+        }
+
+        // Control: a genuine localSigner succeeds across multiple withdrawals in planSync.
+        const okPlan = planSync(store, cid, headBefore, [keepDraft], loc1, true);
+        assert.ok(okPlan.ok && okPlan.plan.withdrawals.length === 2);
       } finally { store.close(); }
     });
   });

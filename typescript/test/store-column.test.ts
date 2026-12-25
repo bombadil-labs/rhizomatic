@@ -5,9 +5,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
-import { decodeAssertion, GENERATION, PROFILE, sha256, type Target } from "../src/assertion.ts";
+import { Point } from "@noble/ed25519";
+import { decodeAssertion, GENERATION, PROFILE, sha256, verifyProof, type Target } from "../src/assertion.ts";
 import {
-  encodeRequest, inspectCoverage, inspectRequest, inspectResponse, makeObservation, makeReceipt,
+  decideCoverage, encodeRequest, inspectCoverage, inspectRequest, inspectResponse, makeObservation, makeReceipt,
   makeRequest, rowEvidence, type Candidates, type Cutoff, type Request, type RosterEntry, type StrictAnswer,
 } from "../src/coverage.ts";
 import { exportReplay, inspectFile, type MemberOutcome } from "../src/file.ts";
@@ -23,11 +24,12 @@ import {
 } from "../src/replay.ts";
 import { encodeObservation, observationField, resultBytes } from "../src/result.ts";
 import {
-  localStore, storeColumn, type ContainerId, type CoverageSigner, type KeySigner,
+  localSigner, localStore, storeColumn, type ContainerId, type CoverageSigner, type KeySigner,
   type Store, type StoreColumnConfig,
 } from "../src/store.ts";
 import { encodeValue, inspectValue, type Value, type ValueInput } from "../src/value.ts";
 import { ed25519Signer } from "../src/internal/ed25519.ts";
+import { clearProofCache } from "../src/internal/proof.ts";
 import { Writer } from "../src/internal/restricted.ts";
 import {
   ar, bs, E, file, HEADER_T, hex, INCOMING_T, M as M_BODY, MA, MB, N, O1, O1_PROOF, rec, sha, tx, unhex,
@@ -805,7 +807,152 @@ describe("missing means incomplete and adapter boundaries", () => {
         name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary, trust: TRUST_T, limits: { outputOctets: 8 },
       }, SIGNER_KJ);
       assert.throws(() => tight.answer!(qSelf), ExecutionLimit);
+
+      // Bad coverage keys: non-prime-order keys fail at construction; mismatched (key, sign) pairs fail on first pin with nothing held.
+      const badKeys = [
+        new Uint8Array(32),
+        Uint8Array.from([1, ...new Array(31).fill(0)]),
+        unhex("5ca7ced5657291c4cb376e2929ebbb0747dee3aee81452ea424f42974f81fdba"),
+      ];
+      for (const badKey of badKeys) {
+        assert.throws(() => storeColumn(store, {
+          name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary, trust: TRUST_T,
+        }, { issuer: { key: badKey, sign: SIGNER_K.sign }, observer: SIGNER_J }), TypeError);
+        assert.throws(() => storeColumn(store, {
+          name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary, trust: TRUST_T,
+        }, { issuer: SIGNER_K, observer: { key: badKey, sign: SIGNER_J.sign } }), TypeError);
+      }
+
+      const mismatchIssuer = storeColumn(store, {
+        name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary, trust: TRUST_T,
+      }, { issuer: { key: SIGNER_K.key, sign: SIGNER_J.sign }, observer: SIGNER_J });
+      assert.throws(() => mismatchIssuer.pins(qSelf), /a generated proof failed its own check/);
+      assert.throws(() => runReplay(
+        selectionOf(READ_AND_PROBE, []), [["k", kArg]], ["bodies"], [], "replay", false, null, [mismatchIssuer], [["u", [0]]], [], () => true, emptyContext(),
+      ), /a generated proof failed its own check/);
+
+      const mismatchObserver = storeColumn(store, {
+        name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary, trust: TRUST_T,
+      }, { issuer: SIGNER_K, observer: { key: SIGNER_J.key, sign: SIGNER_K.sign } });
+      assert.throws(() => mismatchObserver.pins(qSelf), /a generated proof failed its own check/);
+
+      // A signer returning wrong-length or malformed 64-byte output is refused before anything enters held.
+      const shortSigCol = storeColumn(store, {
+        name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary, trust: TRUST_T,
+      }, { issuer: { key: SIGNER_K.key, sign: () => new Uint8Array(63) }, observer: SIGNER_J });
+      assert.throws(() => shortSigCol.pins(qSelf), TypeError);
+
+      const zeroSigCol = storeColumn(store, {
+        name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary, trust: TRUST_T,
+      }, { issuer: { key: SIGNER_K.key, sign: () => new Uint8Array(64) }, observer: SIGNER_J });
+      assert.throws(() => zeroSigCol.pins(qSelf), /a generated proof failed its own check/);
+
+      // Non-local signer that is right on call 1 and wrong on call 2+ (both key-J and flipped-bit-in-S variants) must throw with nothing held or exported.
+      const b2 = makeBody({ author: makeKey().key, pointers: [{ role: "n", target: { kind: "text", value: "z" }, context: null }] });
+      const imp2 = store.importItems(eng, [b2.bytes]);
+      assert.ok(imp2.ok);
+      const q1 = mkBodyQ(eng.source, imp2.revision, eng.boundary);
+      const q2 = makeRequest({
+        generation: GENERATION, profile: PROFILE, source: eng.source, revision: imp2.revision, boundary: eng.boundary,
+        cutoffs: [], at: null, index: "body",
+        key: val({ kind: "record", fields: [["ref", { kind: "ref" }]] }, [["ref", { kind: "ref", address: b2.ref }]]),
+      });
+      assert.ok(q2.ok);
+      const twoKeysArg = val(
+        { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } },
+        [[["ref", { kind: "ref", address: b.ref }]], [["ref", { kind: "ref", address: b2.ref }]]],
+      );
+      const locK = localSigner(unhex(SEEDS.K!));
+      const locJ = localSigner(unhex(SEEDS.J!));
+
+      for (const [label, badSign] of [
+        ["key-J-on-call-2", (m: Uint8Array) => SIGNER_J.sign(m)],
+        ["flipped-S-on-call-2", (m: Uint8Array) => { const s = SIGNER_K.sign(m); s[63] = s[63]! ^ 0x01; return s; }],
+      ] as const) {
+        let issuerCalls = 0;
+        const flakyIssuer: KeySigner = { key: locK.key, sign: (m) => (++issuerCalls === 1 ? SIGNER_K.sign(m) : badSign(m)) };
+        const flakyCol = storeColumn(store, {
+          name: "eng", source: eng.source, revision: imp2.revision, boundary: eng.boundary, trust: TRUST_T,
+        }, { issuer: flakyIssuer, observer: locJ });
+        const pin1 = flakyCol.pins(q1);
+        assert.ok(pin1[0]!.pin !== null, `${label}: call 1 succeeds`);
+        assert.throws(() => flakyCol.pins(q2.request), /a generated proof failed its own check/, `${label}: call 2 throws`);
+
+        // Full runReplay with the same right-once-wrong-after non-local signer throws before producing any record or export.
+        let runCallsCount = 0;
+        const flakyForRun = storeColumn(store, {
+          name: "eng", source: eng.source, revision: imp2.revision, boundary: eng.boundary, trust: TRUST_T,
+        }, { issuer: { key: locK.key, sign: (m) => (++runCallsCount === 1 ? SIGNER_K.sign(m) : badSign(m)) }, observer: locJ });
+        assert.throws(() => runReplay(
+          selectionOf(READ_AND_PROBE, []), [["k", twoKeysArg]], ["bodies"], [], "replay", false, null,
+          [flakyForRun], [["u", [0]]], [], () => true, emptyContext(),
+        ), /a generated proof failed its own check/, `${label}: runReplay must throw`);
+      }
+
+      // Same-shape non-local observer right on call 1 and wrong on call 2 also throws.
+      let obsCalls = 0;
+      const flakyObsCol = storeColumn(store, {
+        name: "eng", source: eng.source, revision: imp2.revision, boundary: eng.boundary, trust: TRUST_T,
+      }, { issuer: locK, observer: { key: locJ.key, sign: (m) => (++obsCalls === 1 ? SIGNER_J.sign(m) : SIGNER_K.sign(m)) } });
+      assert.ok(flakyObsCol.pins(q1)[0]!.pin !== null);
+      assert.throws(() => flakyObsCol.pins(q2.request), /a generated proof failed its own check/);
+
+      // Offline verification in the same process still runs Ed25519 on exported coverage proofs (never reuses storeColumn's self-signed fast path).
+      const okReplay = runReplay(
+        selectionOf(READ_AND_PROBE, []), [["k", kArg]], ["bodies"], [], "replay", false, null, [validCol()], [["u", [0]]], [], () => true, emptyContext(),
+      );
+      assert.ok(okReplay.outcome.ok && okReplay.record !== null);
+      const entry0 = replayRecordEntry(okReplay.record, 0).demand;
+      assert.equal(entry0.mode, "strict");
+      const covIssuer = inspectCoverage(entry0.coverage).issuers[0]!;
+      assert.ok(covIssuer.receipt !== null);
+      assert.equal(verifyProof(covIssuer.observation.bytes, covIssuer.observation.proofs[0]!).ok, true);
+      assert.equal(verifyProof(covIssuer.receipt.bytes, covIssuer.receipt.proofs[0]!).ok, true);
+      const badObsProof = new Uint8Array(covIssuer.observation.proofs[0]!);
+      badObsProof[badObsProof.length - 1] = badObsProof[badObsProof.length - 1]! ^ 0x01;
+      assert.equal(verifyProof(covIssuer.observation.bytes, badObsProof).ok, false);
+
       store.close();
     }, "rhiz-s2-");
+  });
+
+  test("per-column self-signed registry is bound strictly to one lookup identity", (t) => {
+    withTempDir((dir) => {
+      const store = localStore(join(dir, "reg.sqlite"));
+      const b = makeBody({ author: makeKey().key, pointers: [{ role: "n", target: { kind: "text", value: "x" }, context: null }] });
+      const eng: ContainerId = { source: utf8("bombadil"), boundary: utf8("eng") };
+      const imp = store.importItems(eng, [b.bytes]);
+      assert.ok(imp.ok);
+      const q = makeRequest({
+        generation: GENERATION, profile: PROFILE, source: eng.source, revision: imp.revision, boundary: eng.boundary,
+        cutoffs: [], at: null, index: "body",
+        key: val({ kind: "record", fields: [["ref", { kind: "ref" }]] }, [["ref", { kind: "ref", address: b.ref }]]),
+      });
+      assert.ok(q.ok);
+
+      const locK = localSigner(unhex(SEEDS.K!));
+      const locJ = localSigner(unhex(SEEDS.J!));
+      const colA = storeColumn(store, { name: "eng", source: eng.source, revision: imp.revision, boundary: eng.boundary, trust: TRUST_T }, { issuer: locK, observer: locJ });
+      const rosterA = colA.pins(q.request);
+      assert.ok(rosterA[0]!.pin !== null);
+
+      clearProofCache();
+      t.after(clearProofCache);
+      const mock = t.mock.method(Point, "fromBytes", () => { throw new Error("bad point: y not sqrt"); });
+      try {
+        // Presenting colA's held proof through colA.lookup skips checkProof and succeeds.
+        const viaA = decideCoverage(q.request, rosterA, colA.lookup);
+        assert.equal(viaA.ok, true, "colA.lookup should reuse colA's self-signed proof");
+
+        // Presenting the exact same proof through a different lookup (column B's / wrapper lookup) must verify in full and fail under mocked Point.fromBytes.
+        const lookupB = (ref: Uint8Array) => colA.lookup(ref);
+        const viaB = decideCoverage(q.request, rosterA, lookupB);
+        assert.equal(viaB.ok, false, "another lookup presenting colA's proof must run full Ed25519 verification");
+        assert.equal(viaB.reason, "incomplete");
+      } finally {
+        mock.mock.restore();
+        store.close();
+      }
+    }, "rhiz-reg-");
   });
 });

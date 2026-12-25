@@ -16,7 +16,7 @@ const KEY_CACHE_MAX = 4096;
 const keyCache = new Map<string, KeyObject | null>();
 export const clearEd25519Cache = (): void => { keyCache.clear(); };
 
-function isIdentityPoint(bytes: Uint8Array): boolean {
+export function isIdentityPoint(bytes: Uint8Array): boolean {
   if (bytes[0] !== 1) return false;
   for (let i = 1; i < 32; i += 1) if (bytes[i] !== 0) return false;
   return true;
@@ -77,6 +77,25 @@ export function ed25519Predicate(key: Uint8Array, message: Uint8Array, signature
   if (!scalarBelowOrder(signature.subarray(32)) || isIdentityPoint(signature.subarray(0, 32))) return false;
   const pub = verifiedPublicKey(key);
   return pub !== null && verify(null, message, pub, signature);
+}
+
+export interface KeySigner { readonly key: Uint8Array; readonly sign: (message: Uint8Array) => Uint8Array }
+interface LocalSigner { readonly key: Uint8Array; readonly sign: (message: Uint8Array) => Uint8Array; verified: boolean }
+const localSigners = new WeakMap<object, LocalSigner>();
+export const readLocalSigner = (v: unknown): LocalSigner | undefined => (typeof v === "object" && v !== null ? localSigners.get(v) : undefined);
+
+/**
+ * Frozen local Ed25519 signer from a copied 32-octet seed. Under spec/alg2/03-proofs.md §2, its first signature is
+ * verified in full and later ones rely on Node's Ed25519 primitive; every other signer is verified on every call.
+ */
+export function localSigner(seed: Uint8Array): KeySigner {
+  if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new TypeError("the seed must be 32 octets");
+  const copy = new Uint8Array(seed);
+  let d: { key: Uint8Array; sign(message: Uint8Array): Uint8Array };
+  try { d = ed25519Signer(copy); } finally { copy.fill(0); }
+  if (!primeOrderPoint(d.key)) throw new Error("derived public key is not a canonical prime-order point");
+  const signer: KeySigner = Object.freeze({ get key() { return new Uint8Array(d.key); }, sign: d.sign });
+  localSigners.set(signer, { key: d.key, sign: d.sign, verified: false }); return signer;
 }
 
 export function ed25519Signer(seed: Uint8Array): { key: Uint8Array; sign(message: Uint8Array): Uint8Array } {

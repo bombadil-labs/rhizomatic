@@ -33,6 +33,11 @@ export interface Candidates {
 
 export type Lookup = (ref: Uint8Array) => Candidates | null;
 
+const selfSignedLookups = new WeakMap<Lookup, (ref: Uint8Array, proof: Uint8Array) => boolean>();
+export const registerSelfSignedLookup = (lookup: Lookup, check: (ref: Uint8Array, proof: Uint8Array) => boolean): void => {
+  selfSignedLookups.set(lookup, check);
+};
+
 export type Disposition = "complete" | "unavailable";
 
 export interface Kept {
@@ -212,8 +217,10 @@ class Call {
     const author = d.kind === "receipt" ? d.receipt.author : d.kind === "observation" ? d.observation.author : null;
     const kept: Uint8Array[] = [];
     if (author !== null) {
+      const selfSigned = selfSignedLookups.get(this.#lookup);
       for (const proof of b.candidates.values()) {
         if (!slot(proof, SIGNER_AT, author) || !slot(proof, REF_AT, d.ref)) continue;
+        if (selfSigned?.(d.ref, proof)) { kept.push(proof); continue; }
         const check = checkProof(d.ref, author, proof);
         if (check.ok && check.supportsAuthor) kept.push(proof);
       }

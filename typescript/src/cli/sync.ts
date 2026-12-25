@@ -1,5 +1,5 @@
 // Store-side withdrawn-match detection and declarative draft sync: spec/alg2/08-discovery.md §4.
-import { encodeAssertion, GENERATION, PROFILE, signAssertion, type Pointer, type Target } from "../assertion.ts";
+import { encodeAssertion, GENERATION, PROFILE, signAssertion, type KeySigner, type Pointer, type Target } from "../assertion.ts";
 import { DEFAULT_LIMITS, ExecutionLimit, type Limits } from "../limits.ts";
 import { storeStanding, type ContainerId, type RevisionInfo, type StandingAssertion, type StandingResult, type Store } from "../store.ts";
 import { hexOf, safeName, short } from "./offline.ts";
@@ -13,7 +13,7 @@ export interface SyncPlan {
   readonly additions: readonly string[]; readonly revivals: readonly string[];
   readonly withdrawals: readonly { readonly ref: string; readonly role: string; readonly summary: string }[]; readonly items: readonly Uint8Array[];
 }
-type Signer = { readonly key: Uint8Array; readonly seed: Uint8Array };
+type Signer = KeySigner | { readonly key: Uint8Array; readonly seed: Uint8Array };
 type Res<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly reason: string };
 const isReserved = (role: string): boolean => role.startsWith(RESERVED_ROLE_PREFIX);
 const isWithdrawal = (a: StandingAssertion): boolean => a.pointers[0]?.role === "negates" && a.pointers[0].target.kind === "ref";
@@ -26,7 +26,10 @@ function negBody(targetHex: string, signer: Signer) {
   const e = encodeAssertion({ generation: GENERATION, profile: PROFILE, author: signer.key, authored: null, lower: null, upper: null, pointers: ptrs });
   if (!e.ok) throw new Error(`withdrawal encoding failed (${e.reason})`); return { refHex: hexOf(e.ref), bytes: e.bytes };
 }
-const signOwn = (b: Uint8Array, s: Signer) => { const r = signAssertion(b, "author", s.seed); if (!r.ok) throw new Error(r.reason); return r.proof; };
+const signOwn = (b: Uint8Array, s: Signer) => {
+  const r = signAssertion(b, "author", "sign" in s ? s : s.seed);
+  if (!r.ok) throw new Error(r.reason); return r.proof;
+};
 function checkImportBudget(items: readonly Uint8Array[], limits?: Limits): void {
   const lim = { ...DEFAULT_LIMITS, ...limits }; let oct = 0;
   if (items.length > lim.candidates)

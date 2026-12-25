@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { Point } from "@noble/ed25519";
-import { decodePoint, primeOrderPoint, scalarBelowOrder } from "../src/internal/ed25519.ts";
-import { clearProofCache } from "../src/internal/proof.ts";
-import { encodeAssertion } from "../src/assertion.ts";
-import { signAssertion, verifyProof, type SignMode } from "../src/assertion.ts";
+import { decodePoint, ed25519Signer, primeOrderPoint, scalarBelowOrder } from "../src/internal/ed25519.ts";
+import { clearProofCache, signRef } from "../src/internal/proof.ts";
+import { encodeAssertion, localSigner, signAssertion, verifyProof, type KeySigner, type SignMode } from "../src/assertion.ts";
 import { corpusRows, dir, runner, suite, write, type Row } from "./claim-corpus.ts";
 import { hex, J, K } from "./hand.ts";
 import { A_REF, B_REF, cat, h } from "./helpers/cbor.ts";
@@ -261,15 +260,84 @@ describe("signing", () => {
     assert.throws(() => signAssertion(A.subarray(0, 77), "nope" as never, SEED_K), TypeError);
   });
 
-  test("a generated proof that fails its own check throws with no result", (t) => {
+  test("signRef rejects a throwing signer, wrong signature length, or malformed signature shape", () => {
+    const ref = h(A_REF);
+    const key = h(K);
+    const lScalar = h("edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010");
+    const validR = h(SIG_P.replace(/\s+/g, "").slice(0, 64));
+    const validS = h(SIG_P.replace(/\s+/g, "").slice(64));
+
+    assert.throws(() => signRef(ref, { key, sign: () => { throw new Error("signer failed"); } }), /signer failed/);
+    for (const bad of [null, "00".repeat(64), new Uint8Array(0), new Uint8Array(63), new Uint8Array(65)]) {
+      assert.throws(() => signRef(ref, { key, sign: () => bad as never }), TypeError);
+    }
+    // Non-local signer returning malformed 64-byte shapes (all-zero R, identity R, S >= L) fails full check.
+    assert.throws(() => signRef(ref, { key, sign: () => new Uint8Array(64) }), /failed its own check/);
+    assert.throws(() => signRef(ref, { key, sign: () => cat(h(IDENTITY), validS) }), /failed its own check/);
+    assert.throws(() => signRef(ref, { key, sign: () => cat(validR, lScalar) }), /failed its own check/);
+  });
+
+  test("localSigner verifies its first signature in full, skips later verifies, and cannot be mutated", (t) => {
     clearProofCache();
     t.after(clearProofCache);
-    // A known decoding failure is a refusal, so the self-check sees an invalid proof.
-    t.mock.method(Point, "fromBytes", () => {
-      throw new Error("bad point: y not sqrt");
-    });
-    assert.equal(verified(A, P), "invalid-proof");
-    assert.throws(() => signAssertion(A, "author", SEED_K), /failed its own check/);
+
+    // Editing the input seed buffer after building localSigner does not alter the signer or its key.
+    const seedCopy = new Uint8Array(SEED_K);
+    const loc = localSigner(seedCopy);
+    seedCopy.fill(0xff);
+    assert.equal(hex(loc.key), K);
+
+    // Mutating the returned key copy or attempting to replace key/sign on the frozen object fails or has no effect.
+    const keyCopy = loc.key;
+    keyCopy[0] = keyCopy[0]! ^ 0xff;
+    assert.equal(hex(loc.key), K);
+    assert.throws(() => { (loc as { sign: unknown }).sign = () => new Uint8Array(64); }, TypeError);
+    assert.throws(() => { (loc as { key: unknown }).key = new Uint8Array(32); }, TypeError);
+
+    // First signature by a localSigner is verified in full: a point-decoding failure rejects it and leaves it unverified.
+    {
+      const mock = t.mock.method(Point, "fromBytes", () => { throw new Error("bad point: y not sqrt"); });
+      assert.throws(() => signAssertion(A, "author", loc), /failed its own check/);
+      mock.mock.restore();
+      clearProofCache();
+    }
+
+    // After the first signature succeeds and verifies, subsequent signatures by the same localSigner skip verification.
+    const first = signAssertion(A, "author", loc);
+    assert.ok(first.ok);
+    assert.equal(verified(A, first.proof), `ok ${A_REF} ${K} true`);
+    clearProofCache();
+    {
+      const mock = t.mock.method(Point, "fromBytes", () => { throw new Error("bad point: y not sqrt"); });
+      const second = signAssertion(B, "author", loc);
+      assert.ok(second.ok);
+      assert.equal(hex(second.proof), hex(Q));
+      mock.mock.restore();
+    }
+    assert.equal(verified(B, Q), `ok ${B_REF} ${K} true`);
+  });
+
+  test("non-local signers (including same-shape clones) are verified on every call, catching right-once-wrong-after", () => {
+    const rawK = ed25519Signer(SEED_K);
+    const rawJ = ed25519Signer(SEED_J);
+    const loc = localSigner(SEED_K);
+
+    // A plain object with the exact same shape as localSigner is NOT treated as local and verifies every signature.
+    const variants: readonly [string, (m: Uint8Array) => Uint8Array][] = [
+      ["wrong-key-J", (m) => rawJ.sign(m)],
+      ["flipped-bit-in-S", (m) => { const s = rawK.sign(m); s[63] = s[63]! ^ 0x01; return s; }],
+      ["small-order-R", () => new Uint8Array(64)],
+    ];
+    for (const [name, badSign] of variants) {
+      let calls = 0;
+      const flaky: KeySigner = {
+        key: loc.key,
+        sign: (m) => (++calls === 1 ? loc.sign(m) : badSign(m)),
+      };
+      const first = signAssertion(A, "author", flaky);
+      assert.ok(first.ok, `${name}: call 1 valid`);
+      assert.throws(() => signAssertion(B, "author", flaky), /failed its own check/, `${name}: call 2 must throw`);
+    }
   });
 
   test("results share no memory with the inputs, and the seed is left unchanged", () => {
@@ -341,7 +409,6 @@ describe("verification", () => {
       throw failure;
     });
     assert.throws(() => verifyProof(A, P), (error) => error === failure);
-    assert.throws(() => signAssertion(A, "author", SEED_K), (error) => error === failure);
   });
 
   test("an error that only resembles a known decoding failure escapes too", (t) => {

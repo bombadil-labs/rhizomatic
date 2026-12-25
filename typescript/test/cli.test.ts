@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -649,6 +649,88 @@ describe("Shipped programs (C10) and ALG2.md First session (C14)", () => {
       const helpVerdicts = (helpRun.json.result as { answer: { verdicts: { verdict: boolean }[] } }).answer.verdicts;
       assert.equal(helpVerdicts.length, 1, "--help Run input example must produce a non-empty verdict");
       assert.equal(helpVerdicts[0]?.verdict, true);
+    });
+  });
+
+  test("mismatched public/seed in key file is refused at load on every signing command with nothing written", () => {
+    withDir((dir) => {
+      const keysA = join(dir, "keys-a.json");
+      const keysB = join(dir, "keys-b.json");
+      cliJson(["keys", "--out", keysA], dir);
+      cliJson(["keys", "--out", keysB], dir);
+      const rawA = JSON.parse(readFileSync(keysA, "utf8")) as Record<string, { seed: string; public: string }>;
+      const rawB = JSON.parse(readFileSync(keysB, "utf8")) as Record<string, { seed: string; public: string }>;
+
+      const trust = { authority: "reader", choice: "01", accepted: [{ issuer: rawA.issuer!.public, observer: rawA.observer!.public }] };
+      const dbPath = join(dir, "store.sqlite");
+      const goodCfg = writeJson(join(dir, "config.json"), {
+        store: "./store.sqlite", keys: "./keys-a.json",
+        containers: { res: { source: "res", boundary: "01" }, prog: { source: "prog", boundary: "02" } },
+        trust,
+      });
+
+      // Seed the store with one data assertion and one authored program declaration so run, publish, and author --against all have real state.
+      const dataDraft = writeJson(join(dir, "data.json"), [
+        { author: "author", pointers: [{ role: "note", target: { kind: "text", value: "seed" }, context: null }] },
+      ]);
+      cliJson(["import", "--config", goodCfg, "--container", "res", "--draft", dataDraft], dir);
+      const specPath = writeJson(join(dir, "prog.json"), {
+        records: [{ name: "r", from: "res", head: "note", fields: { note: ["note", "text"] } }],
+        outputs: [{ name: "notes", type: { kind: "set", of: { kind: "record", fields: [["note", { kind: "text" }], ["ref", { kind: "ref" }]] } }, relation: ["r", "rows"] }],
+      });
+      const cborPath = join(dir, "prog.cbor");
+      const draftsPath = join(dir, "prog-drafts.json");
+      cliJson(["author", "--spec", specPath, "--out", cborPath], dir);
+      cliJson(["author", "--spec", specPath, "--drafts", draftsPath, "--program-id", "notes/v1"], dir);
+      cliJson(["import", "--config", goodCfg, "--container", "prog", "--draft", draftsPath], dir);
+      const runIn = writeJson(join(dir, "in.json"), { arguments: {}, slots: { res: ["res"] }, answers: ["notes"], batch: true });
+      const newDraft = writeJson(join(dir, "new.json"), [
+        { author: "author", pointers: [{ role: "note", target: { kind: "text", value: "must-not-write" }, context: null }] },
+      ]);
+
+      const snapshotHeads = () => cliJson(["list", "--config", goodCfg], dir).json;
+      const headsBefore = snapshotHeads();
+
+      for (const [label, role, badPublic] of [
+        ["hand-edited-author", "author", "ff".repeat(32)],
+        ["mixed-keys-issuer", "issuer", rawB.issuer!.public],
+        ["mixed-keys-observer", "observer", rawB.observer!.public],
+      ] as const) {
+        const badKeys = join(dir, `bad-${label}.json`);
+        writeFileSync(badKeys, JSON.stringify({ ...rawA, [role]: { seed: rawA[role]!.seed, public: badPublic } }), { mode: 0o600 });
+        const badCfg = writeJson(join(dir, `cfg-${label}.json`), {
+          store: "./store.sqlite", keys: `./bad-${label}.json`,
+          containers: { res: { source: "res", boundary: "01" }, prog: { source: "prog", boundary: "02" } },
+          trust,
+        });
+
+        const imp = cli(["import", "--config", badCfg, "--container", "res", "--draft", newDraft], dir);
+        assert.notEqual(imp.status, 0, `${label}: import --draft`);
+        assert.match(imp.stderr, new RegExp(`${role}\\.public does not match seed`));
+
+        const impSync = cli(["import", "--config", badCfg, "--container", "res", "--draft", newDraft, "--sync"], dir);
+        assert.notEqual(impSync.status, 0, `${label}: import --draft --sync`);
+        assert.match(impSync.stderr, new RegExp(`${role}\\.public does not match seed`));
+
+        const expOut = join(dir, `out-${label}.cbor`);
+        const runRes = cli(["run", "--config", badCfg, "--program", cborPath, "--input", runIn, "--export", expOut], dir);
+        assert.notEqual(runRes.status, 0, `${label}: run`);
+        assert.match(runRes.stderr, new RegExp(`${role}\\.public does not match seed`));
+        assert.equal(existsSync(expOut), false, `${label}: run must not write export`);
+
+        const pubRes = cli(["publish", "--config", badCfg, "--container", "prog", "--program-id", "notes/v1"], dir);
+        assert.notEqual(pubRes.status, 0, `${label}: publish`);
+        assert.match(pubRes.stderr, new RegExp(`${role}\\.public does not match seed`));
+
+        const revOut = join(dir, `rev-${label}.json`);
+        const authRes = cli(["author", "--spec", specPath, "--drafts", revOut, "--program-id", "notes/v1", "--against", "prog", "--config", badCfg], dir);
+        assert.notEqual(authRes.status, 0, `${label}: author --against`);
+        assert.match(authRes.stderr, new RegExp(`${role}\\.public does not match seed`));
+        assert.equal(existsSync(revOut), false, `${label}: author --against must not write drafts`);
+
+        assert.deepEqual(snapshotHeads(), headsBefore, `${label}: store revisions must be unchanged`);
+      }
+      assert.ok(existsSync(dbPath));
     });
   });
 });

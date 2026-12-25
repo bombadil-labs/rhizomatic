@@ -16,6 +16,7 @@ export {
   type Target,
 } from "./internal/assertion.ts";
 
+export { localSigner, type KeySigner } from "./internal/ed25519.ts";
 export {
   SIGNATURE_DOMAIN,
   signAssertion,

@@ -14,6 +14,7 @@ export {
   type StoreOptions,
 } from "./internal/store/index.ts";
 
+export { localSigner } from "./internal/ed25519.ts";
 export {
   storeColumn,
   type CoverageSigner,
