@@ -8,15 +8,16 @@ import { equal, Writer } from "../restricted.ts";
 import { inspectValue, isValue } from "../value/inspect.ts";
 import type { Value, ValueInput } from "../value/rep.ts";
 import { checkProgramBytes, decodeTree, DOMAIN, GENERATION, isName, PROFILE } from "./check.ts";
-import { DISCOVER_MODES, encodeCallArguments, encodeCallSources, encodeExpression, encodeInterface, encodeProgramBytes, encodeReducers, encodeRule, encodeType, MATCH_MODES, OP_FIELDS, PARAM_KINDS, SECTION_FIELDS, SLOT_MODES, type Expr, type JsonTarget, type ProgramSpec, type RelationOperand, type SectionFieldKind } from "./encode.ts";
+import { encodeCallArguments, encodeCallSources, encodeExpression, encodeInterface, encodeProgramBytes, encodeReducers, encodeRule, encodeType, ENUMS, OP_FIELDS, SECTION_FIELDS, type Expr, type JsonInt, type JsonTarget, type ProgramSpec, type RelationOperand, type SectionFieldKind } from "./encode.ts";
 import { programInterface, programPin, type ProgramInterface } from "./plan-fields.ts";
+import { expandProgramSpec } from "./records.ts";
 import type { Operation, Site } from "./state.ts";
 
 export const DECL_ROLE = "rhizomatic.program.decl", CBOR_MEDIA = "application/cbor", PIN_MEDIA = "application/octet-stream";
 const SECTIONS = ["param", "slot", "import", "instruction", "output"] as const;
 const SPEC_MAP = [["parameters", "param"], ["slots", "slot"], ["imports", "import"], ["instructions", "instruction"], ["outputs", "output"]] as const;
 const SITE_SECTION: Readonly<Record<string, DeclSection>> = Object.fromEntries(SPEC_MAP);
-const ENUMS: Readonly<Record<string, readonly string[]>> = { paramKind: PARAM_KINDS, slotMode: SLOT_MODES, matchMode: MATCH_MODES, discoverMode: DISCOVER_MODES };
+const DECL_ENUMS: Readonly<Record<string, readonly string[]>> = { paramKind: ENUMS.paramKind, slotMode: ENUMS.slotMode, matchMode: ENUMS.matchMode, discoverMode: ENUMS.discoverMode };
 type CborPartKind = "type" | "expr" | "reducers" | "rule" | "callArgs" | "callSources" | "interface";
 type DeclSection = (typeof SECTIONS)[number];
 
@@ -27,6 +28,7 @@ export interface DraftPointer { readonly role: string; readonly target: JsonTarg
 export interface AssertionDraft { readonly author: string; readonly pointers: readonly DraftPointer[] }
 export interface ProgramDraftsOptions { readonly program: string | Uint8Array; readonly author?: string }
 export type ProgramDraftsResult = { readonly ok: true; readonly drafts: readonly AssertionDraft[]; readonly pin: Uint8Array; readonly interface: ProgramInterface } | { readonly ok: false; readonly reason: string; readonly site?: Site };
+export type ReviseDraftsResult = { readonly ok: true; readonly drafts: readonly AssertionDraft[]; readonly withdrawals: number; readonly additions: number; readonly unchanged: number; readonly pin: Uint8Array; readonly interface: ProgramInterface } | { readonly ok: false; readonly reason: string; readonly message?: string; readonly refs?: readonly string[]; readonly site?: Site };
 
 const hex = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 const has = (xs: readonly string[], v: unknown): v is string => typeof v === "string" && xs.includes(v);
@@ -66,11 +68,13 @@ function rowsFromValue(v: Value): DeclarationRow[] | null {
   return out;
 }
 
-export function assembleProgram(rows: Value | readonly DeclarationRow[], limits?: Limits): AssembleResult {
-  const budget = freshBudget(limits), list = isValue(rows) ? rowsFromValue(rows) : Array.isArray(rows) ? rows : null;
+interface ParsedDecl { readonly ref: string; readonly name: string; readonly num: bigint; readonly den: bigint; readonly wn: number; readonly wd: number; readonly entry: Uint8Array }
+type ParseBucketsResult = { readonly ok: true; readonly buckets: Record<DeclSection, ParsedDecl[]>; readonly progId: { readonly bytes: Uint8Array; readonly ref: string } | null } | Extract<AssembleResult, { readonly ok: false }>;
+
+function parseBuckets(rows: Value | readonly DeclarationRow[], budget: Budget): ParseBucketsResult {
+  const list = isValue(rows) ? rowsFromValue(rows) : Array.isArray(rows) ? rows : null;
   if (list === null) return { ok: false, reason: "invalid-declaration", message: "declarations must be a relation Value or array of rows" };
-  interface Parsed { readonly ref: string; readonly name: string; readonly num: bigint; readonly den: bigint; readonly wn: number; readonly wd: number; readonly entry: Uint8Array }
-  const buckets: Record<DeclSection, Parsed[]> = { param: [], slot: [], import: [], instruction: [], output: [] };
+  const buckets: Record<DeclSection, ParsedDecl[]> = { param: [], slot: [], import: [], instruction: [], output: [] };
   let progId: { readonly bytes: Uint8Array; readonly ref: string } | null = null;
   try {
     budget.step(list.length);
@@ -110,7 +114,7 @@ export function assembleProgram(rows: Value | readonly DeclarationRow[], limits?
         if (op !== null) w.head(4, 2).text(name).head(4, 1 + fields.length).text(op); else w.head(4, 1 + fields.length).text(name);
         for (const [k, fk] of fields) {
           if (fk === "name") w.text(reqText(one(k), k));
-          else if (fk in ENUMS) w.text(reqEnum(one(k), ENUMS[fk]!, k));
+          else if (fk in DECL_ENUMS) w.text(reqEnum(one(k), DECL_ENUMS[fk]!, k));
           else if (fk === "index") { const ix = reqText(one(k), k); if (!isIndexName(ix)) fail(refHex, `unknown index ${JSON.stringify(ix)}`); w.text(ix); }
           else if (fk === "pin") { const t = one(k); if (t.kind !== "bytes" || t.media !== PIN_MEDIA || !(t.contents instanceof Uint8Array) || t.contents.length !== 32) fail(refHex, `role "${k}" must be 32-octet ${PIN_MEDIA} bytes`); w.bstr(t.contents); }
           else if (fk === "rel") { const n = reqText(one(k), k), ls = byRole.get(`${k}Label`); if (ls && ls.length > 1) fail(refHex, `repeated role "${k}Label"`); if (ls) w.head(4, 2).text(n).text(reqText(ls[0]!, `${k}Label`)); else w.head(4, 1).text(n); }
@@ -121,7 +125,7 @@ export function assembleProgram(rows: Value | readonly DeclarationRow[], limits?
         buckets[sec].push({ ref: refHex, name, num: ordT.numerator, den: ordT.denominator, wn, wd, entry: w.finish() });
       } catch (e) { if (e instanceof Fault) return { ok: false, reason: e.reason, message: e.message, refs: e.refs }; if (e instanceof ExecutionLimit) return { ok: false, reason: "invalid-declaration", message: e.message, refs: [refHex] }; throw e; }
     }
-    const cmpOrd = (a: Parsed, b: Parsed): number => { budget.spendArithmeticProduct(a.wn, b.wd); budget.spendArithmeticProduct(b.wn, a.wd); const l = a.num * b.den, r = b.num * a.den; return l < r ? -1 : l > r ? 1 : 0; };
+    const cmpOrd = (a: ParsedDecl, b: ParsedDecl): number => { budget.spendArithmeticProduct(a.wn, b.wd); budget.spendArithmeticProduct(b.wn, a.wd); const l = a.num * b.den, r = b.num * a.den; return l < r ? -1 : l > r ? 1 : 0; };
     for (const sec of SECTIONS) {
       const b = buckets[sec]; b.sort((a, x) => cmpOrd(a, x) || (a.ref < x.ref ? -1 : a.ref > x.ref ? 1 : 0));
       for (let i = 1; i < b.length; i += 1) if (cmpOrd(b[i - 1]!, b[i]!) === 0) return { ok: false, reason: "conflicting-order", message: `conflicting ${sec} order`, refs: [b[i - 1]!.ref, b[i]!.ref] };
@@ -130,12 +134,20 @@ export function assembleProgram(rows: Value | readonly DeclarationRow[], limits?
       const seen = new Map<string, string>();
       for (const sec of group) for (const d of buckets[sec]) { const p = seen.get(d.name); if (p !== undefined) return { ok: false, reason: "duplicate-name", message: `duplicate ${sec === "output" ? "output" : "declaration"} name "${d.name}"`, refs: [p, d.ref] }; seen.set(d.name, d.ref); }
     }
+    return { ok: true, buckets, progId };
+  } catch (e) { if (e instanceof ExecutionLimit) return { ok: false, reason: "invalid-declaration", message: e.message }; throw e; }
+}
+
+export function assembleProgram(rows: Value | readonly DeclarationRow[], limits?: Limits): AssembleResult {
+  const budget = freshBudget(limits), parsed = parseBuckets(rows, budget);
+  if (!parsed.ok) return parsed;
+  try {
     const w = new Writer(budget.limits.itemOctets); w.head(4, 8).text(DOMAIN).head(0, GENERATION).text(PROFILE);
-    for (const sec of SECTIONS) { w.head(4, buckets[sec].length); for (const d of buckets[sec]) w.raw(d.entry); }
+    for (const sec of SECTIONS) { w.head(4, parsed.buckets[sec].length); for (const d of parsed.buckets[sec]) w.raw(d.entry); }
     const bytes = w.finish(), checked = checkProgramBytes(bytes, budget);
     if (!checked.ok) {
       if (!("site" in checked)) return { ok: false, reason: checked.reason };
-      const top = checked.site[0], sec = top ? SITE_SECTION[top[0]] : undefined, mapped = sec ? buckets[sec][top![1]]?.ref : undefined;
+      const top = checked.site[0], sec = top ? SITE_SECTION[top[0]] : undefined, mapped = sec ? parsed.buckets[sec][top![1]]?.ref : undefined;
       return mapped === undefined ? { ok: false, reason: checked.reason, site: checked.site } : { ok: false, reason: checked.reason, site: checked.site, refs: [mapped] };
     }
     return { ok: true, bytes, pin: programPin(checked.plan), interface: programInterface(checked.plan) };
@@ -143,26 +155,100 @@ export function assembleProgram(rows: Value | readonly DeclarationRow[], limits?
 }
 
 const PART_ENC: Readonly<Record<CborPartKind, (v: unknown, b: Budget) => Uint8Array>> = { type: encodeType, expr: encodeExpression, reducers: encodeReducers, rule: encodeRule, callArgs: encodeCallArguments, callSources: encodeCallSources, interface: encodeInterface };
+const ptr = (role: string, target: JsonTarget): DraftPointer => ({ role, target, context: null });
+const jsonInt = (n: bigint): JsonInt => n >= BigInt(Number.MIN_SAFE_INTEGER) && n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : n.toString();
+
+function buildDecl(sec: DeclSection, item: Record<string, unknown>, progHex: string, budget: Budget) {
+  const name = item.name as string, tail: DraftPointer[] = [], w = new Writer(budget.limits.itemOctets);
+  const fields = sec === "instruction" ? (tail.push(ptr("op", { kind: "text", value: item.op as string })), OP_FIELDS[item.op as Operation]) : SECTION_FIELDS[sec];
+  if (sec === "instruction") w.head(4, 2).text(name).head(4, 1 + fields.length).text(item.op as string);
+  else w.head(4, 1 + fields.length).text(name);
+  for (const [k, fk] of fields) {
+    const v = item[k];
+    if (fk === "pin") { w.bstr(Uint8Array.from(Buffer.from(v as string, "hex"))); tail.push(ptr(k, { kind: "bytes", media: PIN_MEDIA, contents: v as string })); }
+    else if (fk === "rel") { const [n, l] = v as RelationOperand; if (l !== undefined) w.head(4, 2).text(n).text(l); else w.head(4, 1).text(n); tail.push(ptr(k, { kind: "text", value: n })); if (l !== undefined) tail.push(ptr(`${k}Label`, { kind: "text", value: l })); }
+    else if (fk === "exprs") { const es = v as readonly Expr[]; w.head(4, es.length); for (const e of es) { const b = encodeExpression(e, budget); w.raw(b); tail.push(ptr(k, { kind: "bytes", media: CBOR_MEDIA, contents: hex(b) })); } }
+    else if (fk === "names") { const ns = v as readonly string[]; w.head(4, ns.length); for (const n of ns) { w.text(n); tail.push(ptr(k, { kind: "text", value: n })); } }
+    else if (fk in PART_ENC) { const b = PART_ENC[fk as CborPartKind](v, budget); w.raw(b); tail.push(ptr(k, { kind: "bytes", media: CBOR_MEDIA, contents: hex(b) })); }
+    else { w.text(v as string); tail.push(ptr(k, { kind: "text", value: v as string })); }
+  }
+  return {
+    name, entry: w.finish(),
+    draft: (num: bigint, den: bigint, author: string): AssertionDraft => ({
+      author,
+      pointers: [ptr(DECL_ROLE, { kind: "entity", name: progHex }), ptr("section", { kind: "text", value: sec }), ptr("order", { kind: "number", numerator: jsonInt(num), denominator: jsonInt(den) }), ptr("name", { kind: "text", value: name }), ...tail],
+    }),
+  };
+}
+
 export function programDraftsIn(spec: unknown, options: ProgramDraftsOptions, budget: Budget = new Budget()): ProgramDraftsResult {
   if (typeof options !== "object" || options === null || Array.isArray(options)) return { ok: false, reason: "options must be an object" };
   const prog = progBytes(options.program), author = options.author ?? "author";
   if (prog === null || !isName(author) || !author.isWellFormed()) return { ok: false, reason: "program and author must be nonempty" };
-  const enc = encodeProgramBytes(spec, budget);
+  const exp = expandProgramSpec(spec, budget);
+  if (!exp.ok) return exp;
+  const enc = encodeProgramBytes(exp.spec, budget);
   if (!enc.ok) return enc;
-  const s = spec as ProgramSpec, progHex = hex(prog), drafts: AssertionDraft[] = [], ptr = (role: string, target: JsonTarget): DraftPointer => ({ role, target, context: null });
+  const s = exp.spec, progHex = hex(prog), drafts: AssertionDraft[] = [];
   for (const [prop, sec] of SPEC_MAP) for (const [i, item] of ((s[prop] ?? []) as readonly Record<string, unknown>[]).entries()) {
-    const ps: DraftPointer[] = [ptr(DECL_ROLE, { kind: "entity", name: progHex }), ptr("section", { kind: "text", value: sec }), ptr("order", { kind: "number", numerator: i, denominator: 1 }), ptr("name", { kind: "text", value: item.name as string })];
-    const fields = sec === "instruction" ? (ps.push(ptr("op", { kind: "text", value: item.op as string })), OP_FIELDS[item.op as Operation]) : SECTION_FIELDS[sec];
-    for (const [k, fk] of fields) {
-      const v = item[k];
-      if (fk === "pin") ps.push(ptr(k, { kind: "bytes", media: PIN_MEDIA, contents: v as string }));
-      else if (fk === "rel") { const [n, l] = v as RelationOperand; ps.push(ptr(k, { kind: "text", value: n })); if (l !== undefined) ps.push(ptr(`${k}Label`, { kind: "text", value: l })); }
-      else if (fk === "exprs") for (const e of v as readonly Expr[]) ps.push(ptr(k, { kind: "bytes", media: CBOR_MEDIA, contents: hex(encodeExpression(e, budget)) }));
-      else if (fk === "names") for (const n of v as readonly string[]) ps.push(ptr(k, { kind: "text", value: n }));
-      else if (fk in PART_ENC) ps.push(ptr(k, { kind: "bytes", media: CBOR_MEDIA, contents: hex(PART_ENC[fk as CborPartKind](v, budget)) }));
-      else ps.push(ptr(k, { kind: "text", value: v as string }));
-    }
-    drafts.push({ author, pointers: ps });
+    drafts.push(buildDecl(sec, item, progHex, budget).draft(BigInt(i), 1n, author));
   }
   return { ok: true, drafts, pin: enc.pin, interface: enc.interface };
+}
+
+const gcd = (a: bigint, b: bigint): bigint => { while (b !== 0n) [a, b] = [b, a % b]; return a; };
+const floorDiv = (n: bigint, d: bigint): bigint => { const q = n / d; return n < 0n && n % d !== 0n ? q - 1n : q; };
+function gapOrder(lo: readonly [bigint, bigint] | null, hi: readonly [bigint, bigint] | null, k: number, r: number): readonly [bigint, bigint] {
+  if (lo === null && hi === null) return [BigInt(k - 1), 1n];
+  if (lo === null) return [(hi![0] % hi![1] === 0n ? hi![0] / hi![1] - 1n : floorDiv(hi![0], hi![1])) - BigInt(r - k), 1n];
+  if (hi === null) return [floorDiv(lo[0], lo[1]) + BigInt(k), 1n];
+  const a = BigInt(r + 1 - k), b = BigInt(k), num = a * lo[0] + b * hi[0], den = a * lo[1] + b * hi[1], g = gcd(num < 0n ? -num : num, den);
+  return [num / g, den / g];
+}
+function lisIndices(matches: readonly number[]): Set<number> {
+  const n = matches.length, dp = new Array<number>(n).fill(0), prev = new Array<number>(n).fill(-1);
+  let best = -1;
+  for (let j = 0; j < n; j += 1) {
+    if (matches[j]! < 0) continue;
+    dp[j] = 1;
+    for (let p = 0; p < j; p += 1) if (matches[p]! >= 0 && matches[p]! < matches[j]! && dp[p]! + 1 > dp[j]!) { dp[j] = dp[p]! + 1; prev[j] = p; }
+    if (best < 0 || dp[j]! > dp[best]!) best = j;
+  }
+  const kept = new Set<number>();
+  for (let k = best; k >= 0; k = prev[k]!) kept.add(k);
+  return kept;
+}
+
+export function reviseProgramDraftsIn(spec: unknown, existing: Value | readonly DeclarationRow[], options: ProgramDraftsOptions, budget: Budget = new Budget()): ReviseDraftsResult {
+  if (typeof options !== "object" || options === null || Array.isArray(options)) return { ok: false, reason: "options must be an object" };
+  const prog = progBytes(options.program), author = options.author ?? "author";
+  if (prog === null || !isName(author) || !author.isWellFormed()) return { ok: false, reason: "program and author must be nonempty" };
+  const exp = expandProgramSpec(spec, budget);
+  if (!exp.ok) return exp;
+  const enc = encodeProgramBytes(exp.spec, budget);
+  if (!enc.ok) return enc;
+  const parsed = parseBuckets(existing, budget);
+  if (!parsed.ok) return parsed;
+  if (parsed.progId !== null && !equal(parsed.progId.bytes, prog)) return { ok: false, reason: "mixed-program", message: "standing declarations target a different program", refs: [parsed.progId.ref] };
+  const progHex = hex(prog), withdrawals: AssertionDraft[] = [], additions: AssertionDraft[] = [];
+  let unchanged = 0;
+  for (const [prop, sec] of SPEC_MAP) {
+    const oldList = parsed.buckets[sec], newList = ((exp.spec[prop] ?? []) as readonly Record<string, unknown>[]).map((it) => buildDecl(sec, it, progHex, budget));
+    const oldByName = new Map(oldList.map((o, i) => [o.name, i] as const));
+    const matchOld = newList.map((n) => { const i = oldByName.get(n.name); return i !== undefined && equal(oldList[i]!.entry, n.entry) ? i : -1; });
+    const keptNew = lisIndices(matchOld), keptOld = new Set([...keptNew].map((j) => matchOld[j]!));
+    unchanged += keptNew.size;
+    for (let i = 0; i < oldList.length; i += 1) if (!keptOld.has(i)) withdrawals.push({ author, pointers: [ptr("negates", { kind: "ref", address: oldList[i]!.ref })] });
+    for (let j = 0; j < newList.length;) {
+      if (keptNew.has(j)) { j += 1; continue; }
+      let end = j;
+      while (end + 1 < newList.length && !keptNew.has(end + 1)) end += 1;
+      const lo = j > 0 ? ([oldList[matchOld[j - 1]!]!.num, oldList[matchOld[j - 1]!]!.den] as const) : null;
+      const hi = end + 1 < newList.length ? ([oldList[matchOld[end + 1]!]!.num, oldList[matchOld[end + 1]!]!.den] as const) : null;
+      const r = end - j + 1;
+      for (let k = 1; k <= r; k += 1) { const [num, den] = gapOrder(lo, hi, k, r); additions.push(newList[j + k - 1]!.draft(num, den, author)); }
+      j = end + 1;
+    }
+  }
+  return { ok: true, drafts: [...withdrawals, ...additions], withdrawals: withdrawals.length, additions: additions.length, unchanged, pin: enc.pin, interface: enc.interface };
 }

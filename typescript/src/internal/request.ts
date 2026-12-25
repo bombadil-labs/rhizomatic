@@ -90,9 +90,9 @@ const ROWS: ReadonlyMap<Row, ValueType> = new Map<Row, ValueType>([
 const REF_KEY = record(["ref", REF]);
 
 /** For each index, the accepted key schemas and the value row type. */
-const INDEXES: ReadonlyMap<string, { readonly keys: readonly ValueType[]; readonly row: Row }> = new Map([
-  ["body", { keys: [REF_KEY], row: "header" as Row }],
-  ["pointers", { keys: [REF_KEY], row: "pointer" as Row }],
+const INDEXES: ReadonlyMap<string, { readonly keys: readonly ValueType[]; readonly row: Row; readonly slotMode: "indexed-or-batch" | "batch" }> = new Map([
+  ["body", { keys: [REF_KEY], row: "header" as Row, slotMode: "indexed-or-batch" }],
+  ["pointers", { keys: [REF_KEY], row: "pointer" as Row, slotMode: "indexed-or-batch" }],
   [
     "incoming",
     {
@@ -103,12 +103,13 @@ const INDEXES: ReadonlyMap<string, { readonly keys: readonly ValueType[]; readon
         record(["context", OPTION_TEXT], ["role", TEXT], ["target", TARGET]),
       ],
       row: "pointer" as Row,
+      slotMode: "indexed-or-batch",
     },
   ],
-  ["location", { keys: [record(["locator", TEXT], ["scheme", TEXT])], row: "pointer" as Row }],
-  ["author", { keys: [record(["author", KEY])], row: "header" as Row }],
-  ["proof", { keys: [REF_KEY], row: "proof" as Row }],
-  ["all", { keys: [record()], row: "header" as Row }],
+  ["location", { keys: [record(["locator", TEXT], ["scheme", TEXT])], row: "pointer" as Row, slotMode: "indexed-or-batch" }],
+  ["author", { keys: [record(["author", KEY])], row: "header" as Row, slotMode: "indexed-or-batch" }],
+  ["proof", { keys: [REF_KEY], row: "proof" as Row, slotMode: "indexed-or-batch" }],
+  ["all", { keys: [record()], row: "header" as Row, slotMode: "batch" }],
 ]);
 
 /** The key schema the checked key has exactly, or null. Stops at the first match. */
@@ -578,9 +579,13 @@ export function isIndexName(index: unknown): index is IndexName {
   return typeof index === "string" && INDEXES.has(index);
 }
 
-/** Key schemas and value row type for each index, read directly from INDEXES and ROWS. */
-export function indexDefinitions(): Record<IndexName, { readonly keys: ValueType[]; readonly row: ValueType }> {
-  return Object.fromEntries([...INDEXES.entries()].map(([name, { keys, row }]) => [name, { keys: keys.map(copyType), row: copyType(ROWS.get(row)!) }])) as Record<IndexName, { keys: ValueType[]; row: ValueType }>;
+export function indexRequiresBatch(index: IndexName): boolean {
+  return INDEXES.get(index)!.slotMode === "batch";
+}
+
+/** Key schemas, value row type and slot mode for each index, read directly from INDEXES and ROWS. */
+export function indexDefinitions(): Record<IndexName, { readonly keys: ValueType[]; readonly row: ValueType; readonly slotMode: "indexed-or-batch" | "batch" }> {
+  return Object.fromEntries([...INDEXES.entries()].map(([name, { keys, row, slotMode }]) => [name, { keys: keys.map(copyType), row: copyType(ROWS.get(row)!), slotMode }])) as Record<IndexName, { keys: ValueType[]; row: ValueType; slotMode: "indexed-or-batch" | "batch" }>;
 }
 
 export function bindKeys(index: unknown, keys: Value): KeyBinding | null {

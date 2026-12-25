@@ -6,7 +6,7 @@ import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeAssertion, GENERATION, PROFILE, signAssertion, type AssertionBody, type Pointer } from "./assertion.ts";
-import { authorReference, encodeProgram, parseTarget, parseValue, programDrafts } from "./author.ts";
+import { authorReference, encodeProgram, expandProgram, parseTarget, parseValue, programDrafts, reviseProgramDrafts } from "./author.ts";
 import { encodeRequest, makeRequest, type RosterEntry } from "./coverage.ts";
 import { exportReplay, inspectFile } from "./file.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
@@ -147,13 +147,45 @@ function cmdDescribe(programFile: string | undefined): unknown {
   process.stderr.write(`describe ${short(pin)}: ${iface.parameters.length} param(s), ${iface.slots.length} slot(s), ${iface.outputs.length} output(s), ${imports.length} import(s)\n`);
   return { file: abs, pin, parameters: iface.parameters, slots: iface.slots, outputs: iface.outputs, imports };
 }
+function gatherFromStore(opts: Map<string, string[]>, containerName: string, programId: string) {
+  if (programId.length === 0 || !programId.isWellFormed()) fail("--program-id must be nonempty text", 2);
+  const wantRev = opts.get("--rev")?.[0] === undefined ? undefined : parsePosInt(opts.get("--rev")![0]!, "--rev");
+  const cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: true }), keys = loadKeys(cfg.keys!), signer: CoverageSigner = { issuer: keys.issuer, observer: keys.observer };
+  if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
+  const c = requireContainer(cfg, containerName), rawAuthors = opts.get("--authors")?.flatMap((s) => s.split(","));
+  const authors = rawAuthors === undefined ? [keys.author.key] : !rawAuthors.length || rawAuthors.some((s) => !s) ? fail("--authors must name one or more keys", 2) : rawAuthors.map((a) => resolveKey(a, keys, "--authors"));
+  const store = localStore(cfg.store!);
+  try {
+    const info = requireRev(store, c, containerName, wantRev), g = gatherProgram({ store, container: c, revision: info.revision, program: programId, authors, signer, trust: cfg.trust });
+    const declCount = g.declarations ? (inspectValue(g.declarations).value as readonly unknown[]).length : -1;
+    if (!g.ok) fail(declCount === 0 ? `no declarations for program id ${JSON.stringify(programId)} by ${authors.map(hexOf).join(", ")} at ${containerName}@${info.rev}` : `gather refused (${g.reason}${g.site ? ` at ${g.site.map(([k, i]) => `${k}[${i}]`).join("/") || "root"}` : ""})${g.message ? `: ${g.message}` : ""}${g.refs?.length ? ` [refs: ${g.refs.join(", ")}]` : ""}`);
+    return { store, cfg, keys, signer, c, info, g, declCount };
+  } catch (e) { store.close(); throw e; }
+}
 function cmdAuthor(opts: Map<string, string[]>): unknown {
   const specPath = opts.get("--spec")?.[0] ?? fail("missing required --spec <json>", 2);
-  const outPath = opts.get("--out")?.[0], draftsPath = opts.get("--drafts")?.[0], programId = opts.get("--program-id")?.[0];
-  if ((outPath === undefined) === (draftsPath === undefined)) fail("provide exactly one of --out <cbor> or --drafts <json-out>", 2);
+  const outPath = opts.get("--out")?.[0], expand = opts.has("--expand"), draftsPath = opts.get("--drafts")?.[0], programId = opts.get("--program-id")?.[0], against = opts.get("--against")?.[0];
+  if (Number(outPath !== undefined) + Number(expand) + Number(draftsPath !== undefined) !== 1) fail("provide exactly one of --out <cbor>, --expand, or --drafts <json-out>", 2);
   if ((draftsPath !== undefined) !== (programId !== undefined)) fail("--drafts and --program-id must be given together", 2);
+  if (against !== undefined && draftsPath === undefined) fail("--against requires --drafts and --program-id", 2);
+  if (against === undefined && (opts.has("--config") || opts.has("--rev") || opts.has("--authors"))) fail("--config, --rev and --authors require --against", 2);
   const raw = readJson(resolve(specPath), "program spec"), siteOf = (s?: readonly (readonly [string, number])[]) => s ? ` at ${s.map(([k, i]) => `${k}[${i}]`).join("/") || "root"}` : "";
+  if (expand) {
+    const exp = expandProgram(raw);
+    if (!exp.ok) fail(`program spec (${specPath}) refused: ${exp.reason}`);
+    return exp.spec;
+  }
   if (draftsPath !== undefined) {
+    if (against !== undefined) {
+      const ctx = gatherFromStore(opts, against, programId!);
+      try {
+        const res = reviseProgramDrafts(raw, ctx.g.declarations!, { program: programId! });
+        if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${siteOf(res.site)}${res.message ? `: ${res.message}` : ""}`);
+        const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);
+        process.stderr.write(`author --against ${against}@${ctx.info.rev} -> ${short(pin)}: ${res.withdrawals} withdrawal(s), ${res.additions} addition(s), ${res.unchanged} unchanged -> ${abs}\n`);
+        return { file: abs, programId, against: { container: against, rev: ctx.info.rev, revision: hexOf(ctx.info.revision), pin: hexOf(ctx.g.pin) }, pin, withdrawals: res.withdrawals, additions: res.additions, unchanged: res.unchanged, declarations: res.drafts.length };
+      } finally { ctx.store.close(); }
+    }
     const res = programDrafts(raw, { program: programId! });
     if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${siteOf(res.site)}`);
     const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);
@@ -216,17 +248,8 @@ function cmdImport(opts: Map<string, string[]>): unknown {
 
 function cmdPublish(opts: Map<string, string[]>): unknown {
   const containerName = opts.get("--container")?.[0] ?? fail("missing required --container <name>", 2), programId = opts.get("--program-id")?.[0] ?? fail("missing required --program-id <text>", 2);
-  if (programId.length === 0 || !programId.isWellFormed()) fail("--program-id must be nonempty text", 2);
-  const wantRev = opts.get("--rev")?.[0] === undefined ? undefined : parsePosInt(opts.get("--rev")![0]!, "--rev"), dryRun = opts.has("--dry-run");
-  const cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: true }), keys = loadKeys(cfg.keys!), signer: CoverageSigner = { issuer: keys.issuer, observer: keys.observer };
-  if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
-  const c = requireContainer(cfg, containerName), rawAuthors = opts.get("--authors")?.flatMap((s) => s.split(","));
-  const authors = rawAuthors === undefined ? [keys.author.key] : !rawAuthors.length || rawAuthors.some((s) => !s) ? fail("--authors must name one or more keys", 2) : rawAuthors.map((a) => resolveKey(a, keys, "--authors"));
-  const store = localStore(cfg.store!);
+  const dryRun = opts.has("--dry-run"), { store, cfg, keys, signer, c, info, g, declCount } = gatherFromStore(opts, containerName, programId);
   try {
-    const info = requireRev(store, c, containerName, wantRev), g = gatherProgram({ store, container: c, revision: info.revision, program: programId, authors, signer, trust: cfg.trust });
-    const declCount = g.declarations ? (inspectValue(g.declarations).value as readonly unknown[]).length : -1;
-    if (!g.ok) fail(declCount === 0 ? `no declarations for program id ${JSON.stringify(programId)} by ${authors.map(hexOf).join(", ")} at ${containerName}@${info.rev}` : `publish refused (${g.reason}${g.site ? ` at ${g.site.map(([k, i]) => `${k}[${i}]`).join("/") || "root"}` : ""})${g.message ? `: ${g.message}` : ""}${g.refs?.length ? ` [refs: ${g.refs.join(", ")}]` : ""}`);
     const head = store.head(c)!, existing = standingPublications({ store, container: c, revision: head.revision, pin: g.pin, publishers: [keys.author.key], signer, trust: cfg.trust });
     if (!existing.ok) fail(`publish refused (${existing.reason})`);
     const cp = checkProgram(g.bytes);
@@ -492,9 +515,10 @@ Commands:
            List configured containers, their revision numbers/coordinates, and head.
   describe <program.cbor>
            Print a program's pin, parameters (with types), slots (indexed/batch), outputs, imports.
-  author   --spec <json> --out <cbor> | --reference | --spec <json> --drafts <json-out> --program-id <text>
-           Validate and encode a JSON program description to CBOR or assertion drafts (refuses overwrite),
-           or print the JSON reference of operations, result labels, expressions, reducers and index schemas.
+  author   --spec <json> --out <cbor> | --reference | --spec <json> --expand | --spec <json> --drafts <json-out> --program-id <text> [--against <container> --config <json> [--rev <n>] [--authors <key,...>]]
+           Validate and encode a JSON program description (with optional "records" section) to CBOR or assertion
+           drafts (refuses overwrite), expand records with --expand, revise a published program with --against,
+           or print the JSON reference of operations, enums, row shapes, records, compare and index schemas.
   publish  --config <json> --container <name> --program-id <text> [--rev <n>] [--authors <key,...>] [--dry-run]
            Gather & assemble declarations (default rev: head; default --authors: "author" in keys.json), sign and import one idempotent publication. --dry-run writes nothing (reports wouldCreate).
   run      --config <json> (--program <cbor> | --pin <64-hex> --from <container>[@<rev>] --publisher <key>... [--publication <ref>]...) --input <json> [--rev <container>=<n>]... [--export <cbor>]
@@ -513,9 +537,9 @@ Roles & shipped programs (typescript/programs/): the store holds any role; progr
   E (limitSeconds at pos 0); eng/maps holds measurement (pos 0) & budget (pos 1); changes holds negates (pos 0);
   mappings & withdrawals signed by curator J=3d4017c3...; outputs: verdicts, support.
   connect.cbor / loose.cbor: maps/negates on slots catalog, tools. census.cbor: batch slot u.
-Lossless JSON: numbers ("1000","4/5"), times, occurrence positions as strings; target values as
-  {"kind":...,"value":...}; options as null or {"some":...}; records as objects; sets/lists/tuples as arrays;
-  ref/key/entity/bytes as lowercase hex. No env vars or default trust.
+Lossless JSON: numbers ("1000","4/5"), times, occurrence positions as strings; target values use the
+  same {"kind", ...} shape as drafts (entity uses "name"); options as null or {"some":...}; records as objects;
+  sets/lists/tuples as arrays; ref/key/entity/bytes as lowercase hex. No env vars or default trust.
 Config (--config; verify/compare/explain need only "trust"):
   { "store": "./lab.sqlite", "keys": "./keys.json", "containers": { "eng": { "source": "eng", "boundary": "01" } },
     "trust": { "authority": "reader", "choice": "01", "accepted": [{ "issuer": "<64-hex>", "observer": "<64-hex>" }] } }
@@ -532,7 +556,7 @@ Run input (--input; example for one.cbor with O1 in res and E, mappings in eng):
 
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
   keys: ["--out"], list: ["--config"], import: ["--config", "--container", "--draft", "--file"],
-  author: ["--spec", "--out", "--drafts", "--program-id"],
+  author: ["--spec", "--out", "--expand", "--drafts", "--program-id", "--against", "--config", "--rev", "--authors"],
   publish: ["--config", "--container", "--program-id", "--rev", "--authors", "--dry-run"], verify: ["--config", "--file"],
   run: ["--config", "--program", "--pin", "--from", "--publisher", "--publication", "--input", "--rev", "--export"],
   compare: ["--config", "--before", "--after", "--verdict", "--support"],
@@ -555,7 +579,7 @@ export function runCli(argv: readonly string[]): 0 | 1 | 2 {
       const opts = new Map<string, string[]>();
       for (let i = 1; i < argv.length;) {
         const a = argv[i]!; if (!allowed.includes(a)) fail(`unknown option ${JSON.stringify(a)} for "${cmd}"`, 2);
-        if (a === "--dry-run") { opts.set(a, ["true"]); i += 1; continue; }
+        if (a === "--dry-run" || a === "--expand") { opts.set(a, ["true"]); i += 1; continue; }
         const v = argv[i + 1]; if (v === undefined || v.startsWith("--")) fail(`option ${a} requires a value`, 2);
         const list = opts.get(a) ?? []; list.push(v); opts.set(a, list); i += 2;
       }

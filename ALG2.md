@@ -164,6 +164,52 @@ $CLI run --config "$WORK/lab-config.json" --pin "$PIN" --from "director@$REV" --
 $CLI verify --config "$WORK/verify.json" --file "$WORK/run.cbor" > "$WORK/ver.json"
 ```
 
+## Records
+
+Declare a standing assertion shape under `"records"` to avoid writing the standing and pointer-extraction boilerplate by hand. `author --expand` prints the expanded program; `author` compiles it directly, declaring one `batch` slot per source:
+
+```sh
+WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"
+$CLI keys --out "$WORK/keys.json" > "$WORK/pub.json"
+node -e 'const fs = require("node:fs"), w = process.argv[1], p = JSON.parse(fs.readFileSync(`${w}/pub.json`, "utf8")).publicKeys;
+  const trust = { authority: "reader", choice: "01", accepted: [{ issuer: p.issuer, observer: p.observer }] };
+  fs.writeFileSync(`${w}/config.json`, JSON.stringify({ store: "./lab.sqlite", keys: "./keys.json", containers: { res: { source: "res", boundary: "01" } }, trust }));
+  fs.writeFileSync(`${w}/findings.json`, JSON.stringify({ records: [{ name: "finding", from: "res", head: "cites", fields: { experiment: ["cites", "entity"], stance: ["stance", "text"], reason: ["reason", "text"] } }],
+    outputs: [{ name: "findings", type: { kind: "set", of: { kind: "record", fields: [["experiment", { kind: "entity" }], ["reason", { kind: "text" }], ["ref", { kind: "ref" }], ["stance", { kind: "text" }]] } }, relation: ["finding", "rows"] }] }));
+  fs.writeFileSync(`${w}/res1.json`, JSON.stringify([{ author: "author", pointers: [{ role: "cites", target: { kind: "entity", name: "e001" }, context: null }, { role: "stance", target: { kind: "text", value: "supports" }, context: null }, { role: "reason", target: { kind: "text", value: "replicated" }, context: null }] }, { author: "author", pointers: [{ role: "cites", target: { kind: "entity", name: "e002" }, context: null }, { role: "stance", target: { kind: "text", value: "contradicts" }, context: null }, { role: "reason", target: { kind: "text", value: "warm cache" }, context: null }] }]));
+  fs.writeFileSync(`${w}/in.json`, JSON.stringify({ arguments: {}, slots: { res: ["res"] }, answers: ["findings"], batch: true }));' "$WORK"
+$CLI author --spec "$WORK/findings.json" --expand > "$WORK/expanded.json"
+$CLI author --spec "$WORK/findings.json" --out "$WORK/findings.cbor" > "$WORK/authored.json"
+$CLI import --config "$WORK/config.json" --container res --draft "$WORK/res1.json" > "$WORK/imp1.json"
+node -e 'const fs = require("node:fs"), ref = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).refs[1]; fs.writeFileSync(process.argv[2], JSON.stringify([{ author: "author", pointers: [{ role: "negates", target: { kind: "ref", address: ref }, context: null }] }]));' "$WORK/imp1.json" "$WORK/res2.json"
+$CLI import --config "$WORK/config.json" --container res --draft "$WORK/res2.json" > "$WORK/imp2.json"
+$CLI run --config "$WORK/config.json" --program "$WORK/findings.cbor" --input "$WORK/in.json" > "$WORK/out.json"
+```
+
+## Revise a published program
+
+Use `--against <container>` to emit only the withdrawals and new declarations needed to move a published program to a new description. Unchanged declarations keep their `order`, and inserts receive rational orders between their neighbours; the old pin stays runnable:
+
+```sh
+WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"
+$CLI keys --out "$WORK/keys.json" > "$WORK/pub.json"
+node -e 'const fs = require("node:fs"), w = process.argv[1], p = JSON.parse(fs.readFileSync(`${w}/pub.json`, "utf8")).publicKeys;
+  const trust = { authority: "reader", choice: "01", accepted: [{ issuer: p.issuer, observer: p.observer }] }, t = { kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }]] } };
+  fs.writeFileSync(`${w}/config.json`, JSON.stringify({ store: "./lab.sqlite", keys: "./keys.json", containers: { director: { source: "director", boundary: "01" } }, trust }));
+  fs.writeFileSync(`${w}/v1.json`, JSON.stringify({ parameters: [{ name: "r", kind: "relation", type: t }], instructions: [{ name: "a", op: "where", input: ["r"], expr: ["gt", ["field", ["row"], "n"], ["literal", { kind: "number" }, 0]] }, { name: "b", op: "project", input: ["a", "rows"], expr: ["record", [["n", ["field", ["row"], "n"]]]] }], outputs: [{ name: "out", type: t, relation: ["b", "rows"] }] }));
+  fs.writeFileSync(`${w}/v2.json`, JSON.stringify({ parameters: [{ name: "r", kind: "relation", type: t }], instructions: [{ name: "a", op: "where", input: ["r"], expr: ["gt", ["field", ["row"], "n"], ["literal", { kind: "number" }, 0]] }, { name: "mid", op: "where", input: ["a", "rows"], expr: ["lt", ["field", ["row"], "n"], ["literal", { kind: "number" }, 10]] }, { name: "b", op: "project", input: ["mid", "rows"], expr: ["record", [["n", ["field", ["row"], "n"]]]] }], outputs: [{ name: "out", type: t, relation: ["b", "rows"] }] }));
+  fs.writeFileSync(`${w}/in.json`, JSON.stringify({ arguments: { r: [{ n: 5 }, { n: 20 }] }, slots: {}, answers: ["out"] }));' "$WORK"
+$CLI author --spec "$WORK/v1.json" --drafts "$WORK/v1.drafts.json" --program-id filt > "$WORK/a1.json"
+$CLI import --config "$WORK/config.json" --container director --draft "$WORK/v1.drafts.json" > "$WORK/i1.json"
+$CLI publish --config "$WORK/config.json" --container director --program-id filt > "$WORK/pub1.json"
+$CLI author --spec "$WORK/v2.json" --program-id filt --against director --config "$WORK/config.json" --drafts "$WORK/patch.json" > "$WORK/rev.json"
+$CLI import --config "$WORK/config.json" --container director --draft "$WORK/patch.json" > "$WORK/i2.json"
+$CLI publish --config "$WORK/config.json" --container director --program-id filt > "$WORK/pub2.json"
+read -r PIN1 PIN2 PUB < <(node -pe 'const fs = require("node:fs"), j = (f) => JSON.parse(fs.readFileSync(f, "utf8")); `${j(process.argv[1]).pin} ${j(process.argv[2]).pin} ${j(process.argv[1]).publisher}`' "$WORK/pub1.json" "$WORK/pub2.json")
+$CLI run --config "$WORK/config.json" --pin "$PIN1" --from director --publisher "$PUB" --input "$WORK/in.json" > "$WORK/run1.json"
+$CLI run --config "$WORK/config.json" --pin "$PIN2" --from director --publisher "$PUB" --input "$WORK/in.json" > "$WORK/run2.json"
+```
+
 ## Current state
 
 Units 1 to 4 are done for the private TypeScript witness. The
