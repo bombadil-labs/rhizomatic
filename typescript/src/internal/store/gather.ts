@@ -21,7 +21,7 @@ function runIndexed(input: StoreRun, bytes: Uint8Array, args: readonly (readonly
   if (!checked.ok) return { ok: false as const, reason: checked.reason, ...("site" in checked ? { site: checked.site } : {}) };
   const col = storeColumn(input.store, { name: input.name ?? "program", source: input.container.source, revision: input.revision, boundary: input.container.boundary, trust: input.trust, ...(input.limits === undefined ? {} : { limits: input.limits }) }, input.signer);
   const run = runObservedIn(checked.plan, args, [output], [], "answer", null, [col], [["s", [0]]], [], () => true, budget);
-  return run.ok ? { ok: true as const, value: runResult(run.run, 0).value } : { ok: false as const, reason: run.reason, site: run.site };
+  return run.ok ? { ok: true as const, value: runResult(run.run, 0).value } : withWhy({ ok: false as const, reason: run.reason, site: run.site }, refusalWhy(run));
 }
 export function gatherProgram(input: GatherProgramInput): (AssembleResult | { readonly ok: false; readonly reason: string; readonly message?: string; readonly refs?: readonly string[]; readonly site?: readonly (readonly [string, number])[] }) & { readonly declarations?: Value } {
   const budget = freshBudget(input.limits), prog = progBytes(input.program);

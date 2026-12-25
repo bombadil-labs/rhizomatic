@@ -3,6 +3,7 @@
 import type { Qualification } from "../evidence.ts";
 import type { Request } from "../request.ts";
 import { freshBudget, type Limits } from "../budget.ts";
+import { refusalWhy, withWhy } from "../why.ts";
 import {
   type Disposition, type Kept, type Lookup, type RosterEntry, run as runCoverage,
   type State as CoverageState,
@@ -142,6 +143,6 @@ export function decideCoverage(
   limits?: Limits,
 ): CoverageResult {
   const outcome = runCoverage(request, roster, lookup, null, freshBudget(limits));
-  if (outcome.kind !== "decided") return { ok: false, reason: outcome.kind };
+  if (outcome.kind !== "decided") return withWhy({ ok: false, reason: outcome.kind }, refusalWhy(outcome));
   return { ok: true, coverage: constructCoverage(outcome.state) };
 }

@@ -17,6 +17,7 @@ import {
   type BatchPart, checkAt, Comparison, decideAt, type Failure, type Position,
   type Traverse, type UseKind,
 } from "./decisions/position.ts";
+import { refusalWhy, withWhy } from "./why.ts";
 
 export {
   type BodyEvidence, Coverage, coverageAuthorities, coverageBodies, type CoverageFields,
@@ -87,6 +88,7 @@ class Stepper {
   #inStep = false;
   /** Whether the current correction has added an entry. */
   #added = false;
+  #why: string | undefined = undefined;
 
   private constructor(columns: SequenceColumns, budget: Budget) {
     this.#columns = columns;
@@ -179,6 +181,7 @@ class Stepper {
       if (e.coverage === null) {
         const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, null, budget);
         e.coverage = decided.coverage;
+        if (!decided.coverage.ok) this.#why ??= refusalWhy(decided.coverage);
         comparison.encounter(decided.encountered);
         comparison.inventory(e.request, decided.coverage);
       }
@@ -194,7 +197,7 @@ class Stepper {
 
     // The joint outcome of this step: a reached conflict wins, then any failed use or disagreement.
     const outcome = comparison.outcome(uses.map((e) => ({ coverage: e.coverage!, response: plan.mode === "strict" ? e.response : null })));
-    if (outcome !== "passed") return { outcome };
+    if (outcome !== "passed") return withWhy({ outcome }, outcome === "incomplete" ? this.#why : undefined);
     if (added) {
       const answers = this.#tables.byFirstStrictUse.map((e) => {
         if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
@@ -283,6 +286,7 @@ class Stepper {
         if (e.coverage === null) {
           const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, null, budget);
           e.coverage = decided.coverage;
+          if (!decided.coverage.ok) this.#why ??= refusalWhy(decided.coverage);
           comparison.encounter(decided.encountered);
           comparison.inventory(e.request, decided.coverage);
         }
@@ -341,6 +345,7 @@ class Stepper {
   get log(): { readonly step: readonly number[]; readonly kind: readonly UseKind[]; readonly demand: readonly number[]; readonly entry: readonly number[] } {
     return this.#log;
   }
+  get why(): string | undefined { return this.#why; }
 }
 
 /** The entries of one strict step without an answer yet, once each in demand order. */
@@ -372,6 +377,7 @@ export interface SharedStepper extends CorrectionStepper {
   readonly entries: number;
   readonly table: readonly SequenceEntry[];
   readonly log: { readonly step: readonly number[]; readonly kind: readonly UseKind[]; readonly demand: readonly number[]; readonly entry: readonly number[] };
+  readonly why: string | undefined;
 }
 
 export function startSharedStepper(

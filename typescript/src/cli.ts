@@ -14,8 +14,8 @@ import { checkProgram, formatType, graphProgram, identityArgument, identityArgum
 import { evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay } from "./replay.ts";
 import { compareSupport, observationField, observationFields, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type PortableResult, type SupportSideInput } from "./result.ts";
 import { gatherProgram, localStore, standingPublications, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
-import { inspectValue, type Value, type ValueInput, type ValueType } from "./value.ts";
-import { calculateExport, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
+import { inspectValue, setSize, type Value, type ValueInput, type ValueType } from "./value.ts";
+import { calculateExport, findAdditions, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, safeName, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
 import { publicationPointers, resolvePublishedClosure } from "./cli/publish.ts";
 
 class CliError extends Error { readonly code: 1 | 2; constructor(m: string, code: 1 | 2 = 1) { super(m); this.code = code; } }
@@ -205,11 +205,18 @@ function cmdAuthor(opts: Map<string, string[]>): unknown {
 }
 function cmdImport(opts: Map<string, string[]>): unknown {
   const containerName = opts.get("--container")?.[0] ?? fail("missing required --container <name>", 2);
-  const draftPath = opts.get("--draft")?.[0], filePath = opts.get("--file")?.[0];
+  const draftPath = opts.get("--draft")?.[0], filePath = opts.get("--file")?.[0], rolesPath = opts.get("--roles")?.[0];
   if ((draftPath === undefined) === (filePath === undefined)) fail("provide exactly one of --draft <json> or --file <cbor>", 2);
+  if (rolesPath !== undefined && draftPath === undefined) fail("--roles requires --draft", 2);
   const cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: draftPath !== undefined });
   const container = requireContainer(cfg, containerName), items: Uint8Array[] = [], refs: string[] = [];
   if (draftPath !== undefined) {
+    let allowedRoles: ReadonlySet<string> | null = null;
+    if (rolesPath !== undefined) {
+      const rr = readJson(resolve(rolesPath), "roles");
+      if (!Array.isArray(rr) || !rr.every((x) => typeof x === "string" && x.length > 0)) fail("--roles file must be a JSON array of nonempty strings");
+      allowedRoles = new Set(rr);
+    }
     const keys = loadKeys(cfg.keys!), raw = readJson(resolve(draftPath), "draft"), keyNames = [...keys.byName.keys()].join(", ");
     if (!Array.isArray(raw) || raw.length === 0) fail("draft must be a nonempty JSON array of assertions");
     const lookupKey = (name: unknown, w: string) => typeof name === "string" ? (keys.byName.get(name) ?? fail(`unknown key "${name}" in ${w} (available: ${keyNames})`)) : fail(`${w} must name a key in ${cfg.keys} (available: ${keyNames})`);
@@ -223,7 +230,9 @@ function cmdImport(opts: Map<string, string[]>): unknown {
         if (po.context != null && typeof po.context !== "string") fail(`${pw}.context must be string or null`);
         const t = parseTarget(po.target, `${pw}.target`);
         if (!t.ok) fail(t.reason);
-        return { role: reqStr(po.role, `${pw}.role`), target: t.target, context: (po.context as string | null | undefined) ?? null };
+        const role = reqStr(po.role, `${pw}.role`);
+        if (allowedRoles !== null && !allowedRoles.has(role)) fail(`unknown role ${safeName(role)} at ${what}.pointers[${j}]`);
+        return { role, target: t.target, context: (po.context as string | null | undefined) ?? null };
       });
       const enc = encodeAssertion({ generation: GENERATION, profile: PROFILE, author: authorKey.key, authored, lower: null, upper: null, pointers } satisfies AssertionBody);
       if (!enc.ok) fail(`${what} failed encoding (${enc.reason})`);
@@ -256,7 +265,7 @@ function cmdPublish(opts: Map<string, string[]>): unknown {
   const dryRun = opts.has("--dry-run"), { store, cfg, keys, signer, c, info, g, declCount } = gatherFromStore(opts, containerName, programId, "publish");
   try {
     const head = store.head(c)!, existing = standingPublications({ store, container: c, revision: head.revision, pin: g.pin, publishers: [keys.author.key], signer, trust: cfg.trust });
-    if (!existing.ok) fail(`publish refused (${existing.reason})`);
+    if (!existing.ok) fail(`publish refused (${existing.reason})${whyOf(existing)}`);
     const cp = checkProgram(g.bytes);
     if (cp.ok) for (let i = 0; i < programImportCount(cp.plan); i += 1) { const im = programImport(cp.plan, i), r = standingPublications({ store, container: c, revision: head.revision, pin: im.pin, publishers: [keys.author.key], signer, trust: cfg.trust }); if (r.ok && r.publications.length === 0) process.stderr.write(`warning: import "${im.name}" (${hexOf(im.pin)}) has no standing publication by ${short(keys.author.key)} in ${containerName}\n`); }
     let rev = info.rev, revHex = hexOf(info.revision), pubRefHex: string, created = false;
@@ -306,7 +315,7 @@ function cmdRun(opts: Map<string, string[]>): unknown {
     const fromCid = fromName ? requireContainer(cfg, fromName) : fail(`invalid --from ${JSON.stringify(fromRaw)} (expected <container>[@<rev>])`, 2), pubStore = localStore(cfg.store!);
     try {
       const fromInfo = requireRev(pubStore, fromCid, fromName, fromWant), closed = resolvePublishedClosure(pubStore, fromCid, fromInfo.revision, rootPin, pubKeysRaw.map((p) => resolveKey(p, keys, "--publisher")), { issuer: keys.issuer, observer: keys.observer }, cfg.trust, (pubRefsRaw ?? []).map((r) => parseHex(r, "--publication", 32)));
-      if (!closed.ok) fail(`publication resolution refused (${closed.reason})${closed.pin ? ` for pin ${hexOf(closed.pin)}` : ""}${closed.path?.length ? ` at import path ${closed.path.map(String).join("/")}` : closed.pin ? " at root" : ""}${closed.refs?.length ? ` [refs: ${closed.refs.map(hexOf).join(", ")}]` : ""}`);
+      if (!closed.ok) fail(`publication resolution refused (${closed.reason})${closed.pin ? ` for pin ${hexOf(closed.pin)}` : ""}${closed.path?.length ? ` at import path ${closed.path.map(String).join("/")}` : closed.pin ? " at root" : ""}${closed.refs?.length ? ` [refs: ${closed.refs.map(hexOf).join(", ")}]` : ""}${closed.why ? `: ${closed.why}` : ""}`);
       sel = selectPublications(rootPin, (pin) => { const b = closed.programs.get(hexOf(pin)); return b === undefined ? [] : [b]; }, closed.choices);
       fromOut = { container: fromName, rev: fromInfo.rev, revision: hexOf(fromInfo.revision) }; pubsOut = closed.choices.map(([path, ref, pin]) => ({ path: path.map(Number), pin: hexOf(pin), ref: hexOf(ref) }));
     } finally { pubStore.close(); }
@@ -374,8 +383,8 @@ function cmdRun(opts: Map<string, string[]>): unknown {
   } finally { store.close(); }
 }
 
-/** Loads and verifies one chapter 16 Replay export offline under the reader's config trust. */
-function verifyExport(filePath: string, cfg: Config) {
+/** Loads a chapter 16 Replay export and prepares offline verification inputs without running verifyReplay yet. */
+function loadExport(filePath: string, cfg: Config) {
   const idx = indexDeliveries([readBin(resolve(filePath), "export file")]);
   if (!idx.ok) fail(`export file (${filePath}) is not a valid chapter 16 file: ${idx.reason}`);
   const replays = idx.index.allOf("replay");
@@ -435,23 +444,29 @@ function verifyExport(filePath: string, cfg: Config) {
     if (!answered) unaccepted = true;
   }
   const args: [string, Value][] = Array.from({ length: identityArguments(items.invocation) }, (_, i) => [iface.parameters[i]!.name, identityArgument(items.invocation, i)]);
-  const v = verifyReplay(
-    digest, items.replay, items.evaluation, items.basis, items.invocation, sel.selection, args,
-    invocationOutputs(items.invocation).map((o) => iface.outputs[Number(o)]!.name),
-    invocationCandidates(items.invocation).map((o) => iface.outputs[Number(o)]!.name),
-    invocationLevel(items.invocation), invocationBatch(items.invocation), at, table, assignments, restrictions,
-    () => true, evaluationContext(items.evaluation),
-    (col, q) => pinMap.get(`${table[col]!.name}\0${hexOf(encodeRequest(q))}`) ?? null,
-    (ref) => { const h = idx.index.lookup(ref); return h.length === 0 ? null : h.map((x) => x.bytes); },
-    (pos) => heldAt(items.basis, pos, idx.index),
-  );
-  if (!v.ok) fail(unaccepted
-    ? `verification failed for replay ${short(digest)} in ${filePath}: no coverage authority accepted by config.trust.accepted answered`
-    : `verification failed for replay ${short(digest)} in ${filePath}`);
   const revisions = Object.fromEntries([...revByName.entries()].map(([k, rv]) => [k, hexOf(rv)]));
   const publications = pubChoices.map(([path, ref, pin]) => ({ path: path.map(Number), pin: hexOf(pin), ref: hexOf(ref) }));
-  return { fileDigest: hexOf(idx.intake.deliveries[0]!.digest), members: idx.intake.deliveries[0]!.members, requests: reqCount, digest, items, graph, revisions, publications };
+  return {
+    filePath, fileDigest: hexOf(idx.intake.deliveries[0]!.digest), members: idx.intake.deliveries[0]!.members, requests: reqCount,
+    digest, items, graph, revisions, publications, index: idx.index,
+    verify: () => {
+      const v = verifyReplay(
+        digest, items.replay, items.evaluation, items.basis, items.invocation, sel.selection, args,
+        invocationOutputs(items.invocation).map((o) => iface.outputs[Number(o)]!.name),
+        invocationCandidates(items.invocation).map((o) => iface.outputs[Number(o)]!.name),
+        invocationLevel(items.invocation), invocationBatch(items.invocation), at, table, assignments, restrictions,
+        () => true, evaluationContext(items.evaluation),
+        (col, q) => pinMap.get(`${table[col]!.name}\0${hexOf(encodeRequest(q))}`) ?? null,
+        (ref) => { const h = idx.index.lookup(ref); return h.length === 0 ? null : h.map((x) => x.bytes); },
+        (pos) => heldAt(items.basis, pos, idx.index),
+      );
+      if (!v.ok) fail(unaccepted
+        ? `verification failed for replay ${short(digest)} in ${filePath}: no coverage authority accepted by config.trust.accepted answered`
+        : `verification failed for replay ${short(digest)} in ${filePath}`);
+    },
+  };
 }
+function verifyExport(filePath: string, cfg: Config) { const loaded = loadExport(filePath, cfg); loaded.verify(); return loaded; }
 
 function cmdVerify(opts: Map<string, string[]>): unknown {
   const filePath = opts.get("--file")?.[0] ?? fail("missing required --file <export.cbor>", 2);
@@ -461,36 +476,49 @@ function cmdVerify(opts: Map<string, string[]>): unknown {
 }
 
 function cmdCompare(opts: Map<string, string[]>): unknown {
-  const cfg = loadConfig(opts.get("--config")?.[0], {});
-  const beforePath = opts.get("--before")?.[0] ?? fail("missing required --before <export.cbor>", 2);
-  const afterPath = opts.get("--after")?.[0] ?? fail("missing required --after <export.cbor>", 2);
-  const before = verifyExport(beforePath, cfg), after = verifyExport(afterPath, cfg);
+  const oneOpt = (flag: string) => { const vs = opts.get(flag); if (vs !== undefined && vs.length > 1) fail(`option ${flag} may be given at most once`, 2); return vs?.[0]; };
+  const configPath = oneOpt("--config") ?? fail("missing required --config <file>", 2);
+  const beforePath = oneOpt("--before") ?? fail("missing required --before <export.cbor>", 2);
+  const afterPath = oneOpt("--after") ?? fail("missing required --after <export.cbor>", 2);
+  const verdictOpt = oneOpt("--verdict"), supportOpt = oneOpt("--support");
+  if (verdictOpt !== undefined && verdictOpt.length === 0) fail("--verdict must be nonempty", 2);
+  if (supportOpt !== undefined && supportOpt.length === 0) fail("--support must be nonempty", 2);
+  if (verdictOpt !== undefined && supportOpt !== undefined && verdictOpt === supportOpt) fail("--verdict and --support must name distinct outputs", 2);
+  const cfg = loadConfig(configPath, {});
+  const before = loadExport(beforePath, cfg), after = loadExport(afterPath, cfg);
   const bRes = projectBasis(before.items.basis, "candidates"), aRes = projectBasis(after.items.basis, "candidates");
   const fieldsOf = (res: PortableResult, kind: "answer" | "candidates") => Array.from({ length: resultFields(res, kind) }, (_, i) => resultField(res, kind, i));
-  const pickLabel = (flag: string, kind: "answer" | "candidates") => {
+  const shapeHint = 'compare requires a verdict output Set({question: Q, verdict: V}) in "answers" (--verdict) and a support output Set({question: Q, verdict: V, witness: W}) in "candidates" (--support)';
+  const pickLabel = (flag: string, kind: "answer" | "candidates", given: string | undefined) => {
     const bAvail = fieldsOf(bRes, kind).map((f) => f.label), aAvail = fieldsOf(aRes, kind).map((f) => f.label);
-    const label = opts.get(flag)?.[0] ?? (bAvail.length === 1 ? bAvail[0]! : fail(`missing ${flag} <label> (available ${kind}: ${bAvail.join(", ") || "none"})`, 2));
-    if (!bAvail.includes(label)) fail(`unknown ${flag} "${label}" in before export (available: ${bAvail.join(", ") || "none"})`);
-    if (!aAvail.includes(label)) fail(`unknown ${flag} "${label}" in after export (available: ${aAvail.join(", ") || "none"})`);
+    const label = given ?? (bAvail.length === 1 ? bAvail[0]! : fail(`missing ${flag} <label> (before export has ${bAvail.length} ${kind} output(s); ${shapeHint})`, 2));
+    if (!bAvail.includes(label)) fail(`unknown ${flag} ${safeName(label)} in before export (${bAvail.length} ${kind} output(s))`);
+    if (!aAvail.includes(label)) fail(`unknown ${flag} ${safeName(label)} in after export (${aAvail.length} ${kind} output(s))`);
     return label;
   };
-  const verdictLabel = pickLabel("--verdict", "answer"), supportLabel = pickLabel("--support", "candidates");
+  const verdictLabel = pickLabel("--verdict", "answer", verdictOpt), supportLabel = pickLabel("--support", "candidates", supportOpt);
+  if (verdictLabel === supportLabel) fail("--verdict and --support must name distinct outputs", 2);
+  before.verify(); after.verify();
   const unit = "witness", bPin = invocationPin(before.items.invocation), aPin = invocationPin(after.items.invocation);
   const side = (pin: Uint8Array, res: PortableResult): SupportSideInput => ({ expectedPin: pin, verdictLabel, supportLabel, unit, actualPin: pin, observation: res });
   const report = compareSupport(side(bPin, bRes), side(aPin, aRes)), outcome = supportOutcome(report);
   if (outcome !== "changes") {
     if (outcome === "incompatible-comparison") {
-      const q = (s: string) => JSON.stringify(s.length > 64 ? `${s.slice(0, 64)}…` : s).replace(/[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
       const shape = (res: PortableResult, kind: "answer" | "candidates", label: string) => formatType(inspectValue(fieldsOf(res, kind).find((f) => f.label === label)!.value).type);
-      fail(`cannot compare exports: incompatible-comparison: compare requires verdict output Set({question: Q, verdict: V}) and support output Set({question: Q, verdict: V, witness: W}) with matching field types across both exports; got before --verdict ${q(verdictLabel)} = ${shape(bRes, "answer", verdictLabel)}, --support ${q(supportLabel)} = ${shape(bRes, "candidates", supportLabel)}; after --verdict ${q(verdictLabel)} = ${shape(aRes, "answer", verdictLabel)}, --support ${q(supportLabel)} = ${shape(aRes, "candidates", supportLabel)}`);
+      fail(`cannot compare exports: incompatible-comparison: compare requires verdict output Set({question: Q, verdict: V}) and support output Set({question: Q, verdict: V, witness: W}) with matching field types across both exports; got before --verdict ${safeName(verdictLabel)} = ${shape(bRes, "answer", verdictLabel)}, --support ${safeName(supportLabel)} = ${shape(bRes, "candidates", supportLabel)}; after --verdict ${safeName(verdictLabel)} = ${shape(aRes, "answer", verdictLabel)}, --support ${safeName(supportLabel)} = ${shape(aRes, "candidates", supportLabel)}`);
     }
     fail(`cannot compare exports: ${outcome}`);
   }
   const changes = Object.fromEntries(SUPPORT_CHANGES.map((name) => [name, formatValue(supportChange(report, name))]));
-  const withdrawals = findWithdrawals(before, after, verdictLabel, supportLabel, supportChange(report, "removedVerdicts"), supportChange(report, "removedSupport"));
+  const remV = supportChange(report, "removedVerdicts"), remS = supportChange(report, "removedSupport");
+  const addV = supportChange(report, "addedVerdicts"), addS = supportChange(report, "addedSupport");
+  const afterCalc = setSize(remV) > 0 || setSize(remS) > 0 || setSize(addV) > 0 || setSize(addS) > 0 ? calculateExport(after.items.basis, after.graph) : undefined;
+  const withdrawals = findWithdrawals(before, after, verdictLabel, supportLabel, remV, remS, afterCalc);
+  const additions = findAdditions(before.index, after, verdictLabel, supportLabel, addV, addS, afterCalc);
   const wLog = withdrawals.length === 0 ? "" : `; withdrawn: ${withdrawals.map((w) => `${w.withdrawn} by ${w.by}`).join(", ")}`;
-  process.stderr.write(`compare: changes (${SUPPORT_CHANGES.map((k) => `${k}=${(changes[k] as unknown[]).length}`).join(", ")})${wLog}\n`);
-  return { before: { file: resolve(beforePath), replay: hexOf(before.digest), programPin: hexOf(bPin), revisions: before.revisions }, after: { file: resolve(afterPath), replay: hexOf(after.digest), programPin: hexOf(aPin), revisions: after.revisions }, verdictLabel, supportLabel, unit, outcome, reportDigest: hexOf(supportDigest(report)), changes, ...(withdrawals.length === 0 ? {} : { withdrawals }) };
+  const aLog = additions.length === 0 ? "" : `; added: ${additions.map((a) => a.added).join(", ")}`;
+  process.stderr.write(`compare: changes (${SUPPORT_CHANGES.map((k) => `${k}=${(changes[k] as unknown[]).length}`).join(", ")})${wLog}${aLog}\n`);
+  return { before: { file: resolve(beforePath), replay: hexOf(before.digest), programPin: hexOf(bPin), revisions: before.revisions }, after: { file: resolve(afterPath), replay: hexOf(after.digest), programPin: hexOf(aPin), revisions: after.revisions }, verdictLabel, supportLabel, unit, outcome, reportDigest: hexOf(supportDigest(report)), changes, ...(withdrawals.length === 0 ? {} : { withdrawals }), ...(additions.length === 0 ? {} : { additions }) };
 }
 
 function cmdExplain(opts: Map<string, string[]>): unknown {
@@ -523,7 +551,7 @@ Commands:
   keys     --out <file>
            Create disposable REHEARSAL Ed25519 keys (author, issuer, observer), mode 0600,
            outside SQLite. Refuses to overwrite existing files.
-  import   --config <json> --container <name> (--draft <json> | --file <cbor>)
+  import   --config <json> --container <name> (--draft <json> [--roles <json>] | --file <cbor>)
            Sign and ADD a JSON draft (never replaces earlier assertions), or import a ch. 16 file.
   list     --config <json>
            List configured containers, their revision numbers/coordinates, and head.
@@ -552,16 +580,18 @@ Roles & shipped programs (typescript/programs/): the store holds any role; progr
   mappings & withdrawals signed by curator J=3d4017c3...; outputs: verdicts, support.
   connect.cbor / loose.cbor: maps/negates on slots catalog, tools. census.cbor: batch slot u.
 Lossless JSON: numbers ("1000","4/5"), times, occurrence positions as strings; target values use the
-  same {"kind", ...} shape as drafts (entity uses "name"); options as null or {"some":...}; records as objects;
-  sets/lists/tuples as arrays; ref/key/entity/bytes as lowercase hex. No env vars or default trust.
+  same {"kind", ...} shape as drafts (entity targets keep "name" hex and add "text" when clean UTF-8; entity
+  values print as bare hex strings); options as null or {"some":...}; records as objects; sets/lists/tuples as
+  arrays; ref/key/entity/bytes as lowercase hex. No env vars or default trust.
 Config (--config; verify/compare/explain need only "trust"):
   { "store": "./lab.sqlite", "keys": "./keys.json", "containers": { "eng": { "source": "eng", "boundary": "01" } },
     "trust": { "authority": "reader", "choice": "01", "accepted": [{ "issuer": "<64-hex>", "observer": "<64-hex>" }] } }
 Draft (--draft array; ADDS assertions; author & optional cosigners name keys in keys.json):
   [{ "author": "author", "authored": 1700000000000000, "cosigners": ["observer"],
      "pointers": [{ "role": "limitSeconds", "target": { "kind": "number", "numerator": 4, "denominator": 5 }, "context": null }] }]
-  Targets: bool, number (numerator, denominator!=0), text, bytes (media, contents hex), time (microseconds),
-  entity (name hex), ref (address 64-hex), key (key 64-hex), external (scheme, locator, version), occurrence (address, position).
+  Targets: bool, number (numerator, denominator!=0), text, bytes (media, contents hex), time ({"kind":"time","microseconds":...}),
+  entity (name hex or text UTF-8), ref (address 64-hex), key (key 64-hex), external (scheme, locator, version), occurrence (address, position).
+Output: results go to stdout as JSON only; messages and warnings go to stderr.
 Run input (--input; example for one.cbor with O1 in res and E, mappings in eng):
   { "imports": ["./policy.cbor"], "arguments": { "report": "<64-hex>", "budget": "<64-hex>", "g": { ... } },
     "slots": { "lab": ["res"], "engineering": ["eng"], "maps": ["eng"], "changes": ["eng", "res"] },
@@ -569,7 +599,7 @@ Run input (--input; example for one.cbor with O1 in res and E, mappings in eng):
 `;
 
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
-  keys: ["--out"], list: ["--config"], import: ["--config", "--container", "--draft", "--file"],
+  keys: ["--out"], list: ["--config"], import: ["--config", "--container", "--draft", "--file", "--roles"],
   author: ["--spec", "--out", "--expand", "--drafts", "--program-id", "--against", "--config", "--rev", "--authors"],
   publish: ["--config", "--container", "--program-id", "--rev", "--authors", "--dry-run"], verify: ["--config", "--file"],
   run: ["--config", "--program", "--pin", "--from", "--publisher", "--publication", "--input", "--rev", "--export"],
@@ -577,19 +607,47 @@ const FLAGS: Readonly<Record<string, readonly string[]>> = {
   explain: ["--config", "--file", "--output", "--row"],
 };
 
+const EXAMPLES: Readonly<Record<string, string>> = {
+  keys: "rhizomatic keys --out ./keys.json",
+  import: "rhizomatic import --config ./config.json --container lab --draft ./draft.json",
+  list: "rhizomatic list --config ./config.json",
+  describe: "rhizomatic describe ./program.cbor",
+  author: "rhizomatic author --spec ./prog.json --out ./prog.cbor",
+  publish: "rhizomatic publish --config ./config.json --container director --program-id alert",
+  run: "rhizomatic run --config ./config.json --program ./prog.cbor --input ./in.json --export ./out.cbor",
+  verify: "rhizomatic verify --config ./verify.json --file ./out.cbor",
+  compare: "rhizomatic compare --config ./verify.json --before ./r1.cbor --after ./r2.cbor --verdict verdicts --support support",
+  explain: "rhizomatic explain --config ./verify.json --file ./out.cbor --output support --row 0",
+};
+function commandHelp(cmd: string): string | null {
+  if (!Object.hasOwn(EXAMPLES, cmd)) return null;
+  const lines = HELP.split("\n"), start = lines.findIndex((l) => l.startsWith(`  ${cmd} `) || l === `  ${cmd}`);
+  if (start < 0) return null;
+  let end = start + 1;
+  while (end < lines.length && lines[end]!.startsWith("   ")) end += 1;
+  const usage = lines.slice(start, end).map((l) => l.trim()).join("\n  ");
+  const opts = cmd === "describe" ? "<program.cbor>" : (FLAGS[cmd] ?? []).join(" ");
+  return `Usage:\n  rhizomatic ${usage}\nOptions: ${opts}\nExample:\n  ${EXAMPLES[cmd]}\nOutput: results go to stdout as JSON only; messages and warnings go to stderr.\n`;
+}
+
 const HANDLERS: Readonly<Record<string, (opts: Map<string, string[]>) => unknown>> = {
   keys: cmdKeys, list: cmdList, import: cmdImport, author: cmdAuthor, publish: cmdPublish, run: cmdRun, verify: cmdVerify, compare: cmdCompare, explain: cmdExplain,
 };
 export function runCli(argv: readonly string[]): 0 | 1 | 2 {
-  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) { process.stdout.write(HELP); return 0; }
+  if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") { process.stdout.write(HELP); return 0; }
   const cmd = argv[0]!;
+  if (argv.includes("--help") || argv.includes("-h")) {
+    const sub = commandHelp(cmd);
+    if (sub !== null) { process.stdout.write(sub); return 0; }
+    process.stderr.write(`unknown command ${safeName(cmd)}\nRun with --help for usage.\n`); return 2;
+  }
   try {
     let result: unknown;
     if (cmd === "describe") { if (argv.length !== 2 || argv[1]!.startsWith("-")) fail("usage: describe <program.cbor>", 2); result = cmdDescribe(argv[1]); }
     else if (cmd === "author" && argv.includes("--reference")) { if (argv.length !== 2) fail("usage: author --reference", 2); result = authorReference(); }
     else {
       const allowed = FLAGS[cmd];
-      if (allowed === undefined) { process.stderr.write(`unknown command ${JSON.stringify(cmd)}\nRun with --help for usage.\n`); return 2; }
+      if (allowed === undefined) { process.stderr.write(`unknown command ${safeName(cmd)}\nRun with --help for usage.\n`); return 2; }
       const opts = new Map<string, string[]>();
       for (let i = 1; i < argv.length;) {
         const a = argv[i]!; if (!allowed.includes(a)) fail(`unknown option ${JSON.stringify(a)} for "${cmd}"`, 2);

@@ -2,14 +2,14 @@
 import { GENERATION, PROFILE, type Pointer } from "../assertion.ts";
 import { makeRequest } from "../coverage.ts";
 import { DEFAULT_LIMITS, ExecutionLimit, type Limits } from "../limits.ts";
-import { admitPublication, checkProgram, programImport, programImportCount, publicationContents } from "../program.ts";
+import { admitPublication, checkProgram, programImport, programImportCount, publicationContents, refusalWhy } from "../program.ts";
 import { standingPublications, type ContainerId, type CoverageSigner, type Store, type StoreColumnConfig } from "../store.ts";
 import { makeValue, type ValueType } from "../value.ts";
 import { hexOf } from "./offline.ts";
 
 export const PROGRAM_ROLE = "rhizomatic.program", PIN_ROLE = "rhizomatic.program.pin", ENTITY_ROLE = "rhizomatic.program.entity", CBOR_MEDIA = "application/cbor", PIN_MEDIA = "application/octet-stream";
 export type ClosureChoice = readonly [readonly bigint[], Uint8Array, Uint8Array, Uint8Array];
-export type ClosureResult = { readonly ok: true; readonly choices: readonly ClosureChoice[]; readonly programs: ReadonlyMap<string, Uint8Array> } | { readonly ok: false; readonly reason: string; readonly pin?: Uint8Array; readonly path?: readonly bigint[]; readonly refs?: readonly Uint8Array[] };
+export type ClosureResult = { readonly ok: true; readonly choices: readonly ClosureChoice[]; readonly programs: ReadonlyMap<string, Uint8Array> } | { readonly ok: false; readonly reason: string; readonly pin?: Uint8Array; readonly path?: readonly bigint[]; readonly refs?: readonly Uint8Array[]; readonly why?: string };
 
 const BODY_T: ValueType = { kind: "record", fields: [["ref", { kind: "ref" }]] };
 export const publicationPointers = (program: Uint8Array, pin: Uint8Array, entity: Uint8Array): Pointer[] => [
@@ -37,7 +37,7 @@ export function resolvePublishedClosure(
     let node = cache.get(pinHex);
     if (node === undefined) {
       const stood = standingPublications({ store, container, revision, pin, publishers, signer, trust, ...(limits ? { limits } : {}) });
-      if (!stood.ok) return { ok: false, reason: stood.reason, pin, path };
+      if (!stood.ok) { const why = refusalWhy(stood); return { ok: false, reason: stood.reason, pin, path, ...(why === undefined ? {} : { why }) }; }
       const all = stood.publications.map((p) => p.ref), picked = all.filter((r) => chosen.has(hexOf(r)));
       if (picked.length > 1) return { ok: false, reason: "ambiguous-publication", pin, path, refs: picked };
       const ref = picked.length === 1 ? (used.add(hexOf(picked[0]!)), picked[0]!) : all.length === 1 ? all[0]! : null;

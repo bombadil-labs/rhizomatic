@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { Point } from "@noble/ed25519";
 import { decodePoint, primeOrderPoint, scalarBelowOrder } from "../src/internal/ed25519.ts";
+import { clearProofCache } from "../src/internal/proof.ts";
 import { encodeAssertion } from "../src/assertion.ts";
 import { signAssertion, verifyProof, type SignMode } from "../src/assertion.ts";
 import { corpusRows, dir, runner, suite, write, type Row } from "./claim-corpus.ts";
@@ -261,6 +262,8 @@ describe("signing", () => {
   });
 
   test("a generated proof that fails its own check throws with no result", (t) => {
+    clearProofCache();
+    t.after(clearProofCache);
     // A known decoding failure is a refusal, so the self-check sees an invalid proof.
     t.mock.method(Point, "fromBytes", () => {
       throw new Error("bad point: y not sqrt");
@@ -331,6 +334,8 @@ describe("verification", () => {
   });
 
   test("an unrelated error from point decoding escapes unchanged", (t) => {
+    clearProofCache();
+    t.after(clearProofCache);
     const failure = new RangeError("simulated host failure");
     t.mock.method(Point, "fromBytes", () => {
       throw failure;
@@ -340,6 +345,8 @@ describe("verification", () => {
   });
 
   test("an error that only resembles a known decoding failure escapes too", (t) => {
+    clearProofCache();
+    t.after(clearProofCache);
     class Lookalike extends Error {}
     class RangeLookalike extends RangeError {}
     let failure: Error = new Lookalike("bad point: y not sqrt");

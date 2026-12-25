@@ -1,5 +1,6 @@
 // Pure offline file-index, Replay resolution, Basis tracing and formatting helpers (no fs or sqlite).
 
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { type StrictAnswer } from "../coverage.ts";
 import { inspectFile, type MemberOutcome } from "../file.ts";
@@ -7,6 +8,23 @@ import { ExecutionLimit, Unimplemented } from "../limits.ts";
 import { graphProgram, invocationCandidates, invocationOutputs, programImport, programInstruction, programInterface, programOutput, type InvocationIdentity, type OperandLink, type ProgramGraph, type ProgramPlan } from "../program.ts";
 import { basisRequest, calculateBasis, checkBasisInputs, evaluationInvocation, inputsInstance, replayBasis, replayEvaluation, type BasisCalculation, type BasisItem, type ReplayItem } from "../replay.ts";
 import { encodeValue, inspectValue, makeValue, setSize, type Value, type ValueInput, type ValueType } from "../value.ts";
+
+const CTRL = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/;
+const utf8Fatal = new TextDecoder("utf-8", { fatal: true });
+const entityText = (bytes: Uint8Array): string | null => {
+  if (bytes.length === 0 || !isUtf8(bytes)) return null;
+  const s = utf8Fatal.decode(bytes);
+  return CTRL.test(s) ? null : s;
+};
+export function safeName(s: string): string {
+  let out = "", n = 0;
+  for (const ch of s) {
+    if (n === 64) { out += "…"; break; }
+    n += 1;
+    out += ch === "\\" || ch === "\"" ? `\\${ch}` : CTRL.test(ch) ? `\\u${ch.codePointAt(0)!.toString(16).padStart(4, "0")}` : ch;
+  }
+  return `"${out}"`;
+}
 
 export const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 export const sha256 = (b: Uint8Array): Uint8Array => new Uint8Array(createHash("sha256").update(b).digest());
@@ -34,7 +52,7 @@ export class Index {
   readonly #work: IndexWork | undefined;
   constructor(address: (bytes: Uint8Array) => Uint8Array = sha256, work?: IndexWork) { this.#address = address; this.#work = work; }
   add(bytes: Uint8Array, outcome: MemberOutcome, at: Location): void {
-    const key = hexOf(this.#address(bytes)), list = this.#map.get(key) ?? (this.#map.set(key, []), this.#map.get(key)!);
+    const key = hexOf(this.#address === sha256 && outcome.kind === "body" ? outcome.ref : this.#address(bytes)), list = this.#map.get(key) ?? (this.#map.set(key, []), this.#map.get(key)!);
     for (const c of list) {
       if (this.#work !== undefined) this.#work.buildComparisons += 1;
       if (sameBytes(c.bytes, bytes)) { c.at.push(at); if (this.#work !== undefined) this.#work.copiesCombined += 1; return; }
@@ -111,7 +129,10 @@ export function formatTyped(ty: ValueType, val: ValueInput): unknown {
     if (o.kind === "bool" || o.kind === "text") return { kind: o.kind, value: o.value };
     if (o.kind === "number") return { kind: "number", numerator: (o.numerator as bigint).toString(), denominator: (o.denominator as bigint).toString() };
     if (o.kind === "time") return { kind: "time", microseconds: (o.microseconds as bigint).toString() };
-    if (o.kind === "entity") return { kind: "entity", name: hexOf(o.name as Uint8Array) };
+    if (o.kind === "entity") {
+      const b = o.name as Uint8Array, text = entityText(b);
+      return text === null ? { kind: "entity", name: hexOf(b) } : { kind: "entity", name: hexOf(b), text };
+    }
     if (o.kind === "ref") return { kind: "ref", address: hexOf(o.address as Uint8Array) };
     if (o.kind === "key") return { kind: "key", key: hexOf(o.key as Uint8Array) };
     if (o.kind === "bytes") return { kind: "bytes", media: o.media, contents: hexOf(o.contents as Uint8Array) };
@@ -202,15 +223,33 @@ export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basi
   return { reads: [...readsMap.values()], refs: [...refs].sort() };
 }
 
+function matchingRefs(calc: BasisCalculation, items: Items, graph: ProgramGraph, label: string, subset: Value): readonly string[] {
+  if (setSize(subset) === 0) return [];
+  const iface = programInterface(graphProgram(graph, 0));
+  const outs = [
+    ...invocationOutputs(items.invocation).map((o, i) => ({ output: Number(o), name: iface.outputs[Number(o)]!.name, value: calc.outputs[i]! })),
+    ...invocationCandidates(items.invocation).map((o, i) => ({ output: Number(o), name: iface.outputs[Number(o)]!.name, value: calc.candidates[i]! })),
+  ];
+  const out = outs.find((o) => o.name === label);
+  if (out === undefined) return [];
+  const sub = inspectValue(subset), subTy = (sub.type as { readonly of: ValueType }).of;
+  const wanted = new Set((sub.value as readonly ValueInput[]).map((r) => JSON.stringify(formatTyped(subTy, r))));
+  const oi = inspectValue(out.value), outTy = (oi.type as { readonly of: ValueType }).of, rows = oi.value as readonly ValueInput[];
+  const matching: number[] = [];
+  for (let i = 0; i < rows.length; i += 1) if (wanted.has(JSON.stringify(formatTyped(outTy, rows[i]!)))) matching.push(i);
+  return matching.length === 0 ? [] : traceOutputRow(calc, graph, items.basis, out.output, matching).refs;
+}
+
 /** Finds newly effective suppressions in `after` that explain rows removed from `before`. */
 export function findWithdrawals(
   before: { readonly items: Items; readonly graph: ProgramGraph },
   after: { readonly items: Items; readonly graph: ProgramGraph },
   verdictLabel: string, supportLabel: string, removedVerdicts: Value, removedSupport: Value,
+  afterCalc?: BasisCalculation,
 ): { readonly change: "removedVerdicts" | "removedSupport"; readonly withdrawn: string; readonly by: string }[] {
   if (setSize(removedVerdicts) === 0 && setSize(removedSupport) === 0) return [];
-  const afterCalc = calculateExport(after.items.basis, after.graph);
-  const afterSup = afterCalc.corrections.flatMap((c) => c.pairs.filter((p) => p.disposition === "suppress" && p.effective));
+  const aCalc = afterCalc ?? calculateExport(after.items.basis, after.graph);
+  const afterSup = aCalc.corrections.flatMap((c) => c.pairs.filter((p) => p.disposition === "suppress" && p.effective));
   if (afterSup.length === 0) return [];
   const beforeCalc = calculateExport(before.items.basis, before.graph);
   const prev = new Set(beforeCalc.corrections.flatMap((c) => c.pairs.filter((p) => p.disposition === "suppress" && p.effective).map((p) => `${hexOf(p.target)}:${hexOf(p.source)}`)));
@@ -222,23 +261,9 @@ export function findWithdrawals(
     if (!list.includes(src)) list.push(src);
   }
   if (byTarget.size === 0) return [];
-  const iface = programInterface(graphProgram(before.graph, 0));
-  const outs = [
-    ...invocationOutputs(before.items.invocation).map((o, i) => ({ output: Number(o), name: iface.outputs[Number(o)]!.name, value: beforeCalc.outputs[i]! })),
-    ...invocationCandidates(before.items.invocation).map((o, i) => ({ output: Number(o), name: iface.outputs[Number(o)]!.name, value: beforeCalc.candidates[i]! })),
-  ];
   const seen = new Set<string>(), found: { readonly change: "removedVerdicts" | "removedSupport"; readonly withdrawn: string; readonly by: string }[] = [];
   for (const [change, label, removed] of [["removedVerdicts", verdictLabel, removedVerdicts], ["removedSupport", supportLabel, removedSupport]] as const) {
-    if (setSize(removed) === 0) continue;
-    const rem = inspectValue(removed), remTy = (rem.type as { readonly of: ValueType }).of;
-    const wanted = new Set((rem.value as readonly ValueInput[]).map((r) => JSON.stringify(formatTyped(remTy, r))));
-    const out = outs.find((o) => o.name === label);
-    if (out === undefined) continue;
-    const oi = inspectValue(out.value), outTy = (oi.type as { readonly of: ValueType }).of, rows = oi.value as readonly ValueInput[];
-    const matching: number[] = [];
-    for (let i = 0; i < rows.length; i += 1) if (wanted.has(JSON.stringify(formatTyped(outTy, rows[i]!)))) matching.push(i);
-    if (matching.length === 0) continue;
-    for (const ref of traceOutputRow(beforeCalc, before.graph, before.items.basis, out.output, matching).refs) {
+    for (const ref of matchingRefs(beforeCalc, before.items, before.graph, label, removed)) {
       for (const by of byTarget.get(ref) ?? []) {
         const k = `${change}:${ref}:${by}`;
         if (!seen.has(k)) { seen.add(k); found.push({ change, withdrawn: ref, by }); }
@@ -246,4 +271,24 @@ export function findWithdrawals(
     }
   }
   return found.sort((a, b) => a.change.localeCompare(b.change) || a.withdrawn.localeCompare(b.withdrawn) || a.by.localeCompare(b.by));
+}
+
+/** Finds assertion Refs supporting added verdict/support rows in `after` that are absent from the `before` export. */
+export function findAdditions(
+  beforeIndex: Index,
+  after: { readonly items: Items; readonly graph: ProgramGraph },
+  verdictLabel: string, supportLabel: string, addedVerdicts: Value, addedSupport: Value,
+  afterCalc?: BasisCalculation,
+): { readonly change: "addedVerdicts" | "addedSupport"; readonly added: string }[] {
+  if (setSize(addedVerdicts) === 0 && setSize(addedSupport) === 0) return [];
+  const aCalc = afterCalc ?? calculateExport(after.items.basis, after.graph);
+  const seen = new Set<string>(), found: { readonly change: "addedVerdicts" | "addedSupport"; readonly added: string }[] = [];
+  for (const [change, label, added] of [["addedVerdicts", verdictLabel, addedVerdicts], ["addedSupport", supportLabel, addedSupport]] as const) {
+    for (const ref of matchingRefs(aCalc, after.items, after.graph, label, added)) {
+      if (beforeIndex.lookup(new Uint8Array(Buffer.from(ref, "hex"))).length > 0) continue;
+      const k = `${change}:${ref}`;
+      if (!seen.has(k)) { seen.add(k); found.push({ change, added: ref }); }
+    }
+  }
+  return found.sort((a, b) => a.change.localeCompare(b.change) || a.added.localeCompare(b.added));
 }
