@@ -114,6 +114,9 @@ export class Budget {
     return max > Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : max;
   }
 
+  stopCompareOctets(n: number): never {
+    this.fail("steps", this.limits.steps - this.steps + Math.floor((this.octetRem + n) / 16), `run exceeds ${this.limits.steps} steps`);
+  }
   /** Charge n compared octets to the shared step budget (1 step per 16 octets, rounded up cumulatively). */
   compareOctets(n: number): void {
     if (n <= 0) return;

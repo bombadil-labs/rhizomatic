@@ -34,7 +34,8 @@ export class ExecutionLimit extends Error {
   static format(e: ExecutionLimit): string {
     const d = limitDetails.get(e);
     if (d === undefined) return e.message;
-    return `limit ${d.name} exceeded${d.place ? ` at ${d.place}` : ""} (reached ${d.reached}, limit ${d.limit}; counts ${ExecutionLimit.counts[d.name]})`;
+    const at = d.place ? ` at ${d.place}` : "";
+    return `limit ${d.name} exceeded${at}: ${e.message} (reached ${d.reached}, limit ${d.limit}; counts ${ExecutionLimit.counts[d.name]})`;
   }
   static table(): string {
     const rows = (Object.keys(DEFAULT_LIMITS) as LimitKey[]).map((k) => [k, String(DEFAULT_LIMITS[k]), ExecutionLimit.counts[k]] as const);

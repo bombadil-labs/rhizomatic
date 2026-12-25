@@ -1,6 +1,6 @@
 // Program description validation and chapter 11 CBOR encoding: spec/alg2/05-typed-bytes.md and 11-program-bytes.md.
 
-import { width, type Target } from "../assertion.ts";
+import { markReduced, reducePair, type Target } from "../assertion.ts";
 import { Budget, ExecutionLimit, limitDetail, markLimit } from "../budget.ts";
 import { indexDefinitions, isIndexName, type IndexName } from "../request.ts";
 import { Writer } from "../restricted.ts";
@@ -103,20 +103,17 @@ function parseBigInt(raw: unknown, path: string, b: Budget): bigint {
   }
   fail(path, "must be a safe integer or decimal integer string");
 }
-function reduceFraction(n: bigint, d: bigint, path: string, b: Budget): readonly [bigint, bigint] {
+function numberTarget(n: bigint, d: bigint, path: string, b: Budget): Target {
   if (d === 0n) fail(path, "denominator must not be 0");
-  if (d < 0n) { n = -n; d = -d; }
-  if (n === 0n) return [0n, 1n];
-  b.spendArithmeticProduct(width(n), width(d));
-  let a = n < 0n ? -n : n, c = d; while (c !== 0n) [a, c] = [c, a % c];
-  return [n / a, d / a];
+  const [numerator, denominator] = reducePair(n, d, b), t: Target = { kind: "number", numerator, denominator };
+  return d !== 1n && d !== -1n && n !== 0n ? markReduced(t, b) : t;
 }
-function parseNumber(raw: unknown, path: string, b: Budget): readonly [bigint, bigint] {
-  if (typeof raw === "number" && Number.isSafeInteger(raw)) return [BigInt(raw), 1n];
+function parseNumber(raw: unknown, path: string, b: Budget): Target {
+  if (typeof raw === "number" && Number.isSafeInteger(raw)) return { kind: "number", numerator: BigInt(raw), denominator: 1n };
   if (typeof raw === "string") {
     if (raw.length > b.limits.itemOctets * 3) itemLim(Math.ceil(raw.length / 3), b, path);
     const m = /^(-?[0-9]+)(?:\/(-?[0-9]+))?$/.exec(raw);
-    if (m !== null) return reduceFraction(BigInt(m[1]!), m[2] === undefined ? 1n : BigInt(m[2]), path, b);
+    if (m !== null) return numberTarget(BigInt(m[1]!), m[2] === undefined ? 1n : BigInt(m[2]), path, b);
   }
   fail(path, 'must be a safe integer, decimal integer string, or rational string "n/d"');
 }
@@ -167,9 +164,7 @@ function parseScalarBody(kind: ScalarKind, o: Record<string, unknown>, path: str
   if (kind === "bytes" || kind === "external" || kind === "occurrence") return parseStructScalar(kind, o, path, b);
   if (kind === "number") {
     const num = parseBigInt(o.numerator, `${path}.numerator`, b);
-    const den = o.denominator === undefined ? 1n : parseBigInt(o.denominator, `${path}.denominator`, b);
-    const [numerator, denominator] = reduceFraction(num, den, `${path}.denominator`, b);
-    return { kind, numerator, denominator };
+    return numberTarget(num, o.denominator === undefined ? 1n : parseBigInt(o.denominator, `${path}.denominator`, b), `${path}.denominator`, b);
   }
   if (kind === "entity") return { kind, name: parseEntityTarget(o, path, b) };
   if (kind === "bool") return typeof o.value === "boolean" ? { kind, value: o.value } : fail(`${path}.value`, "must be boolean");
@@ -212,10 +207,7 @@ function parseJsonValue(raw: unknown, ty: ValueType, path: string, b: Budget): V
     case "tuple": return asArr(raw, path, b, ty.items.length).map((x, i) => parseJsonValue(x, ty.items[i]!, `${path}[${i}]`, b));
     case "record": { const o = asObj(raw, path, ty.fields.map(([n]) => n)); return ty.fields.map(([n, t]) => Object.hasOwn(o, n) ? [n, parseJsonValue(o[n], t, `${path}.${n}`, b)] as const : fail(`${path}.${n}`, `missing field "${n}"`)); }
     case "bool": return typeof raw === "boolean" ? { kind: "bool", value: raw } : fail(path, "must be boolean");
-    case "number": {
-      if (isPlainObj(raw)) return parseTypedObj("number", raw, path, b);
-      const [numerator, denominator] = parseNumber(raw, path, b); return { kind: "number", numerator, denominator };
-    }
+    case "number": return isPlainObj(raw) ? parseTypedObj("number", raw, path, b) : parseNumber(raw, path, b);
     case "text": return { kind: "text", value: checkText(raw, path, b, true) };
     case "time": return isPlainObj(raw) ? parseTypedObj("time", raw, path, b) : { kind: "time", microseconds: parseBigInt(raw, path, b) };
     case "entity": return isPlainObj(raw) ? parseTypedObj("entity", raw, path, b) : { kind: "entity", name: parseHex(raw, path, b) };
@@ -333,6 +325,7 @@ export const authorReference = () => {
         "prints like a typed scalar, and only the output type tells them apart. Every printed value parses back on input (--input and literals also",
         "accept shorthand strings for number/time/ref/key/entity and bare objects for bytes/external/occurrence). Fractions are reduced on the way in",
         "(gcd, sign on the numerator), so what is stored and printed can differ in spelling from what was written (18/1000 is stored and printed as 9/500).",
+        "Two spellings of the same number in a set literal are duplicates and are refused (1/2 and 2/4; 2 and 4/2).",
       ].join(" "),
     },
     operations: Object.fromEntries(Object.entries(OP_FIELDS).map(([op, fs]) => {

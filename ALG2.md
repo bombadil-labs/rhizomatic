@@ -109,7 +109,7 @@ $CLI run --config "$WORK/config.json" --program "$WORK/findings.cbor" --input "$
 
 ### Answer JSON (breaking for readers of bare strings)
 
-In `run`, `compare`, and `explain` (and `list --dump` targets), `bool`, `text`, and safe integers stay plain JSON; every other scalar value (`entity`, `ref`, `key`, `time`, non-safe or rational `number`, `bytes`, `external`, `occurrence`) and every `target` prints as `{"kind", ...}` matching drafts (`entity` keeps `name` hex and adds `text` when clean UTF-8; numbers use `numerator`/`denominator`; times use `microseconds`). Every printed value parses back as an argument in `--input`. A fraction is reduced on the way in (gcd, sign on the numerator) in drafts, program descriptions and `--input`, so what is stored and printed can differ in spelling from what was written (`18/1000` is stored and printed as `9/500`); canonical files brought in with `import --file` are not changed, so an unreduced fraction in canonical bytes stays refused. A record or an option in an answer is read by the output type; a record with fields named `kind` and `name` prints like a typed scalar, and only the output type tells them apart.
+In `run`, `compare`, and `explain` (and `list --dump` targets), `bool`, `text`, and safe integers stay plain JSON; every other scalar value (`entity`, `ref`, `key`, `time`, non-safe or rational `number`, `bytes`, `external`, `occurrence`) and every `target` prints as `{"kind", ...}` matching drafts (`entity` keeps `name` hex and adds `text` when clean UTF-8; numbers use `numerator`/`denominator`; times use `microseconds`). Every printed value parses back as an argument in `--input`. A fraction is reduced on the way in (gcd, sign on the numerator) in drafts, program descriptions and `--input`, so what is stored and printed can differ in spelling from what was written (`18/1000` is stored and printed as `9/500`); two spellings of the same number in a set literal are duplicates and are refused (`1/2` and `2/4`; `2` and `4/2`). Canonical files brought in with `import --file` are not changed, so an unreduced fraction in canonical bytes stays refused. A record or an option in an answer is read by the output type; a record with fields named `kind` and `name` prints like a typed scalar, and only the output type tells them apart.
 
 | Kind | Before | After |
 |---|---|---|
@@ -299,7 +299,7 @@ $CLI run --config "$WORK/config.json" --program "$WORK/states.cbor" --input "$WO
 
 ## Execution limits
 
-Every run is bounded by host limits; called programs share the budget of the run that calls them. CLI runs use the default limits below (no flag or config option changes them). After a successful `run`, stderr prints one usage line listing any limit that reached more than half of its value.
+Every run is bounded by host limits; called programs share the budget of the run that calls them. CLI runs use the default limits below (no flag or config option changes them). After a successful `run`, stderr prints one usage line listing any limit that reached more than half of its value; this line reports the evaluation budget only and does not cover separate budgets used by program checking, `--input` parsing, publication selection, store queries, or item sizing (so `itemOctets`, `valueNodes`, `suppliedOctets`, or `outputOctets` in those steps do not appear there).
 
 | Limit | Default | What it counts |
 |---|---:|---|
@@ -314,6 +314,13 @@ Every run is bounded by host limits; called programs share the budget of the run
 | `keyColumns` | `65536` | keys x columns (demands or slot positions) in one read or run |
 | `candidates` | `65536` | host-callback candidates examined in one call or run |
 | `suppliedOctets` | `67108864` | host-callback supplied octets examined in one call or run |
+
+When a limit stops a run:
+- `keyColumns`: pass fewer keys per read, or split a slot across fewer containers.
+- `callInstances`, `depth`: shorten call chains and flatten nested types or expressions.
+- `steps`, `runNodes`, `valueNodes`: use smaller input sets, filter earlier, or split the program into smaller runs.
+- `itemOctets`, `outputOctets`, `candidates`, `suppliedOctets`: narrow queries or split the program so each item, answer, and export stays smaller.
+- `arithmetic`: keep big-integer numerators and denominators smaller.
 
 ## Current state
 

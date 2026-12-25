@@ -410,7 +410,9 @@ function execute(
       const rec = list[cur]!, up = bodies[list[rec.parent]!.body]!.state, ins = up.instructions[rec.call]!;
       parts.push(`${safeText(ins.name)}:${safeText(up.imports[ins.call!.import]!.name)}`);
     }
-    return parts.length === 0 ? "root" : `root/${parts.reverse().join("/")}`;
+    if (parts.length === 0) return "root";
+    parts.reverse();
+    return `root/${(parts.length <= 8 ? parts : [...parts.slice(0, 4), `...(${parts.length - 8} more)...`, ...parts.slice(-4)]).join("/")}`;
   }
 
   function bindContext(): Site | null {
@@ -721,10 +723,15 @@ function execute(
   const checkedColumns = { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects };
   const evaluator = programEvaluator(budget);
   const ordinary = corrections === 0 && discoveries === 0 && probes === 0;
-  if (kcPlace !== undefined && demandedReads + widths <= budget.steps) budget.place = kcPlace;
-  const session = ordinary ? beginSequence(demandedReads, widths, answering, known, budget, checkedColumns) : null;
-  const mixed = ordinary ? null : beginProgramShared(demandedReads, widths, answering, known, budget, checkedColumns, evaluator.rules());
-  budget.place = undefined;
+  let session: ReturnType<typeof beginSequence> | null, mixed: ReturnType<typeof beginProgramShared> | null;
+  try {
+    session = ordinary ? beginSequence(demandedReads, widths, answering, known, budget, checkedColumns) : null;
+    mixed = ordinary ? null : beginProgramShared(demandedReads, widths, answering, known, budget, checkedColumns, evaluator.rules());
+  } catch (e) {
+    const d = limitDetail(e);
+    if (e instanceof ExecutionLimit && kcPlace && d?.name === "keyColumns" && !d.place) markLimit(e, d.name, d.reached, d.limit, kcPlace);
+    throw e;
+  }
   const names = session !== null ? session.names : mixed!.names;
   const chargeRows = (n: number) => {
     budget.step(n);

@@ -248,16 +248,20 @@ function reduced(n: bigint, d: bigint, budget: Budget): boolean {
   return reducedWithWidths(n, d, width(n), width(d), budget);
 }
 
-export function reducedWithWidths(
-  n: bigint, d: bigint, widthN: number, widthD: number, budget: Budget = new Budget(),
-): boolean {
-  if (d <= 0n) return false;
-  budget.spendArithmeticProduct(widthN, widthD);
-  let a = n < 0n ? -n : n;
-  let b = d;
-  while (b !== 0n) [a, b] = [b, a % b];
-  return a === 1n;
+function gcdCharged(n: bigint, d: bigint, wn: number, wd: number, budget: Budget): bigint {
+  budget.spendArithmeticProduct(wn, wd);
+  let a = n < 0n ? -n : n, b = d; while (b !== 0n) [a, b] = [b, a % b]; return a;
 }
+export const reducedWithWidths = (n: bigint, d: bigint, widthN: number, widthD: number, budget: Budget = new Budget()): boolean =>
+  d > 0n && gcdCharged(n, d, widthN, widthD, budget) === 1n;
+const reducedOn = new WeakMap<object, Budget>();
+export function reducePair(n: bigint, d: bigint, budget: Budget): readonly [bigint, bigint] {
+  if (d < 0n) { n = -n; d = -d; }
+  if (n === 0n || d === 1n) return [n, 1n];
+  const g = gcdCharged(n, d, width(n), width(d), budget); return [n / g, d / g];
+}
+export const markReduced = <T extends object>(x: T, b: Budget): T => (reducedOn.set(x, b), x);
+export const isReducedOn = (x: unknown, b: Budget): boolean => typeof x === "object" && x !== null && reducedOn.get(x) === b;
 
 /** The shortest unsigned magnitude length of z in octets, ignoring sign. Zero is one octet. */
 export function width(z: bigint): number {

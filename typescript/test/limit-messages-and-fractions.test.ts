@@ -10,9 +10,11 @@ import { decodeAssertion, encodeAssertion, GENERATION, PROFILE, type Target } fr
 import { authorReference, E, encodeProgram, importFrom, Op, parseTarget, parseValue, rel, T, type ProgramSpec } from "../src/author.ts";
 import { runCli } from "../src/cli.ts";
 import { encodeFile } from "../src/file.ts";
-import { DEFAULT_LIMITS, type Limits } from "../src/limits.ts";
-import { formatLimitsTable, LIMIT_COUNTS, type LimitKey } from "../src/internal/budget.ts";
+import { DEFAULT_LIMITS, ExecutionLimit, type Limits } from "../src/limits.ts";
+import { Budget, formatLimitsTable, LIMIT_COUNTS, type LimitKey } from "../src/internal/budget.ts";
 import { Writer } from "../src/internal/restricted.ts";
+import { PortableSizer } from "../src/internal/value/bytes.ts";
+import { scalarOrder } from "../src/internal/value/order.ts";
 import { inspectValue } from "../src/value.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -287,18 +289,155 @@ describe("Item 1: limit refusals, shared callee budget, usage line, and docs", (
     });
   });
 
-  test("run --help and ALG2.md include the limits table from LIMIT_COUNTS and the shared-budget sentence", () => {
+  test("run --help and ALG2.md include the limits table from LIMIT_COUNTS, scope note, next steps, and shared-budget sentence", () => {
     const help = captureCli(["run", "--help"]);
     assert.equal(help.status, 0);
     assert.ok(help.stdout.includes(formatLimitsTable()), "run --help must include formatLimitsTable()");
     assert.match(help.stdout, /called programs share the budget of the run that calls them/i);
+    assert.match(help.stdout, /evaluation budget only/i);
+    assert.match(help.stdout, /fewer keys per/i);
+    assert.match(help.stdout, /split.*slot/is);
+    assert.match(help.stdout, /shorten call chains/i);
+    assert.match(help.stdout, /smaller input sets/i);
 
     const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
     assert.match(alg2, /called programs share the budget of the run that calls them/i);
+    assert.match(alg2, /evaluation budget only/i);
+    assert.match(alg2, /fewer keys per read/i);
+    assert.match(alg2, /split a slot/i);
+    assert.match(alg2, /shorten call chains/i);
+    assert.match(alg2, /smaller input sets/i);
     for (const [k, def] of Object.entries(DEFAULT_LIMITS) as [LimitKey, number][]) {
       assert.ok(help.stdout.includes(k) && help.stdout.includes(String(def)) && help.stdout.includes(LIMIT_COUNTS[k]), `run --help missing ${k}`);
       assert.ok(alg2.includes(`\`${k}\``) && alg2.includes(`\`${def}\``) && alg2.includes(LIMIT_COUNTS[k]), `ALG2.md missing ${k}`);
     }
+  });
+
+  test("S2, S5, S7 and mutant controls: original message kept, kcPlace only on keyColumns, capped path, depth/callInstances/max-keyColumns peaks, order stop, finally restore, Sizer outputOctets", () => {
+    // S2: ExecutionLimit.format preserves original subject text when no place exists.
+    const subj = ExecutionLimit.mark(new ExecutionLimit("an evaluation exceeds 1573 octets"), "itemOctets", 1574, 1573);
+    assert.match(ExecutionLimit.format(subj), /limit itemOctets exceeded: an evaluation exceeds 1573 octets \(reached 1574, limit 1573;/);
+
+    // Mutant C: order.ts compareOctets stops on steps instead of returning length order when prefix matches up to step cap.
+    const a = new Uint8Array(64).fill(0x61), b = new Uint8Array(65).fill(0x61);
+    assert.throws(() => scalarOrder(5, a, b, new Budget({ ...DEFAULT_LIMITS, steps: 2 })), ExecutionLimit);
+
+    // Mutant E: Sizer.over reports outputOctets (not itemOctets) when maxOctets < budget.limits.itemOctets.
+    const outB = new Budget({ ...DEFAULT_LIMITS, outputOctets: 10, itemOctets: 1000 });
+    assert.throws(
+      () => new PortableSizer(20, outB, "an invocation item", 10),
+      (e: unknown) => e instanceof ExecutionLimit && ExecutionLimit.detail(e)?.name === "outputOctets",
+    );
+
+    withDir((dir) => {
+      const { cfgPath } = initWorkspace(dir);
+      cliOk(["import", "--config", cfgPath, "--container", "data", "--draft", writeJson(join(dir, "d.json"), [
+        { author: "author", pointers: [{ role: "k", target: { kind: "text", value: "a" }, context: null }] },
+      ])]);
+
+      // S5: when preflight hits steps while known > keyColumns, steps refusal must NOT carry keyColumns's kcPlace.
+      const keyRow = T.record({ role: T.text, target: T.target }), refRow = T.record({ ref: T.ref });
+      const readEnc = encodeProgram({
+        parameters: [{ name: "ks", kind: "relation", type: T.set(keyRow) }],
+        slots: [{ name: "s", mode: "indexed" }],
+        instructions: [
+          { name: "fetch", ...Op.read("s", "incoming", rel("ks")) },
+          { name: "proj", ...Op.project(rel("fetch", "rows"), E.record({ ref: E.field(E.field(E.row, "value"), "ref") })) },
+        ],
+        outputs: [{ name: "out", type: T.set(refRow), relation: rel("proj", "rows") }],
+      });
+      assert.ok(readEnc.ok);
+      const readPath = join(dir, "read.cbor");
+      writeFileSync(readPath, readEnc.bytes);
+      const readIn = writeJson(join(dir, "read-in.json"), {
+        arguments: { ks: [{ role: "k", target: { kind: "text", value: "a" } }, { role: "k", target: { kind: "text", value: "b" } }] },
+        slots: { s: ["data"] }, answers: ["out"],
+      });
+      // With keyColumns: 1 (overflowed by known=2) and steps: 8 (too small for preflight), steps fires first and must not blame instruction "fetch".
+      const s5 = captureCli(["run", "--config", cfgPath, "--program", readPath, "--input", readIn], { keyColumns: 1, steps: 8 });
+      assert.equal(s5.status, 2);
+      assert.match(s5.stderr, /limit steps exceeded/);
+      assert.doesNotMatch(s5.stderr, /instruction "fetch"/);
+
+      // Mutant D: finally restores budget.place after run(0) finishes, so post-run Basis itemOctets failure does not blame instruction "last".
+      const bigOutEnc = encodeProgram({
+        parameters: [{ name: "s", kind: "value", type: T.text }],
+        instructions: [{ name: "last", ...Op.values(T.record({ i: T.number, t: T.text }), [0, 1, 2, 3, 4].map((i) => E.record({ i: E.literal(T.number, i), t: E.param("s") }))) }],
+        outputs: [{ name: "out", type: T.set(T.record({ i: T.number, t: T.text })), relation: rel("last", "rows") }],
+      });
+      assert.ok(bigOutEnc.ok);
+      const bigOutPath = join(dir, "bigout.cbor");
+      writeFileSync(bigOutPath, bigOutEnc.bytes);
+      const bigOutIn = writeJson(join(dir, "bigout-in.json"), { arguments: { s: "x".repeat(120) }, slots: {}, answers: ["out"] });
+      const postOut = captureCli(["run", "--config", cfgPath, "--program", bigOutPath, "--input", bigOutIn], { itemOctets: 450 });
+      assert.equal(postOut.status, 2);
+      assert.match(postOut.stderr, /limit itemOctets exceeded/);
+      assert.doesNotMatch(postOut.stderr, /at root/);
+
+      // Mutant A (depth & callInstances peak tracking) + Mutant B (Math.max for keyColumns when table width > spent=0):
+      const leafEnc = encodeProgram({
+        parameters: [{ name: "x", kind: "value", type: T.option(T.option(T.option(T.bool))) }],
+        slots: [{ name: "s", mode: "indexed" }],
+        instructions: [{ name: "v", ...Op.values(T.record({ b: T.option(T.option(T.option(T.bool))) }), [E.record({ b: E.param("x") })]) }],
+        outputs: [{ name: "out", type: T.set(T.record({ b: T.option(T.option(T.option(T.bool))) })), relation: rel("v", "rows") }],
+      });
+      assert.ok(leafEnc.ok);
+      writeFileSync(join(dir, "leaf.cbor"), leafEnc.bytes);
+      const wrapEnc = encodeProgram({
+        parameters: [{ name: "x", kind: "value", type: T.option(T.option(T.option(T.bool))) }],
+        slots: [{ name: "s", mode: "indexed" }],
+        imports: [importFrom("leaf", leafEnc.bytes)],
+        instructions: [
+          { name: "c1", ...Op.call("leaf", [{ name: "x", kind: "value", argument: E.param("x") }], [["s", "s"]], ["out"]) },
+          { name: "c2", ...Op.call("leaf", [{ name: "x", kind: "value", argument: E.param("x") }], [["s", "s"]], ["out"]) },
+          { name: "u", ...Op.union(rel("c1", "out"), rel("c2", "out")) },
+        ],
+        outputs: [{ name: "out", type: T.set(T.record({ b: T.option(T.option(T.option(T.bool))) })), relation: rel("u", "rows") }],
+      });
+      assert.ok(wrapEnc.ok);
+      const wrapPath = join(dir, "wrap.cbor");
+      writeFileSync(wrapPath, wrapEnc.bytes);
+      const wrapIn = writeJson(join(dir, "wrap-in.json"), {
+        imports: ["./leaf.cbor"], arguments: { x: { some: { some: { some: true } } } }, slots: { s: ["data"] }, answers: ["out"],
+      });
+      // callInstances = 3 (limit 5 -> 3/5), depth = 7 (limit 10 -> 7/10), keyColumns spent=0 but checkKeyColumns(1) -> peak=1 (limit 1 -> 1/1).
+      const peakRun = cliOk(["run", "--config", cfgPath, "--program", wrapPath, "--input", wrapIn], { callInstances: 5, depth: 10, keyColumns: 1 });
+      assert.match(peakRun.stderr, /limit usage \(>50%\):.*depth 7\/10/);
+      assert.match(peakRun.stderr, /limit usage \(>50%\):.*callInstances 3\/5/);
+      assert.match(peakRun.stderr, /limit usage \(>50%\):.*keyColumns 1\/1/);
+
+      // S7: 12-deep call chain caps printed path to first 4 + ...(4 more)... + last 4 segments.
+      const chainFiles: string[] = [];
+      const bigN = (1n << 200n).toString();
+      let prevBytes = encodeProgram({
+        parameters: [{ name: "xs", kind: "relation", type: T.set(T.record({ n: T.number })) }],
+        instructions: [{ name: "deepest", ...Op.where(rel("xs"), E.gt(E.mul(E.field(E.row, "n"), E.field(E.row, "n")), E.literal(T.number, 0))) }],
+        outputs: [{ name: "out", type: T.set(T.record({ n: T.number })), relation: rel("deepest", "rows") }],
+      });
+      assert.ok(prevBytes.ok);
+      let curBytes = prevBytes.bytes;
+      for (let i = 11; i >= 0; i -= 1) {
+        const fname = `m${i}.cbor`;
+        writeFileSync(join(dir, fname), curBytes);
+        chainFiles.push(`./${fname}`);
+        const enc = encodeProgram({
+          parameters: [{ name: "xs", kind: "relation", type: T.set(T.record({ n: T.number })) }],
+          imports: [importFrom(`m${i}`, curBytes)],
+          instructions: [{ name: `c${i}`, ...Op.call(`m${i}`, [{ name: "xs", kind: "relation", argument: rel("xs") }], [], ["out"]) }],
+          outputs: [{ name: "out", type: T.set(T.record({ n: T.number })), relation: rel(`c${i}`, "out") }],
+        });
+        assert.ok(enc.ok);
+        curBytes = enc.bytes;
+      }
+      const topPath = join(dir, "chain-top.cbor");
+      writeFileSync(topPath, curBytes);
+      const chainIn = writeJson(join(dir, "chain-in.json"), {
+        imports: chainFiles, arguments: { xs: [{ n: bigN }] }, slots: {}, answers: ["out"],
+      });
+      const deepStop = captureCli(["run", "--config", cfgPath, "--program", topPath, "--input", chainIn], { arithmetic: 100 });
+      assert.equal(deepStop.status, 2);
+      assert.match(deepStop.stderr, /at root\/c0:m0\/c1:m1\/c2:m2\/c3:m3\/\.\.\.\(4 more\)\.\.\.\/c8:m8\/c9:m9\/c10:m10\/c11:m11 instruction "deepest"/);
+    });
   });
 });
 
@@ -459,7 +598,47 @@ describe("Item 2: fraction reduction on JSON input and named draft refusal messa
     });
   });
 
-  test("ALG2.md, import --help, and authorReference document fraction reduction", () => {
+  test("M1 & S4: single arithmetic charge matches base on K=6000, K=7600, 200 integers (15548), reduction charge mutant, and duplicate set spellings", () => {
+    // K=7600 already-reduced fraction passes parseValue at default limits.
+    const k7600 = `${10n ** 7600n + 1n}/${10n ** 7600n}`;
+    assert.equal(parseValue(T.number, k7600).ok, true);
+
+    // K=6000 reproducer passes end-to-end CLI run at default limits.
+    withDir((dir) => {
+      const { cfgPath } = initWorkspace(dir);
+      const enc = encodeProgram({
+        parameters: [{ name: "xs", kind: "relation", type: T.set(T.record({ n: T.number })) }],
+        instructions: [{ name: "w", ...Op.where(rel("xs"), E.literal(T.bool, true)) }],
+        outputs: [{ name: "out", type: T.set(T.record({ n: T.number })), relation: rel("w", "rows") }],
+      });
+      assert.ok(enc.ok);
+      const pPath = join(dir, "k6000.cbor");
+      writeFileSync(pPath, enc.bytes);
+      const k6000 = `${10n ** 6000n + 1n}/${10n ** 6000n}`;
+      const r = cliOk(["run", "--config", cfgPath, "--program", pPath, "--input", writeJson(join(dir, "in.json"), {
+        arguments: { xs: [{ n: k6000 }] }, slots: {}, answers: ["out"],
+      })]);
+      assert.equal(((r.json.result as { answer: { out: unknown[] } }).answer.out).length, 1);
+    });
+
+    // Least arithmetic that passes for a set of 200 13-octet decimal-string integers equals the exact base value (15548).
+    const ints200 = Array.from({ length: 200 }, (_, i) => String(10n ** 30n + BigInt(i)));
+    assert.equal(parseValue(T.set(T.number), ints200, "s", { arithmetic: 15548 }).ok, true);
+    assert.throws(() => parseValue(T.set(T.number), ints200, "s", { arithmetic: 15547 }), ExecutionLimit);
+
+    // Kills any mutant that removes the arithmetic charge in reducePair / gcdCharged for parseTarget.
+    const big = (1n << 200n);
+    assert.throws(() => parseTarget({ kind: "number", numerator: big.toString(), denominator: (big + 1n).toString() }, "t", { arithmetic: 100 }), ExecutionLimit);
+
+    // S4: two spellings of one number in a set literal are duplicates and are refused.
+    for (const dup of [["1/2", "2/4"], [2, "4/2"]]) {
+      const r = parseValue(T.set(T.number), dup);
+      assert.equal(r.ok, false);
+      assert.match(r.reason, /duplicate element in set/);
+    }
+  });
+
+  test("ALG2.md, import --help, and authorReference document fraction reduction and duplicate set spellings", () => {
     const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
     const impHelp = captureCli(["import", "--help"]);
     assert.equal(impHelp.status, 0);
@@ -467,6 +646,10 @@ describe("Item 2: fraction reduction on JSON input and named draft refusal messa
     for (const [label, text] of [["ALG2.md", alg2], ["import --help", impHelp.stdout], ["authorReference", refNotes]] as const) {
       assert.match(text, /reduced on the way in/i, `${label} must state fraction reduction`);
       assert.match(text, /18\/1000.*9\/500/, `${label} must include 18/1000 -> 9/500 example`);
+    }
+    for (const [label, text] of [["ALG2.md", alg2], ["authorReference", refNotes]] as const) {
+      assert.match(text, /set literal.*duplicate/i, `${label} must note duplicate spellings in a set literal`);
+      assert.match(text, /1\/2.*2\/4/, `${label} must mention 1/2 and 2/4`);
     }
     assert.match(impHelp.stdout, /--file.*refused/i);
   });

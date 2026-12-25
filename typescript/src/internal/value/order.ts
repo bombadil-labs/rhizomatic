@@ -88,12 +88,12 @@ export function hasPrefix(e: string, f: string, budget?: Budget): boolean {
     if (x !== y) {
       const wy = utf8Width(y);
       const cost = wx + wy;
-      if (cost > left) budget!.compareOctets(startLeft - left + cost);
+      if (cost > left) budget!.stopCompareOctets(startLeft - left + cost);
       if (budget !== undefined) budget.compareOctets(startLeft - left + cost);
       return false;
     }
     const cost = 2 * wx;
-    if (cost > left) budget!.compareOctets(startLeft - left + cost);
+    if (cost > left) budget!.stopCompareOctets(startLeft - left + cost);
     left -= cost;
     i += x > 0xffff ? 2 : 1;
   }
@@ -175,12 +175,12 @@ export function compareText(a: string, b: string, budget?: Budget): number {
     if (x !== y) {
       const wy = utf8Width(y);
       const cost = wx + wy;
-      if (cost > left) budget!.compareOctets(startLeft - left + cost);
+      if (cost > left) budget!.stopCompareOctets(startLeft - left + cost);
       if (budget !== undefined) budget.compareOctets(startLeft - left + cost);
       return sign(x - y);
     }
     const cost = 2 * wx;
-    if (cost > left) budget!.compareOctets(startLeft - left + cost);
+    if (cost > left) budget!.stopCompareOctets(startLeft - left + cost);
     left -= cost;
     i += x > 0xffff ? 2 : 1;
   }
@@ -199,7 +199,7 @@ function compareOctets(a: Uint8Array, b: Uint8Array, budget?: Budget): number {
     return a[i]! < b[i]! ? -1 : 1;
   }
   if (budget !== undefined) {
-    if (i < n) budget.compareOctets(2 * (i + 1));
+    if (i < n) budget.stopCompareOctets(2 * (i + 1));
     budget.compareOctets(2 * i);
   }
   return sign(a.length - b.length);

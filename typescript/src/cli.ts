@@ -751,6 +751,10 @@ function commandHelp(cmd: string): string | null {
   const opts = cmd === "describe" ? "<program.cbor>" : (FLAGS[cmd] ?? []).join(" ");
   const extra = cmd === "run"
     ? `\nLimits (called programs share the budget of the run that calls them; CLI uses defaults, no flag or config raises them):\n${ExecutionLimit.table()}\n`
+      + "Usage line (>50%) reports the evaluation budget only; it omits separate budgets for program check, --input parsing, publication lookup and\n"
+      + "  item sizing (so itemOctets, valueNodes, suppliedOctets or outputOctets there may not appear). To stay under a limit: pass fewer keys per\n"
+      + "  read or split a slot (keyColumns); shorten call chains/nesting (callInstances, depth); use smaller input sets or split the program\n"
+      + "  (steps, runNodes, valueNodes, itemOctets, outputOctets, candidates, suppliedOctets); use smaller big integers (arithmetic).\n"
     : cmd === "import" ? "\nFractions in drafts are reduced on the way in (gcd, sign on the numerator), so 18/1000 is stored and printed as 9/500."
       + " Canonical files passed to --file are not changed: unreduced fractions in canonical bytes stay refused.\n" : "";
   const out = "Output: results go to stdout as JSON only; messages and warnings go to stderr.";
