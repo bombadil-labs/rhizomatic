@@ -13,6 +13,7 @@ import {
 } from "../response.ts";
 import { constructCoverage, type Coverage, inspectCoverage } from "./coverage.ts";
 import { constructResponse, type IndividualResponse, openResponse } from "./response.ts";
+import { refusalWhy, withWhy } from "../why.ts";
 
 export type Failure = "identity-conflict" | "incomplete";
 
@@ -37,7 +38,7 @@ export function decideAt(
   budget: Budget,
 ): { readonly coverage: Position["coverage"]; readonly encountered: readonly Encountered[] } {
   const decision = traverse(request, entries, lookup, symbolic, budget);
-  if (decision.kind !== "decided") return { coverage: { ok: false, reason: decision.kind }, encountered: decision.encountered };
+  if (decision.kind !== "decided") return { coverage: withWhy({ ok: false, reason: decision.kind }, refusalWhy(decision)), encountered: decision.encountered };
   const { disposition, qualification } = decision.state;
   const handle = symbolic === null ? constructCoverage(decision.state) : null;
   return { coverage: { ok: true, disposition, qualification, coverage: handle }, encountered: decision.encountered };

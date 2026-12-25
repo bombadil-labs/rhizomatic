@@ -754,7 +754,7 @@ function execute(
         const t = steps.length;
         if (session !== null) {
           const stepped = session.step(ins.index!, keys, forwarded, slot);
-          if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
+          if (!stepped.ok) return withWhy({ reason: stepped.reason, site: at("instructions", k) }, refusalWhy(stepped));
           steps.push([id, k] as const);
           stepKeys.push(setSize(keys));
           const f = stepped.step;
@@ -771,7 +771,7 @@ function execute(
           read = assembleStrictIn(f.index, f.keys, f.names, f.demands, budget);
         } else {
           const stepped = mixed!.read(ins.index!, keys, forwarded, slot);
-          if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
+          if (!stepped.ok) return withWhy({ reason: stepped.reason, site: at("instructions", k) }, refusalWhy(stepped));
           steps.push([id, k] as const);
           stepKeys.push(setSize(keys));
           read = stepped.value.read;
@@ -789,7 +789,7 @@ function execute(
         const forwarded = link.kind === "parameter" && p.origins[link.parameter]! >= 0;
         const slot = p.slots[ins.slot!]!.columns;
         const stepped = mixed!.probe(ins.index!, keys, forwarded, slot);
-        if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
+        if (!stepped.ok) return withWhy({ reason: stepped.reason, site: at("instructions", k) }, refusalWhy(stepped));
         const t = steps.length;
         steps.push([id, k] as const);
         stepKeys.push(setSize(keys));
@@ -805,7 +805,7 @@ function execute(
         chargeRows(setSize(seeds) + setSize(roles));
         const known = originOf(p, ins.operands[0]!) >= 0 && originOf(p, ins.operands[1]!) >= 0;
         const stepped = mixed!.discover(seeds, roles, p.slots[ins.discover!.S]!.columns, known, ins.discover!.mode);
-        if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
+        if (!stepped.ok) return withWhy({ reason: stepped.reason, site: at("instructions", k) }, refusalWhy(stepped));
         if (stepped.value === null) throw new Error("a program discovery must produce a result");
         const t = steps.length;
         steps.push([id, k] as const);
@@ -835,7 +835,7 @@ function execute(
         const stepped = mixed!.correct({
           seeds, roles, rule: bound.rule, S: p.slots[c.S]!.columns, H: p.slots[c.H]!.columns, P: p.slots[c.P]!.columns, known,
         });
-        if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
+        if (!stepped.ok) return withWhy({ reason: stepped.reason, site: at("instructions", k) }, refusalWhy(stepped));
         const t = steps.length;
         steps.push([id, k] as const);
         stepKeys.push(-1);
@@ -866,7 +866,7 @@ function execute(
         const child = p.children[k]!;
         if (calls !== null) calls.enter(id, k, child, prepared[child]!.path, bound);
         const failed = run(child, bound);
-        if (failed !== null) return { reason: failed.reason, site: prefixed("instructions", k, failed.site) };
+        if (failed !== null) return withWhy({ reason: failed.reason, site: prefixed("instructions", k, failed.site) }, refusalWhy(failed));
         const results = instances[child]!.results;
         runs[k] = {
           value: null, read: null, correction: null, discovery: null, step: null, operation: null, values: null, summary: null,
@@ -914,7 +914,7 @@ function execute(
     return null;
   };
   const failed = run(0, rootArgs);
-  if (failed !== null) return refuse(failed.reason, failed.site);
+  if (failed !== null) return refuse(failed.reason, failed.site, refusalWhy(failed));
   const sequence = session !== null ? session.seal() : null;
   const shared = mixed !== null ? mixed.seal() : null;
 

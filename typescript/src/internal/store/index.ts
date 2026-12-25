@@ -242,6 +242,7 @@ export function localStore(path: string, opts?: StoreOptions): Store {
 
   let closed = false;
   const cache = new Map<StatementName, StatementSync>();
+  const revCache = new Map<string, ResolvedRevision>();
   const ensureOpen = () => { if (closed) throw new StoreError("closed", "store is closed"); };
   const stmt = (name: StatementName): StatementSync => {
     let s = cache.get(name);
@@ -350,15 +351,20 @@ export function localStore(path: string, opts?: StoreOptions): Store {
 
     const allowBatch = opts?.allowBatch === true;
     const includeBodies = opts?.includeBodies === true;
-    const revCache = new Map<string, ResolvedRevision | null>();
     const answers: StoreAnswer[] = [];
 
     for (const req of requests) {
       budget.step(1);
       const q = inspectRequest(req);
       const revKey = `${q.source.length}:${latin1(q.source)}|${q.boundary.length}:${latin1(q.boundary)}|${latin1(q.revision)}`;
-      let resolved = revCache.get(revKey);
-      if (resolved === undefined) revCache.set(revKey, (resolved = resolveRevision(q.source, q.boundary, q.revision)));
+      let resolved: ResolvedRevision | null = revCache.get(revKey) ?? null;
+      if (resolved === null) {
+        resolved = resolveRevision(q.source, q.boundary, q.revision);
+        if (resolved !== null) {
+          if (revCache.size >= 1024) revCache.clear();
+          revCache.set(revKey, resolved);
+        }
+      }
       if (resolved === null) { answers.push({ kind: "missing" }); continue; }
       const { containerId, rev, qualification } = resolved;
       if (q.index === "all" && !allowBatch) { answers.push({ kind: "unavailable", qualification }); continue; }
@@ -513,6 +519,7 @@ export function localStore(path: string, opts?: StoreOptions): Store {
     if (closed) return;
     closed = true;
     cache.clear();
+    revCache.clear();
     db.close();
   }
 

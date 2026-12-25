@@ -5,11 +5,13 @@ import type { StrictAnswer } from "../acquire.ts";
 import { Budget, resolveLimits, type Limits } from "../budget.ts";
 import type { Candidates, RosterEntry } from "../coverage.ts";
 import { fixed32, makeObservation, makeReceipt } from "../evidence.ts";
+import { scanItem } from "../framing.ts";
 import { latin1 } from "../octets.ts";
 import type { ContextColumn } from "../program.ts";
 import { signRef } from "../proof.ts";
 import { encodeRequest, inspectRequest, isRequest, makePrefixIn, type Cutoff, type Request } from "../request.ts";
 import { equal, Writer } from "../restricted.ts";
+import { envelope } from "../wire.ts";
 import type { RootColumn } from "../root.ts";
 import type { Store } from "./index.ts";
 
@@ -125,6 +127,13 @@ export function storeColumn(store: Store, config: StoreColumnConfig, signer: Cov
   const matchIndex = accepted.findIndex((a) => equal(a.issuer, issuer.key) && equal(a.observer, observer.key));
 
   const held = new Map<string, HeldEvidence>();
+  const emptyAnswers = new Map<string, Uint8Array>();
+  const VALUE_PREFIX = envelope(5, "rhizomatic.value");
+  const isEmptySetResponse = (rows: Uint8Array): boolean => {
+    if (rows.length <= VALUE_PREFIX.length + 1 || !equal(rows.subarray(0, VALUE_PREFIX.length), VALUE_PREFIX)) return false;
+    const t = scanItem(rows, VALUE_PREFIX.length);
+    return t !== null && t.end === rows.length - 1 && rows[t.end] === 0x80;
+  };
   const matchesColumn = (q: Request): boolean => {
     const f = inspectRequest(q);
     return equal(f.source, source) && equal(f.revision, revision) && equal(f.boundary, boundary);
@@ -140,6 +149,7 @@ export function storeColumn(store: Store, config: StoreColumnConfig, signer: Cov
 
     const [ans] = store.query([q], queryOpts(false));
     if (ans === undefined || ans.kind === "missing") return nullPins();
+    if (ans.kind === "complete" && isEmptySetResponse(ans.rows)) emptyAnswers.set(latin1(encodeRequest(q)), ans.rows);
 
     const receipt = makeReceipt({
       request: q, author: issuer.key, qualification: ans.qualification,
@@ -174,6 +184,8 @@ export function storeColumn(store: Store, config: StoreColumnConfig, signer: Cov
   function answer(q: Request): StrictAnswer {
     if (!isRequest(q)) throw new TypeError("expected a checked Request");
     if (!matchesColumn(q)) return { response: null, candidates: [] };
+    const cachedEmpty = emptyAnswers.get(latin1(encodeRequest(q)));
+    if (cachedEmpty !== undefined) return { response: cachedEmpty, candidates: [] };
     const [ans] = store.query([q], queryOpts(true));
     if (ans === undefined || ans.kind !== "complete") return { response: null, candidates: [] };
     return { response: ans.rows, candidates: ans.bodies ?? [] };

@@ -3,6 +3,7 @@
 
 import { createPrivateKey, createPublicKey, sign, verify, type KeyObject } from "node:crypto";
 import { Point } from "@noble/ed25519";
+import { latin1 } from "./octets.ts";
 import { equal } from "./restricted.ts";
 
 /** L, the order of the base point (RFC 8032 §5.1). */
@@ -11,6 +12,25 @@ const L = (1n << 252n) + 27742317777372353535851937790883648493n;
 // DER wrappers for a raw Ed25519 key (RFC 8410): PKCS #8 around a seed, SPKI around a public key.
 const PKCS8_PREFIX = Uint8Array.from(Buffer.from("302e020100300506032b657004220420", "hex"));
 const SPKI_PREFIX = Uint8Array.from(Buffer.from("302a300506032b6570032100", "hex"));
+const KEY_CACHE_MAX = 4096;
+const keyCache = new Map<string, KeyObject | null>();
+export const clearEd25519Cache = (): void => { keyCache.clear(); };
+
+function isIdentityPoint(bytes: Uint8Array): boolean {
+  if (bytes[0] !== 1) return false;
+  for (let i = 1; i < 32; i += 1) if (bytes[i] !== 0) return false;
+  return true;
+}
+
+function verifiedPublicKey(key: Uint8Array): KeyObject | null {
+  const k = latin1(key);
+  let cached = keyCache.get(k);
+  if (cached !== undefined) return cached;
+  cached = primeOrderPoint(key) ? publicKey(key) : null;
+  if (keyCache.size >= KEY_CACHE_MAX) keyCache.clear();
+  keyCache.set(k, cached);
+  return cached;
+}
 
 /** S < L, with S read as an unsigned little-endian integer. Must be 32 octets. */
 export function scalarBelowOrder(sBytes: Uint8Array): boolean {
@@ -51,15 +71,12 @@ function knownDecodingFailure(error: unknown): boolean {
   );
 }
 
-/** Complete 03 §3 predicate. OpenSSL checks [S]G - [h]A by comparing encoded bytes to Rbytes, which equals point equality since Rbytes passed exact re-encoding. */
+/** Complete 03 §3 predicate. OpenSSL checks [S]G - [h]A == Rbytes by exact canonical bytes; with A in the prime-order subgroup and R != O, that implies canonical prime-order R (03 §3). */
 export function ed25519Predicate(key: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean {
   if (key.length !== 32 || signature.length !== 64) throw new TypeError("wrong key or signature length");
-  return (
-    scalarBelowOrder(signature.subarray(32)) &&
-    primeOrderPoint(key) &&
-    primeOrderPoint(signature.subarray(0, 32)) &&
-    verify(null, message, publicKey(key), signature)
-  );
+  if (!scalarBelowOrder(signature.subarray(32)) || isIdentityPoint(signature.subarray(0, 32))) return false;
+  const pub = verifiedPublicKey(key);
+  return pub !== null && verify(null, message, pub, signature);
 }
 
 export function ed25519Signer(seed: Uint8Array): { key: Uint8Array; sign(message: Uint8Array): Uint8Array } {

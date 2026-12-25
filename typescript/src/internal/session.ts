@@ -6,6 +6,7 @@ import { Budget } from "./budget.ts";
 import { type SealedStep, stepSealer } from "./comparison.ts";
 import { startSequence } from "./decisions.ts";
 import type { CheckedColumns, Sequence } from "./sequence.ts";
+import { refusalWhy, withWhy } from "./why.ts";
 
 type SessionStep =
   | { readonly ok: true; readonly step: SealedStep }
@@ -31,7 +32,7 @@ export function beginSequence(
       const k = setSize(keys);
       if (!known) stepper.reserve(k * slot.length);
       const result = stepper.step({ mode: "strict", index, keys, binding, k, slot });
-      if (result.outcome !== "passed") return { ok: false, reason: result.outcome };
+      if (result.outcome !== "passed") return withWhy({ ok: false, reason: result.outcome }, refusalWhy(result));
       const step = sealStep({ mode: "strict", index, keys, names: slot.map((c) => names[c]!), uses: result.uses });
       steps.push(step);
       return { ok: true, step };

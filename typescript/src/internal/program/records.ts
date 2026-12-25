@@ -9,7 +9,7 @@ import type { Expr, InstructionSpec, JsonValue, ProgramSpec, RelationOperand, Ru
 export const MAX_RECORDS = 256, MAX_RECORD_FIELDS = 64;
 export const RECORD_HEADER_FIELDS = ["author", "authored", "generation", "lower", "profile", "upper"] as const;
 export type RecordHeaderField = (typeof RECORD_HEADER_FIELDS)[number];
-export interface RecordSpec { readonly name: string; readonly from: string; readonly head: string; readonly fields: Readonly<Record<string, readonly [role: string, kind: ScalarKind]>>; readonly header?: readonly RecordHeaderField[] }
+export interface RecordSpec { readonly name: string; readonly from: string; readonly head: string; readonly fields: Readonly<Record<string, readonly [role: string, kind: ScalarKind]>>; readonly header?: readonly RecordHeaderField[]; readonly missing?: boolean }
 export type ExpandProgramResult = { readonly ok: true; readonly spec: ProgramSpec } | { readonly ok: false; readonly reason: string };
 
 class RecordError extends Error { constructor(path: string, detail: string) { super(`${path}: ${detail}`); } }
@@ -65,6 +65,8 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
       seen.add(h); header.push(h as RecordHeaderField);
     }
   }
+  if (r.missing !== undefined && typeof r.missing !== "boolean") bad(`${rp}.missing`, "must be a boolean");
+  const wantMissing = r.missing === true;
   const ins: InstructionSpec[] = [], claimed: [string, string][] = [[name, `record ${safeName(name)}`]];
   const push = (spec: InstructionSpec, label = `instruction ${safeName(spec.name)}`) => { ins.push(spec); claimed.push([spec.name, label]); };
   push({ name: `${name}_unit`, op: "values", type: { kind: "record", fields: [] }, rows: [["record", []]] });
@@ -102,6 +104,26 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
   const proj: [string, Expr][] = [["ref", fld(row, ...refPath)], ...fPaths.map(([fn, p]): [string, Expr] => [fn, fld(row, ...p)])];
   proj.sort((a, x) => compareText(a[0], x[0], b));
   ins.push({ name, op: "project", input: cur, expr: ["record", proj] });
+  if (wantMissing) {
+    if (fields.length === 0) {
+      push({ name: `${name}_missing`, op: "values", type: { kind: "record", fields: [["field", { kind: "text" }], ["ref", { kind: "ref" }]] }, rows: [] }, `missing relation ${safeName(`${name}_missing`)}`);
+    } else if (fields.length === 1) {
+      const fk = fields[0]![0];
+      push({ name: `${name}_m_${fk}_a`, op: "match", left: [`${name}_live`, "survivors"], right: [`${name}_f_${fk}`, "rows"], leftKey: fld(row, "ref"), rightKey: fld(row, "ref"), mode: "absent" }, `missing field ${safeName(fk)} (${safeName(`${name}_m_${fk}_a`)})`);
+      push({ name: `${name}_missing`, op: "project", input: [`${name}_m_${fk}_a`, "rows"], expr: ["record", [["field", lit("text", fk)], ["ref", fld(row, "ref")]]] }, `missing relation ${safeName(`${name}_missing`)}`);
+    } else {
+      for (const [fk] of fields) {
+        push({ name: `${name}_m_${fk}_a`, op: "match", left: [`${name}_live`, "survivors"], right: [`${name}_f_${fk}`, "rows"], leftKey: fld(row, "ref"), rightKey: fld(row, "ref"), mode: "absent" }, `missing field ${safeName(fk)} (${safeName(`${name}_m_${fk}_a`)})`);
+        push({ name: `${name}_m_${fk}`, op: "project", input: [`${name}_m_${fk}_a`, "rows"], expr: ["record", [["field", lit("text", fk)], ["ref", fld(row, "ref")]]] }, `missing field ${safeName(fk)} (${safeName(`${name}_m_${fk}`)})`);
+      }
+      let mCur: RelationOperand = [`${name}_m_${fields[0]![0]}`, "rows"];
+      for (let k = 1; k < fields.length; k += 1) {
+        const last = k === fields.length - 1, un = last ? `${name}_missing` : `${name}_mu${k}`;
+        push({ name: un, op: "union", left: mCur, right: [`${name}_m_${fields[k]![0]}`, "rows"] }, last ? `missing relation ${safeName(un)}` : `instruction ${safeName(un)}`);
+        mCur = [un, "rows"];
+      }
+    }
+  }
   return { from, instructions: ins, claimed };
 }
 
@@ -126,7 +148,7 @@ export function expandProgramSpec(raw: unknown, budget: Budget = new Budget()): 
     }
     const expandedIns: InstructionSpec[] = [];
     for (let i = 0; i < recs.length; i += 1) {
-      const rp = `records[${i}]`, { from, instructions, claimed } = expandOne(obj(recs[i], rp, ["name", "from", "head", "fields", "header"]), rp, budget);
+      const rp = `records[${i}]`, { from, instructions, claimed } = expandOne(obj(recs[i], rp, ["name", "from", "head", "fields", "header", "missing"]), rp, budget);
       const mode = slotModes.get(from);
       if (mode === "indexed") bad(`${rp}.from`, `slot ${safeName(from)} is declared "indexed"; records require mode "batch" (or omit it from slots)`);
       if (mode === undefined) {

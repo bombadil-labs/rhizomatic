@@ -20,6 +20,7 @@ import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type Part
 import {
   prepareCheckedStepwise, type CheckedColumns,
 } from "./sequence.ts";
+import { refusalWhy, withWhy } from "./why.ts";
 
 type ReadPlan = {
   readonly kind: "read";
@@ -142,7 +143,7 @@ function stepExecutor(
   return {
     read({ index, keys, binding, k, slot }: ReadPlan): ProgramStep<ReadState | null> {
       const stepped = stepper.step({ mode: "strict", index, keys, binding, k, slot });
-      if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
+      if (stepped.outcome !== "passed") return withWhy({ ok: false, reason: stepped.outcome }, refusalWhy(stepped));
       if (!materialize) return { ok: true, value: null };
       const names = slot.map((j) => prepared.names[j]!);
       const sealed = sealer.step({ mode: "strict", index, keys, names, uses: stepped.uses });
@@ -155,7 +156,7 @@ function stepExecutor(
     },
     probe({ index, keys, binding, k, slot }: Omit<ReadPlan, "kind">): ProgramStep<ProbeState> {
       const stepped = stepper.step({ mode: "probe", index, keys, binding, k, slot });
-      if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
+      if (stepped.outcome !== "passed") return withWhy({ ok: false, reason: stepped.outcome }, refusalWhy(stepped));
       const names = slot.map((j) => prepared.names[j]!);
       const sealed = sealer.step({ mode: "probe", index, keys, names, uses: stepped.uses });
       const reports = assembleReportsIn(index, keys, names, sealed.demands, budget);
@@ -179,7 +180,7 @@ function stepExecutor(
         session, acquirer);
       if (run.outcome !== "passed") {
         stepper.refuse();
-        return { ok: false, reason: run.outcome };
+        return withWhy({ ok: false, reason: run.outcome }, run.outcome === "incomplete" ? stepper.why : undefined);
       }
       if (!stepper.rows()) {
         stepper.refuse();
@@ -222,7 +223,7 @@ function stepExecutor(
       const run = plan.mode === "whole" ? traverseDiscovery(dplan, acquirer) : traverseDiscoveryParts(dplan, acquirer);
       if (run.outcome !== "passed") {
         stepper.refuse();
-        return { ok: false, reason: run.outcome };
+        return withWhy({ ok: false, reason: run.outcome }, run.outcome === "incomplete" ? stepper.why : undefined);
       }
       if (!stepper.rows()) {
         stepper.refuse();

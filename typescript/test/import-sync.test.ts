@@ -455,3 +455,67 @@ describe("ALG2.md sync section", () => {
     });
   });
 });
+
+describe("Entity text in --dump, --roles with --sync, and command --help", () => {
+  test("--dump prints clean entity text (omits dirty), round-trips into --sync with no writes; --roles works with --sync; import/list --help list new options", () => {
+    withDir((dir) => {
+      const { cfgPath, storePath } = setupLab(dir);
+      const rolesPath = writeJson(join(dir, "roles.json"), ["cites", "stance"]);
+      const d1 = [
+        { author: "author", pointers: [{ role: "cites", target: { kind: "entity", text: "study/alpha" }, context: null }, { role: "stance", target: { kind: "text", value: "supports" }, context: null }] },
+        { author: "author", pointers: [{ role: "cites", target: { kind: "entity", name: "e001" }, context: null }, { role: "stance", target: { kind: "text", value: "raw" }, context: null }] },
+      ];
+      // --roles works with --sync (allows valid roles)
+      const s1 = cliJson(["import", "--config", cfgPath, "--container", "lab", "--draft", writeJson(join(dir, "d1.json"), d1), "--sync", "--roles", rolesPath], dir);
+      assert.equal(s1.json.created, true);
+      assert.equal((s1.json.additions as string[]).length, 2);
+
+      // --dump prints entity name + clean text (and name-only for non-UTF-8 e001)
+      const dumpRes = cli(["list", "--config", cfgPath, "--container", "lab", "--dump"], dir);
+      assert.equal(dumpRes.status, 0);
+      const dumped = JSON.parse(dumpRes.stdout) as { pointers: { role: string; target: { kind: string; name?: string; text?: string } }[] }[];
+      const targets = dumped.map((a) => a.pointers[0]!.target);
+      const alpha = targets.find((t) => t.text === "study/alpha");
+      assert.deepEqual(alpha, { kind: "entity", name: Buffer.from("study/alpha", "utf8").toString("hex"), text: "study/alpha" });
+      const rawEnt = targets.find((t) => t.name === "e001");
+      assert.deepEqual(rawEnt, { kind: "entity", name: "e001" });
+
+      // Feeding --dump (containing entity text) back to --sync writes nothing!
+      const dumpFile = join(dir, "dump.json");
+      writeFileSync(dumpFile, dumpRes.stdout);
+      const hashBefore = fileHash(storePath);
+      const noop = cliJson(["import", "--config", cfgPath, "--container", "lab", "--draft", dumpFile, "--sync", "--roles", rolesPath], dir);
+      assert.equal(noop.json.created, false);
+      assert.deepEqual(noop.json.additions, []);
+      assert.deepEqual(noop.json.revivals, []);
+      assert.deepEqual(noop.json.withdrawals, []);
+      assert.equal(fileHash(storePath), hashBefore);
+
+      // --sync with --roles can still withdraw removed assertions (internal negates does not need to be in --roles)
+      const s2 = cliJson(["import", "--config", cfgPath, "--container", "lab", "--draft", writeJson(join(dir, "d2.json"), [d1[0]]), "--sync", "--roles", rolesPath], dir);
+      assert.equal(s2.json.created, true);
+      assert.equal((s2.json.withdrawals as unknown[]).length, 1);
+
+      // --sync with --roles refuses unknown role before writing anything
+      const hashBeforeBad = fileHash(storePath);
+      const bad = cli(["import", "--config", cfgPath, "--container", "lab", "--draft", writeJson(join(dir, "bad.json"), [
+        { author: "author", pointers: [{ role: "typo", target: { kind: "text", value: "nope" }, context: null }] },
+      ]), "--sync", "--roles", rolesPath], dir);
+      assert.notEqual(bad.status, 0);
+      assert.match(bad.stderr, /unknown role "typo"/);
+      assert.equal(fileHash(storePath), hashBeforeBad);
+
+      // import --help and list --help show all new options
+      const impHelp = cli(["import", "--help"], dir);
+      assert.equal(impHelp.status, 0);
+      for (const opt of ["--roles", "--allow-withdrawn", "--sync", "--dry-run", "--allow-mass-withdrawal"]) {
+        assert.ok(impHelp.stdout.includes(opt), `import --help missing ${opt}:\n${impHelp.stdout}`);
+      }
+      const listHelp = cli(["list", "--help"], dir);
+      assert.equal(listHelp.status, 0);
+      for (const opt of ["--container", "--rev", "--count", "--dump", "--role", "--limit"]) {
+        assert.ok(listHelp.stdout.includes(opt), `list --help missing ${opt}:\n${listHelp.stdout}`);
+      }
+    });
+  });
+});

@@ -29,7 +29,7 @@ function runIndexed(input: StoreRun, bytes: Uint8Array, args: readonly (readonly
   if (!checked.ok) return { ok: false as const, reason: checked.reason, ...("site" in checked ? { site: checked.site } : {}) };
   const col = storeColumn(input.store, { name: input.name ?? "program", source: input.container.source, revision: input.revision, boundary: input.container.boundary, trust: input.trust, ...(input.limits === undefined ? {} : { limits: input.limits }) }, input.signer);
   const run = runObservedIn(checked.plan, args, [output], [], "answer", null, [col], [["s", [0]]], [], () => true, budget);
-  return run.ok ? { ok: true as const, value: runResult(run.run, 0).value } : { ok: false as const, reason: run.reason, site: run.site };
+  return run.ok ? { ok: true as const, value: runResult(run.run, 0).value } : withWhy({ ok: false as const, reason: run.reason, site: run.site }, refusalWhy(run));
 }
 export function gatherProgram(input: GatherProgramInput): (AssembleResult | { readonly ok: false; readonly reason: string; readonly message?: string; readonly refs?: readonly string[]; readonly site?: readonly (readonly [string, number])[] }) & { readonly declarations?: Value } {
   const budget = freshBudget(input.limits), prog = progBytes(input.program);
@@ -53,8 +53,6 @@ type Rows = readonly (readonly (readonly [string, ValueInput])[])[];
 const hexKey = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 const valMap = (r: Rows[number]) => new Map(new Map(r).get("value") as Rows[number]);
 const REF_REC: ValueType = { kind: "record", fields: [["ref", { kind: "ref" }]] }, INC_REC: ValueType = { kind: "record", fields: [["role", { kind: "text" }], ["target", { kind: "target" }]] };
-// Additive revisions guarantee a verified author proof at rev r stays valid for every revision >= r in the same store.
-const verifiedProofs = new WeakMap<Store, Map<string, number>>();
 /** Evaluates standing under chapter 08 §4 (same-author signed `negates`) via store indexes and `runStanding`. */
 export function storeStanding(input: StandingQueryInput): StandingResult {
   const budget = freshBudget(input.limits), qOpts = { allowBatch: true, ...(input.limits ? { limits: input.limits } : {}) };
@@ -79,18 +77,17 @@ export function storeStanding(input: StandingQueryInput): StandingResult {
     query("all", { kind: "record", fields: [] }, input.all ? [[]] : []),
   ]) { if (b === null) return { ok: false, reason: "incomplete" }; for (const rows of b) for (const r of rows) addHdr(r, true); }
   if (seeds.length === 0) return { ok: true, existing: [], standing: [], suppressors: new Map() };
-  const head = input.store.head(input.container), atRev = head !== null && equal(head.revision, input.revision) ? head.rev : null;
-  const cKey = `${hexKey(input.container.source)}:${hexKey(input.container.boundary)}:`, signed = new Map<string, boolean>(), storeCache = verifiedProofs.get(input.store) ?? (verifiedProofs.set(input.store, new Map()), verifiedProofs.get(input.store)!);
+  const signed = new Map<string, boolean>();
   const incInit = query("incoming", INC_REC, seeds.map((r) => [["role", { kind: "text", value: "negates" }], ["target", { kind: "ref", address: r }]])), seedsVal = makeValueIn({ kind: "set", of: REF_REC }, seeds.map((r) => [["ref", { kind: "ref", address: r }]]), budget);
   if (incInit === null || !seedsVal.ok) return { ok: false, reason: incInit === null ? "incomplete" : "invalid-query" };
   const incMap = new Map<string, Rows>(seeds.map((r, i) => [hexKey(r), incInit[i]!] as const));
   const hdrOf = (ref: Uint8Array): Hdr | null | undefined => { const k = hexKey(ref); if (headers.has(k)) return headers.get(k); const g = query("body", REF_REC, [[["ref", { kind: "ref", address: ref }]]]); return g === null ? undefined : g[0]!.length > 0 ? addHdr(g[0]![0]!, false) : (headers.set(k, null), null); };
   const isSignedBy = (ref: Uint8Array, author: Uint8Array): boolean | null => {
-    const k = `${hexKey(ref)}:${hexKey(author)}`, pk = `${cKey}${k}`;
-    if (signed.has(k)) return signed.get(k)!; if (atRev !== null && (storeCache.get(pk) ?? Infinity) <= atRev) return true;
+    const k = `${hexKey(ref)}:${hexKey(author)}`;
+    if (signed.has(k)) return signed.get(k)!;
     const g = query("proof", REF_REC, [[["ref", { kind: "ref", address: ref }]]]); if (g === null) return null;
     const ok = g[0]!.some((r) => equal((valMap(r).get("signer") as { key: Uint8Array }).key, author));
-    signed.set(k, ok); if (ok && atRev !== null && storeCache.size < 65_536) storeCache.set(pk, Math.min(storeCache.get(pk) ?? atRev, atRev)); return ok;
+    signed.set(k, ok); return ok;
   };
   const judged = runStanding(seedsVal.value, (target): readonly DecidedPair[] | null => {
     const inc = incMap.get(hexKey(target)) ?? query("incoming", INC_REC, [[["role", { kind: "text", value: "negates" }], ["target", { kind: "ref", address: target }]]])?.[0], tgt = inc === undefined ? undefined : hdrOf(target);
