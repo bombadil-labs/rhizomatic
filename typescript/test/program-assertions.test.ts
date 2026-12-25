@@ -6,12 +6,14 @@ import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { decodeAssertion, encodeAssertion, GENERATION, PROFILE, sha256, signAssertion, type Pointer } from "../src/assertion.ts";
+import { decodeAssertion, encodeAssertion, GENERATION, PROFILE, sha256, signAssertion, verifyProof, type Pointer } from "../src/assertion.ts";
 import { E, encodeProgram, Op, parseTarget, programDrafts, Red, rel, Rule, T, type AssertionDraft, type ProgramSpec } from "../src/author.ts";
 import { assembleProgram, CBOR_MEDIA, DECL_ROLE, PIN_MEDIA, type AssembleRefusal, type DeclarationRow } from "../src/internal/program/assemble.ts";
 import { encodeCallArguments, encodeCallSources, encodeExpression, encodeType } from "../src/internal/program/encode.ts";
 import { Writer } from "../src/internal/restricted.ts";
 import { gatherProgram, gatherProgramBytes } from "../src/internal/store/gather.ts";
+import { findPublications } from "../src/cli/publish.ts";
+import { admitPublication, publicationContents } from "../src/program.ts";
 import { localStore, type ContainerId, type CoverageSigner, type StoreColumnConfig } from "../src/store.ts";
 import { makeKey, withTempDir } from "./helpers/store.ts";
 
@@ -122,6 +124,7 @@ describe("Proof 1: round trip for all seven programs (including gather fixed poi
     const vec = JSON.parse(readFileSync(VECTOR, "utf8")) as {
       program: string; programIdHex: string; authorPublicKey: string; gatherPin: string; expectedPin: string; expectedProgramHex: string;
       declarations: VecDecl[]; refusals: VecRefusal[];
+      publication: { ref: string; bodyHex: string; proofHex: string; draft: AssertionDraft };
     };
     assert.equal(vec.declarations.length, 8);
     assert.equal(vec.refusals.length, 4);
@@ -158,6 +161,24 @@ describe("Proof 1: round trip for all seven programs (including gather fixed poi
         assert.equal(gathered.ok, true, gathered.ok ? "" : gathered.reason);
         assert.equal(hex(gathered.pin), vec.expectedPin);
         assert.equal(hex(gathered.bytes), vec.expectedProgramHex);
+
+        // Verify the census publication vector: body, proof, admission, and store lookup by pin via incoming.
+        const pubBody = fromHex(vec.publication.bodyHex), pubProof = fromHex(vec.publication.proofHex), pubRef = fromHex(vec.publication.ref);
+        const pubDec = decodeAssertion(pubBody, pubRef);
+        assert.equal(pubDec.ok, true, pubDec.ok ? "" : pubDec.reason);
+        assert.equal(hex(pubDec.body.author), vec.authorPublicKey);
+        const pv = verifyProof(pubBody, pubProof);
+        assert.equal(pv.ok, true);
+        assert.equal(pv.supportsAuthor, true);
+        const adm = admitPublication(pubBody, pubRef, fromHex(vec.expectedPin));
+        assert.equal(adm.ok, true, adm.ok ? "" : adm.reason);
+        assert.equal(hex(publicationContents(adm.publication)), vec.expectedProgramHex);
+        const impPub = env.store.importItems(env.container, [pubBody, pubProof]);
+        assert.equal(impPub.ok, true);
+        const found = findPublications(env.store, env.container, impPub.revision, fromHex(vec.expectedPin), [fromHex(vec.authorPublicKey)]);
+        assert.equal(found.ok, true, found.ok ? "" : found.reason);
+        assert.equal(found.publications.length, 1);
+        assert.equal(hex(found.publications[0]!.ref), vec.publication.ref);
       } finally { env.store.close(); }
     });
 

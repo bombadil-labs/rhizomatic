@@ -129,6 +129,37 @@ $CLI import --config "$WORK/config.json" --container lab --draft "$WORK/draft.js
 $CLI run --config "$WORK/config.json" --program "$WORK/census.cbor" --input "$WORK/in.json" > "$WORK/out.json"
 ```
 
+## Publish and run a program
+
+A director authors programs as assertions in its own container and publishes them; a lab runs a published program by pin from that container at a fixed revision and verifies the export offline:
+
+```sh
+WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"; PROG="$PWD/typescript/programs"
+$CLI keys --out "$WORK/keys.json" > "$WORK/pub.json"
+node -e 'const fs = require("node:fs"), w = process.argv[1], k = JSON.parse(fs.readFileSync(`${w}/keys.json`, "utf8")); k.curator = { seed: "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb" }; fs.writeFileSync(`${w}/keys.json`, JSON.stringify(k, null, 2));
+  const trust = { authority: "reader", choice: "01", accepted: [{ issuer: k.issuer.public, observer: k.observer.public }] }; fs.writeFileSync(`${w}/verify.json`, JSON.stringify({ trust }));
+  fs.writeFileSync(`${w}/config.json`, JSON.stringify({ store: "./lab.sqlite", keys: "./keys.json", containers: { director: { source: "director", boundary: "01" }, res: { source: "res", boundary: "02" }, eng: { source: "eng", boundary: "03" } }, trust }));
+  fs.writeFileSync(`${w}/res.json`, JSON.stringify([{ author: "author", pointers: [{ role: "kind", target: { kind: "text", value: "run" }, context: null }, { role: "elapsedMs", target: { kind: "number", numerator: 1000, denominator: 1 }, context: null }] }]));
+  fs.writeFileSync(`${w}/eng.json`, JSON.stringify([{ author: "author", pointers: [{ role: "limitSeconds", target: { kind: "number", numerator: 4, denominator: 5 }, context: null }] }]));' "$WORK"
+# Director: author, import and publish policy and alert (which imports policy)
+$CLI author --spec "$PROG/policy.json" --drafts "$WORK/pol.json" --program-id policy > "$WORK/a-pol.json"
+$CLI author --spec "$PROG/one.json" --drafts "$WORK/one.json" --program-id alert > "$WORK/a-one.json"
+$CLI import --config "$WORK/config.json" --container director --draft "$WORK/pol.json" > "$WORK/i-pol.json"
+$CLI import --config "$WORK/config.json" --container director --draft "$WORK/one.json" > "$WORK/i-one.json"
+$CLI publish --config "$WORK/config.json" --container director --program-id policy > "$WORK/pub-pol.json"
+$CLI publish --config "$WORK/config.json" --container director --program-id alert > "$WORK/pub-one.json"
+# Lab: import data, run alert by pin from director at the published revision, verify offline
+$CLI import --config "$WORK/config.json" --container res --draft "$WORK/res.json" > "$WORK/res.out.json"
+$CLI import --config "$WORK/config.json" --container eng --draft "$WORK/eng.json" > "$WORK/eng1.out.json"
+node -e 'const fs = require("node:fs"), w = process.argv[1], j = (f) => JSON.parse(fs.readFileSync(`${w}/${f}`, "utf8")), o1 = j("res.out.json").refs[0], e = j("eng1.out.json").refs[0], au = j("pub.json").publicKeys.author;
+  fs.writeFileSync(`${w}/map.json`, JSON.stringify([{ author: "curator", pointers: [{ role: "measurement", target: { kind: "ref", address: o1 }, context: null }, { role: "budget", target: { kind: "ref", address: e }, context: null }, { role: "basis", target: { kind: "entity", name: "01" }, context: null }] }]));
+  fs.writeFileSync(`${w}/in.json`, JSON.stringify({ answers: ["verdicts"], candidates: ["support"], arguments: { report: o1, budget: e, g: { revision: "00".repeat(31) + "01", roster: { edition: "01", members: [au], use: { account: "lab", lab: "4c", purpose: "report", scope: "75" } } } }, slots: { lab: ["res"], engineering: ["eng"], maps: ["eng"], changes: ["eng"] } }));' "$WORK"
+$CLI import --config "$WORK/config.json" --container eng --draft "$WORK/map.json" > "$WORK/eng2.out.json"
+read -r PIN REV PUB < <(node -e 'const fs = require("node:fs"), w = process.argv[1], p = JSON.parse(fs.readFileSync(`${w}/pub-one.json`, "utf8")), k = JSON.parse(fs.readFileSync(`${w}/pub.json`, "utf8")); console.log(p.pin, p.rev, k.publicKeys.author);' "$WORK")
+$CLI run --config "$WORK/config.json" --pin "$PIN" --from "director@$REV" --publisher "$PUB" --input "$WORK/in.json" --export "$WORK/run.cbor" > "$WORK/run.json"
+$CLI verify --config "$WORK/verify.json" --file "$WORK/run.cbor" > "$WORK/ver.json"
+```
+
 ## Current state
 
 Units 1 to 4 are done for the private TypeScript witness. The

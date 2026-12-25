@@ -200,6 +200,13 @@ unchanged. An assertion rejected as a publication can remain valid ordinary data
 pointer supplies instructions, grants authority or silently fills an import. A caller can
 explicitly supply an unpublished program under its pin.
 
+To make a publication findable by pin through the [chapter 04 `incoming` index](04-coverage.md#2-the-exact-question)
+without a scan, add a contextless ordinary pointer with role `"rhizomatic.program.pin"` and a
+Bytes target with media `"application/octet-stream"` holding the 32-octet pin. When published
+from [chapter 22 declarations](22-program-assertions.md), also add a contextless ordinary pointer
+with role `"rhizomatic.program.entity"` targeting `Entity(P)`. Admission still checks the digest
+of `"rhizomatic.program"` contents against the expected pin.
+
 ## 6. Acceptance and cost
 
 For one standalone program item apply these checks in order.

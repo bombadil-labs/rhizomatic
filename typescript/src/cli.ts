@@ -13,9 +13,10 @@ import { DEFAULT_LIMITS } from "./limits.ts";
 import { checkProgram, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice, type Restriction, type Retained, type RootColumn } from "./program.ts";
 import { evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay } from "./replay.ts";
 import { compareSupport, observationField, observationFields, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type PortableResult, type SupportSideInput } from "./result.ts";
-import { localStore, storeColumn, type ContainerId, type CoverageSigner, type KeySigner } from "./store.ts";
+import { gatherProgram, localStore, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
 import { inspectValue, type Value, type ValueInput, type ValueType } from "./value.ts";
 import { calculateExport, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
+import { findPublications, publicationPointers, resolvePublishedClosure } from "./cli/publish.ts";
 
 class CliError extends Error { readonly code: 1 | 2; constructor(m: string, code: 1 | 2 = 1) { super(m); this.code = code; } }
 function fail(message: string, code: 1 | 2 = 1): never { throw new CliError(message, code); }
@@ -72,7 +73,7 @@ function writeExclusive(filePath: string, data: string | Uint8Array, mode?: numb
 type NamedKey = KeySigner & { readonly seed: Uint8Array };
 type KeyBundle = { readonly author: NamedKey; readonly issuer: NamedKey; readonly observer: NamedKey; readonly byName: ReadonlyMap<string, NamedKey> };
 interface Config {
-  readonly store: string | null; readonly keys: string | null; readonly containers: ReadonlyMap<string, ContainerId>;
+  readonly store: string | null; readonly keys: string | null; readonly containers: ReadonlyMap<string, ContainerId & { readonly author?: string }>;
   readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array; readonly accepted: readonly { readonly issuer: Uint8Array; readonly observer: Uint8Array }[] };
 }
 
@@ -102,15 +103,17 @@ function loadConfig(configPath: string | undefined, need: { store?: boolean; key
     const ao = asObj(a, `config.trust.accepted[${i}]`, ["issuer", "observer"]);
     return { issuer: parseHex(ao.issuer, `accepted[${i}].issuer`, 32), observer: parseHex(ao.observer, `accepted[${i}].observer`, 32) };
   });
-  const containers = new Map<string, ContainerId>(obj.containers === undefined ? [] : Object.entries(asObj(obj.containers, "config.containers")).map(([name, raw]) => {
-    const co = asObj(raw, `config.containers.${name}`, ["source", "boundary"]);
-    return [name, { source: utf8(reqStr(co.source, `containers.${name}.source`)), boundary: parseHex(co.boundary, `containers.${name}.boundary`) }] as const;
+  const containers = new Map<string, ContainerId & { readonly author?: string }>(obj.containers === undefined ? [] : Object.entries(asObj(obj.containers, "config.containers")).map(([name, raw]) => {
+    const co = asObj(raw, `config.containers.${name}`, ["source", "boundary", "author"]);
+    return [name, { source: utf8(reqStr(co.source, `containers.${name}.source`)), boundary: parseHex(co.boundary, `containers.${name}.boundary`), ...(co.author === undefined ? {} : { author: reqStr(co.author, `containers.${name}.author`) }) }] as const;
   }));
   const optPath = (v: unknown, f: string, req?: boolean) => v === undefined ? (req ? fail(`config.${f} is required`) : null) : resolve(base, reqStr(v, `config.${f}`));
   return { store: optPath(obj.store, "store", need.store), keys: optPath(obj.keys, "keys", need.keys), containers, trust: { authority, choice, accepted } };
 }
-const requireContainer = (cfg: Config, name: string): ContainerId =>
-  cfg.containers.get(name) ?? fail(`unknown container "${name}" (configured: ${[...cfg.containers.keys()].join(", ") || "none"})`);
+const requireContainer = (cfg: Config, name: string) => cfg.containers.get(name) ?? fail(`unknown container "${name}" (configured: ${[...cfg.containers.keys()].join(", ") || "none"})`);
+const parsePosInt = (raw: string, what: string) => /^[1-9][0-9]*$/.test(raw) ? Number(raw) : fail(`invalid ${what} ${JSON.stringify(raw)} (expected positive integer)`, 2);
+const resolveKey = (raw: string, keys: KeyBundle, what: string) => keys.byName.get(raw)?.key ?? (/^[0-9a-f]{64}$/.test(raw) ? parseHex(raw, what, 32) : fail(`unknown key "${raw}" in ${what} (expected key name or 64-hex public key)`));
+const requireRev = (store: Store, cid: ContainerId, name: string, want?: number) => want === undefined ? (store.head(cid) ?? fail(`container "${name}" has no committed revisions`)) : (store.revision(cid, want) ?? (() => { const h = store.head(cid); fail(h === null ? `container "${name}" has no committed revisions` : `revision ${want} is not committed: ${name} has revisions 1 to ${h.rev}`); })());
 
 // --- Commands ---
 
@@ -210,30 +213,74 @@ function cmdImport(opts: Map<string, string[]>): unknown {
   } finally { store.close(); }
 }
 
+function cmdPublish(opts: Map<string, string[]>): unknown {
+  const containerName = opts.get("--container")?.[0] ?? fail("missing required --container <name>", 2), programId = opts.get("--program-id")?.[0] ?? fail("missing required --program-id <text>", 2);
+  if (programId.length === 0 || !programId.isWellFormed()) fail("--program-id must be nonempty text", 2);
+  const wantRev = opts.get("--rev")?.[0] === undefined ? undefined : parsePosInt(opts.get("--rev")![0]!, "--rev"), dryRun = opts.has("--dry-run");
+  const cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: true }), keys = loadKeys(cfg.keys!);
+  if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
+  const c = requireContainer(cfg, containerName), signKey = keys.byName.get(c.author ?? "author") ?? fail(`unknown key "${c.author ?? "author"}" for container "${containerName}" in ${cfg.keys}`);
+  const rawAuthors = opts.get("--authors")?.flatMap((s) => s.split(","));
+  const authors = rawAuthors === undefined ? [signKey.key] : !rawAuthors.length || rawAuthors.some((s) => !s) ? fail("--authors must name one or more keys", 2) : rawAuthors.map((a) => resolveKey(a, keys, "--authors"));
+  const store = localStore(cfg.store!);
+  try {
+    const info = requireRev(store, c, containerName, wantRev), g = gatherProgram({ store, container: c, revision: info.revision, program: programId, authors, signer: { issuer: keys.issuer, observer: keys.observer }, trust: cfg.trust });
+    if (!g.ok) fail(`publish refused (${g.reason}${g.site ? ` at ${g.site.map(([k, i]) => `${k}[${i}]`).join("/") || "root"}` : ""})${g.message ? `: ${g.message}` : ""}${g.refs?.length ? ` [refs: ${g.refs.join(", ")}]` : ""}`);
+    const declCount = (inspectValue(g.declarations!).value as readonly unknown[]).length, head = store.head(c)!, existing = findPublications(store, c, head.revision, g.pin, [signKey.key]);
+    if (!existing.ok) fail(`publish refused (${existing.reason}${existing.ref ? ` at ${hexOf(existing.ref)}` : ""})`);
+    let rev = head.rev, revHex = hexOf(head.revision), pubRefHex: string, created = false;
+    if (existing.publications.length > 0) pubRefHex = hexOf(existing.publications[0]!.ref);
+    else {
+      const enc = encodeAssertion({ generation: GENERATION, profile: PROFILE, author: signKey.key, authored: null, lower: null, upper: null, pointers: publicationPointers(g.bytes, g.pin, utf8(programId)) });
+      if (!enc.ok) fail(`publication encoding refused (${enc.reason})`);
+      const sig = signAssertion(enc.bytes, "author", signKey.seed);
+      if (!sig.ok) fail(`publication signing refused (${sig.reason})`);
+      pubRefHex = hexOf(enc.ref);
+      if (dryRun) { rev = info.rev; revHex = hexOf(info.revision); } else { const imp = store.importItems(c, [enc.bytes, sig.proof]); if (!imp.ok) fail(`publication import refused (${imp.reason})`); rev = imp.rev; revHex = hexOf(imp.revision); created = imp.created; }
+    }
+    const pinHex = hexOf(g.pin);
+    process.stderr.write(`publish${dryRun ? " (dry-run)" : ""}: ${containerName}@${rev} (${short(revHex)}), pin ${short(pinHex)}, pub ${short(pubRefHex)}, ${declCount} declaration(s), created=${created}\n`);
+    return { container: containerName, rev, revision: revHex, pin: pinHex, publicationRef: pubRefHex, declarations: declCount, interface: g.interface, created, ...(dryRun ? { dryRun: true } : {}) };
+  } finally { store.close(); }
+}
+
 function cmdRun(opts: Map<string, string[]>): unknown {
-  const progPath = opts.get("--program")?.[0] ?? fail("missing required --program <cbor>", 2);
+  const progPath = opts.get("--program")?.[0], pinRaw = opts.get("--pin")?.[0], fromRaw = opts.get("--from")?.[0], pubRaw = opts.get("--publication")?.[0], pubKeysRaw = opts.get("--publisher");
+  if ((progPath === undefined) === (pinRaw === undefined)) fail("provide exactly one of --program <cbor> or --pin <64-hex>", 2);
+  if (progPath !== undefined && (fromRaw !== undefined || pubRaw !== undefined || pubKeysRaw !== undefined)) fail("--from, --publisher and --publication require --pin", 2);
   const inputPath = opts.get("--input")?.[0] ?? fail("missing required --input <json>", 2);
   const exportPath = opts.get("--export")?.[0];
   const cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: true }), keys = loadKeys(cfg.keys!);
   if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) {
     fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
   }
-  const progBytes = readBin(resolve(progPath), "program"), checked = checkProgram(progBytes);
-  if (!checked.ok) fail(`program (${progPath}) failed checkProgram: ${checked.reason}`);
-  const rootPin = sha256(progBytes), iface = programInterface(checked.plan), inputAbs = resolve(inputPath);
-  const inputObj = asObj(readJson(inputAbs, "run input"), "run input", ["arguments", "slots", "answers", "candidates", "batch", "at", "imports"]);
-
-  const extra = new Map<string, Uint8Array>([[hexOf(rootPin), progBytes]]);
-  if (inputObj.imports !== undefined) {
-    if (!Array.isArray(inputObj.imports) || !inputObj.imports.every((x) => typeof x === "string")) fail("run input.imports must be a string array");
-    for (const rel of inputObj.imports) {
-      const p = resolve(dirname(inputAbs), rel), b = readBin(p, "imported program"), c = checkProgram(b);
-      if (!c.ok) fail(`imported program (${p}) failed checkProgram: ${c.reason}`);
-      extra.set(hexOf(sha256(b)), b);
+  const inputAbs = resolve(inputPath), inputObj = asObj(readJson(inputAbs, "run input"), "run input", ["arguments", "slots", "answers", "candidates", "batch", "at", "imports"]);
+  let rootPin: Uint8Array, sel: ReturnType<typeof selectPublications>, fromOut: { container: string; rev: number; revision: string } | undefined, pubsOut: { path: number[]; pin: string; ref: string }[] | undefined;
+  if (progPath !== undefined) {
+    const progBytes = readBin(resolve(progPath), "program"), checked = checkProgram(progBytes);
+    if (!checked.ok) fail(`program (${progPath}) failed checkProgram: ${checked.reason}`);
+    rootPin = sha256(progBytes);
+    const extra = new Map<string, Uint8Array>([[hexOf(rootPin), progBytes]]);
+    if (inputObj.imports !== undefined) {
+      if (!Array.isArray(inputObj.imports) || !inputObj.imports.every((x) => typeof x === "string")) fail("run input.imports must be a string array");
+      for (const rel of inputObj.imports) { const p = resolve(dirname(inputAbs), rel), b = readBin(p, "imported program"), c = checkProgram(b); if (!c.ok) fail(`imported program (${p}) failed checkProgram: ${c.reason}`); extra.set(hexOf(sha256(b)), b); }
     }
+    sel = selectPublications(rootPin, (pin) => { const b = extra.get(hexOf(pin)); return b === undefined ? [] : [b]; }, []);
+  } else {
+    rootPin = parseHex(pinRaw, "--pin", 32);
+    if (!fromRaw || !pubKeysRaw?.length) fail(!fromRaw ? "missing required --from <container>[@<rev>]" : "missing required --publisher <key-name|64-hex> (default accepts none)", 2);
+    if (inputObj.imports !== undefined) fail("run input.imports cannot be used with --pin (imports resolve from --from)");
+    const at = fromRaw.indexOf("@"), fromName = at < 0 ? fromRaw : fromRaw.slice(0, at), fromWant = at < 0 ? undefined : parsePosInt(fromRaw.slice(at + 1), "--from revision");
+    const fromCid = fromName ? requireContainer(cfg, fromName) : fail(`invalid --from ${JSON.stringify(fromRaw)} (expected <container>[@<rev>])`, 2), pubStore = localStore(cfg.store!);
+    try {
+      const fromInfo = requireRev(pubStore, fromCid, fromName, fromWant), closed = resolvePublishedClosure(pubStore, fromCid, fromInfo.revision, rootPin, pubKeysRaw.map((p) => resolveKey(p, keys, "--publisher")), pubRaw === undefined ? undefined : parseHex(pubRaw, "--publication", 32));
+      if (!closed.ok) fail(`publication resolution refused (${closed.reason})${closed.pin ? ` for pin ${hexOf(closed.pin)}` : ""}${closed.path?.length ? ` at import path ${closed.path.map(String).join("/")}` : " at root"}${closed.refs?.length ? ` [refs: ${closed.refs.map(hexOf).join(", ")}]` : ""}`);
+      sel = selectPublications(rootPin, (pin) => { const b = closed.programs.get(hexOf(pin)); return b === undefined ? [] : [b]; }, closed.choices);
+      fromOut = { container: fromName, rev: fromInfo.rev, revision: hexOf(fromInfo.revision) }; pubsOut = closed.choices.map(([path, ref, pin]) => ({ path: path.map(Number), pin: hexOf(pin), ref: hexOf(ref) }));
+    } finally { pubStore.close(); }
   }
-  const sel = selectPublications(rootPin, (pin) => { const b = extra.get(hexOf(pin)); return b === undefined ? [] : [b]; }, []);
   if (!sel.ok) fail(`program closure refused: ${sel.reason}`);
+  const iface = programInterface(graphProgram(selectionGraph(sel.selection), 0));
 
   const argsObj = inputObj.arguments === undefined ? {} : asObj(inputObj.arguments, "run input.arguments", iface.parameters.map((p) => p.name));
   const args: [string, Value][] = iface.parameters.map((p) => {
@@ -267,17 +314,14 @@ function cmdRun(opts: Map<string, string[]>): unknown {
     const name = spec.slice(0, eq), rawN = spec.slice(eq + 1);
     requireContainer(cfg, name);
     if (!colIndex.has(name)) fail(`--rev ${name} is not used by any slot in run input`);
-    if (!/^[1-9][0-9]*$/.test(rawN)) fail(`invalid revision number ${JSON.stringify(rawN)} for "${name}" (expected positive integer)`);
-    revOverrides.set(name, Number(rawN));
+    revOverrides.set(name, parsePosInt(rawN, `revision number for "${name}"`));
   }
 
     const store = localStore(cfg.store!);
   try {
     const signer: CoverageSigner = { issuer: keys.issuer, observer: keys.observer }, revisions: Record<string, string> = {};
     const table: (RootColumn & ContextColumn)[] = colNames.map((name) => {
-      const cid = requireContainer(cfg, name), want = revOverrides.get(name);
-      const info = want === undefined ? (store.head(cid) ?? fail(`container "${name}" has no committed revisions`))
-        : (store.revision(cid, want) ?? (() => { const h = store.head(cid); fail(h === null ? `container "${name}" has no committed revisions` : `revision ${want} is not committed: ${name} has revisions 1 to ${h.rev}`); })());
+      const cid = requireContainer(cfg, name), info = requireRev(store, cid, name, revOverrides.get(name));
       revisions[name] = hexOf(info.revision);
       return storeColumn(store, { name, source: cid.source, revision: info.revision, boundary: cid.boundary, trust: cfg.trust }, signer);
     });
@@ -292,8 +336,9 @@ function cmdRun(opts: Map<string, string[]>): unknown {
       const abs = resolve(exportPath); writeExclusive(abs, exp.bytes);
       exportedInfo = { file: abs, digest: hexOf(exp.digest), octets: exp.bytes.length };
     }
-    process.stderr.write(`run: pin ${short(rootPin)}, revisions ${Object.entries(revisions).map(([k, v]) => `${k}=${short(v)}`).join(", ")}, digest ${short(digestHex)}${exportedInfo ? ` (exported ${exportedInfo.octets} octets)` : ""}\n`);
-    return { programPin: hexOf(rootPin), revisions, digest: digestHex, result: { answer: obsJson("answer"), candidates: obsJson("candidates") }, ...(exportedInfo === undefined ? {} : { export: exportedInfo }) };
+    const pubLog = fromOut && pubsOut ? `, from ${fromOut.container}@${fromOut.rev} (${short(fromOut.revision)}), pub ${pubsOut.map((p) => short(p.ref)).join(",")}` : "";
+    process.stderr.write(`run: pin ${short(rootPin)}${pubLog}, revisions ${Object.entries(revisions).map(([k, v]) => `${k}=${short(v)}`).join(", ")}, digest ${short(digestHex)}${exportedInfo ? ` (exported ${exportedInfo.octets} octets)` : ""}\n`);
+    return { programPin: hexOf(rootPin), ...(fromOut ? { from: fromOut, publications: pubsOut } : {}), revisions, digest: digestHex, result: { answer: obsJson("answer"), candidates: obsJson("candidates") }, ...(exportedInfo === undefined ? {} : { export: exportedInfo }) };
   } finally { store.close(); }
 }
 
@@ -445,9 +490,10 @@ Commands:
   author   --spec <json> --out <cbor> | --reference | --spec <json> --drafts <json-out> --program-id <text>
            Validate and encode a JSON program description to CBOR or assertion drafts (refuses overwrite),
            or print the JSON reference of operations, result labels, expressions, reducers and index schemas.
-  run      --config <json> --program <cbor> --input <json> [--rev <container>=<n>]... [--export <cbor>]
-           Run across one or more containers (union or multi-slot), no store writes. Default rev: head.
-           Signs coverage with keys.json (every store reader needs it). --export refuses overwrite.
+  publish  --config <json> --container <name> --program-id <text> [--rev <n>] [--authors <key,...>] [--dry-run]
+           Gather & assemble declarations (default rev: head; default --authors: container signing key, config containers.<name>.author or "author"), sign and import one idempotent publication. --dry-run writes nothing.
+  run      --config <json> (--program <cbor> | --pin <64-hex> --from <container>[@<rev>] --publisher <key>... [--publication <ref>]) --input <json> [--rev <container>=<n>]... [--export <cbor>]
+           Run across one or more containers (union or multi-slot), no store writes. Default rev: head. With --pin, --publisher (key name or 64-hex, repeatable; default accepts none) is required; --publication picks root only (ambiguous imports refuse). Signs coverage with keys.json (every store reader needs it). --export refuses overwrite.
   verify   --config <json> --file <export.cbor>
            Verify a Replay export offline (config needs "trust" only; never opens store or keys).
   compare  --config <json> --before <export.cbor> --after <export.cbor> [--verdict <l>] [--support <l>]
@@ -482,13 +528,14 @@ Run input (--input; example for one.cbor with O1 in res and E, mappings in eng):
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
   keys: ["--out"], list: ["--config"], import: ["--config", "--container", "--draft", "--file"],
   author: ["--spec", "--out", "--drafts", "--program-id"],
-  run: ["--config", "--program", "--input", "--rev", "--export"], verify: ["--config", "--file"],
+  publish: ["--config", "--container", "--program-id", "--rev", "--authors", "--dry-run"], verify: ["--config", "--file"],
+  run: ["--config", "--program", "--pin", "--from", "--publisher", "--publication", "--input", "--rev", "--export"],
   compare: ["--config", "--before", "--after", "--verdict", "--support"],
   explain: ["--config", "--file", "--output", "--row"],
 };
 
 const HANDLERS: Readonly<Record<string, (opts: Map<string, string[]>) => unknown>> = {
-  keys: cmdKeys, list: cmdList, import: cmdImport, author: cmdAuthor, run: cmdRun, verify: cmdVerify, compare: cmdCompare, explain: cmdExplain,
+  keys: cmdKeys, list: cmdList, import: cmdImport, author: cmdAuthor, publish: cmdPublish, run: cmdRun, verify: cmdVerify, compare: cmdCompare, explain: cmdExplain,
 };
 export function runCli(argv: readonly string[]): 0 | 1 | 2 {
   if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) { process.stdout.write(HELP); return 0; }
@@ -501,11 +548,11 @@ export function runCli(argv: readonly string[]): 0 | 1 | 2 {
       const allowed = FLAGS[cmd];
       if (allowed === undefined) { process.stderr.write(`unknown command ${JSON.stringify(cmd)}\nRun with --help for usage.\n`); return 2; }
       const opts = new Map<string, string[]>();
-      for (let i = 1; i < argv.length; i += 2) {
-        const a = argv[i]!, v = argv[i + 1];
-        if (!allowed.includes(a)) fail(`unknown option ${JSON.stringify(a)} for "${cmd}"`, 2);
-        if (v === undefined || v.startsWith("--")) fail(`option ${a} requires a value`, 2);
-        const list = opts.get(a) ?? []; list.push(v); opts.set(a, list);
+      for (let i = 1; i < argv.length;) {
+        const a = argv[i]!; if (!allowed.includes(a)) fail(`unknown option ${JSON.stringify(a)} for "${cmd}"`, 2);
+        if (a === "--dry-run") { opts.set(a, ["true"]); i += 1; continue; }
+        const v = argv[i + 1]; if (v === undefined || v.startsWith("--")) fail(`option ${a} requires a value`, 2);
+        const list = opts.get(a) ?? []; list.push(v); opts.set(a, list); i += 2;
       }
       result = HANDLERS[cmd]!(opts);
     }
