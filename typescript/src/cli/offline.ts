@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { type StrictAnswer } from "../coverage.ts";
 import { inspectFile, type MemberOutcome } from "../file.ts";
 import { ExecutionLimit, Unimplemented, type Limits } from "../limits.ts";
-import { graphProgram, programImport, programInstruction, programInterface, programOutput } from "../program.ts";
+import { graphProgram, programImport, programInstruction, programOutput } from "../program.ts";
 import { type InvocationIdentity, type OperandLink, type ProgramGraph, type ProgramPlan } from "../program.ts";
 import { basisField, basisFields, basisRequest, calculateBasis, checkBasisInputs, evaluationInvocation, inputsField, inputsInstance } from "../replay.ts";
 import { replayBasis, replayEvaluation, type BasisCalculation, type BasisItem, type ReplayItem } from "../replay.ts";
@@ -237,30 +237,29 @@ export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basi
   return { reads: [...readsMap.values()], refs: [...refs].sort() };
 }
 
-export interface ExportOutput {
-  readonly kind: "answer" | "candidates"; readonly label: string; readonly position: number; readonly output: number; readonly value: Value;
-}
+export interface ExportOutput { readonly kind: "answer" | "candidates"; readonly label: string; readonly position: number; readonly value: Value }
+export interface CalculatedExportOutput extends ExportOutput { readonly output: number }
 
 /**
- * Maps every Basis output (answers then candidates) between label, Text-order position, interface ordinal, and Value.
+ * Maps every Basis output (answers then candidates) between label, Text-order position, Value, and (with `calc`) interface ordinal.
  * A Basis stores `outputs` and `candidates` in strict Text order of labels (spec/alg2/12-result-bytes.md §1, 14-basis.md §1),
  * and `BasisCalculation.outputs`/`.candidates` preserve that Text order — not the invocation's ascending ordinal order (13-invocations.md §1).
- * A label is matched against the root interface's declared outputs (or `inputsField` with `calc`), taking `calc`'s value at `position`.
  */
-export function exportOutputs(basis: BasisItem, graph: ProgramGraph, calc?: BasisCalculation): readonly ExportOutput[] {
-  const byLabel = calc === undefined ? new Map(programInterface(graphProgram(graph, 0)).outputs.map((o, i) => [o.name, i] as const)) : null;
-  const collect = (record: "outputs" | "candidates", kind: "answer" | "candidates", values?: readonly Value[]): ExportOutput[] =>
+export function exportOutputs(basis: BasisItem): readonly ExportOutput[];
+export function exportOutputs(basis: BasisItem, calc: BasisCalculation): readonly CalculatedExportOutput[];
+export function exportOutputs(basis: BasisItem, calc?: BasisCalculation): readonly (ExportOutput | CalculatedExportOutput)[] {
+  const collect = (record: "outputs" | "candidates", kind: "answer" | "candidates", values?: readonly Value[]) =>
     Array.from({ length: basisFields(basis, record) }, (_, position) => {
       const f = basisField(basis, record, position);
-      const output = calc !== undefined ? inputsField(calc.inputs, record, position) : (byLabel!.get(f.label) ?? -1);
-      return { kind, label: f.label, position, output, value: values !== undefined ? values[position]! : f.value };
+      const base: ExportOutput = { kind, label: f.label, position, value: values !== undefined ? values[position]! : f.value };
+      return calc !== undefined ? { ...base, output: inputsField(calc.inputs, record, position) } : base;
     });
   return [...collect("outputs", "answer", calc?.outputs), ...collect("candidates", "candidates", calc?.candidates)];
 }
 
 function matchingRefs(calc: BasisCalculation, items: Items, graph: ProgramGraph, label: string, subset: Value): readonly string[] {
   if (setSize(subset) === 0) return [];
-  const outs = exportOutputs(items.basis, graph, calc), out = outs.find((o) => o.label === label);
+  const outs = exportOutputs(items.basis, calc), out = outs.find((o) => o.label === label);
   if (out === undefined) throw new Error(`unknown output ${safeName(label)} (available: ${outs.map((o) => o.label).join(", ")})`);
   const sub = inspectValue(subset), subTy = (sub.type as { readonly of: ValueType }).of;
   const wanted = new Set((sub.value as readonly ValueInput[]).map((r) => JSON.stringify(formatTyped(subTy, r))));

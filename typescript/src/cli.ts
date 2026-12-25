@@ -632,7 +632,7 @@ function loadExport(filePath: string, cfg: Config, limits?: Limits) {
   const args: [string, Value][] = Array.from({ length: identityArguments(items.invocation) }, (_, i) => [iface.parameters[i]!.name, identityArgument(items.invocation, i)]);
   const revisions = Object.fromEntries([...revByName.entries()].map(([k, rv]) => [k, hexOf(rv)]));
   const publications = pubChoices.map(([path, ref, pin]) => ({ path: path.map(Number), pin: hexOf(pin), ref: hexOf(ref) }));
-  const outputs = exportOutputs(items.basis, graph);
+  const outputs = exportOutputs(items.basis);
   return {
     filePath, fileDigest: hexOf(idx.intake.deliveries[0]!.digest), members: idx.intake.deliveries[0]!.members, requests: reqCount,
     digest, items, graph, revisions, publications, outputs, index: idx.index,
@@ -726,7 +726,7 @@ function cmdExplain(opts: Map<string, string[]>, limits?: Limits): unknown {
   const cfg = loadConfig(opts.get("--config")?.[0], {}), lim = opLimits(cfg.verifyLimits, limits, "verify limits");
   const filePath = opts.get("--file")?.[0] ?? fail("missing required --file <export.cbor>", 2);
   const loaded = verifyExport(filePath, cfg, lim), calc = calculateExport(loaded.items.basis, loaded.graph, lim);
-  const outs = exportOutputs(loaded.items.basis, loaded.graph, calc), avail = outs.map((o) => o.label);
+  const outs = exportOutputs(loaded.items.basis, calc), avail = outs.map((o) => o.label);
   const outName = opts.get("--output")?.[0] ?? (avail.length === 1 ? avail[0]! : fail(`missing --output <label> (available: ${avail.join(", ")})`, 2));
   const res = outs.find((o) => o.label === outName) ?? fail(`unknown output ${safeName(outName)} (available: ${avail.join(", ")})`);
   const inspected = inspectValue(res.value), outRows = inspected.value as readonly ValueInput[], rowRaw = opts.get("--row")?.[0] ?? "0";

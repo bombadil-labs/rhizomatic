@@ -9,6 +9,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { E, Op, rel, T, type ProgramSpec } from "../src/author.ts";
 import { calculateExport, exportOutputs, findAdditions, findWithdrawals, indexDeliveries, resolveReplayItems } from "../src/cli/offline.ts";
+import { encodeFile, inspectFile, readFile } from "../src/file.ts";
 import { invocationPin, selectionGraph, selectPublications } from "../src/program.ts";
 import { makeValue } from "../src/value.ts";
 
@@ -310,7 +311,7 @@ describe("CLI output-label mapping across answer orders and candidates", () => {
       assert.match(incompat.stderr, /incompatible-comparison/);
       assert.match(incompat.stderr, /--support "runStates" = Set\(\{runItem: Entity, runState: Text\}\)/);
 
-      // Direct offline helpers: exportOutputs agrees with/without calc, and findAdditions/findWithdrawals refuse unknown labels.
+      // Direct offline helpers: exportOutputs omits `output` without calc, matches with calc, and findAdditions/findWithdrawals refuse unknown labels.
       const load = (p: string) => {
         const idx = indexDeliveries([new Uint8Array(readFileSync(p))]); assert.ok(idx.ok);
         const res = resolveReplayItems(idx.index.allOf("replay")[0]!.digest, idx.index); assert.ok(res.ok);
@@ -319,11 +320,12 @@ describe("CLI output-label mapping across answer orders and candidates", () => {
         return { index: idx.index, items: res.items, graph: selectionGraph(sel.selection) };
       };
       const b = load(e1), a = load(e2), aCalc = calculateExport(a.items.basis, a.graph);
-      const bare = exportOutputs(a.items.basis, a.graph);
-      const withCalc = exportOutputs(a.items.basis, a.graph, aCalc);
+      const bare = exportOutputs(a.items.basis);
+      const withCalc = exportOutputs(a.items.basis, aCalc);
+      assert.ok(bare.every((o) => !("output" in o)), "exportOutputs without calc must not include an output ordinal");
       assert.deepEqual(
-        bare.map(({ kind, label, position, output }) => ({ kind, label, position, output })),
-        withCalc.map(({ kind, label, position, output }) => ({ kind, label, position, output })),
+        bare.map(({ kind, label, position }) => ({ kind, label, position })),
+        withCalc.map(({ kind, label, position }) => ({ kind, label, position })),
       );
       assert.deepEqual(
         withCalc.map(({ kind, label, position, output }) => ({ kind, label, position, output })),
@@ -351,6 +353,108 @@ describe("CLI output-label mapping across answer orders and candidates", () => {
         () => findWithdrawals(a, c3, "audit", "support", dummySet.value, emptySet.value),
         /unknown output "audit" \(available: runStates, verdicts, support\)/,
       );
+    });
+  });
+
+  test("explain and compare refuse a label present in before only, and unverified exports never list available labels", () => {
+    withDir((dir) => {
+      const { cfgPath, verifyCfg, progPath } = setupFixture(dir);
+      const beforeIn = writeJson(join(dir, "in-before.json"), {
+        arguments: {}, slots: { res: ["res"] },
+        answers: ["verdicts", "runStates"], candidates: ["support"], batch: true,
+      });
+      const afterIn = writeJson(join(dir, "in-after.json"), {
+        arguments: {}, slots: { res: ["res"] },
+        answers: ["clashes"], candidates: ["audit"], batch: true,
+      });
+      const beforeExp = join(dir, "before.cbor"), afterExp = join(dir, "after.cbor");
+      cliJson(["run", "--config", cfgPath, "--program", progPath, "--input", beforeIn, "--rev", "res=1", "--export", beforeExp], dir);
+      cliJson(["run", "--config", cfgPath, "--program", progPath, "--input", afterIn, "--rev", "res=2", "--export", afterExp], dir);
+
+      // Label present in before only: compare refuses it on the after export (both --verdict and --support), and explain refuses it on after.
+      const beforeOnlyVerdict = cli([
+        "compare", "--config", verifyCfg, "--before", beforeExp, "--after", afterExp, "--verdict", "verdicts", "--support", "audit",
+      ], dir);
+      assert.notEqual(beforeOnlyVerdict.status, 0);
+      assert.match(beforeOnlyVerdict.stderr, /unknown --verdict "verdicts" in after export \(available: clashes, audit\)/);
+
+      const beforeOnlySupport = cli([
+        "compare", "--config", verifyCfg, "--before", beforeExp, "--after", afterExp, "--verdict", "runStates", "--support", "support",
+      ], dir);
+      assert.notEqual(beforeOnlySupport.status, 0);
+      assert.match(beforeOnlySupport.stderr, /unknown --verdict "runStates" in after export \(available: clashes, audit\)/);
+
+      const beforeOnlySupport2 = cli([
+        "compare", "--config", verifyCfg, "--before", beforeExp, "--after", afterExp, "--verdict", "verdicts", "--support", "support",
+      ], dir);
+      assert.notEqual(beforeOnlySupport2.status, 0);
+      assert.match(beforeOnlySupport2.stderr, /unknown --verdict "verdicts" in after export \(available: clashes, audit\)/);
+
+      const afterBothIn = writeJson(join(dir, "in-after-shared.json"), {
+        arguments: {}, slots: { res: ["res"] },
+        answers: ["runStates", "clashes"], candidates: ["audit"], batch: true,
+      });
+      const afterSharedExp = join(dir, "after-shared.cbor");
+      cliJson(["run", "--config", cfgPath, "--program", progPath, "--input", afterBothIn, "--rev", "res=2", "--export", afterSharedExp], dir);
+      const beforeOnlySupportOnly = cli([
+        "compare", "--config", verifyCfg, "--before", beforeExp, "--after", afterSharedExp, "--verdict", "runStates", "--support", "support",
+      ], dir);
+      assert.notEqual(beforeOnlySupportOnly.status, 0);
+      assert.match(beforeOnlySupportOnly.stderr, /unknown --support "support" in after export \(available: clashes, runStates, audit\)/);
+
+      const explainAfter = cli(["explain", "--config", verifyCfg, "--file", afterExp, "--output", "verdicts", "--row", "0"], dir);
+      assert.notEqual(explainAfter.status, 0);
+      assert.match(explainAfter.stderr, /unknown output "verdicts" \(available: clashes, audit\)/);
+
+      // Unverified exports (both wrong trust accepted keys and tampered proof bytes) must not list available labels.
+      const wrongTrustCfg = writeJson(join(dir, "wrong-trust.json"), {
+        trust: { authority: "reader", choice: "01", accepted: [{ issuer: "11".repeat(32), observer: "22".repeat(32) }] },
+      });
+      const tamperExport = (src: string, dst: string) => {
+        const raw = readFile(new Uint8Array(readFileSync(src)));
+        const insp = inspectFile(new Uint8Array(readFileSync(src)));
+        assert.ok(raw.ok && insp.ok);
+        // Drop one coverage body so loadExport succeeds while verifyReplay fails.
+        const replayDigestHex = hex(insp.members.find((m) => m.outcome.kind === "replay")!.bytes);
+        const dropPos = insp.members.find((m) => m.outcome.kind === "body" && hex(m.bytes) !== replayDigestHex)!.position;
+        writeFileSync(dst, encodeFile(raw.members.filter((_, i) => i !== dropPos)).bytes);
+      };
+      const badBefore = join(dir, "bad-before.cbor"), badAfter = join(dir, "bad-after.cbor");
+      tamperExport(beforeExp, badBefore);
+      tamperExport(afterExp, badAfter);
+
+      for (const [label, cfg, bFile, aFile] of [
+        ["wrong-trust", wrongTrustCfg, beforeExp, afterExp],
+        ["damaged-export", verifyCfg, badBefore, badAfter],
+      ] as const) {
+        const cmpBadBefore = cli([
+          "compare", "--config", cfg, "--before", bFile, "--after", aFile, "--verdict", "nonexistent", "--support", "support",
+        ], dir);
+        assert.notEqual(cmpBadBefore.status, 0, `${label}: compare bad before`);
+        assert.match(cmpBadBefore.stderr, /unknown --verdict "nonexistent" in before export \(2 answer output\(s\)\)/);
+        assert.ok(!cmpBadBefore.stderr.includes("available:"), `${label}: must not leak available labels on unverified before`);
+        for (const leak of ["verdicts", "runStates", "support"]) {
+          assert.ok(!cmpBadBefore.stderr.includes(leak), `${label}: must not mention ${leak}: ${cmpBadBefore.stderr}`);
+        }
+
+        const cmpBadAfter = cli([
+          "compare", "--config", cfg, "--before", beforeExp, "--after", aFile, "--verdict", "verdicts", "--support", "support",
+        ], dir);
+        assert.notEqual(cmpBadAfter.status, 0, `${label}: compare bad after`);
+        assert.match(cmpBadAfter.stderr, /unknown --verdict "verdicts" in after export \(1 answer output\(s\)\)/);
+        assert.ok(!cmpBadAfter.stderr.includes("available:"), `${label}: must not leak available labels on unverified after`);
+        for (const leak of ["clashes", "audit"]) {
+          assert.ok(!cmpBadAfter.stderr.includes(leak), `${label}: must not mention ${leak}: ${cmpBadAfter.stderr}`);
+        }
+
+        const expBad = cli(["explain", "--config", cfg, "--file", bFile, "--output", "nonexistent", "--row", "0"], dir);
+        assert.notEqual(expBad.status, 0, `${label}: explain unverified`);
+        assert.match(expBad.stderr, /verification failed for replay/);
+        assert.ok(!expBad.stderr.includes("available:"), `${label}: explain must not leak available labels on unverified export`);
+        for (const leak of ["verdicts", "runStates", "support"]) {
+          assert.ok(!expBad.stderr.includes(leak), `${label}: explain must not mention ${leak}: ${expBad.stderr}`);
+        }
+      }
     });
   });
 });
