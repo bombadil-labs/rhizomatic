@@ -166,9 +166,8 @@ function parseTypedObj(kind: ScalarKind, o: Record<string, unknown>, path: strin
   return parseScalarBody(kind, o, path, b);
 }
 function parseTarget(raw: unknown, path: string, b: Budget): Target {
-  const o = asObj(raw, path), kind = oneOf(o.kind, KINDS, `${path}.kind`, "scalar kind");
-  asObj(o, path, TARGET_FIELDS[kind]);
-  return parseScalarBody(kind, o, path, b);
+  const o = asObj(raw, path);
+  return parseTypedObj(oneOf(o.kind, KINDS, `${path}.kind`, "scalar kind"), o, path, b);
 }
 /** Parses a typed JSON value guided by an already depth-checked ValueType. */
 function parseJsonValue(raw: unknown, ty: ValueType, path: string, b: Budget): ValueInput {
@@ -312,8 +311,9 @@ export const authorReference = () => {
         "In output, bool, text and safe integers stay plain JSON; every other scalar value (entity, ref, key, time, non-safe or rational number,",
         'bytes, external, occurrence) and every target prints as {"kind", ...} matching drafts (numbers use "numerator"/"denominator"; times use',
         '"microseconds"; entity "name" hex and "text" UTF-8 are two spellings of the same bytes, and output adds "text" when clean UTF-8). Options',
-        'are null or {"some": value}. Every printed value parses back on input (--input and literals also accept shorthand strings for',
-        "number/time/ref/key/entity and bare objects for bytes/external/occurrence).",
+        'are null or {"some": value}. A record or an option in an answer is read by the output type; a record with fields named "kind" and "name"',
+        "prints like a typed scalar, and only the output type tells them apart. Every printed value parses back on input (--input and literals also",
+        "accept shorthand strings for number/time/ref/key/entity and bare objects for bytes/external/occurrence).",
       ].join(" "),
     },
     operations: Object.fromEntries(Object.entries(OP_FIELDS).map(([op, fs]) => {
@@ -339,26 +339,27 @@ export const authorReference = () => {
         name: "output relation name",
         from: 'source slot name (auto-declared mode "batch" if omitted from slots; refused if declared "indexed")',
         head: "pointer role required at position 0",
-        fields: '{ [fieldName]: [role, scalarKind] | [role, scalarKind, "optional"] } (ref is reserved; no two fields share a role; one field may use head)',
+        fields: '{ [fieldName]: [role, scalarKind] | [role, scalarKind, "optional"] } (ref, head-repeated reserved; no duplicate roles; one may use head)',
         header: 'optional array of extra header fields (e.g. ["author"])',
-        missing: "optional boolean; when true, emits <name>_missing with { field, ref } for standing assertions lacking a required field or wrong kind",
+        missing: "optional boolean; when true, emits <name>_missing with { field, ref } for absent required fields, wrong kinds, or repeated head pointers",
       },
       limits: { maxRecords: MAX_RECORDS, maxFieldsPerRecord: MAX_RECORD_FIELDS },
       semantics: [
         "A record lists every body in the slot whose position-0 pointer has role `head`, signed or not. The `author` header field is the claimed author.",
         'A "negates" withdrawal counts when its own author signed it and equals the target\'s claimed author (removing a target proof cannot undo withdrawal).',
-        "At most one field may use the `head` role (reading the head pointer's target); any two fields sharing a role (including `head`) are refused.",
-        "Rows have shape { ref, ...header, ...fields }. A required field [role, kind] omits assertions lacking it or with a wrong target kind (reported in",
-        '<name>_missing when "missing": true). An optional field [role, kind, "optional"] has type Option(kind) (null or {"some": v}); absent or wrong-kind',
-        'assertions still yield a row with null, and wrong-kind pointers appear in <name>_missing when "missing": true.',
-        "A role occurring multiple times yields one row per value.",
+        "At most one field may use the `head` role, and it reads position 0 only (later pointers with the `head` role are ignored by that field and",
+        'reported as field "head-repeated" in <name>_missing when "missing": true); any two fields sharing a role (including `head`) are refused.',
+        "Rows have shape { ref, ...header, ...fields }. A required field [role, kind] omits assertions lacking it or with only wrong target kinds.",
+        'An optional field [role, kind, "optional"] has type Option(kind) (null or {"some": v}); absent or wrong-kind assertions still yield a row with',
+        'null. When "missing": true, any wrong-kind pointer on a required or optional field emits { field, ref } in <name>_missing. A non-head role',
+        "occurring multiple times yields one row per value.",
       ].join(" "),
       reservedNames: [
-        "Each record <name> reserves <name>, <name>_unit, <name>_all, <name>_ids, <name>_ptrs, <name>_heads, <name>_cand, <name>_neg, <name>_live,",
-        "<name>_live_ptrs, <name>_f_<field>, <name>_f_<field>_p, <name>_f_<field>_x, (for optional fields) <name>_f_<field>_s, <name>_f_<field>_a,",
-        "<name>_f_<field>_n, <name>_j<k>, <name>_hdr, rule binders <name>_src and <name>_tgt, and (when missing is true) <name>_missing,",
-        "<name>_m_<field>, <name>_m_<field>_a and <name>_mu<k>; none may collide with any parameter, slot, import, instruction, other record, or",
-        "another field of the same record (e.g. fields `a` and `a_p`).",
+        "Each record <name> reserves field names `ref` and `head-repeated` and instructions <name>, <name>_unit, <name>_all, <name>_ids, <name>_ptrs,",
+        "<name>_heads, <name>_cand, <name>_neg, <name>_live, <name>_live_ptrs, <name>_f_<field>, <name>_f_<field>_p, <name>_f_<field>_x, (optional)",
+        "<name>_f_<field>_s, <name>_f_<field>_a, <name>_f_<field>_n, <name>_j<k>, <name>_hdr, rule binders <name>_src and <name>_tgt, and (when",
+        "missing is true) <name>_missing, <name>_m_<field>, <name>_m_<field>_a, <name>_m_<field>_w, <name>_m_<field>_wp, <name>_head_rep_p,",
+        "<name>_head_rep and <name>_mu<k>; none may collide with any parameter, slot, import, instruction, other record, or field (e.g. `a` and `a_p`).",
       ].join(" "),
       inspect: "Use `author --spec <json> --expand` to print the expanded program description.",
     },

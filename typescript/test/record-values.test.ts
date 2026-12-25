@@ -123,6 +123,18 @@ describe("Item 1: typed scalar JSON output and input round-trip", () => {
       assert.equal(r.ok, false);
       assert.match(r.reason, new RegExp(`\\.kind: must be "${wantKind}"`));
     }
+
+    // Extra keys on typed scalar objects are refused by parseTypedObj.
+    for (const [ty, bad] of [
+      [T.entity, { kind: "entity", name: "38", evil: 1 }],
+      [T.ref, { kind: "ref", address: "11".repeat(32), evil: 1 }],
+      [T.number, { kind: "number", numerator: "4", denominator: "5", evil: 1 }],
+      [T.bytes, { kind: "bytes", media: "a/b", contents: "00", evil: 1 }],
+    ] as const) {
+      const r = parseValue(ty, bad);
+      assert.equal(r.ok, false);
+      assert.match(r.reason, /\.evil: unknown field "evil"/);
+    }
   });
 
   test("CLI run -> --input round-trip preserves all 10 scalar kinds; run/compare/explain/list --dump print typed entity values", () => {
@@ -216,13 +228,17 @@ describe("Item 1: typed scalar JSON output and input round-trip", () => {
         witness: { kind: "ref", address: (i1.json.refs as string[])[0] },
       });
 
-      // Documentation check: --help, author --reference, and ALG2.md all state the breaking output rule.
+      // Documentation check: --help, author --reference, and ALG2.md state the breaking rule, output-type rule, and before/after table.
       const help = cli(["--help"], dir);
       assert.equal(help.status, 0);
       assert.match(help.stdout, /breaking for readers of answer JSON/);
       assert.match(help.stdout, /parses back as an argument in --input/);
       assert.match(authorReference().notes.values, /safe integers stay plain JSON/);
-      assert.match(readFileSync(join(ROOT, "ALG2.md"), "utf8"), /breaking for readers/);
+      assert.match(authorReference().notes.values, /only the output type tells them apart/);
+      const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+      assert.match(alg2, /### Answer JSON \(breaking for readers of bare strings\)/);
+      assert.match(alg2, /only the output type tells them apart/);
+      assert.match(alg2, /\| `ref` \|.*\| `entity` .*\| `number`/s);
     });
   });
 });
@@ -268,10 +284,121 @@ describe("Item 2: refuse duplicate record field roles; keep single head-role fie
     });
     assert.equal(kept.ok, true, kept.ok ? "" : kept.reason);
 
-    // Reference documents which is kept and which is refused.
+    // Reference documents which is kept (position 0 only) and which is refused.
     const ref = authorReference();
-    assert.match(ref.records.semantics, /At most one field may use the `head` role/);
+    assert.match(ref.records.semantics, /At most one field may use the `head` role, and it reads position 0 only/);
+    assert.match(ref.records.semantics, /head-repeated/);
     assert.match(ref.records.semantics, /any two fields sharing a role.*are refused/);
+    assert.match(ref.records.reservedNames, /head-repeated/);
+    assert.match(ref.records.reservedNames, /<name>_head_rep/);
+
+    // Reserved field name head-repeated is refused; a field named "head" works cleanly with missing: true.
+    const badReserved = expandProgram({
+      records: [{ name: "r", from: "res", head: "h", fields: { "head-repeated": ["x", "text"] } }],
+      outputs: [],
+    });
+    assert.equal(badReserved.ok, false);
+    assert.match(badReserved.reason, /field "head-repeated" is reserved/);
+    const headNamed = encodeProgram({
+      records: [{ name: "r", from: "res", head: "cites", missing: true, fields: { head: ["cites", "entity"] } }],
+      outputs: [
+        { name: "rows", type: T.set(T.record({ head: T.entity, ref: T.ref })), relation: rel("r", "rows") },
+        { name: "miss", type: T.set(T.record({ field: T.text, ref: T.ref })), relation: rel("r_missing", "rows") },
+      ],
+    });
+    assert.equal(headNamed.ok, true, headNamed.ok ? "" : headNamed.reason);
+  });
+
+  test("head-role field reads position 0 only, reports head-repeated in _missing, and handles optional form", () => {
+    withDir((dir) => {
+      const { cfgPath } = initWorkspace(dir);
+      const imp = cliJson(["import", "--config", cfgPath, "--container", "res", "--draft", writeJson(join(dir, "d.json"), [
+        // 0: pos 0 effect -> entity E1, pos 1 effect -> text "second-text" (wrong head kind + repeated head)
+        { author: "author", pointers: [
+          { role: "effect", target: { kind: "entity", text: "E1" }, context: null },
+          { role: "effect", target: { kind: "text", value: "second-text" }, context: null },
+        ] },
+        // 1: pos 0 effect -> entity E2, pos 1 effect -> entity E2b (two entity pointers on head role)
+        { author: "author", pointers: [
+          { role: "effect", target: { kind: "entity", text: "E2" }, context: null },
+          { role: "effect", target: { kind: "entity", text: "E2b" }, context: null },
+        ] },
+        // 2: pos 0 effect -> text "ok", pos 1 effect -> entity E3 (valid text head + repeated head)
+        { author: "author", pointers: [
+          { role: "effect", target: { kind: "text", value: "ok" }, context: null },
+          { role: "effect", target: { kind: "entity", text: "E3" }, context: null },
+        ] },
+        // 3: pos 0 effect -> entity E4 only (wrong kind for text field, no repeated head)
+        { author: "author", pointers: [
+          { role: "effect", target: { kind: "entity", text: "E4" }, context: null },
+        ] },
+        // 4: pos 0 effect -> text "clean" only (valid text head, no repeated head)
+        { author: "author", pointers: [
+          { role: "effect", target: { kind: "text", value: "clean" }, context: null },
+        ] },
+      ])], dir);
+      const refs = imp.json.refs as string[];
+      const ent = (t: string) => ({ kind: "entity", name: hex(utf8(t)), text: t });
+      const refObj = (address: string) => ({ kind: "ref", address });
+      const runRec = (tag: string, fields: Record<string, unknown>, rowType: ValueType) => {
+        const cbor = join(dir, `${tag}.cbor`);
+        cliJson(["author", "--spec", writeJson(join(dir, `${tag}.json`), {
+          records: [{ name: "r", from: "res", head: "effect", missing: true, fields }],
+          outputs: [
+            { name: "rows", type: T.set(rowType), relation: rel("r", "rows") },
+            { name: "miss", type: T.set(T.record({ field: T.text, ref: T.ref })), relation: rel("r_missing", "rows") },
+          ],
+        }), "--out", cbor], dir);
+        const ran = cliJson(["run", "--config", cfgPath, "--program", cbor, "--input", writeJson(join(dir, `${tag}-in.json`), {
+          arguments: {}, slots: { res: ["res"] }, answers: ["rows", "miss"], batch: true,
+        })], dir);
+        const ans = ran.json.result as { answer: { rows: unknown[]; miss: { field: string; ref: { address: string } }[] } };
+        return {
+          rows: [...ans.answer.rows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+          miss: ans.answer.miss.map((m) => [m.field, m.ref.address] as const).sort(),
+        };
+      };
+
+      // Reproducer 1: required label: ["effect", "text"] must NOT read pos 1 "second-text".
+      const r1 = runRec("lbl", { label: ["effect", "text"] }, T.record({ label: T.text, ref: T.ref }));
+      assert.deepEqual(r1.rows, [
+        { label: "ok", ref: refObj(refs[2]!) },
+        { label: "clean", ref: refObj(refs[4]!) },
+      ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+      assert.deepEqual(r1.miss, [
+        ["head-repeated", refs[0]!], ["head-repeated", refs[1]!], ["head-repeated", refs[2]!],
+        ["label", refs[0]!], ["label", refs[1]!], ["label", refs[3]!],
+      ].sort());
+
+      // Reproducer 2: required target: ["effect", "entity"] must yield ONE row (E2, not E2b) for refs[1] and flag head-repeated.
+      const r2 = runRec("tgt", { target: ["effect", "entity"] }, T.record({ ref: T.ref, target: T.entity }));
+      assert.deepEqual(r2.rows, [
+        { ref: refObj(refs[0]!), target: ent("E1") },
+        { ref: refObj(refs[1]!), target: ent("E2") },
+        { ref: refObj(refs[3]!), target: ent("E4") },
+      ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+      assert.deepEqual(r2.miss, [
+        ["head-repeated", refs[0]!], ["head-repeated", refs[1]!], ["head-repeated", refs[2]!],
+        ["target", refs[2]!], ["target", refs[4]!],
+      ].sort());
+
+      // Optional form: label: ["effect", "text", "optional"] gives null for refs[0], refs[1], refs[3] and flags real wrong kind + head-repeated.
+      const r3 = runRec("opt", { label: ["effect", "text", "optional"] }, T.record({ label: T.option(T.text), ref: T.ref }));
+      assert.deepEqual(r3.rows, [
+        { label: null, ref: refObj(refs[0]!) },
+        { label: null, ref: refObj(refs[1]!) },
+        { label: { some: "ok" }, ref: refObj(refs[2]!) },
+        { label: null, ref: refObj(refs[3]!) },
+        { label: { some: "clean" }, ref: refObj(refs[4]!) },
+      ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+      assert.deepEqual(r3.miss, [
+        ["head-repeated", refs[0]!], ["head-repeated", refs[1]!], ["head-repeated", refs[2]!],
+        ["label", refs[0]!], ["label", refs[1]!], ["label", refs[3]!],
+      ].sort());
+      // Specifically: refs[3] (wrong kind at pos 0, no repeat) gets one _missing row ("label"); refs[4] (valid, no repeat) gets none.
+      assert.deepEqual(r3.miss.filter(([, r]) => r === refs[3]), [["label", refs[3]!]]);
+      assert.deepEqual(r3.miss.filter(([, r]) => r === refs[4]), []);
+    });
   });
 });
 
@@ -398,6 +525,30 @@ describe("Item 3: optional record fields", () => {
         ansSolo.answer.miss.map((m) => [m.field, m.ref.address]).sort(),
         [["domain", refs[2]!], ["domain", refs[4]!]].sort(),
       );
+
+      // 4. Required non-head field with one right-kind pointer and one wrong-kind pointer emits a _missing row (same as optional).
+      const mixImp = cliJson(["import", "--config", cfgPath, "--container", "res", "--draft", writeJson(join(dir, "mix.json"), [
+        { author: "author", pointers: [
+          { role: "mix", target: { kind: "entity", text: "item/mix" }, context: null },
+          { role: "tag", target: { kind: "text", value: "good" }, context: null },
+          { role: "tag", target: { kind: "number", numerator: 9, denominator: 1 }, context: null },
+        ] },
+      ])], dir);
+      const mixRef = (mixImp.json.refs as string[])[0]!;
+      const mixCbor = join(dir, "mix.cbor");
+      cliJson(["author", "--spec", writeJson(join(dir, "mix.json"), {
+        records: [{ name: "m", from: "res", head: "mix", missing: true, fields: { tag: ["tag", "text"] } }],
+        outputs: [
+          { name: "rows", type: T.set(T.record({ ref: T.ref, tag: T.text })), relation: rel("m", "rows") },
+          { name: "miss", type: T.set(T.record({ field: T.text, ref: T.ref })), relation: rel("m_missing", "rows") },
+        ],
+      }), "--out", mixCbor], dir);
+      const ranMix = cliJson(["run", "--config", cfgPath, "--program", mixCbor, "--input", writeJson(join(dir, "mix-in.json"), {
+        arguments: {}, slots: { res: ["res"] }, answers: ["rows", "miss"], batch: true,
+      })], dir);
+      const ansMix = (ranMix.json.result as { answer: { rows: unknown[]; miss: unknown[] } }).answer;
+      assert.deepEqual(ansMix.rows, [{ ref: refObj(mixRef), tag: "good" }]);
+      assert.deepEqual(ansMix.miss, [{ field: "tag", ref: refObj(mixRef) }]);
     });
   });
 
@@ -428,29 +579,29 @@ describe("Item 3: optional record fields", () => {
     assert.match(ref.records.entry.fields, /"optional"/);
     assert.match(ref.records.reservedNames, /<name>_f_<field>_s.*<name>_f_<field>_a.*<name>_f_<field>_n/);
 
-    // Byte-identical expansion without optional fields: exact pre-change pin check on existing record shapes (with and without missing: true).
-    const plainSpec: ProgramSpec = {
+    // Byte-identical expansion without optional fields or head-role fields; head-role field changes expansion pin.
+    const noHeadSpec: ProgramSpec = {
+      records: [{
+        name: "finding", from: "res", head: "cites",
+        fields: { stance: ["stance", "text"], reason: ["reason", "text"] },
+      }],
+      outputs: [{ name: "findings", type: T.set(T.record({ reason: T.text, ref: T.ref, stance: T.text })), relation: rel("finding", "rows") }],
+    };
+    const withHeadSpec: ProgramSpec = {
       records: [{
         name: "result", from: "lab", head: "experiment", header: ["author"],
         fields: { experiment: ["experiment", "entity"], metric: ["metric", "text"], value: ["value", "number"] },
       }],
       outputs: [{ name: "results", type: T.set(T.record({ author: T.key, experiment: T.entity, metric: T.text, ref: T.ref, value: T.number })), relation: rel("result", "rows") }],
     };
-    const missingSpec: ProgramSpec = {
-      records: [{
-        name: "finding", from: "res", head: "cites", missing: true,
-        fields: { experiment: ["cites", "entity"], stance: ["stance", "text"], reason: ["reason", "text"] },
-      }],
-      outputs: [
-        { name: "findings", type: T.set(T.record({ experiment: T.entity, reason: T.text, ref: T.ref, stance: T.text })), relation: rel("finding", "rows") },
-        { name: "missing", type: T.set(T.record({ field: T.text, ref: T.ref })), relation: rel("finding_missing", "rows") },
-      ],
-    };
-    const ePlain = encodeProgram(plainSpec), eMiss = encodeProgram(missingSpec);
-    assert.ok(ePlain.ok && eMiss.ok);
-    assert.equal(hex(ePlain.pin), "06b7540f0dcb36a1c8f70e1fbc25cd784858409cc856051eaf323c7bcbee232c");
-    assert.equal(hex(eMiss.pin), "4f8e9b59a0c239b387aedec3f338027a7b55982c9841bf03f1710a5a7b891d72");
-    const expPlain = expandProgram(plainSpec);
+    const eNoHead = encodeProgram(noHeadSpec), eWithHead = encodeProgram(withHeadSpec);
+    assert.ok(eNoHead.ok && eWithHead.ok);
+    // Record without a head-role field stays byte-identical to origin/alg2.
+    assert.equal(hex(eNoHead.pin), "f3afb12f7c372bbee3ead0941148782fdcff2949e0f8cce7bb32182b780f93c2");
+    // Record with a head-role field now constrains that field to position 0, so its pin differs from pre-fix 06b7540f...
+    assert.notEqual(hex(eWithHead.pin), "06b7540f0dcb36a1c8f70e1fbc25cd784858409cc856051eaf323c7bcbee232c");
+    assert.equal(hex(eWithHead.pin), "965a0de4e80a1964a524d1c3bfff4b73512c559dcf4e05a10a8f0e502ffb7b83");
+    const expPlain = expandProgram(withHeadSpec);
     assert.ok(expPlain.ok);
     assert.equal(expPlain.spec.instructions!.some((i) => i.name.endsWith("_s") || i.name.endsWith("_n")), false);
   });

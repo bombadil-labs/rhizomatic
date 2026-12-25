@@ -54,7 +54,7 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
   for (const fk of fKeys) {
     const fp = `${rp}.fields.${safeText(fk)}`;
     text(fk, fp, b);
-    if (fk === "ref") bad(`${rp}.fields.ref`, 'field "ref" is reserved and always included');
+    if (fk === "ref" || fk === "head-repeated") bad(`${rp}.fields.${safeText(fk)}`, `field "${fk}" is reserved`);
     const spec = arr(fObj[fk], fp, b);
     if (spec.length !== 2 && spec.length !== 3) bad(fp, `expected [role, kind] or [role, kind, "optional"], got length ${spec.length}`);
     const role = text(spec[0], `${fp}[0]`, b), kind = spec[1];
@@ -97,7 +97,10 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
     push({ name: `${name}_live_ptrs`, op: "read", slot: from, index: "pointers", keys: [`${name}_live`, "survivors"] });
     for (const [fk, role, kind, opt] of fields) {
       const fl = (n: string) => `field ${safeName(fk)} (${safeName(n)})`, pn = `${name}_f_${fk}_p`, xn = `${name}_f_${fk}_x`, fn = `${name}_f_${fk}`;
-      push({ name: pn, op: "where", input: [`${name}_live_ptrs`, "rows"], expr: ["eq", val("role"), lit("text", role)] }, fl(pn));
+      const roleExpr: Expr = role === head
+        ? ["and", ["eq", val("position"), lit("number", 0)], ["eq", val("role"), lit("text", role)]]
+        : ["eq", val("role"), lit("text", role)];
+      push({ name: pn, op: "where", input: [`${name}_live_ptrs`, "rows"], expr: roleExpr }, fl(pn));
       push({ name: xn, op: "expand", input: [pn, "rows"], expr: ["extract", kind, val("target")] }, fl(xn));
       if (opt) {
         const sn = `${name}_f_${fk}_s`, an = `${name}_f_${fk}_a`, nn = `${name}_f_${fk}_n`;
@@ -130,31 +133,39 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
   proj.sort((a, x) => compareText(a[0], x[0], b));
   ins.push({ name, op: "project", input: cur, expr: ["record", proj] });
   if (wantMissing) {
-    const pushMiss = (fk: string, kind: ScalarKind, opt: boolean, out: string, outLabel: string) => {
-      const an = `${name}_m_${fk}_a`, al = `missing field ${safeName(fk)} (${safeName(an)})`;
-      if (opt) {
-        push({ name: an, op: "where", input: [`${name}_f_${fk}_p`, "rows"], expr: ["not", ["is", kind, val("target")]] }, al);
-        push({ name: out, op: "project", input: [an, "rows"], expr: ["record", [["field", lit("text", fk)], ["ref", val("ref")]]] }, outLabel);
-      } else {
-        push({ name: an, op: "match", left: [`${name}_live`, "survivors"], right: [`${name}_f_${fk}`, "rows"],
-          leftKey: fld(row, "ref"), rightKey: fld(row, "ref"), mode: "absent" }, al);
-        push({ name: out, op: "project", input: [an, "rows"], expr: ["record", [["field", lit("text", fk)], ["ref", fld(row, "ref")]]] }, outLabel);
-      }
-    };
+    const mRels: RelationOperand[] = [], missProj = (n: string, src: string, f: string, refE: Expr, lbl: string) =>
+      (push({ name: n, op: "project", input: [src, "rows"], expr: ["record", [["field", lit("text", f)], ["ref", refE]]] }, lbl), mRels.push([n, "rows"]));
+    const hasHead = fields.some(([, role]) => role === head);
     if (fields.length === 0) {
       push({ name: `${name}_missing`, op: "values", type: { kind: "record", fields: [["field", { kind: "text" }], ["ref", { kind: "ref" }]] }, rows: [] },
         `missing relation ${safeName(`${name}_missing`)}`);
-    } else if (fields.length === 1) {
-      const [fk, , kind, opt] = fields[0]!;
-      pushMiss(fk, kind, opt, `${name}_missing`, `missing relation ${safeName(`${name}_missing`)}`);
     } else {
-      for (const [fk, , kind, opt] of fields) pushMiss(fk, kind, opt, `${name}_m_${fk}`, `missing field ${safeName(fk)} (${safeName(`${name}_m_${fk}`)})`);
-      let mCur: RelationOperand = [`${name}_m_${fields[0]![0]}`, "rows"];
-      for (let k = 1; k < fields.length; k += 1) {
-        const last = k === fields.length - 1, un = last ? `${name}_missing` : `${name}_mu${k}`;
-        push({ name: un, op: "union", left: mCur, right: [`${name}_m_${fields[k]![0]}`, "rows"] },
-          last ? `missing relation ${safeName(un)}` : `instruction ${safeName(un)}`);
-        mCur = [un, "rows"];
+      const soloOpt = fields.length === 1 && fields[0]![3] && !hasHead;
+      for (const [fk, , kind, opt] of fields) {
+        const ml = (n: string) => `missing field ${safeName(fk)} (${safeName(n)})`, wn = `${name}_m_${fk}_w`;
+        push({ name: wn, op: "where", input: [`${name}_f_${fk}_p`, "rows"], expr: ["not", ["is", kind, val("target")]] }, ml(wn));
+        const wp = soloOpt ? `${name}_missing` : opt ? `${name}_m_${fk}` : `${name}_m_${fk}_wp`;
+        missProj(wp, wn, fk, val("ref"), soloOpt ? `missing relation ${safeName(wp)}` : ml(wp));
+        if (!opt) {
+          const an = `${name}_m_${fk}_a`, ap = `${name}_m_${fk}`;
+          push({ name: an, op: "match", left: [`${name}_live`, "survivors"], right: [`${name}_f_${fk}`, "rows"],
+            leftKey: fld(row, "ref"), rightKey: fld(row, "ref"), mode: "absent" }, ml(an));
+          missProj(ap, an, fk, fld(row, "ref"), ml(ap));
+        }
+      }
+      if (hasHead) {
+        const hp = `${name}_head_rep_p`, hn = `${name}_head_rep`;
+        push({ name: hp, op: "where", input: [`${name}_live_ptrs`, "rows"],
+          expr: ["and", ["gt", val("position"), lit("number", 0)], ["eq", val("role"), lit("text", head)]] }, `repeated head (${safeName(hp)})`);
+        missProj(hn, hp, "head-repeated", val("ref"), `repeated head (${safeName(hn)})`);
+      }
+      if (mRels.length > 1) {
+        let mCur = mRels[0]!;
+        for (let k = 1; k < mRels.length; k += 1) {
+          const last = k === mRels.length - 1, un = last ? `${name}_missing` : `${name}_mu${k}`;
+          push({ name: un, op: "union", left: mCur, right: mRels[k]! }, last ? `missing relation ${safeName(un)}` : `instruction ${safeName(un)}`);
+          mCur = [un, "rows"];
+        }
       }
     }
   }
