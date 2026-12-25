@@ -160,21 +160,33 @@ const parsePosInt = (raw: string, what: string) => /^[1-9][0-9]*$/.test(raw) ? N
 const resolveKey = (raw: string, keys: KeyBundle, what: string) => keys.byName.get(raw)?.key ?? (/^[0-9a-f]{64}$/.test(raw) ? parseHex(raw, what, 32) : fail(`unknown key "${raw}" in ${what} (expected key name in your key file or 64-char lowercase hex public key)`));
 const requireRev = (store: Store, cid: ContainerId, name: string, want?: number) => want === undefined ? (store.head(cid) ?? fail(`container "${name}" has no committed revisions`)) : (store.revision(cid, want) ?? (() => { const h = store.head(cid); fail(h === null ? `container "${name}" has no committed revisions` : `revision ${want} is not committed: ${name} has revisions 1 to ${h.rev}`); })());
 
+let pendingSkipped: { entries: SkippedProofs[]; cfg: Config | null; active: string[] } | null = null;
 function warnBadProofs(entries: readonly SkippedProofs[], cfg: Config, active: readonly string[]): void {
-  const byName = new Map<string, { proofs: Set<string>; refs: Set<string> }>();
+  const byName = new Map<string, { proofs: Set<string>; refs: Map<string, string> }>();
   const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
   for (const s of entries) {
     const is = (n: string) => { const c = cfg.containers.get(n); return !!c && sameBytes(c.source, s.source) && sameBytes(c.boundary, s.boundary); };
     const name = active.find(is) ?? [...cfg.containers.keys()].find(is) ?? textOf(s.source);
-    const acc = byName.get(name) ?? { proofs: new Set(), refs: new Set() }; byName.set(name, acc);
-    for (const p of s.proofs) acc.proofs.add(p); for (const r of s.refs) acc.refs.add(r);
+    const acc = byName.get(name) ?? { proofs: new Set(), refs: new Map() }; byName.set(name, acc);
+    for (const p of s.proofs) acc.proofs.add(p); for (const [r, role] of s.refs) acc.refs.set(r, role);
   }
   for (const [name, acc] of [...byName.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-    const refs = [...acc.refs].sort(), shown = refs.slice(0, 5).map(short).join(", "), more = refs.length > 5 ? `, +${refs.length - 5} more` : "";
+    const refs = [...acc.refs.entries()].sort((a, b) => a[0].localeCompare(b[0])), more = refs.length > 5 ? `, +${refs.length - 5} more` : "";
+    const shown = refs.slice(0, 5).map(([r, role]) => `${short(r)} [${safeText(role)}]`).join(", ");
     const w = `${pl(acc.proofs.size, "stored proof")} on ${pl(refs.length, "assertion")} in container ${safeName(name)}`;
-    process.stderr.write(`warning: ${w} did not verify and ${acc.proofs.size === 1 ? "was" : "were"} ignored (refs: ${shown}${more}); `
-      + "a record that takes signed assertions only gives no row for them\n");
+    process.stderr.write(`warning: ${w} did not verify and ${acc.proofs.size === 1 ? "was" : "were"} ignored (refs: ${shown}${more}). `
+      + "An assertion with no other valid proof by its author is treated as unsigned. "
+      + "A withdrawal that rests on such a proof does not count, so what it withdrew stands.\n");
   }
+}
+function openStore(cfg: Config, active: readonly string[] = []): Store {
+  const s = localStore(cfg.store!); let closed = false;
+  return { ...s, close: () => {
+    if (closed) return; closed = true; s.close();
+    const sk = skippedProofs(s); if (sk.length === 0) return;
+    if (pendingSkipped !== null) { pendingSkipped.cfg ??= cfg; pendingSkipped.entries.push(...sk); pendingSkipped.active.push(...active); }
+    else warnBadProofs(sk, cfg, active);
+  } };
 }
 
 // --- Commands ---
@@ -198,7 +210,7 @@ function cmdList(opts: Map<string, string[]>): unknown {
   const limit = limitRaw === undefined ? null : (/^[0-9]+$/.test(limitRaw) ? Number(limitRaw) : fail(`invalid --limit ${JSON.stringify(limitRaw)}`, 2));
   const needKeys = authorRaw !== undefined && !/^[0-9a-f]{64}$/.test(authorRaw), cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: needKeys });
   const authorKey = authorRaw === undefined ? null : (needKeys ? resolveKey(authorRaw, loadKeys(cfg.keys!), "--author") : parseHex(authorRaw, "--author", 32));
-  const store = localStore(cfg.store!);
+  const store = openStore(cfg, containerName ? [containerName] : []);
   try {
     if (!count && !dump) {
       const containers = [...cfg.containers.entries()].map(([name, cid]) => {
@@ -263,7 +275,7 @@ function gatherFromStore(opts: Map<string, string[]>, containerName: string, pro
   if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
   const c = requireContainer(cfg, containerName), rawAuthors = opts.get("--authors")?.flatMap((s) => s.split(","));
   const authors = rawAuthors === undefined ? [keys.author.key] : !rawAuthors.length || rawAuthors.some((s) => !s) ? fail("--authors must name one or more keys", 2) : rawAuthors.map((a) => resolveKey(a, keys, "--authors"));
-  const eff = opLimits(cfg.limits, limits), store = localStore(cfg.store!);
+  const eff = opLimits(cfg.limits, limits), store = openStore(cfg, [containerName]);
   try {
     const info = requireRev(store, c, containerName, wantRev);
     const g = gatherProgram({
@@ -272,7 +284,7 @@ function gatherFromStore(opts: Map<string, string[]>, containerName: string, pro
     const declCount = g.declarations ? (inspectValue(g.declarations).value as readonly unknown[]).length : -1;
     if (!g.ok) fail(declCount === 0 ? `no declarations for program id ${JSON.stringify(programId)} by ${authors.map(hexOf).join(", ")} at ${containerName}@${info.rev}` : `${verb} refused (${g.reason}${fmtSite(g.site)})${g.message ? `: ${g.message}` : whyOf(g)}${g.refs?.length ? ` [refs: ${g.refs.join(", ")}]` : ""}`);
     return { store, cfg, keys, signer, c, info, g, declCount, authors, eff };
-  } catch (e) { store.close(); warnBadProofs(skippedProofs(store), cfg, [containerName]); throw e; }
+  } catch (e) { store.close(); throw e; }
 }
 function cmdAuthor(opts: Map<string, string[]>, limits?: Limits): unknown {
   const specPath = opts.get("--spec")?.[0] ?? fail("missing required --spec <json>", 2);
@@ -297,7 +309,7 @@ function cmdAuthor(opts: Map<string, string[]>, limits?: Limits): unknown {
         const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);
         process.stderr.write(`author --against ${against}@${ctx.info.rev} -> ${short(pin)}: ${res.withdrawals} withdrawal(s), ${res.additions} addition(s), ${res.unchanged} unchanged -> ${abs}\n`);
         return { file: abs, programId, against: { container: against, rev: ctx.info.rev, revision: hexOf(ctx.info.revision), pin: hexOf(ctx.g.pin) }, pin, withdrawals: res.withdrawals, additions: res.additions, unchanged: res.unchanged, declarations: res.drafts.length };
-      } finally { ctx.store.close(); warnBadProofs(skippedProofs(ctx.store), ctx.cfg, [against]); }
+      } finally { ctx.store.close(); }
     }
     const res = programDrafts(raw, { program: programId! }, limits);
     if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${fmtSite(res.site)}${whyOf(res)}`);
@@ -375,7 +387,7 @@ function cmdImport(opts: Map<string, string[]>, limits?: Limits): unknown {
       items.push(m.bytes); if (m.outcome.kind === "body") refs.push(hexOf(m.outcome.ref));
     }
   }
-  const store = localStore(cfg.store!);
+  const store = openStore(cfg, [containerName]);
   try {
     const head = store.head(container);
     if (sync) {
@@ -457,7 +469,7 @@ function cmdPublish(opts: Map<string, string[]>, limits?: Limits): unknown {
     const pinHex = hexOf(g.pin), publisher = hexOf(keys.author.key);
     process.stderr.write(`publish${dryRun ? " (dry-run)" : ""}: ${containerName}@${rev} (${short(revHex)}), pin ${short(pinHex)}, pub ${short(pubRefHex)}, ${declCount} declaration(s), ${dryRun ? `wouldCreate=${wouldCreate}` : `created=${created}`}\n`);
     return { container: containerName, rev, revision: revHex, pin: pinHex, publisher, publicationRef: pubRefHex, declarations: declCount, interface: g.interface, ...(dryRun ? { dryRun: true, wouldCreate } : { created }) };
-  } finally { store.close(); warnBadProofs(skippedProofs(store), cfg, [containerName]); }
+  } finally { store.close(); }
 }
 
 function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
@@ -474,7 +486,6 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
   limits = opLimits(cfg.limits, limits);
   const inputAbs = resolve(inputPath), inputObj = asObj(readJson(inputAbs, "run input"), "run input", ["arguments", "slots", "answers", "candidates", "batch", "at", "imports"]);
   let rootPin: Uint8Array, sel: ReturnType<typeof selectPublications>, fromOut: { container: string; rev: number; revision: string } | undefined, pubsOut: { path: number[]; pin: string; ref: string }[] | undefined;
-  let pubSkipped: SkippedProofs[] = [];
   if (progPath !== undefined) {
     const progBytes = readBin(resolve(progPath), "program"), checked = checkProgram(progBytes, limits);
     if (!checked.ok) fail(`program (${progPath}) failed checkProgram: ${checked.reason}${siteOf(checked)}${whyOf(checked)}`);
@@ -493,7 +504,8 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
     if (!fromRaw || !pubKeysRaw?.length) fail(!fromRaw ? "missing required --from <container>[@<rev>]" : "missing required --publisher <key-name|64-hex> (default accepts none)", 2);
     if (inputObj.imports !== undefined) fail("run input.imports cannot be used with --pin (imports resolve from --from)");
     const at = fromRaw.indexOf("@"), fromName = at < 0 ? fromRaw : fromRaw.slice(0, at), fromWant = at < 0 ? undefined : parsePosInt(fromRaw.slice(at + 1), "--from revision");
-    const fromCid = fromName ? requireContainer(cfg, fromName) : fail(`invalid --from ${JSON.stringify(fromRaw)} (expected <container>[@<rev>])`, 2), pubStore = localStore(cfg.store!);
+    const fromCid = fromName ? requireContainer(cfg, fromName) : fail(`invalid --from ${JSON.stringify(fromRaw)} (expected <container>[@<rev>])`, 2);
+    const pubStore = openStore(cfg, [fromName]);
     try {
       const fromInfo = requireRev(pubStore, fromCid, fromName, fromWant), cov = { issuer: keys.issuer.signer, observer: keys.observer.signer };
       const pubs = pubKeysRaw.map((p) => resolveKey(p, keys, "--publisher")), chosen = (pubRefsRaw ?? []).map((r) => parseHex(r, "--publication", 32));
@@ -501,8 +513,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
       if (!closed.ok) fail(`publication resolution refused (${closed.reason})${closed.pin ? ` for pin ${hexOf(closed.pin)}` : ""}${closed.path?.length ? ` at import path ${closed.path.map(String).join("/")}` : closed.pin ? " at root" : ""}${closed.refs?.length ? ` [refs: ${closed.refs.map(hexOf).join(", ")}]` : ""}${closed.why ? `: ${closed.why}` : ""}`);
       sel = selectPublications(rootPin, (pin) => { const b = closed.programs.get(hexOf(pin)); return b === undefined ? [] : [b]; }, closed.choices, limits);
       fromOut = { container: fromName, rev: fromInfo.rev, revision: hexOf(fromInfo.revision) }; pubsOut = closed.choices.map(([path, ref, pin]) => ({ path: path.map(Number), pin: hexOf(pin), ref: hexOf(ref) }));
-      pubSkipped = skippedProofs(pubStore);
-    } catch (e) { warnBadProofs(skippedProofs(pubStore), cfg, [fromName]); throw e; } finally { pubStore.close(); }
+    } finally { pubStore.close(); }
   }
   if (!sel.ok) fail(`program closure refused: ${sel.reason}${siteOf(sel)}${whyOf(sel)}`);
   const iface = programInterface(graphProgram(selectionGraph(sel.selection), 0));
@@ -542,7 +553,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
     revOverrides.set(name, parsePosInt(rawN, `revision number for "${name}"`));
   }
 
-    const store = localStore(cfg.store!);
+    const store = openStore(cfg, colNames);
   try {
     const signer: CoverageSigner = { issuer: keys.issuer.signer, observer: keys.observer.signer }, revisions: Record<string, string> = {};
     const table: (RootColumn & ContextColumn)[] = colNames.map((name) => {
@@ -573,7 +584,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
       process.stderr.write(`warning: ${list} exceeds half of default; verify under default limits may refuse this export (set verifyLimits)\n`);
     }
     return { programPin: hexOf(rootPin), ...(fromOut ? { from: fromOut, publications: pubsOut } : {}), revisions, digest: digestHex, result: { answer: obsJson("answer"), candidates: obsJson("candidates") }, ...(exportedInfo === undefined ? {} : { export: exportedInfo }) };
-  } finally { store.close(); warnBadProofs([...pubSkipped, ...skippedProofs(store)], cfg, fromOut ? [fromOut.container, ...colNames] : colNames); }
+  } finally { store.close(); }
 }
 
 /** Loads a chapter 16 Replay export and prepares offline verification inputs without running verifyReplay yet. */
@@ -862,9 +873,10 @@ function commandHelp(cmd: string): string | null {
       + "  item sizing (so itemOctets, valueNodes, suppliedOctets or outputOctets there may not appear). To stay under a limit: pass fewer keys per\n"
       + "  read or split a slot (keyColumns); shorten call chains/nesting (callInstances, depth); use smaller input sets or split the program\n"
       + "  (steps, runNodes, valueNodes, itemOctets, outputOctets, candidates, suppliedOctets); use smaller big integers (arithmetic).\n"
-      + "\nProofs: a stored proof whose signature does not verify is ignored by the proof index, as the spec requires; run warns on stderr with the\n"
-      + "  container, counts, and up to 5 Refs. With \"signed\": true and \"missing\": true, such an assertion also appears as \"unsigned\" in\n"
-      + "  <name>_missing, which today cannot tell no proof from a proof that did not verify.\n"
+      + "\nProofs: a stored proof whose signature does not verify is ignored by the proof index, as the spec requires; commands that read it warn on\n"
+      + "  stderr with the container, counts, and up to 5 Refs with their first role. An assertion with no other valid proof by its author is treated\n"
+      + "  as unsigned, and a withdrawal resting on such a proof does not count (what it withdrew stands). With \"signed\": true and \"missing\": true,\n"
+      + "  such an assertion also appears as \"unsigned\" in <name>_missing, which today cannot tell no proof from a proof that did not verify.\n"
     : cmd === "verify" || cmd === "compare" || cmd === "explain"
       ? "\nChecker limits: optional config \"verifyLimits\": { \"<name>\": <positive integer> } (same names and ceilings as \"limits\") lets the\n"
         + "  verifier decide how much work to spend on a file from elsewhere; a hostile export can cost up to the value set, while defaults spend\n"
@@ -889,6 +901,7 @@ export function runCli(argv: readonly string[], limits?: Limits): 0 | ExitCode {
     if (sub !== null) { process.stdout.write(sub); return 0; }
     process.stderr.write(`unknown command ${safeName(cmd)}\nRun with --help for usage.\n`); return 2;
   }
+  const prevPending = pendingSkipped; pendingSkipped = { entries: [], cfg: null, active: [] };
   try {
     let result: unknown;
     if (cmd === "describe") {
@@ -916,6 +929,9 @@ export function runCli(argv: readonly string[], limits?: Limits): 0 | ExitCode {
     const i = interruption(e);
     process.stderr.write(i !== null ? `interrupted (${i.kind}): ${i.message}\n` : `error: ${msg(e)}\n`);
     return i !== null ? 2 : 1;
+  } finally {
+    const p = pendingSkipped; pendingSkipped = prevPending;
+    if (p.cfg !== null && p.entries.length > 0) warnBadProofs(p.entries, p.cfg, p.active);
   }
 }
 

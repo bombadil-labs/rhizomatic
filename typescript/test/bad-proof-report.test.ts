@@ -22,6 +22,9 @@ const utf8 = (s: string) => new TextEncoder().encode(s);
 const hex = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 const sha256Hex = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const shortHex = (h: string) => `${h.slice(0, 8)}…`;
+const WARN_TAIL =
+  "An assertion with no other valid proof by its author is treated as unsigned. "
+  + "A withdrawal that rests on such a proof does not count, so what it withdrew stands.";
 
 function withDir<T>(fn: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "rhiz-bad-proof-"));
@@ -74,12 +77,13 @@ function importPack(dir: string, cfgPath: string, container: string, name: strin
 }
 const textPtr = (role: string, value: string): Pointer => ({ role, target: { kind: "text", value }, context: null });
 const entityPtr = (role: string, text: string): Pointer => ({ role, target: { kind: "entity", name: utf8(text) }, context: null });
+const negPtr = (ref: Uint8Array): Pointer => ({ role: "negates", target: { kind: "ref", address: ref }, context: null });
 
 const warningLines = (stderr: string): string[] =>
   stderr.split("\n").filter((l) => l.startsWith("warning: ") && l.includes("did not verify"));
 
 describe("bad stored proof reporting", () => {
-  test("signed-only record run warns with container, counts, and Ref; stdout JSON and export stay byte-identical; clean store prints nothing", () => {
+  test("signed-only record run warns with container, counts, Ref and role; stdout JSON and export stay byte-identical; clean store prints nothing", () => {
     withDir((dir) => {
       const { author, cfgPath, verifyCfg } = makeFixedWorkspace(dir);
 
@@ -124,13 +128,12 @@ describe("bad stored proof reporting", () => {
         [["unsigned", hex(bad.ref)], ["unsigned", hex(bare.ref)]].sort(),
       );
 
-      // Warning line names container, counts, and short hex Ref.
+      // Warning line names container, counts, short hex Ref and its first role.
       const warns = warningLines(ran.stderr);
       assert.equal(warns.length, 1);
       assert.equal(
         warns[0],
-        `warning: 1 stored proof on 1 assertion in container "eng" did not verify and was ignored (refs: ${shortHex(hex(bad.ref))}); `
-        + "a record that takes signed assertions only gives no row for them",
+        `warning: 1 stored proof on 1 assertion in container "eng" did not verify and was ignored (refs: ${shortHex(hex(bad.ref))} [cites]). ${WARN_TAIL}`,
       );
 
       // Export verifies offline and does not carry the bad proof.
@@ -156,6 +159,94 @@ describe("bad stored proof reporting", () => {
     });
   });
 
+  test("withdrawal with bad proof warns on run, list --count, list --dump, import --draft, and import --draft --sync --dry-run with [negates]", () => {
+    withDir((dir) => {
+      const { author, cfgPath } = makeFixedWorkspace(dir);
+      const claim = mkBody(author.key, [entityPtr("cites", "item/x"), textPtr("stance", "supports")]);
+      const neg = mkBody(author.key, [negPtr(claim.ref)]);
+      const negRefHex = hex(neg.ref);
+      // X has a valid author proof; N (same-author negates X) has a 1-bit-flipped signature in S.
+      importPack(dir, cfgPath, "eng", "neg-bad", [
+        claim.bytes, mkProof(claim.bytes, author.seed),
+        neg.bytes, mkProof(neg.bytes, author.seed, 0),
+      ]);
+
+      const expectNegWarn = (stderr: string, label: string) => {
+        const warns = warningLines(stderr);
+        assert.equal(warns.length, 1, `${label}: expected 1 warning, got stderr:\n${stderr}`);
+        assert.equal(
+          warns[0],
+          `warning: 1 stored proof on 1 assertion in container "eng" did not verify and was ignored (refs: ${shortHex(negRefHex)} [negates]). ${WARN_TAIL}`,
+          label,
+        );
+      };
+
+      // 1. run (even an unsigned record checks standing on negates and reads its proof).
+      const spec: ProgramSpec = {
+        records: [{ name: "claim", from: "eng", head: "cites", fields: { item: ["cites", "entity"], stance: ["stance", "text"] } }],
+        outputs: [{ name: "claims", type: T.set(T.record({ item: T.entity, ref: T.ref, stance: T.text })), relation: rel("claim", "rows") }],
+      };
+      const progCbor = join(dir, "rec.cbor");
+      cliJson(["author", "--spec", writeJson(join(dir, "rec.json"), spec), "--out", progCbor], dir);
+      const ran = cliJson(["run", "--config", cfgPath, "--program", progCbor, "--input", writeJson(join(dir, "in.json"), {
+        arguments: {}, slots: { eng: ["eng"] }, answers: ["claims"], batch: true,
+      })], dir);
+      // Claim still stands because N's proof did not verify.
+      assert.equal(((ran.json.result as { answer: { claims: unknown[] } }).answer.claims).length, 1);
+      expectNegWarn(ran.stderr, "run");
+
+      // 2. list --count
+      const cnt = cliJson(["list", "--config", cfgPath, "--container", "eng", "--count"], dir);
+      assert.equal(cnt.json.standing, 2);
+      assert.equal(cnt.json.withdrawn, 0);
+      expectNegWarn(cnt.stderr, "list --count");
+
+      // 3. list --dump
+      const dmp = cliJson(["list", "--config", cfgPath, "--container", "eng", "--dump"], dir);
+      assert.equal((dmp.json as unknown as unknown[]).length, 1);
+      expectNegWarn(dmp.stderr, "list --dump");
+
+      // 4. import --draft --sync --dry-run
+      const draftPath = writeJson(join(dir, "draft.json"), [
+        { author: "author", pointers: [{ role: "cites", target: { kind: "entity", text: "item/x" }, context: null }, { role: "stance", target: { kind: "text", value: "supports" }, context: null }] },
+      ]);
+      const syncDry = cliJson(["import", "--config", cfgPath, "--container", "eng", "--draft", draftPath, "--sync", "--dry-run"], dir);
+      expectNegWarn(syncDry.stderr, "import --draft --sync --dry-run");
+
+      // 5. import --draft (plain withdrawn-match check)
+      const plainImp = cliJson(["import", "--config", cfgPath, "--container", "eng", "--draft", draftPath], dir);
+      expectNegWarn(plainImp.stderr, "import --draft");
+    });
+  });
+
+  test("one good proof plus one bad proof on the same assertion still gives a row and warns accurately", () => {
+    withDir((dir) => {
+      const { author, cfgPath } = makeFixedWorkspace(dir);
+      const both = mkBody(author.key, [entityPtr("cites", "item/both"), textPtr("stance", "supports")]);
+      importPack(dir, cfgPath, "eng", "both", [
+        both.bytes, mkProof(both.bytes, author.seed), mkProof(both.bytes, author.seed, 0),
+      ]);
+      const spec: ProgramSpec = {
+        records: [{ name: "claim", from: "eng", head: "cites", signed: true, fields: { item: ["cites", "entity"], stance: ["stance", "text"] } }],
+        outputs: [{ name: "claims", type: T.set(T.record({ item: T.entity, ref: T.ref, stance: T.text })), relation: rel("claim", "rows") }],
+      };
+      const progCbor = join(dir, "signed.cbor");
+      cliJson(["author", "--spec", writeJson(join(dir, "signed.json"), spec), "--out", progCbor], dir);
+      const ran = cliJson(["run", "--config", cfgPath, "--program", progCbor, "--input", writeJson(join(dir, "in.json"), {
+        arguments: {}, slots: { eng: ["eng"] }, answers: ["claims"], batch: true,
+      })], dir);
+      const claims = (ran.json.result as { answer: { claims: { ref: { address: string } }[] } }).answer.claims;
+      assert.deepEqual(claims.map((c) => c.ref.address), [hex(both.ref)]);
+      const warns = warningLines(ran.stderr);
+      assert.equal(warns.length, 1);
+      assert.equal(warns[0]!.includes("gives no row"), false);
+      assert.equal(
+        warns[0],
+        `warning: 1 stored proof on 1 assertion in container "eng" did not verify and was ignored (refs: ${shortHex(hex(both.ref))} [cites]). ${WARN_TAIL}`,
+      );
+    });
+  });
+
   test("same bad proof read twice in one run is counted once; multiple bad proofs on one assertion and >5 Refs truncation", () => {
     withDir((dir) => {
       const { author, cfgPath } = makeFixedWorkspace(dir);
@@ -165,7 +256,7 @@ describe("bad stored proof reporting", () => {
       for (let i = 0; i < bodies.length; i += 1) {
         items.push(bodies[i]!.bytes);
         if (i === 0) {
-          items.push(mkProof(bodies[0]!.bytes, author.seed)); // valid proof -> answer() re-queries proof index after pins()!
+          items.push(mkProof(bodies[0]!.bytes, author.seed)); // valid proof -> answer() re-queries proof index after pins()
           items.push(mkProof(bodies[0]!.bytes, author.seed, 0));
           items.push(mkProof(bodies[0]!.bytes, author.seed, 1));
         } else {
@@ -200,13 +291,12 @@ describe("bad stored proof reporting", () => {
 
       // 8 distinct bad proofs (2 on bodies[0] + 6 on bodies[1..6]) across 7 distinct assertions, counted once each despite repeated reads.
       const sortedRefs = bodies.map((b) => hex(b.ref)).sort();
-      const firstFive = sortedRefs.slice(0, 5).map(shortHex).join(", ");
+      const firstFive = sortedRefs.slice(0, 5).map((r) => `${shortHex(r)} [cites]`).join(", ");
       const warns = warningLines(ran.stderr);
       assert.equal(warns.length, 1);
       assert.equal(
         warns[0],
-        `warning: 8 stored proofs on 7 assertions in container "eng" did not verify and were ignored (refs: ${firstFive}, +2 more); `
-        + "a record that takes signed assertions only gives no row for them",
+        `warning: 8 stored proofs on 7 assertions in container "eng" did not verify and were ignored (refs: ${firstFive}, +2 more). ${WARN_TAIL}`,
       );
       // Refs 6 and 7 are not shown.
       assert.equal(warns[0]!.includes(shortHex(sortedRefs[5]!)), false);
@@ -230,20 +320,21 @@ describe("bad stored proof reporting", () => {
         const sk = skippedProofs(store);
         assert.equal(sk.length, 1);
         assert.equal(sk[0]!.proofs.length, 2);
-        assert.deepEqual(sk[0]!.refs, [hex(bodies[0]!.ref)]);
+        assert.deepEqual(sk[0]!.refs, [[hex(bodies[0]!.ref), "cites"]]);
       } finally { store.close(); }
     });
   });
 
-  test("two containers (including escaped container name) each report their own counts and Refs", () => {
+  test("two containers (including escaped container name and escaped role) each report their own counts and Refs", () => {
     withDir((dir) => {
       const weirdName = 'lab"2\n';
+      const weirdRole = 'cites"x\n';
       const { author, cfgPath } = makeFixedWorkspace(dir, { [weirdName]: { source: "weird", boundary: "03" } });
       const b1 = mkBody(author.key, [entityPtr("cites", "item/a"), textPtr("stance", "supports")]);
       const b2 = mkBody(author.key, [entityPtr("cites", "item/b"), textPtr("stance", "supports")]);
-      const b3 = mkBody(author.key, [entityPtr("cites", "item/c"), textPtr("stance", "supports")]);
+      const b3 = mkBody(author.key, [entityPtr(weirdRole, "item/c"), textPtr("stance", "supports")]);
 
-      // eng: 2 bad proofs on 2 assertions; weirdName: 2 bad proofs on 1 assertion.
+      // eng: 2 bad proofs on 2 assertions; weirdName: 2 bad proofs on 1 assertion with escaped role.
       importPack(dir, cfgPath, "eng", "c1", [
         b1.bytes, mkProof(b1.bytes, author.seed, 0),
         b2.bytes, mkProof(b2.bytes, author.seed, 0),
@@ -252,33 +343,43 @@ describe("bad stored proof reporting", () => {
         b3.bytes, mkProof(b3.bytes, author.seed, 0), mkProof(b3.bytes, author.seed, 1),
       ]);
 
-      const spec: ProgramSpec = {
-        records: [{ name: "claim", from: "both", head: "cites", signed: true, fields: { item: ["cites", "entity"], stance: ["stance", "text"] } }],
-        outputs: [{ name: "claims", type: T.set(T.record({ item: T.entity, ref: T.ref, stance: T.text })), relation: rel("claim", "rows") }],
+      const refRec = T.record({ ref: T.ref });
+      const prog: ProgramSpec = {
+        slots: [{ name: "both", mode: "batch" }],
+        parameters: [{ name: "k0", kind: "relation", type: T.set(T.record()) }],
+        instructions: [
+          { name: "all_a", ...Op.read("both", "all", rel("k0")) },
+          { name: "refs", ...Op.project(rel("all_a", "rows"), E.record({ ref: E.field(E.field(E.row, "value"), "ref") })) },
+          { name: "p", ...Op.read("both", "proof", rel("refs", "rows")) },
+        ],
+        outputs: [{
+          name: "out",
+          type: T.set(T.record({ key: refRec, value: T.record({ proof: T.bytes, ref: T.ref, signer: T.key }) })),
+          relation: rel("p", "rows"),
+        }],
       };
       const progCbor = join(dir, "two.cbor");
-      cliJson(["author", "--spec", writeJson(join(dir, "two.json"), spec), "--out", progCbor], dir);
+      cliJson(["author", "--spec", writeJson(join(dir, "two.json"), prog), "--out", progCbor], dir);
       const ran = cliJson(["run", "--config", cfgPath, "--program", progCbor, "--input", writeJson(join(dir, "in.json"), {
-        arguments: {}, slots: { both: ["eng", weirdName] }, answers: ["claims"], batch: true,
+        arguments: { k0: [{}] }, slots: { both: ["eng", weirdName] }, answers: ["out"], batch: true,
       })], dir);
 
       const warns = warningLines(ran.stderr);
       assert.equal(warns.length, 2);
-      const engRefs = [hex(b1.ref), hex(b2.ref)].sort().map(shortHex).join(", ");
+      const engRefs = [hex(b1.ref), hex(b2.ref)].sort().map((r) => `${shortHex(r)} [cites]`).join(", ");
       assert.equal(
         warns[0],
-        `warning: 2 stored proofs on 2 assertions in container "eng" did not verify and were ignored (refs: ${engRefs}); `
-        + "a record that takes signed assertions only gives no row for them",
+        `warning: 2 stored proofs on 2 assertions in container "eng" did not verify and were ignored (refs: ${engRefs}). ${WARN_TAIL}`,
       );
       assert.equal(
         warns[1],
-        `warning: 2 stored proofs on 1 assertion in container "lab\\"2\\u000a" did not verify and were ignored (refs: ${shortHex(hex(b3.ref))}); `
-        + "a record that takes signed assertions only gives no row for them",
+        `warning: 2 stored proofs on 1 assertion in container "lab\\"2\\u000a" did not verify and were ignored `
+        + `(refs: ${shortHex(hex(b3.ref))} [cites\\"x\\u000a]). ${WARN_TAIL}`,
       );
     });
   });
 
-  test("publish, author --against, and run --pin warn when they read a bad stored proof", () => {
+  test("publish, author --against, and run --pin warn on both success and refusal (including failure after --from lookup)", () => {
     withDir((dir) => {
       const { author, cfgPath } = makeFixedWorkspace(dir);
       const v1: ProgramSpec = {
@@ -294,37 +395,30 @@ describe("bad stored proof reporting", () => {
       const draftsPath = join(dir, "v1.drafts.json");
       cliJson(["author", "--spec", v1Path, "--drafts", draftsPath, "--program-id", "claims"], dir);
 
-      // Import valid program declarations into container res.
+      // Import valid program declarations into container res, then add an extra BAD proof on the first declaration.
       const imp = cliJson(["import", "--config", cfgPath, "--container", "res", "--draft", draftsPath], dir);
       const firstDeclRef = (imp.json.refs as string[])[0]!;
-
-      // Also import an extra BAD proof for that first declaration into container res.
       const db = new DatabaseSync(join(dir, "store.sqlite"));
       const row = db.prepare("SELECT bytes FROM bodies WHERE ref = ?").get(Buffer.from(firstDeclRef, "hex")) as { bytes: Uint8Array };
       db.close();
-      const badDeclProof = mkProof(new Uint8Array(row.bytes), author.seed, 0);
-      importPack(dir, cfgPath, "res", "bad-decl-proof", [badDeclProof]);
+      importPack(dir, cfgPath, "res", "bad-decl-proof", [mkProof(new Uint8Array(row.bytes), author.seed, 0)]);
 
-      // 1. publish reads the declaration's proofs and warns once (even though it queries proofs for gather + standingPublications).
+      // 1. publish succeeds and warns once.
       const pub = cliJson(["publish", "--config", cfgPath, "--container", "res", "--program-id", "claims"], dir);
       const pubWarns = warningLines(pub.stderr);
       assert.equal(pubWarns.length, 1);
-      assert.match(pubWarns[0]!, new RegExp(`1 stored proof on 1 assertion in container "res" did not verify and was ignored \\(refs: ${shortHex(firstDeclRef)}\\)`));
+      assert.match(pubWarns[0]!, new RegExp(`1 stored proof on 1 assertion in container "res" did not verify and was ignored \\(refs: ${shortHex(firstDeclRef)} \\[`));
 
-      // 2. author --against reads the declaration's proofs and warns.
+      // 2. author --against succeeds and warns.
       const rev = cliJson(["author", "--spec", v2Path, "--program-id", "claims", "--against", "res", "--config", cfgPath, "--drafts", join(dir, "patch.json")], dir);
-      const revWarns = warningLines(rev.stderr);
-      assert.equal(revWarns.length, 1);
-      assert.match(revWarns[0]!, new RegExp(`1 stored proof on 1 assertion in container "res" did not verify and was ignored \\(refs: ${shortHex(firstDeclRef)}\\)`));
+      assert.equal(warningLines(rev.stderr).length, 1);
 
-      // 3. Add a bad proof on the publication assertion itself, then run --pin --from res with slot also reading res: counted once per proof!
+      // 3. Add a bad proof on the publication assertion itself; run --pin succeeds and warns.
       const pubRef = pub.json.publicationRef as string;
       const db2 = new DatabaseSync(join(dir, "store.sqlite"));
       const pubRow = db2.prepare("SELECT bytes FROM bodies WHERE ref = ?").get(Buffer.from(pubRef, "hex")) as { bytes: Uint8Array };
       db2.close();
       importPack(dir, cfgPath, "res", "bad-pub-proof", [mkProof(new Uint8Array(pubRow.bytes), author.seed, 0)]);
-
-      // Also put one valid assertion in res so slot eng=["res"] runs cleanly.
       const good = mkBody(author.key, [entityPtr("cites", "item/ok"), textPtr("stance", "supports")]);
       importPack(dir, cfgPath, "res", "data", [good.bytes, mkProof(good.bytes, author.seed)]);
 
@@ -334,11 +428,53 @@ describe("bad stored proof reporting", () => {
       ], dir);
       const pinWarns = warningLines(pinRun.stderr);
       assert.equal(pinWarns.length, 1);
-      assert.match(pinWarns[0]!, new RegExp(`1 stored proof on 1 assertion in container "res" did not verify and was ignored \\(refs: ${shortHex(pubRef)}\\)`));
+      assert.match(pinWarns[0]!, new RegExp(`1 stored proof on 1 assertion in container "res" did not verify and was ignored \\(refs: ${shortHex(pubRef)} \\[rhizomatic\\.program\\]\\)`));
+
+      // 4. Failure BETWEEN --from lookup and main run (unknown slot in --input) still prints the warning from --from!
+      const midFail = cli([
+        "run", "--config", cfgPath, "--pin", String(pub.json.pin), "--from", "res", "--publisher", hex(author.key),
+        "--input", writeJson(join(dir, "bad-in.json"), { arguments: {}, slots: { nonexistent: ["res"] }, answers: ["claims"], batch: true }),
+      ], dir);
+      assert.notEqual(midFail.status, 0);
+      assert.equal(warningLines(midFail.stderr).length, 1);
+      assert.match(warningLines(midFail.stderr)[0]!, new RegExp(`${shortHex(pubRef)} \\[rhizomatic\\.program\\]`));
+
+      // 5. REFUSED gather (publish and author --against) when the ONLY proof on a declaration is bad -> still warns!
+      const badDeclBytes = new Uint8Array(row.bytes);
+      importPack(dir, cfgPath, "eng", "only-bad-decl", [badDeclBytes, mkProof(badDeclBytes, author.seed, 0)]);
+      const refPub = cli(["publish", "--config", cfgPath, "--container", "eng", "--program-id", "claims"], dir);
+      assert.notEqual(refPub.status, 0);
+      assert.equal(warningLines(refPub.stderr).length, 1);
+      assert.match(warningLines(refPub.stderr)[0]!, new RegExp(`container "eng".*${shortHex(firstDeclRef)} \\[rhizomatic\\.program\\.decl\\]`));
+
+      const refAuthor = cli([
+        "author", "--spec", v2Path, "--program-id", "claims", "--against", "eng", "--config", cfgPath, "--drafts", join(dir, "nope.json"),
+      ], dir);
+      assert.notEqual(refAuthor.status, 0);
+      assert.equal(warningLines(refAuthor.stderr).length, 1);
+      assert.match(warningLines(refAuthor.stderr)[0]!, new RegExp(`container "eng".*${shortHex(firstDeclRef)} \\[rhizomatic\\.program\\.decl\\]`));
+
+      // 6. REFUSED publication resolution (run --from) when the ONLY proof on the publication is bad -> still warns!
+      const progCbor = join(dir, "pub-only-bad.cbor");
+      const authored = cliJson(["author", "--spec", v1Path, "--out", progCbor], dir);
+      const pinBytes = Buffer.from(String(authored.json.pin), "hex");
+      const badPub = mkBody(author.key, [
+        { role: "rhizomatic.program", target: { kind: "bytes", media: "application/cbor", contents: new Uint8Array(readFileSync(progCbor)) }, context: null },
+        { role: "rhizomatic.program.pin", target: { kind: "bytes", media: "application/octet-stream", contents: new Uint8Array(pinBytes) }, context: null },
+        entityPtr("rhizomatic.program.entity", "broken-pub"),
+      ]);
+      importPack(dir, cfgPath, "eng", "only-bad-pub", [badPub.bytes, mkProof(badPub.bytes, author.seed, 0)]);
+      const refRun = cli([
+        "run", "--config", cfgPath, "--pin", String(authored.json.pin), "--from", "eng", "--publisher", hex(author.key),
+        "--input", writeJson(join(dir, "ref-in.json"), { arguments: {}, slots: { eng: ["eng"] }, answers: ["claims"], batch: true }),
+      ], dir);
+      assert.notEqual(refRun.status, 0);
+      assert.equal(warningLines(refRun.stderr).length, 1);
+      assert.match(warningLines(refRun.stderr)[0]!, new RegExp(`container "eng".*${shortHex(hex(badPub.ref))} \\[rhizomatic\\.program\\]`));
     });
   });
 
-  test("hash-corrupt proof in SQLite still stops the run as corrupt; docs and run --help document ignored bad proofs", () => {
+  test("hash-corrupt proof stops run as corrupt; cli.ts opens store only through openStore; docs and run --help match", () => {
     withDir((dir) => {
       const { author, cfgPath } = makeFixedWorkspace(dir);
       const b = mkBody(author.key, [entityPtr("cites", "item/corrupt"), textPtr("stance", "supports")]);
@@ -365,14 +501,20 @@ describe("bad stored proof reporting", () => {
       assert.match(res.stderr, /stored proof hash mismatch/);
       assert.equal(warningLines(res.stderr).length, 0);
 
+      // Structural guard: cli.ts calls localStore( only once (inside openStore) so every store-reading command warns automatically.
+      const cliSrc = readFileSync(CLI, "utf8");
+      assert.equal((cliSrc.match(/\blocalStore\(/g) ?? []).length, 1);
+
       // Docs check: run --help and ALG2.md.
       const help = cli(["run", "--help"], dir);
       assert.equal(help.status, 0);
       assert.match(help.stdout, /stored proof whose signature does not verify is ignored by the proof index/);
+      assert.match(help.stdout, /withdrawal resting on such a proof does not count/);
       assert.match(help.stdout, /<name>_missing, which today cannot tell no proof from a proof that did not verify/);
 
       const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
       assert.match(alg2, /stored proof whose signature does not verify is ignored by the `proof` index/);
+      assert.match(alg2, /withdrawal resting on such a proof does not count, so what it withdrew stands/);
       assert.match(alg2, /<name>_missing`, which today cannot tell no proof from a proof that did not verify/);
     });
   });

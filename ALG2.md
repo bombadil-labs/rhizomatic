@@ -109,7 +109,7 @@ $CLI import --config "$WORK/config.json" --container res --draft "$WORK/res2.jso
 $CLI run --config "$WORK/config.json" --program "$WORK/findings.cbor" --input "$WORK/in.json" > "$WORK/out.json"
 ```
 
-A stored proof whose signature does not verify is ignored by the `proof` index, as the spec requires; `run`, `publish`, and `author --against` warn on stderr when any stored proof they read is ignored, naming the container, counts, and up to five Refs. With `"signed": true` and `"missing": true`, such an assertion also appears as `"unsigned"` in `<name>_missing`, which today cannot tell no proof from a proof that did not verify.
+A stored proof whose signature does not verify is ignored by the `proof` index, as the spec requires; commands that read the store's `proof` index warn on stderr when any stored proof they read is ignored, naming the container, counts, and up to five Refs with their first role. An assertion with no other valid proof by its author is treated as unsigned, and a withdrawal resting on such a proof does not count, so what it withdrew stands. With `"signed": true` and `"missing": true`, such an assertion also appears as `"unsigned"` in `<name>_missing`, which today cannot tell no proof from a proof that did not verify.
 
 ### Answer JSON (breaking for readers of bare strings)
 
