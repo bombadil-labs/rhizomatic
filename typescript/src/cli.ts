@@ -22,7 +22,7 @@ import {
 import { compareSupport, observationField, observationFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome } from "./result.ts";
 import { type PortableResult, type SupportSideInput } from "./result.ts";
 import { gatherProgram, localStore, standingPublications, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
-import { localSigner, storeStanding } from "./store.ts";
+import { localSigner, skippedProofs, storeStanding, type SkippedProofs } from "./store.ts";
 import { inspectValue, setSize, type Value, type ValueInput, type ValueType } from "./value.ts";
 import { calculateExport, exportOutputs, findAdditions, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries } from "./cli/offline.ts";
 import { interruption, made, resolveReplayItems, safeName, sameBytes, sha256, short, traceOutputRow, type ExportOutput } from "./cli/offline.ts";
@@ -160,6 +160,23 @@ const parsePosInt = (raw: string, what: string) => /^[1-9][0-9]*$/.test(raw) ? N
 const resolveKey = (raw: string, keys: KeyBundle, what: string) => keys.byName.get(raw)?.key ?? (/^[0-9a-f]{64}$/.test(raw) ? parseHex(raw, what, 32) : fail(`unknown key "${raw}" in ${what} (expected key name in your key file or 64-char lowercase hex public key)`));
 const requireRev = (store: Store, cid: ContainerId, name: string, want?: number) => want === undefined ? (store.head(cid) ?? fail(`container "${name}" has no committed revisions`)) : (store.revision(cid, want) ?? (() => { const h = store.head(cid); fail(h === null ? `container "${name}" has no committed revisions` : `revision ${want} is not committed: ${name} has revisions 1 to ${h.rev}`); })());
 
+function warnBadProofs(entries: readonly SkippedProofs[], cfg: Config, active: readonly string[]): void {
+  const byName = new Map<string, { proofs: Set<string>; refs: Set<string> }>();
+  const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  for (const s of entries) {
+    const is = (n: string) => { const c = cfg.containers.get(n); return !!c && sameBytes(c.source, s.source) && sameBytes(c.boundary, s.boundary); };
+    const name = active.find(is) ?? [...cfg.containers.keys()].find(is) ?? textOf(s.source);
+    const acc = byName.get(name) ?? { proofs: new Set(), refs: new Set() }; byName.set(name, acc);
+    for (const p of s.proofs) acc.proofs.add(p); for (const r of s.refs) acc.refs.add(r);
+  }
+  for (const [name, acc] of [...byName.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const refs = [...acc.refs].sort(), shown = refs.slice(0, 5).map(short).join(", "), more = refs.length > 5 ? `, +${refs.length - 5} more` : "";
+    const w = `${pl(acc.proofs.size, "stored proof")} on ${pl(refs.length, "assertion")} in container ${safeName(name)}`;
+    process.stderr.write(`warning: ${w} did not verify and ${acc.proofs.size === 1 ? "was" : "were"} ignored (refs: ${shown}${more}); `
+      + "a record that takes signed assertions only gives no row for them\n");
+  }
+}
+
 // --- Commands ---
 
 function cmdKeys(opts: Map<string, string[]>): unknown {
@@ -255,7 +272,7 @@ function gatherFromStore(opts: Map<string, string[]>, containerName: string, pro
     const declCount = g.declarations ? (inspectValue(g.declarations).value as readonly unknown[]).length : -1;
     if (!g.ok) fail(declCount === 0 ? `no declarations for program id ${JSON.stringify(programId)} by ${authors.map(hexOf).join(", ")} at ${containerName}@${info.rev}` : `${verb} refused (${g.reason}${fmtSite(g.site)})${g.message ? `: ${g.message}` : whyOf(g)}${g.refs?.length ? ` [refs: ${g.refs.join(", ")}]` : ""}`);
     return { store, cfg, keys, signer, c, info, g, declCount, authors, eff };
-  } catch (e) { store.close(); throw e; }
+  } catch (e) { store.close(); warnBadProofs(skippedProofs(store), cfg, [containerName]); throw e; }
 }
 function cmdAuthor(opts: Map<string, string[]>, limits?: Limits): unknown {
   const specPath = opts.get("--spec")?.[0] ?? fail("missing required --spec <json>", 2);
@@ -280,7 +297,7 @@ function cmdAuthor(opts: Map<string, string[]>, limits?: Limits): unknown {
         const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);
         process.stderr.write(`author --against ${against}@${ctx.info.rev} -> ${short(pin)}: ${res.withdrawals} withdrawal(s), ${res.additions} addition(s), ${res.unchanged} unchanged -> ${abs}\n`);
         return { file: abs, programId, against: { container: against, rev: ctx.info.rev, revision: hexOf(ctx.info.revision), pin: hexOf(ctx.g.pin) }, pin, withdrawals: res.withdrawals, additions: res.additions, unchanged: res.unchanged, declarations: res.drafts.length };
-      } finally { ctx.store.close(); }
+      } finally { ctx.store.close(); warnBadProofs(skippedProofs(ctx.store), ctx.cfg, [against]); }
     }
     const res = programDrafts(raw, { program: programId! }, limits);
     if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${fmtSite(res.site)}${whyOf(res)}`);
@@ -440,7 +457,7 @@ function cmdPublish(opts: Map<string, string[]>, limits?: Limits): unknown {
     const pinHex = hexOf(g.pin), publisher = hexOf(keys.author.key);
     process.stderr.write(`publish${dryRun ? " (dry-run)" : ""}: ${containerName}@${rev} (${short(revHex)}), pin ${short(pinHex)}, pub ${short(pubRefHex)}, ${declCount} declaration(s), ${dryRun ? `wouldCreate=${wouldCreate}` : `created=${created}`}\n`);
     return { container: containerName, rev, revision: revHex, pin: pinHex, publisher, publicationRef: pubRefHex, declarations: declCount, interface: g.interface, ...(dryRun ? { dryRun: true, wouldCreate } : { created }) };
-  } finally { store.close(); }
+  } finally { store.close(); warnBadProofs(skippedProofs(store), cfg, [containerName]); }
 }
 
 function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
@@ -457,6 +474,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
   limits = opLimits(cfg.limits, limits);
   const inputAbs = resolve(inputPath), inputObj = asObj(readJson(inputAbs, "run input"), "run input", ["arguments", "slots", "answers", "candidates", "batch", "at", "imports"]);
   let rootPin: Uint8Array, sel: ReturnType<typeof selectPublications>, fromOut: { container: string; rev: number; revision: string } | undefined, pubsOut: { path: number[]; pin: string; ref: string }[] | undefined;
+  let pubSkipped: SkippedProofs[] = [];
   if (progPath !== undefined) {
     const progBytes = readBin(resolve(progPath), "program"), checked = checkProgram(progBytes, limits);
     if (!checked.ok) fail(`program (${progPath}) failed checkProgram: ${checked.reason}${siteOf(checked)}${whyOf(checked)}`);
@@ -483,7 +501,8 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
       if (!closed.ok) fail(`publication resolution refused (${closed.reason})${closed.pin ? ` for pin ${hexOf(closed.pin)}` : ""}${closed.path?.length ? ` at import path ${closed.path.map(String).join("/")}` : closed.pin ? " at root" : ""}${closed.refs?.length ? ` [refs: ${closed.refs.map(hexOf).join(", ")}]` : ""}${closed.why ? `: ${closed.why}` : ""}`);
       sel = selectPublications(rootPin, (pin) => { const b = closed.programs.get(hexOf(pin)); return b === undefined ? [] : [b]; }, closed.choices, limits);
       fromOut = { container: fromName, rev: fromInfo.rev, revision: hexOf(fromInfo.revision) }; pubsOut = closed.choices.map(([path, ref, pin]) => ({ path: path.map(Number), pin: hexOf(pin), ref: hexOf(ref) }));
-    } finally { pubStore.close(); }
+      pubSkipped = skippedProofs(pubStore);
+    } catch (e) { warnBadProofs(skippedProofs(pubStore), cfg, [fromName]); throw e; } finally { pubStore.close(); }
   }
   if (!sel.ok) fail(`program closure refused: ${sel.reason}${siteOf(sel)}${whyOf(sel)}`);
   const iface = programInterface(graphProgram(selectionGraph(sel.selection), 0));
@@ -554,7 +573,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
       process.stderr.write(`warning: ${list} exceeds half of default; verify under default limits may refuse this export (set verifyLimits)\n`);
     }
     return { programPin: hexOf(rootPin), ...(fromOut ? { from: fromOut, publications: pubsOut } : {}), revisions, digest: digestHex, result: { answer: obsJson("answer"), candidates: obsJson("candidates") }, ...(exportedInfo === undefined ? {} : { export: exportedInfo }) };
-  } finally { store.close(); }
+  } finally { store.close(); warnBadProofs([...pubSkipped, ...skippedProofs(store)], cfg, fromOut ? [fromOut.container, ...colNames] : colNames); }
 }
 
 /** Loads a chapter 16 Replay export and prepares offline verification inputs without running verifyReplay yet. */
@@ -843,6 +862,9 @@ function commandHelp(cmd: string): string | null {
       + "  item sizing (so itemOctets, valueNodes, suppliedOctets or outputOctets there may not appear). To stay under a limit: pass fewer keys per\n"
       + "  read or split a slot (keyColumns); shorten call chains/nesting (callInstances, depth); use smaller input sets or split the program\n"
       + "  (steps, runNodes, valueNodes, itemOctets, outputOctets, candidates, suppliedOctets); use smaller big integers (arithmetic).\n"
+      + "\nProofs: a stored proof whose signature does not verify is ignored by the proof index, as the spec requires; run warns on stderr with the\n"
+      + "  container, counts, and up to 5 Refs. With \"signed\": true and \"missing\": true, such an assertion also appears as \"unsigned\" in\n"
+      + "  <name>_missing, which today cannot tell no proof from a proof that did not verify.\n"
     : cmd === "verify" || cmd === "compare" || cmd === "explain"
       ? "\nChecker limits: optional config \"verifyLimits\": { \"<name>\": <positive integer> } (same names and ceilings as \"limits\") lets the\n"
         + "  verifier decide how much work to spend on a file from elsewhere; a hostile export can cost up to the value set, while defaults spend\n"
