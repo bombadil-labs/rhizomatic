@@ -10,17 +10,22 @@ import { authorReference, encodeProgram, expandProgram, parseTarget, parseValue,
 import { encodeRequest, makeRequest, type RosterEntry } from "./coverage.ts";
 import { exportReplay, inspectFile } from "./file.ts";
 import { DEFAULT_LIMITS, ExecutionLimit, type Limits } from "./limits.ts";
-import { checkProgram, formatType, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, refusalWhy, selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice, type Restriction, type Retained, type RootColumn } from "./program.ts";
-import { safeText } from "./program.ts";
+import { checkProgram, formatType, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationComponent } from "./program.ts";
+import { invocationComponents, invocationLevel, invocationPin, invocationPublication, invocationPublications, invocationRestriction } from "./program.ts";
+import { invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, refusalWhy, safeText } from "./program.ts";
+import { selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice } from "./program.ts";
+import { type Restriction, type Retained, type RootColumn } from "./program.ts";
 import {
   evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions,
   projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay,
 } from "./replay.ts";
-import { compareSupport, observationField, observationFields, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type PortableResult, type SupportSideInput } from "./result.ts";
+import { compareSupport, observationField, observationFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome } from "./result.ts";
+import { type PortableResult, type SupportSideInput } from "./result.ts";
 import { gatherProgram, localStore, standingPublications, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
 import { storeStanding } from "./store.ts";
 import { inspectValue, setSize, type Value, type ValueInput, type ValueType } from "./value.ts";
-import { calculateExport, findAdditions, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, safeName, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
+import { calculateExport, exportOutputs, findAdditions, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries } from "./cli/offline.ts";
+import { interruption, made, resolveReplayItems, safeName, sameBytes, sha256, short, traceOutputRow, type ExportOutput } from "./cli/offline.ts";
 import { publicationPointers, resolvePublishedClosure } from "./cli/publish.ts";
 import { findWithdrawnMatches, planSync, RESERVED_ROLE_PREFIX, type PreparedDraft, type WithdrawnMatch } from "./cli/sync.ts";
 
@@ -620,14 +625,15 @@ function loadExport(filePath: string, cfg: Config, limits?: Limits) {
   const args: [string, Value][] = Array.from({ length: identityArguments(items.invocation) }, (_, i) => [iface.parameters[i]!.name, identityArgument(items.invocation, i)]);
   const revisions = Object.fromEntries([...revByName.entries()].map(([k, rv]) => [k, hexOf(rv)]));
   const publications = pubChoices.map(([path, ref, pin]) => ({ path: path.map(Number), pin: hexOf(pin), ref: hexOf(ref) }));
+  const outputs = exportOutputs(items.basis, graph);
   return {
     filePath, fileDigest: hexOf(idx.intake.deliveries[0]!.digest), members: idx.intake.deliveries[0]!.members, requests: reqCount,
-    digest, items, graph, revisions, publications, index: idx.index,
+    digest, items, graph, revisions, publications, outputs, index: idx.index,
     verify: () => {
       const v = verifyReplay(
         digest, items.replay, items.evaluation, items.basis, items.invocation, sel.selection, args,
-        invocationOutputs(items.invocation).map((o) => iface.outputs[Number(o)]!.name),
-        invocationCandidates(items.invocation).map((o) => iface.outputs[Number(o)]!.name),
+        outputs.filter((o) => o.kind === "answer").map((o) => o.label),
+        outputs.filter((o) => o.kind === "candidates").map((o) => o.label),
         invocationLevel(items.invocation), invocationBatch(items.invocation), at, table, assignments, restrictions,
         () => true, evaluationContext(items.evaluation),
         (col, q) => pinMap.get(`${table[col]!.name}\0${hexOf(encodeRequest(q))}`) ?? null,
@@ -663,13 +669,20 @@ function cmdCompare(opts: Map<string, string[]>, limits?: Limits): unknown {
   const cfg = loadConfig(configPath, {}), lim = opLimits(cfg.verifyLimits, limits, "verify limits");
   const before = loadExport(beforePath, cfg, lim), after = loadExport(afterPath, cfg, lim);
   const bRes = projectBasis(before.items.basis, "candidates", lim), aRes = projectBasis(after.items.basis, "candidates", lim);
-  const fieldsOf = (res: PortableResult, kind: "answer" | "candidates") => Array.from({ length: resultFields(res, kind) }, (_, i) => resultField(res, kind, i));
-  const shapeHint = 'compare requires a verdict output Set({question: Q, verdict: V}) in "answers" (--verdict) and a support output Set({question: Q, verdict: V, witness: W}) in "candidates" (--support)';
+  const shapeHint = "compare requires a verdict output Set({question: Q, verdict: V}) (--verdict)"
+    + " and a support output Set({question: Q, verdict: V, witness: W}) (--support)";
+  const refuseMissing = (s: ReturnType<typeof loadExport>, which: string, flag: string, kind: "answer" | "candidates", label: string): never => {
+    let ok = false; try { s.verify(); ok = true; } catch (e) { if (!(e instanceof CliError)) throw e; }
+    const n = s.outputs.filter((o) => o.kind === kind).length;
+    const detail = ok ? `available: ${s.outputs.map((o) => o.label).join(", ") || "none"}` : `${n} ${kind} output(s)`;
+    fail(`unknown ${flag} ${safeName(label)} in ${which} export (${detail})`);
+  };
   const pickLabel = (flag: string, kind: "answer" | "candidates", given: string | undefined) => {
-    const bAvail = fieldsOf(bRes, kind).map((f) => f.label), aAvail = fieldsOf(aRes, kind).map((f) => f.label);
-    const label = given ?? (bAvail.length === 1 ? bAvail[0]! : fail(`missing ${flag} <label> (before export has ${bAvail.length} ${kind} output(s); ${shapeHint})`, 2));
-    if (!bAvail.includes(label)) fail(`unknown ${flag} ${safeName(label)} in before export (${bAvail.length} ${kind} output(s))`);
-    if (!aAvail.includes(label)) fail(`unknown ${flag} ${safeName(label)} in after export (${aAvail.length} ${kind} output(s))`);
+    const bKind = before.outputs.filter((o) => o.kind === kind);
+    const label = given ?? (bKind.length === 1 ? bKind[0]!.label
+      : fail(`missing ${flag} <label> (before export has ${bKind.length} ${kind} output(s); ${shapeHint})`, 2));
+    if (!before.outputs.some((o) => o.label === label)) refuseMissing(before, "before", flag, kind, label);
+    if (!after.outputs.some((o) => o.label === label)) refuseMissing(after, "after", flag, kind, label);
     return label;
   };
   const verdictLabel = pickLabel("--verdict", "answer", verdictOpt), supportLabel = pickLabel("--support", "candidates", supportOpt);
@@ -680,8 +693,12 @@ function cmdCompare(opts: Map<string, string[]>, limits?: Limits): unknown {
   const report = compareSupport(side(bPin, bRes), side(aPin, aRes), lim), outcome = supportOutcome(report);
   if (outcome !== "changes") {
     if (outcome === "incompatible-comparison") {
-      const shape = (res: PortableResult, kind: "answer" | "candidates", label: string) => formatType(inspectValue(fieldsOf(res, kind).find((f) => f.label === label)!.value).type);
-      fail(`cannot compare exports: incompatible-comparison: compare requires verdict output Set({question: Q, verdict: V}) and support output Set({question: Q, verdict: V, witness: W}) with matching field types across both exports; got before --verdict ${safeName(verdictLabel)} = ${shape(bRes, "answer", verdictLabel)}, --support ${safeName(supportLabel)} = ${shape(bRes, "candidates", supportLabel)}; after --verdict ${safeName(verdictLabel)} = ${shape(aRes, "answer", verdictLabel)}, --support ${safeName(supportLabel)} = ${shape(aRes, "candidates", supportLabel)}`);
+      const sh = (outs: readonly ExportOutput[], l: string) => formatType(inspectValue(outs.find((o) => o.label === l)!.value).type);
+      const desc = (tag: string, outs: readonly ExportOutput[]) =>
+        `${tag} --verdict ${safeName(verdictLabel)} = ${sh(outs, verdictLabel)}, --support ${safeName(supportLabel)} = ${sh(outs, supportLabel)}`;
+      fail(`cannot compare exports: incompatible-comparison: compare requires verdict output Set({question: Q, verdict: V}) and support output `
+        + `Set({question: Q, verdict: V, witness: W}) with matching field types across both exports; `
+        + `got ${desc("before", before.outputs)}; ${desc("after", after.outputs)}`);
     }
     fail(`cannot compare exports: ${outcome}`);
   }
@@ -702,14 +719,9 @@ function cmdExplain(opts: Map<string, string[]>, limits?: Limits): unknown {
   const cfg = loadConfig(opts.get("--config")?.[0], {}), lim = opLimits(cfg.verifyLimits, limits, "verify limits");
   const filePath = opts.get("--file")?.[0] ?? fail("missing required --file <export.cbor>", 2);
   const loaded = verifyExport(filePath, cfg, lim), calc = calculateExport(loaded.items.basis, loaded.graph, lim);
-  const iface = programInterface(graphProgram(loaded.graph, 0));
-  const rootResults = [
-    ...invocationOutputs(loaded.items.invocation).map((o, i) => ({ output: Number(o), value: calc.outputs[i]! })),
-    ...invocationCandidates(loaded.items.invocation).map((o, i) => ({ output: Number(o), value: calc.candidates[i]! })),
-  ];
-  const avail = rootResults.map((r) => iface.outputs[r.output]!.name);
+  const outs = exportOutputs(loaded.items.basis, loaded.graph, calc), avail = outs.map((o) => o.label);
   const outName = opts.get("--output")?.[0] ?? (avail.length === 1 ? avail[0]! : fail(`missing --output <label> (available: ${avail.join(", ")})`, 2));
-  const res = rootResults.find((r) => iface.outputs[r.output]!.name === outName) ?? fail(`unknown output "${outName}" (available: ${avail.join(", ")})`);
+  const res = outs.find((o) => o.label === outName) ?? fail(`unknown output ${safeName(outName)} (available: ${avail.join(", ")})`);
   const inspected = inspectValue(res.value), outRows = inspected.value as readonly ValueInput[], rowRaw = opts.get("--row")?.[0] ?? "0";
   if (!/^[0-9]+$/.test(rowRaw)) fail(`invalid --row ${JSON.stringify(rowRaw)} (must be a non-negative integer)`, 2);
   const rowIndex = Number(rowRaw);
