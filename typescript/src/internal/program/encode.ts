@@ -19,7 +19,8 @@ import { refusalWhy, withWhy } from "../why.ts";
 export type RelationOperand = readonly [name: string] | readonly [name: string, label: string];
 export type JsonInt = number | string;
 export type JsonTarget =
-  | { readonly kind: "bool"; readonly value: boolean } | { readonly kind: "text"; readonly value: string } | { readonly kind: "entity"; readonly name: string }
+  | { readonly kind: "bool"; readonly value: boolean } | { readonly kind: "text"; readonly value: string }
+  | { readonly kind: "entity"; readonly name: string; readonly text?: string } | { readonly kind: "entity"; readonly text: string }
   | { readonly kind: "number"; readonly numerator: JsonInt; readonly denominator?: JsonInt } | { readonly kind: "time"; readonly microseconds: JsonInt }
   | { readonly kind: "bytes"; readonly media: string; readonly contents: string } | { readonly kind: "ref"; readonly address: string } | { readonly kind: "key"; readonly key: string }
   | { readonly kind: "external"; readonly scheme: string; readonly locator: string; readonly version: string } | { readonly kind: "occurrence"; readonly address: string; readonly position: JsonInt };
@@ -119,9 +120,24 @@ function writeSeq(w: Writer, raw: unknown, path: string, b: Budget, each: (item:
 
 const TARGET_FIELDS: Readonly<Record<ScalarKind, readonly string[]>> = {
   bool: ["kind", "value"], number: ["kind", "numerator", "denominator"], text: ["kind", "value"], bytes: ["kind", "media", "contents"],
-  time: ["kind", "microseconds"], entity: ["kind", "name"], ref: ["kind", "address"], key: ["kind", "key"],
+  time: ["kind", "microseconds"], entity: ["kind", "name", "text"], ref: ["kind", "address"], key: ["kind", "key"],
   external: ["kind", "scheme", "locator", "version"], occurrence: ["kind", "address", "position"],
 };
+const utf8Enc = new TextEncoder();
+function parseEntityTarget(o: Record<string, unknown>, path: string, b: Budget): Uint8Array {
+  const hasName = Object.hasOwn(o, "name"), hasText = Object.hasOwn(o, "text");
+  if (!hasName && !hasText) fail(path, 'entity target must provide "name" (hex) or "text" (UTF-8)');
+  const fromName = hasName ? parseHex(o.name, `${path}.name`, b) : null;
+  let fromText: Uint8Array | null = null;
+  if (hasText) {
+    fromText = utf8Enc.encode(checkText(o.text, `${path}.text`, b));
+    if (fromText.length > b.limits.itemOctets) throw new ExecutionLimit(`${path}.text exceeds ${b.limits.itemOctets} octets`);
+  }
+  if (fromName !== null && fromText !== null && Buffer.compare(fromName, fromText) !== 0) {
+    fail(path, 'entity "name" and "text" encode different bytes');
+  }
+  return fromName ?? fromText!;
+}
 function parseStructScalar(kind: "bytes" | "external" | "occurrence", o: Record<string, unknown>, path: string, b: Budget): Target {
   if (kind === "bytes") return { kind, media: checkText(o.media, `${path}.media`, b), contents: parseHex(o.contents, `${path}.contents`, b, undefined, true) };
   if (kind === "external") return { kind, scheme: checkText(o.scheme, `${path}.scheme`, b, true), locator: checkText(o.locator, `${path}.locator`, b, true), version: checkText(o.version, `${path}.version`, b, true) };
@@ -138,6 +154,7 @@ function parseTarget(raw: unknown, path: string, b: Budget): Target {
     if (d < 0n) fail(`${path}.denominator`, "must be positive");
     return { kind, numerator: parseBigInt(o.numerator, `${path}.numerator`, b), denominator: d };
   }
+  if (kind === "entity") return { kind, name: parseEntityTarget(o, path, b) };
   const f = TARGET_FIELDS[kind][1]!;
   return parseJsonValue(o[f], { kind }, `${path}.${f}`, b) as Target;
 }
@@ -169,7 +186,14 @@ function parseJsonValue(raw: unknown, ty: ValueType, path: string, b: Budget): V
     case "number": { const [numerator, denominator] = parseNumber(raw, path, b); return { kind: "number", numerator, denominator }; }
     case "text": return { kind: "text", value: checkText(raw, path, b, true) };
     case "time": return { kind: "time", microseconds: parseBigInt(raw, path, b) };
-    case "entity": return { kind: "entity", name: parseHex(raw, path, b) };
+    case "entity": {
+      if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+        const o = asObj(raw, path, TARGET_FIELDS.entity);
+        if (o.kind !== "entity") fail(`${path}.kind`, 'must be "entity"');
+        return { kind: "entity", name: parseEntityTarget(o, path, b) };
+      }
+      return { kind: "entity", name: parseHex(raw, path, b) };
+    }
     case "ref": return { kind: "ref", address: parseHex(raw, path, b, 32) };
     case "key": return { kind: "key", key: parseHex(raw, path, b, 32) };
     case "bytes": case "external": case "occurrence": return parseStructScalar(ty.kind, asObj(raw, path, TARGET_FIELDS[ty.kind].slice(1)), path, b);
@@ -272,7 +296,7 @@ export const authorReference = () => {
       records: "Record types and record expressions use [name, x] pairs; record literal values use JSON objects.",
       relations: "Relation operands are [name] for a relation parameter or [name, label] for an earlier instruction result.",
       indexRows: "read returns Set({ key, value }) using the index key and row types below; probe returns Set({ component, disposition, key, qualification }).",
-      values: 'Numbers take safe integers or "n"/"n/d" strings; options take null or {"some": value}; bytes/external/occurrence take objects; ref/key/entity take lowercase hex; target takes {"kind", ...} matching draft pointers (entity uses "name").',
+      values: 'Numbers take safe integers or "n"/"n/d" strings; options take null or {"some": value}; bytes/external/occurrence take objects; ref/key take lowercase hex; entity takes lowercase hex or {"kind":"entity","text":"..."}; target takes {"kind", ...} matching draft pointers (time uses "microseconds"; entity "name" hex and "text" UTF-8 are two spellings of the same bytes).',
     },
     operations: Object.fromEntries(Object.entries(OP_FIELDS).map(([op, fs]) => {
       const slotMode = op === "read" || op === "probe" ? idxSlotMode : OP_NON_INDEX_SLOT_MODE[op as Operation];
@@ -293,10 +317,10 @@ export const authorReference = () => {
       indexed: { servesIndexes: anyIndexes, alsoServesOps: ["discover", "correct", "call(indexed)"] },
     },
     records: {
-      entry: { name: "output relation name", from: 'source slot name (auto-declared mode "batch" if omitted from slots; refused if declared "indexed")', head: "pointer role required at position 0", fields: "{ [fieldName]: [role, scalarKind] } (ref is reserved and always included)", header: "optional array of extra header fields (e.g. [\"author\"])" },
+      entry: { name: "output relation name", from: 'source slot name (auto-declared mode "batch" if omitted from slots; refused if declared "indexed")', head: "pointer role required at position 0", fields: "{ [fieldName]: [role, scalarKind] } (ref is reserved and always included)", header: "optional array of extra header fields (e.g. [\"author\"])", missing: 'optional boolean; when true, also emits <name>_missing with rows { field, ref } for standing assertions with head lacking a field or matching target kind' },
       limits: { maxRecords: MAX_RECORDS, maxFieldsPerRecord: MAX_RECORD_FIELDS },
-      semantics: 'A record lists every body in the slot whose position-0 pointer has role `head`, signed or not. The `author` header field is the claimed author. A "negates" withdrawal counts when its own author signed it and equals the target\'s claimed author (removing a target proof cannot undo withdrawal). Rows have shape { ref, ...header, ...fields }. Every field is required: an assertion lacking a field or matching target kind yields no row. A role occurring multiple times yields one row per value. No optional fields.',
-      reservedNames: "Each record <name> reserves <name>, <name>_unit, <name>_all, <name>_ids, <name>_ptrs, <name>_heads, <name>_cand, <name>_neg, <name>_live, <name>_live_ptrs, <name>_f_<field>, <name>_f_<field>_p, <name>_f_<field>_x, <name>_j<k>, <name>_hdr, and rule binders <name>_src and <name>_tgt; none may collide with any parameter, slot, import, instruction, other record, or another field of the same record (e.g. fields `a` and `a_p`).",
+      semantics: 'A record lists every body in the slot whose position-0 pointer has role `head`, signed or not. The `author` header field is the claimed author. A "negates" withdrawal counts when its own author signed it and equals the target\'s claimed author (removing a target proof cannot undo withdrawal). Rows have shape { ref, ...header, ...fields }. Every field is required: an assertion lacking a field or matching target kind yields no row (with "missing": true, each absent field appears as { field, ref } in <name>_missing). A role occurring multiple times yields one row per value. No optional fields.',
+      reservedNames: "Each record <name> reserves <name>, <name>_unit, <name>_all, <name>_ids, <name>_ptrs, <name>_heads, <name>_cand, <name>_neg, <name>_live, <name>_live_ptrs, <name>_f_<field>, <name>_f_<field>_p, <name>_f_<field>_x, <name>_j<k>, <name>_hdr, rule binders <name>_src and <name>_tgt, and (when missing is true) <name>_missing, <name>_m_<field>, <name>_m_<field>_a and <name>_mu<k>; none may collide with any parameter, slot, import, instruction, other record, or another field of the same record (e.g. fields `a` and `a_p`).",
       inspect: "Use `author --spec <json> --expand` to print the expanded program description.",
     },
     compare: {

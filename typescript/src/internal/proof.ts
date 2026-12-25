@@ -1,8 +1,12 @@
 // Detached proofs over assertions: spec/alg2/03-proofs.md §§1–3 and 5.
 
 import { bound, decodeAssertion, GENERATION, PROFILE, readHead, type DecodeRefusal } from "./assertion.ts";
-import { ed25519Predicate, ed25519Signer } from "./ed25519.ts";
+import { ed25519Cacheable, ed25519Predicate, ed25519Signer } from "./ed25519.ts";
+import { latin1 } from "./octets.ts";
 import { equal, Reader } from "./restricted.ts";
+
+const VERIFIED_PROOF_CACHE_MAX = 65536;
+const verifiedProofs = new Set<string>();
 
 export type SignMode = "author" | "co-sign";
 
@@ -111,8 +115,15 @@ export function checkShape(
   proofBytes: Uint8Array,
 ): VerifyResult {
   if (!equal(shape.ref, ref)) return { ok: false, reason: "address-mismatch" };
-  if (!ed25519Predicate(shape.signer, signingMessage(shape.signer, ref), shape.signature)) {
-    return { ok: false, reason: "invalid-proof" };
+  const cacheable = ed25519Cacheable(), pk = cacheable ? latin1(proofBytes) : "";
+  if (!cacheable || !verifiedProofs.has(pk)) {
+    if (!ed25519Predicate(shape.signer, signingMessage(shape.signer, ref), shape.signature)) {
+      return { ok: false, reason: "invalid-proof" };
+    }
+    if (cacheable) {
+      if (verifiedProofs.size >= VERIFIED_PROOF_CACHE_MAX) verifiedProofs.clear();
+      verifiedProofs.add(pk);
+    }
   }
   return {
     ok: true,

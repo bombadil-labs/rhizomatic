@@ -31,7 +31,7 @@ verification.
 
 ## First session
 
-Run in a clean directory. Every key created or shown here (including curator `J`) is a disposable rehearsal key anyone can use (`--help` lists flags and JSON shapes).
+Run in a clean directory. Every key created or shown here (including curator `J`) is a disposable rehearsal key anyone can use (`--help` lists flags and JSON shapes, and `<command> --help` prints one command's usage, options and example). Results go to stdout as JSON only; messages and warnings go to stderr.
 From an installed package, set `CLI=node_modules/.bin/rhizomatic` (the installed command is `rhizomatic`) and `PROG="$PWD/node_modules/rhizomatic-alg2/programs"`.
 
 ```sh
@@ -76,7 +76,69 @@ echo "Session outputs kept in $WORK"
 ## Inspect and compare
 
 In `explain` output, each `reads` entry includes `program` (`root` or `root/<call>:<import>/...`), `instructionName`, and `operation` alongside `instruction`; reads from two call instances appear as two entries even when they share an instruction ordinal and Basis entry.
-In `compare` output, when a removed verdict or support row traces to an assertion newly suppressed in `after`, an optional `withdrawals` array lists `{ change, withdrawn, by }` with both assertion Refs.
+In `compare` output, when a removed verdict or support row traces to an assertion newly suppressed in `after`, an optional `withdrawals` array lists `{ change, withdrawn, by }` with both assertion Refs. When an added verdict or support row traces to assertions absent from the `before` export, an optional `additions` array lists `{ change, added }` with each new assertion Ref.
+
+## Keys
+
+- **Author key:** belongs to a role and signs assertions (detached chapter 03 proofs). Each role keeps its own `author` seed (and any extra role keys, such as `curator`) in its `keys.json`.
+- **Issuer and observer keys:** belong to the store and sign coverage receipts and observations (chapter 06) stating that a query answer is complete at a revision.
+- **Shared store file:** on one shared SQLite file with the CLI, all roles use one store `(issuer, observer)` pair in their `keys.json` and `trust.accepted`. Chapter 06 requires a pinned observation from every accepted pair, and the local store signs with one pair.
+- **Trust boundary:** a holder of the store pair can vouch for completeness of any container trusted under that pair, and cannot forge another role's signed assertions (signed proofs and same-author withdrawals require the author's private seed; note that `records` lists bare bodies in a slot unless a program checks the `proof` index).
+
+## Records
+
+Declare a standing assertion shape under `"records"` to avoid writing the standing and pointer-extraction boilerplate by hand. `author --expand` prints the expanded program; `author` compiles it directly, declaring one `batch` slot per source. Set `"missing": true` on a record to also emit `<name>_missing` with `{ field, ref }` for each standing assertion with `head` that lacks a required field or has a wrong target kind. `run`, `compare` and `explain` spell a target value as drafts do (entity `name` hex or `text` UTF-8; number `numerator`/`denominator`; time `microseconds`):
+
+```sh
+WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"
+$CLI keys --out "$WORK/keys.json" > "$WORK/pub.json"
+node -e 'const fs = require("node:fs"), w = process.argv[1], p = JSON.parse(fs.readFileSync(`${w}/pub.json`, "utf8")).publicKeys;
+  const trust = { authority: "reader", choice: "01", accepted: [{ issuer: p.issuer, observer: p.observer }] };
+  fs.writeFileSync(`${w}/config.json`, JSON.stringify({ store: "./lab.sqlite", keys: "./keys.json", containers: { res: { source: "res", boundary: "01" } }, trust }));
+  fs.writeFileSync(`${w}/findings.json`, JSON.stringify({ records: [{ name: "finding", from: "res", head: "cites", fields: { experiment: ["cites", "entity"], stance: ["stance", "text"], reason: ["reason", "text"] } }],
+    outputs: [{ name: "findings", type: { kind: "set", of: { kind: "record", fields: [["experiment", { kind: "entity" }], ["reason", { kind: "text" }], ["ref", { kind: "ref" }], ["stance", { kind: "text" }]] } }, relation: ["finding", "rows"] }] }));
+  fs.writeFileSync(`${w}/res1.json`, JSON.stringify([{ author: "author", pointers: [{ role: "cites", target: { kind: "entity", name: "e001" }, context: null }, { role: "stance", target: { kind: "text", value: "supports" }, context: null }, { role: "reason", target: { kind: "text", value: "replicated" }, context: null }] }, { author: "author", pointers: [{ role: "cites", target: { kind: "entity", name: "e002" }, context: null }, { role: "stance", target: { kind: "text", value: "contradicts" }, context: null }, { role: "reason", target: { kind: "text", value: "warm cache" }, context: null }] }]));
+  fs.writeFileSync(`${w}/in.json`, JSON.stringify({ arguments: {}, slots: { res: ["res"] }, answers: ["findings"], batch: true }));' "$WORK"
+$CLI author --spec "$WORK/findings.json" --expand > "$WORK/expanded.json"
+$CLI author --spec "$WORK/findings.json" --out "$WORK/findings.cbor" > "$WORK/authored.json"
+$CLI import --config "$WORK/config.json" --container res --draft "$WORK/res1.json" > "$WORK/imp1.json"
+node -e 'const fs = require("node:fs"), ref = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).refs[1]; fs.writeFileSync(process.argv[2], JSON.stringify([{ author: "author", pointers: [{ role: "negates", target: { kind: "ref", address: ref }, context: null }] }]));' "$WORK/imp1.json" "$WORK/res2.json"
+$CLI import --config "$WORK/config.json" --container res --draft "$WORK/res2.json" > "$WORK/imp2.json"
+$CLI run --config "$WORK/config.json" --program "$WORK/findings.cbor" --input "$WORK/in.json" > "$WORK/out.json"
+```
+
+### Compare a record program
+
+To use `compare` on a record program, project two outputs: a verdict relation with rows `{ question, verdict }` in `answers` (`--verdict`), and a support relation with rows `{ question, verdict, witness }` in `candidates` (`--support`):
+
+```sh
+WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"
+$CLI keys --out "$WORK/keys.json" > "$WORK/pub.json"
+node -e 'const fs = require("node:fs"), w = process.argv[1], p = JSON.parse(fs.readFileSync(`${w}/pub.json`, "utf8")).publicKeys;
+  const trust = { authority: "reader", choice: "01", accepted: [{ issuer: p.issuer, observer: p.observer }] };
+  fs.writeFileSync(`${w}/config.json`, JSON.stringify({ store: "./lab.sqlite", keys: "./keys.json", containers: { res: { source: "res", boundary: "01" } }, trust }));
+  fs.writeFileSync(`${w}/verify.json`, JSON.stringify({ trust }));
+  fs.writeFileSync(`${w}/prog.json`, JSON.stringify({
+    records: [{ name: "finding", from: "res", head: "cites", fields: { study: ["cites", "entity"], stance: ["stance", "text"] } }],
+    instructions: [
+      { name: "sup", op: "project", input: ["finding", "rows"], expr: ["record", [["question", ["field", ["row"], "study"]], ["verdict", ["field", ["row"], "stance"]], ["witness", ["field", ["row"], "ref"]]]] },
+      { name: "ver", op: "project", input: ["sup", "rows"], expr: ["record", [["question", ["field", ["row"], "question"]], ["verdict", ["field", ["row"], "verdict"]]]] }
+    ],
+    outputs: [
+      { name: "verdicts", type: { kind: "set", of: { kind: "record", fields: [["question", { kind: "entity" }], ["verdict", { kind: "text" }]] } }, relation: ["ver", "rows"] },
+      { name: "support", type: { kind: "set", of: { kind: "record", fields: [["question", { kind: "entity" }], ["verdict", { kind: "text" }], ["witness", { kind: "ref" }]] } }, relation: ["sup", "rows"] }
+    ]
+  }));
+  fs.writeFileSync(`${w}/r1.json`, JSON.stringify([{ author: "author", pointers: [{ role: "cites", target: { kind: "entity", text: "study/alpha" }, context: null }, { role: "stance", target: { kind: "text", value: "supports" }, context: null }] }]));
+  fs.writeFileSync(`${w}/r2.json`, JSON.stringify([{ author: "author", pointers: [{ role: "cites", target: { kind: "entity", text: "study/beta" }, context: null }, { role: "stance", target: { kind: "text", value: "contradicts" }, context: null }] }]));
+  fs.writeFileSync(`${w}/in.json`, JSON.stringify({ arguments: {}, slots: { res: ["res"] }, answers: ["verdicts"], candidates: ["support"], batch: true }));' "$WORK"
+$CLI author --spec "$WORK/prog.json" --out "$WORK/prog.cbor" > "$WORK/authored.json"
+$CLI import --config "$WORK/config.json" --container res --draft "$WORK/r1.json" > "$WORK/i1.json"
+$CLI import --config "$WORK/config.json" --container res --draft "$WORK/r2.json" > "$WORK/i2.json"
+$CLI run --config "$WORK/config.json" --program "$WORK/prog.cbor" --input "$WORK/in.json" --rev res=1 --export "$WORK/r1.cbor" > "$WORK/run1.json"
+$CLI run --config "$WORK/config.json" --program "$WORK/prog.cbor" --input "$WORK/in.json" --rev res=2 --export "$WORK/r2.cbor" > "$WORK/run2.json"
+$CLI compare --config "$WORK/verify.json" --before "$WORK/r1.cbor" --after "$WORK/r2.cbor" --verdict verdicts --support support > "$WORK/cmp.json"
+```
 
 ## Write a program
 
@@ -167,28 +229,6 @@ $CLI import --config "$WORK/lab-config.json" --container eng --draft "$WORK/map.
 read -r PIN REV PUB < <(node -pe 'const p = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); `${p.pin} ${p.rev} ${p.publisher}`' "$WORK/pub-one.json")
 $CLI run --config "$WORK/lab-config.json" --pin "$PIN" --from "director@$REV" --publisher "$PUB" --input "$WORK/in.json" --export "$WORK/run.cbor" > "$WORK/run.json"
 $CLI verify --config "$WORK/verify.json" --file "$WORK/run.cbor" > "$WORK/ver.json"
-```
-
-## Records
-
-Declare a standing assertion shape under `"records"` to avoid writing the standing and pointer-extraction boilerplate by hand. `author --expand` prints the expanded program; `author` compiles it directly, declaring one `batch` slot per source. `run`, `compare` and `explain` spell a target value as drafts do (entity `name`; number `numerator`/`denominator`):
-
-```sh
-WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"
-$CLI keys --out "$WORK/keys.json" > "$WORK/pub.json"
-node -e 'const fs = require("node:fs"), w = process.argv[1], p = JSON.parse(fs.readFileSync(`${w}/pub.json`, "utf8")).publicKeys;
-  const trust = { authority: "reader", choice: "01", accepted: [{ issuer: p.issuer, observer: p.observer }] };
-  fs.writeFileSync(`${w}/config.json`, JSON.stringify({ store: "./lab.sqlite", keys: "./keys.json", containers: { res: { source: "res", boundary: "01" } }, trust }));
-  fs.writeFileSync(`${w}/findings.json`, JSON.stringify({ records: [{ name: "finding", from: "res", head: "cites", fields: { experiment: ["cites", "entity"], stance: ["stance", "text"], reason: ["reason", "text"] } }],
-    outputs: [{ name: "findings", type: { kind: "set", of: { kind: "record", fields: [["experiment", { kind: "entity" }], ["reason", { kind: "text" }], ["ref", { kind: "ref" }], ["stance", { kind: "text" }]] } }, relation: ["finding", "rows"] }] }));
-  fs.writeFileSync(`${w}/res1.json`, JSON.stringify([{ author: "author", pointers: [{ role: "cites", target: { kind: "entity", name: "e001" }, context: null }, { role: "stance", target: { kind: "text", value: "supports" }, context: null }, { role: "reason", target: { kind: "text", value: "replicated" }, context: null }] }, { author: "author", pointers: [{ role: "cites", target: { kind: "entity", name: "e002" }, context: null }, { role: "stance", target: { kind: "text", value: "contradicts" }, context: null }, { role: "reason", target: { kind: "text", value: "warm cache" }, context: null }] }]));
-  fs.writeFileSync(`${w}/in.json`, JSON.stringify({ arguments: {}, slots: { res: ["res"] }, answers: ["findings"], batch: true }));' "$WORK"
-$CLI author --spec "$WORK/findings.json" --expand > "$WORK/expanded.json"
-$CLI author --spec "$WORK/findings.json" --out "$WORK/findings.cbor" > "$WORK/authored.json"
-$CLI import --config "$WORK/config.json" --container res --draft "$WORK/res1.json" > "$WORK/imp1.json"
-node -e 'const fs = require("node:fs"), ref = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).refs[1]; fs.writeFileSync(process.argv[2], JSON.stringify([{ author: "author", pointers: [{ role: "negates", target: { kind: "ref", address: ref }, context: null }] }]));' "$WORK/imp1.json" "$WORK/res2.json"
-$CLI import --config "$WORK/config.json" --container res --draft "$WORK/res2.json" > "$WORK/imp2.json"
-$CLI run --config "$WORK/config.json" --program "$WORK/findings.cbor" --input "$WORK/in.json" > "$WORK/out.json"
 ```
 
 ## Revise a published program

@@ -4,7 +4,8 @@ import { checkProof } from "./proof.ts";
 import { isRequest, sameRequest, type Request } from "./request.ts";
 import { compareBytes, equal } from "./restricted.ts";
 import { Budget } from "./budget.ts";
-import { latin1 } from "./octets.ts";
+import { hexOf, latin1 } from "./octets.ts";
+import { refusalWhy, safeText, withWhy } from "./why.ts";
 
 /** Every chapter 03 proof has exactly this length. Any other length cannot authenticate. */
 const PROOF_OCTETS = 167;
@@ -264,7 +265,7 @@ export function traverse(
   const call = new Call(budget, request, lookup, label);
   const decision = decide(call, request, entries);
   const reached: Encountered[] = call.encountered.map((b) => ({ ref: b.decoded.ref, bytes: b.bytes }));
-  return { ...decision, encountered: reached };
+  return withWhy({ ...decision, encountered: reached }, refusalWhy(decision));
 }
 
 type Decision =
@@ -275,12 +276,14 @@ type Decision =
 function decide(call: Call, request: Request, entries: readonly Entry[]): Decision {
   let conflict = false;
   let failed = false;
+  let missingIssuer: Uint8Array | null = null;
   const established: { entry: Entry; observation: Found; receipts: Found[] }[] = [];
 
   for (const entry of entries) {
     const pin = entry.pin;
     if (pin === null) {
       failed = true; // a missing pin establishes nothing; keep checking the other pins
+      missingIssuer ??= entry.issuer;
       continue;
     }
     const o = call.resolve(pin.observation);
@@ -332,7 +335,12 @@ function decide(call: Call, request: Request, entries: readonly Entry[]): Decisi
   }
 
   if (conflict) return { kind: "identity-conflict" };
-  if (failed) return { kind: "incomplete" };
+  if (failed) {
+    const why = missingIssuer === null
+      ? undefined
+      : `accepted issuer ${safeText(hexOf(missingIssuer).slice(0, 8))}… gave no observation (every accepted pair in trust.accepted must vouch)`;
+    return withWhy({ kind: "incomplete" }, why);
+  }
 
   // The union of established sets. A receipt names its issuer as claimed author and issuers are
   // distinct, so no receipt belongs to two sets. All must agree on disposition, qualification
