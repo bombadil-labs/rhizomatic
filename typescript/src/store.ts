@@ -20,3 +20,5 @@ export {
   type KeySigner,
   type StoreColumnConfig,
 } from "./internal/store/column.ts";
+
+export { gatherProgram, standingPublications, type GatherProgramInput, type StandingPublicationsInput } from "./internal/store/gather.ts";

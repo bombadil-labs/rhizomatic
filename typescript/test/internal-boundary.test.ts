@@ -35,6 +35,7 @@ describe("the package surface", () => {
     assert.deepEqual(bin, { rhizomatic: "./dist/cli.js" });
     assert.doesNotMatch(read("src/cli.ts"), /from\s+["']\.\/internal\//, "cli.ts must use public entries only");
     assert.doesNotMatch(read("src/cli/offline.ts"), /from\s+["']\.\.\/internal\//, "cli/offline.ts must use public entries only");
+    assert.doesNotMatch(read("src/cli/publish.ts"), /from\s+["']\.\.\/internal\//, "cli/publish.ts must use public entries only");
     for (const path of [
       "internal/value/rep", "internal/value/rep.ts", "internal/value/rep.js",
       "src/internal/value/rep.ts", "dist/internal/value/rep.js",

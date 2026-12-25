@@ -39,3 +39,18 @@ and Ref set:
 | `conflicting-slot-order` | Add slot `v` at order `0/1` alongside slot `u` | `conflicting-order` |
 | `duplicate-local-name` | Add slot `ask` at order `1/1` colliding with param `ask` | `duplicate-name` |
 | `mixed-program-entity` | Point declaration 1 (`u`) at Entity `"other"` (`6f74686572`) | `mixed-program` |
+
+## Publication assertion
+
+`publication` in [program-assertions.json](program-assertions.json) carries the signed
+canonical chapter 11 §5 publication of `census` by `K` (`Ref`
+`b7e0618f5ebe997fafe4fffed1845116dce10b56f7a200a843f78fcb7269db3e`): `rhizomatic.program`
+(`application/cbor`), `rhizomatic.program.pin` (`application/octet-stream`, 32-octet pin,
+indexed via `incoming`), and `rhizomatic.program.entity` (`Entity("census")`), with null times.
+The lookup program pin (`publishedPin`) is
+`6d27e9a167ad2154b26ed4717a80dbe309858114cc42c4ad27aa1572f49143f7`.
+
+`publicationRefusals` covers five single-fault lookup refusals: `outsider-author`
+(`no-publication`), `cosign-only` (`no-publication`), `lying-pin-pointer`
+(`invalid-publication`), `two-standing-publications` (`ambiguous-publication`), and
+`withdrawn-publication` (`no-publication`).

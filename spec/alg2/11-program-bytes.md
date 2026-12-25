@@ -200,6 +200,18 @@ unchanged. An assertion rejected as a publication can remain valid ordinary data
 pointer supplies instructions, grants authority or silently fills an import. A caller can
 explicitly supply an unpublished program under its pin.
 
+To make a publication findable by pin through the [chapter 04 `incoming` index](04-coverage.md#2-the-exact-question)
+without a scan, emit contextless pointers in order: `"rhizomatic.program"` (`application/cbor`),
+`"rhizomatic.program.pin"` (Bytes `"application/octet-stream"`, 32-octet pin), and when published
+from [chapter 22 declarations](22-program-assertions.md), `"rhizomatic.program.entity"`
+(`Entity(P)`). A canonical publication has no authored time (`authored`, `lower` and `upper` are
+null). The standing publications of a pin at a revision are the output of the fixed lookup program
+(pin `6d27e9a167ad2154b26ed4717a80dbe309858114cc42c4ad27aa1572f49143f7`) in history mode: an
+assertion withdrawn (`negates`) by an accepted publisher at that revision is not a candidate, so a
+reader needing a fixed answer names a revision. More than one standing publication of a pin is a
+refusal unless the caller chooses by Ref; apply the choice before admission, and refuse if the
+chosen or sole candidate fails admission.
+
 ## 6. Acceptance and cost
 
 For one standalone program item apply these checks in order.

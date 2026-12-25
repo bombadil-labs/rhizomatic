@@ -6,12 +6,14 @@ import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { decodeAssertion, encodeAssertion, GENERATION, PROFILE, sha256, signAssertion, type Pointer } from "../src/assertion.ts";
+import { decodeAssertion, encodeAssertion, GENERATION, PROFILE, sha256, signAssertion, verifyProof, type Pointer } from "../src/assertion.ts";
 import { E, encodeProgram, Op, parseTarget, programDrafts, Red, rel, Rule, T, type AssertionDraft, type ProgramSpec } from "../src/author.ts";
 import { assembleProgram, CBOR_MEDIA, DECL_ROLE, PIN_MEDIA, type AssembleRefusal, type DeclarationRow } from "../src/internal/program/assemble.ts";
 import { encodeCallArguments, encodeCallSources, encodeExpression, encodeType } from "../src/internal/program/encode.ts";
 import { Writer } from "../src/internal/restricted.ts";
-import { gatherProgram, gatherProgramBytes } from "../src/internal/store/gather.ts";
+import { gatherProgram, gatherProgramBytes, publishedProgramBytes, standingPublications } from "../src/internal/store/gather.ts";
+import { resolvePublishedClosure } from "../src/cli/publish.ts";
+import { admitPublication, publicationContents } from "../src/program.ts";
 import { localStore, type ContainerId, type CoverageSigner, type StoreColumnConfig } from "../src/store.ts";
 import { makeKey, withTempDir } from "./helpers/store.ts";
 
@@ -82,7 +84,7 @@ const forkedFilterSpec: ProgramSpec = {
 };
 
 describe("Proof 1: round trip for all seven programs (including gather fixed point), all 15 ops, vector and CLI", () => {
-  for (const name of ["gather", "census", "policy", "one", "two", "connect", "loose"] as const) {
+  for (const name of ["gather", "published", "census", "policy", "one", "two", "connect", "loose"] as const) {
     test(`${name}: spec -> drafts -> sign -> SQLite store -> gather.cbor -> assemble === shipped ${name}.cbor`, () => {
       withTempDir((dir) => {
         const env = makeEnv(dir);
@@ -119,14 +121,19 @@ describe("Proof 1: round trip for all seven programs (including gather fixed poi
   test("vectors/alg2/program-assertions.json: 8 census assertions and 4 single-fault refusal cases", () => {
     interface VecDecl { section: string; order: string; name: string; ref: string; bodyHex: string; proofHex: string; draft: AssertionDraft }
     interface VecRefusal { name: string; replaceIndex?: number; append?: boolean; declaration: VecDecl; expectedReason: AssembleRefusal; expectedRefs: string[] }
+    interface VecPubRefusal { name: string; includeCanonical: boolean; items: { ref: string; bodyHex: string; proofHex: string }[]; expectedReason: string; expectedRefs?: string[] }
     const vec = JSON.parse(readFileSync(VECTOR, "utf8")) as {
-      program: string; programIdHex: string; authorPublicKey: string; gatherPin: string; expectedPin: string; expectedProgramHex: string;
+      program: string; programIdHex: string; authorPublicKey: string; gatherPin: string; publishedPin: string; expectedPin: string; expectedProgramHex: string;
       declarations: VecDecl[]; refusals: VecRefusal[];
+      publication: { ref: string; bodyHex: string; proofHex: string; draft: AssertionDraft };
+      publicationRefusals: VecPubRefusal[];
     };
     assert.equal(vec.declarations.length, 8);
     assert.equal(vec.refusals.length, 4);
+    assert.equal(vec.publicationRefusals.length, 5);
     assert.equal(vec.expectedPin, "665138f7647d731e9b2fe80fea1e44ca59379012f13f5449b54df3b341eb4023");
     assert.equal(vec.gatherPin, hex(sha256(gatherProgramBytes())));
+    assert.equal(vec.publishedPin, hex(sha256(publishedProgramBytes())));
     assert.equal(Buffer.compare(fromHex(vec.expectedProgramHex), readProg("census")), 0);
 
     const drafted = programDrafts(readSpec("census"), { program: vec.program });
@@ -158,8 +165,55 @@ describe("Proof 1: round trip for all seven programs (including gather fixed poi
         assert.equal(gathered.ok, true, gathered.ok ? "" : gathered.reason);
         assert.equal(hex(gathered.pin), vec.expectedPin);
         assert.equal(hex(gathered.bytes), vec.expectedProgramHex);
+
+        // Verify the census publication vector: body, proof, admission, and store lookup by pin via incoming.
+        const pubBody = fromHex(vec.publication.bodyHex), pubProof = fromHex(vec.publication.proofHex), pubRef = fromHex(vec.publication.ref);
+        const pubDec = decodeAssertion(pubBody, pubRef);
+        assert.equal(pubDec.ok, true, pubDec.ok ? "" : pubDec.reason);
+        assert.equal(hex(pubDec.body.author), vec.authorPublicKey);
+        const pv = verifyProof(pubBody, pubProof);
+        assert.equal(pv.ok, true);
+        assert.equal(pv.supportsAuthor, true);
+        const adm = admitPublication(pubBody, pubRef, fromHex(vec.expectedPin));
+        assert.equal(adm.ok, true, adm.ok ? "" : adm.reason);
+        assert.equal(hex(publicationContents(adm.publication)), vec.expectedProgramHex);
+        const impPub = env.store.importItems(env.container, [pubBody, pubProof]);
+        assert.equal(impPub.ok, true);
+        const found = standingPublications({
+          store: env.store, container: env.container, revision: impPub.revision,
+          pin: fromHex(vec.expectedPin), publishers: [fromHex(vec.authorPublicKey)], signer: env.signer, trust: env.trust,
+        });
+        assert.equal(found.ok, true, found.ok ? "" : found.reason);
+        assert.equal(found.publications.length, 1);
+        assert.equal(hex(found.publications[0]!.ref), vec.publication.ref);
       } finally { env.store.close(); }
     });
+
+    // Verify all five census publication refusal cases through published.cbor + resolvePublishedClosure.
+    const pubBody = fromHex(vec.publication.bodyHex), pubProof = fromHex(vec.publication.proofHex);
+    assert.deepEqual(
+      new Set(vec.publicationRefusals.map((r) => r.name)),
+      new Set(["outsider-author", "cosign-only", "lying-pin-pointer", "two-standing-publications", "withdrawn-publication"]),
+    );
+    for (const pr of vec.publicationRefusals) {
+      withTempDir((dir) => {
+        const env = makeEnv(dir);
+        try {
+          const batch: Uint8Array[] = pr.includeCanonical ? [pubBody, pubProof] : [];
+          for (const it of pr.items) batch.push(fromHex(it.bodyHex), fromHex(it.proofHex));
+          const imp = env.store.importItems(env.container, batch);
+          assert.equal(imp.ok, true, `${pr.name}: import failed`);
+          const res = resolvePublishedClosure(
+            env.store, env.container, imp.revision, fromHex(vec.expectedPin), [fromHex(vec.authorPublicKey)], env.signer, env.trust,
+          );
+          assert.equal(res.ok, false, `expected refusal for ${pr.name}`);
+          assert.equal(res.reason, pr.expectedReason, pr.name);
+          if (pr.expectedRefs !== undefined) {
+            assert.deepEqual((res.refs ?? []).map(hex).sort(), [...pr.expectedRefs].sort(), pr.name);
+          }
+        } finally { env.store.close(); }
+      });
+    }
 
     // Verify all four single-fault refusal cases (direct assembly, and via store+gather for same-program cases).
     assert.deepEqual(new Set(vec.refusals.map((r) => r.expectedReason)), new Set(["invalid-declaration", "conflicting-order", "duplicate-name", "mixed-program"]));
