@@ -159,7 +159,7 @@ function gatherFromStore(opts: Map<string, string[]>, containerName: string, pro
     const info = requireRev(store, c, containerName, wantRev), g = gatherProgram({ store, container: c, revision: info.revision, program: programId, authors, signer, trust: cfg.trust });
     const declCount = g.declarations ? (inspectValue(g.declarations).value as readonly unknown[]).length : -1;
     if (!g.ok) fail(declCount === 0 ? `no declarations for program id ${JSON.stringify(programId)} by ${authors.map(hexOf).join(", ")} at ${containerName}@${info.rev}` : `gather refused (${g.reason}${g.site ? ` at ${g.site.map(([k, i]) => `${k}[${i}]`).join("/") || "root"}` : ""})${g.message ? `: ${g.message}` : ""}${g.refs?.length ? ` [refs: ${g.refs.join(", ")}]` : ""}`);
-    return { store, cfg, keys, signer, c, info, g, declCount };
+    return { store, cfg, keys, signer, c, info, g, declCount, authors };
   } catch (e) { store.close(); throw e; }
 }
 function cmdAuthor(opts: Map<string, string[]>): unknown {
@@ -179,6 +179,7 @@ function cmdAuthor(opts: Map<string, string[]>): unknown {
     if (against !== undefined) {
       const ctx = gatherFromStore(opts, against, programId!);
       try {
+        if (!ctx.authors.some((a) => sameBytes(a, ctx.keys.author.key))) fail(`--against refused: signing key "author" (${hexOf(ctx.keys.author.key)}) is not in --authors`);
         const res = reviseProgramDrafts(raw, ctx.g.declarations!, { program: programId! });
         if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${siteOf(res.site)}${res.message ? `: ${res.message}` : ""}`);
         const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);

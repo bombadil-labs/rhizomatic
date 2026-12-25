@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { authorReference, E, encodeProgram, expandProgram, Op, parseTarget, programDrafts, rel, reviseProgramDrafts, T, type AssertionDraft, type InstructionSpec, type ProgramSpec, type RelationOperand } from "../src/author.ts";
 import { formatTyped } from "../src/cli/offline.ts";
 import { assembleProgram, type DeclarationRow } from "../src/internal/program/assemble.ts";
-import { sha256 } from "../src/assertion.ts";
+import { encodeAssertion, GENERATION, PROFILE, sha256, signAssertion } from "../src/assertion.ts";
+import { localStore } from "../src/store.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
@@ -268,16 +269,86 @@ describe("Proof 1: session programs rewritten with records, expansion, required/
       ["indexed slot conflict", { slots: [{ name: "res", mode: "indexed" }], records: [{ name: "f", from: "res", head: "h", fields: {} }], outputs: [] }, /declared "indexed"/],
       ["reserved ref field", { records: [{ name: "f", from: "res", head: "h", fields: { ref: ["r", "ref"] } }], outputs: [] }, /field "ref" is reserved/],
       ["unknown scalar kind", { records: [{ name: "f", from: "res", head: "h", fields: { x: ["r", "target"] } }], outputs: [] }, /unknown scalar kind/],
-      ["duplicate record name", { records: [{ name: "f", from: "res", head: "h", fields: {} }, { name: "f", from: "res", head: "h2", fields: {} }], outputs: [] }, /duplicate record name/],
+      ["duplicate record name", { records: [{ name: "f", from: "res", head: "h", fields: {} }, { name: "f", from: "res", head: "h2", fields: {} }], outputs: [] }, /^records\[1\]:.*record "f".*records\[0\] record "f"/],
       ["unknown header field", { records: [{ name: "f", from: "res", head: "h", header: ["ref"], fields: {} }], outputs: [] }, /unknown header field/],
       ["header collides with field", { records: [{ name: "f", from: "res", head: "h", header: ["author"], fields: { author: ["a", "key"] } }], outputs: [] }, /collides with fields\.author/],
       ["unknown record property", { records: [{ name: "f", from: "res", head: "h", fields: {}, extra: 1 }], outputs: [] }, /unknown field "extra"/],
+      ["S3: field a collides with field a_p", { records: [{ name: "r", from: "res", head: "h", fields: { a: ["r1", "text"], a_p: ["r2", "text"] } }], outputs: [] }, /^records\[0\]:.*a_p.*r_f_a_p.*a/],
+      ["S3: record r_f_a beside record r", { records: [{ name: "r", from: "res", head: "h", fields: { a: ["r1", "text"] } }, { name: "r_f_a", from: "res", head: "h2", fields: {} }], outputs: [] }, /^records\[1\]:.*r_f_a.*records\[0\]/],
+      ["S3: hand-written r_all instruction", { records: [{ name: "r", from: "res", head: "h", fields: {} }], instructions: [{ name: "r_all", op: "values", type: T.record(), rows: [] }], outputs: [] }, /^records\[0\]:.*r_all.*instructions\[0\]/],
+      ["S3: record name equal to slot name", { records: [{ name: "res", from: "res", head: "h", fields: {} }], outputs: [] }, /^records\[0\]:.*"res".*slot "res"/],
+      ["S3: hand-written r_src param", { parameters: [{ name: "r_src", kind: "value", type: T.bool }], records: [{ name: "r", from: "res", head: "h", fields: {} }], outputs: [] }, /^records\[0\]:.*r_src.*parameters\[0\]/],
+      ["S4: > 64 fields refused at records[0].fields", { records: [{ name: "r", from: "res", head: "h", fields: Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`f${i}`, ["r", "text"]])) }], outputs: [] }, /^records\[0\]\.fields: too many fields \(65 > 64\)/],
+      ["S4: > 256 records refused at records", { records: Array.from({ length: 257 }, (_, i) => ({ name: `r${i}`, from: "res", head: "h", fields: {} })), outputs: [] }, /^records: too many records \(257 > 256\)/],
     ];
     for (const [label, spec, pat] of bads) {
       const r = expandProgram(spec);
       assert.equal(r.ok, false, `expected refusal for ${label}`);
       assert.match(r.reason, pat, label);
     }
+
+    // S4: 3,000 fields must refuse immediately (well under 500ms).
+    const t0 = performance.now();
+    const huge = expandProgram({
+      records: [{ name: "r", from: "res", head: "h", fields: Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`f${i}`, ["r", "text"]])) }],
+      outputs: [],
+    });
+    assert.equal(huge.ok, false);
+    assert.match(huge.reason, /^records\[0\]\.fields: too many fields \(3000 > 64\)/);
+    assert.ok(performance.now() - t0 < 500, `3000-field refusal took too long: ${performance.now() - t0}ms`);
+  });
+
+  test("M1: unsigned bare body is listed by records and suppressed by same-author signed withdrawal (chapter 08 §4)", () => {
+    withDir((dir) => {
+      const keysPath = join(dir, "keys.json");
+      const { json: keyOut } = cliJson(["keys", "--out", keysPath], dir);
+      const keys = JSON.parse(readFileSync(keysPath, "utf8")) as { author: { seed: string; public: string } };
+      const pub = keyOut.publicKeys as { author: string; issuer: string; observer: string };
+      const cfgPath = writeJson(join(dir, "config.json"), {
+        store: "./s.sqlite", keys: "./keys.json", containers: { res: { source: "res", boundary: "01" } },
+        trust: { authority: "reader", choice: "01", accepted: [{ issuer: pub.issuer, observer: pub.observer }] },
+      });
+      // Import ONE bare body (NO proof!) authored by director's author key.
+      const cid = { source: utf8("res"), boundary: Uint8Array.of(0x01) };
+      const authorBytes = Uint8Array.from(Buffer.from(keys.author.public, "hex"));
+      const bare = encodeAssertion({
+        generation: GENERATION, profile: PROFILE, author: authorBytes, authored: null, lower: null, upper: null,
+        pointers: [
+          { role: "cites", target: { kind: "entity", name: Uint8Array.of(0xe0, 0x01) }, context: null },
+          { role: "stance", target: { kind: "text", value: "supports" }, context: null },
+        ],
+      });
+      assert.equal(bare.ok, true);
+      const store = localStore(join(dir, "s.sqlite"));
+      try { assert.equal(store.importItems(cid, [bare.bytes]).ok, true); } finally { store.close(); }
+
+      const cbor = join(dir, "f.cbor");
+      cliJson(["author", "--spec", writeJson(join(dir, "f.json"), {
+        records: [{ name: "finding", from: "res", head: "cites", header: ["author"], fields: { experiment: ["cites", "entity"], stance: ["stance", "text"] } }],
+        outputs: [{ name: "out", type: T.set(T.record({ author: T.key, experiment: T.entity, ref: T.ref, stance: T.text })), relation: rel("finding", "rows") }],
+      }), "--out", cbor], dir);
+      const inp = writeJson(join(dir, "in.json"), { arguments: {}, slots: { res: ["res"] }, answers: ["out"], batch: true });
+
+      // Rev 1: bare body IS listed with its claimed author.
+      const before = cliJson(["run", "--config", cfgPath, "--program", cbor, "--input", inp], dir);
+      assert.deepEqual((before.json.result as { answer: { out: unknown[] } }).answer.out, [
+        { author: pub.author, experiment: "e001", ref: hex(bare.ref), stance: "supports" },
+      ]);
+
+      // Rev 2: signed withdrawal by the same author suppresses the unsigned bare body!
+      const neg = encodeAssertion({
+        generation: GENERATION, profile: PROFILE, author: authorBytes, authored: null, lower: null, upper: null,
+        pointers: [{ role: "negates", target: { kind: "ref", address: bare.ref }, context: null }],
+      });
+      assert.equal(neg.ok, true);
+      const sig = signAssertion(neg.bytes, "author", Uint8Array.from(Buffer.from(keys.author.seed, "hex")));
+      assert.equal(sig.ok, true);
+      const store2 = localStore(join(dir, "s.sqlite"));
+      try { assert.equal(store2.importItems(cid, [neg.bytes, sig.proof]).ok, true); } finally { store2.close(); }
+
+      const after = cliJson(["run", "--config", cfgPath, "--program", cbor, "--input", inp], dir);
+      assert.deepEqual((after.json.result as { answer: { out: unknown[] } }).answer.out, []);
+    });
   });
 });
 
@@ -297,6 +368,13 @@ describe("Proof 2: completed author --reference and unified target spelling", ()
     assert.equal((ref.operations.correct!.rowShape as Record<string, { kind: string }>).survivors?.kind, "set");
     assert.equal(ref.indexes.all.slotMode, "batch");
     assert.equal(ref.indexes.pointers.slotMode, "indexed-or-batch");
+    assert.equal(ref.operations.read!.slotMode, "batch for [all]; indexed or batch for [body, pointers, incoming, location, author, proof]");
+    assert.equal(ref.operations.probe!.slotMode, ref.operations.read!.slotMode);
+    assert.equal(ref.operations.discover!.slotMode, "indexed or batch");
+    assert.equal(ref.operations.correct!.slotMode, "indexed or batch (for slot, headers, proofs)");
+    assert.equal(ref.operations.call!.slotMode, "batch caller slot supplies batch or indexed child slot; indexed supplies indexed only");
+    assert.deepEqual(ref.slotModes.batch.requiredByIndexes, ["all"]);
+    assert.deepEqual(ref.slotModes.indexed.servesIndexes, ["body", "pointers", "incoming", "location", "author", "proof"]);
     assert.equal(ref.correctRule.pair.kind, "record");
     assert.equal(ref.correctRule.predicateRow.kind, "record");
     assert.deepEqual((ref.correctRule.pair as { readonly fields: readonly (readonly [string, unknown])[] }).fields.map(([k]) => k), [
@@ -305,9 +383,13 @@ describe("Proof 2: completed author --reference and unified target spelling", ()
     assert.match(ref.compare.verdicts, /question.*verdict/);
     assert.match(ref.compare.support, /question.*verdict.*witness/);
     assert.match(ref.runInput.imports, /directory of the --input JSON file/);
+    assert.deepEqual(ref.records.limits, { maxRecords: 256, maxFieldsPerRecord: 64 });
+    assert.match(ref.records.semantics, /signed or not/);
+    assert.match(ref.records.semantics, /claimed author/);
     assert.match(ref.records.semantics, /Every field is required/);
     assert.match(ref.records.semantics, /one row per value/);
-    assert.match(ref.records.naming, /<name>_unit/);
+    assert.match(ref.records.reservedNames, /<name>_unit/);
+    assert.match(ref.records.reservedNames, /a_p/);
   });
 
   test("run target output matches draft target spelling for entity (name) and all 10 target kinds round-trip through parseTarget", () => {
@@ -461,6 +543,21 @@ describe("Proof 3: revise (--against) with rational ordering, minimal drafts, an
       // Flag misuse refusals.
       assert.equal(cli(["author", "--spec", v2Path, "--out", join(dir, "x.cbor"), "--against", "director"], dir).status, 2);
       assert.equal(cli(["author", "--spec", v2Path, "--out", join(dir, "x.cbor"), "--config", cfgPath], dir).status, 2);
+
+      // M2: --against refuses when signing key "author" is not in --authors, and accepts when it is.
+      const keysObj = JSON.parse(readFileSync(keysPath, "utf8")) as Record<string, unknown>;
+      keysObj.extra = { seed: "22".repeat(32) };
+      writeFileSync(keysPath, `${JSON.stringify(keysObj, null, 2)}\n`, { mode: 0o600 });
+      const extraDrafts = (JSON.parse(readFileSync(v1Drafts, "utf8")) as AssertionDraft[]).map((d) => ({
+        author: "extra",
+        pointers: d.pointers.map((p) => p.role === "rhizomatic.program.decl" ? { ...p, target: { kind: "entity", name: hex(utf8("extprog")) } } : p),
+      }));
+      cliJson(["import", "--config", cfgPath, "--container", "director", "--draft", writeJson(join(dir, "ext.json"), extraDrafts)], dir);
+      const badAuthors = cli(["author", "--spec", v2Path, "--program-id", "extprog", "--against", "director", "--config", cfgPath, "--authors", "extra", "--drafts", join(dir, "bad-auth.json")], dir);
+      assert.notEqual(badAuthors.status, 0);
+      assert.match(badAuthors.stderr, /signing key "author".*not in --authors/);
+      const okAuthors = cliJson(["author", "--spec", v2Path, "--program-id", "extprog", "--against", "director", "--config", cfgPath, "--authors", "extra,author", "--drafts", join(dir, "ok-auth.json")], dir);
+      assert.equal(okAuthors.json.withdrawals, 1);
     });
   });
 
@@ -541,6 +638,45 @@ describe("Proof 3: revise (--against) with rational ordering, minimal drafts, an
     const wrongProg = reviseProgramDrafts(s4, rows, { program: "other" });
     assert.equal(wrongProg.ok, false);
     assert.equal(wrongProg.reason, "mixed-program");
+
+    // S7: negative non-integer order: prepend twice (-1, -2), insert between (-3/2), withdraw front (-2), prepend again (-2 via floorDiv).
+    const insOf = (name: string, n: number) => ({ name, ...Op.where(rel("r"), E.gt(E.field(E.row, "n"), E.literal(T.number, n))) });
+    const dInit = programDrafts(makeSpec([insOf("a", 0)], rel("a", "rows")), { program: "neg" });
+    assert.equal(dInit.ok, true);
+    let negRows = mkRows(dInit.drafts);
+    const step = (ins: readonly InstructionSpec[]) => {
+      const sp = makeSpec(ins, rel("a", "rows"));
+      const rev = reviseProgramDrafts(sp, negRows, { program: "neg" });
+      assert.equal(rev.ok, true, rev.ok ? "" : `${rev.reason}: ${rev.message}`);
+      negRows = applyRev(negRows, rev.drafts);
+      const asm = assembleProgram(negRows);
+      assert.equal(asm.ok, true, asm.ok ? "" : `${asm.reason}: ${asm.message}`);
+      const direct = encodeProgram(sp);
+      assert.equal(direct.ok, true);
+      assert.equal(hex(asm.pin), hex(direct.pin));
+      return rev;
+    };
+    step([insOf("p1", 1), insOf("a", 0)]); // p1 @ -1/1
+    step([insOf("p2", 2), insOf("p1", 1), insOf("a", 0)]); // p2 @ -2/1
+    const rMid = step([insOf("p2", 2), insOf("m", 3), insOf("p1", 1), insOf("a", 0)]); // m @ -3/2
+    assert.deepEqual(rMid.drafts[0]!.pointers.find((p) => p.role === "order")!.target, { kind: "number", numerator: -3, denominator: 2 });
+    step([insOf("m", 3), insOf("p1", 1), insOf("a", 0)]); // withdraw p2 (-2/1); front is now m @ -3/2
+    const rPre = step([insOf("p3", 4), insOf("m", 3), insOf("p1", 1), insOf("a", 0)]); // p3 before -3/2 MUST get -2/1 (not -1/1!)
+    assert.deepEqual(rPre.drafts[0]!.pointers.find((p) => p.role === "order")!.target, { kind: "number", numerator: -2, denominator: 1 });
+
+    // S1: revise refuses when post-revision orders exceed arithmetic limits instead of returning ok.
+    const big = (1n << 4096n) + 1n;
+    const hugeBase = programDrafts(makeSpec([insOf("a", 0), insOf("b", 1)], rel("b", "rows")), { program: "huge" });
+    assert.equal(hugeBase.ok, true);
+    const hugeRows = mkRows(hugeBase.drafts).map((r) => {
+      const name = (r.pointers.find((p) => p.role === "name")?.target as { value?: string } | undefined)?.value;
+      if (name === "a") return { ...r, pointers: r.pointers.map((p) => p.role === "order" ? { ...p, target: { kind: "number" as const, numerator: big - 1n, denominator: big } } : p) };
+      if (name === "b") return { ...r, pointers: r.pointers.map((p) => p.role === "order" ? { ...p, target: { kind: "number" as const, numerator: big, denominator: big + 1n } } : p) };
+      return r;
+    });
+    const tooLong = reviseProgramDrafts(makeSpec([insOf("a", 0), insOf("mid", 2), insOf("b", 1)], rel("b", "rows")), hugeRows, { program: "huge" }, { arithmetic: 2_000_000 });
+    assert.equal(tooLong.ok, false);
+    assert.match(tooLong.message ?? "", /orders are too long.*new program id/);
   });
 });
 

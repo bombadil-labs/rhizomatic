@@ -166,7 +166,7 @@ $CLI verify --config "$WORK/verify.json" --file "$WORK/run.cbor" > "$WORK/ver.js
 
 ## Records
 
-Declare a standing assertion shape under `"records"` to avoid writing the standing and pointer-extraction boilerplate by hand. `author --expand` prints the expanded program; `author` compiles it directly, declaring one `batch` slot per source:
+Declare a standing assertion shape under `"records"` to avoid writing the standing and pointer-extraction boilerplate by hand. `author --expand` prints the expanded program; `author` compiles it directly, declaring one `batch` slot per source. `run`, `compare` and `explain` spell a target value as drafts do (entity `name`; number `numerator`/`denominator`):
 
 ```sh
 WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"

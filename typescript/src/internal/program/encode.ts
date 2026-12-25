@@ -12,7 +12,7 @@ import { KINDS, LIST, OPTION, RECORD, SET, TARGET, TUPLE, type ScalarKind, type 
 import { correctRuleSchemas, type RuleDisposition } from "../value/rule.ts";
 import { checkProgramBytes, CORRECT_PORTS, DOMAIN, GENERATION, PROFILE } from "./check.ts";
 import { programInterface, programPin, type ProgramInterface } from "./plan-fields.ts";
-import { expandProgramSpec, RECORD_HEADER_FIELDS, type RecordSpec } from "./records.ts";
+import { expandProgramSpec, MAX_RECORD_FIELDS, MAX_RECORDS, RECORD_HEADER_FIELDS, type RecordSpec } from "./records.ts";
 import type { DiscoverMode, Operation, Site } from "./state.ts";
 
 export type RelationOperand = readonly [name: string] | readonly [name: string, label: string];
@@ -237,67 +237,79 @@ const OP_FIELDS: Readonly<Record<Operation, readonly (readonly [string, FieldKin
   correct: [["seeds", "rel"], ["slot", "name"], ["roles", "rel"], ["headers", "name"], ["proofs", "name"], ["rule", "rule"]],
   call: [["import", "name"], ["arguments", "callArgs"], ["sources", "callSources"], ["selected", "names"]],
 };
-const OP_META: Readonly<Record<Operation, { readonly rowShape: string | Readonly<Record<string, ValueType>>; readonly slotMode?: string }>> = {
-  values: { rowShape: "declared type (record or tuple)" },
-  where: { rowShape: "same row type as input" },
-  project: { rowShape: "result type of expr (record or tuple)" },
-  expand: { rowShape: "{ left: inputRow, value: elem } for Option/Set; { left: inputRow, position: number, value: elem } for List" },
-  union: { rowShape: "same row type as left and right" },
-  match: { rowShape: "same row type as left" },
-  join: { rowShape: "{ left: leftRow, right: rightRow }" },
-  attach: { rowShape: "{ left: leftRow, right: Option(rightRow) }" },
-  summarize: { rowShape: "{ key: groupKey, ...reducers } (count: number; collect: Set; list: List; first/sum/mean: Option)" },
-  walk: { rowShape: "{ vertex: V } (seeds: Set({ vertex: V }), edges: Set({ from: V, to: V }))" },
-  read: { rowShape: "{ key: indexKey, value: indexRow }", slotMode: "batch for index \"all\"; indexed or batch for all other indexes" },
-  probe: { rowShape: "{ component: text, disposition: text, key: indexKey, qualification: text }", slotMode: "batch for index \"all\"; indexed or batch for all other indexes" },
-  discover: { rowShape: "pointer row { context, position, ref, role, target } (seeds: Set({ ref }), roles: Set({ role }))", slotMode: "indexed or batch" },
-  correct: { rowShape: CORRECT_PORTS, slotMode: "indexed or batch (for slot, headers, proofs)" },
-  call: { rowShape: "declared output type of each selected label", slotMode: "batch caller slot supplies batch or indexed child slot; indexed supplies indexed only" },
+const OP_ROW_SHAPES: Readonly<Record<Operation, string | Readonly<Record<string, ValueType>>>> = {
+  values: "declared type (record or tuple)",
+  where: "same row type as input",
+  project: "result type of expr (record or tuple)",
+  expand: "{ left: inputRow, value: elem } for Option/Set; { left: inputRow, position: number, value: elem } for List",
+  union: "same row type as left and right",
+  match: "same row type as left",
+  join: "{ left: leftRow, right: rightRow }",
+  attach: "{ left: leftRow, right: Option(rightRow) }",
+  summarize: "{ key: groupKey, ...reducers } (count: number; collect: Set; list: List; first/sum/mean: Option)",
+  walk: "{ vertex: V } (seeds: Set({ vertex: V }), edges: Set({ from: V, to: V }))",
+  read: "{ key: indexKey, value: indexRow }",
+  probe: "{ component: text, disposition: text, key: indexKey, qualification: text }",
+  discover: "pointer row { context, position, ref, role, target } (seeds: Set({ ref }), roles: Set({ role }))",
+  correct: CORRECT_PORTS,
+  call: "declared output type of each selected label",
 };
-export const authorReference = () => ({
-  sections: ["parameters", "slots", "imports", "records", "instructions", "outputs"],
-  enums: { ...ENUMS, recordHeaderField: [...RECORD_HEADER_FIELDS] },
-  notes: {
-    records: "Record types and record expressions use [name, x] pairs; record literal values use JSON objects.",
-    relations: "Relation operands are [name] for a relation parameter or [name, label] for an earlier instruction result.",
-    indexRows: "read returns Set({ key, value }) using the index key and row types below; probe returns Set({ component, disposition, key, qualification }).",
-    values: 'Numbers take safe integers or "n"/"n/d" strings; options take null or {"some": value}; bytes/external/occurrence take objects; ref/key/entity take lowercase hex; target takes {"kind", ...} matching draft pointers (entity uses "name").',
-  },
-  operations: Object.fromEntries(Object.entries(OP_FIELDS).map(([op, fs]) => {
-    const meta = OP_META[op as Operation];
-    return [op, { fields: Object.fromEntries(fs), results: op === "correct" ? Object.keys(CORRECT_PORTS) : op === "call" ? "selected output labels of import" : ["rows"], rowShape: meta.rowShape, ...(meta.slotMode === undefined ? {} : { slotMode: meta.slotMode }) }];
-  })),
-  correctRule: {
-    ...correctRuleSchemas(),
-    forms: {
-      testRow: "pair (with whichever endpoint fields the rule reads)",
-      matching: "predicate sees predicateRow { p: pointer, pair }",
-      pointer: "predicate sees predicateRow { p: pointer, pair }",
-      exists: "leftKey sees pair; rightKey sees relation row; predicate sees { left: pair, right: relationRow }",
-      correlate: "leftKey sees predicateRow { p, pair }; rightKey sees relation row; predicate sees { left: predicateRow, right: relationRow }",
+const OP_NON_INDEX_SLOT_MODE: Partial<Readonly<Record<Operation, string>>> = {
+  discover: "indexed or batch",
+  correct: "indexed or batch (for slot, headers, proofs)",
+  call: "batch caller slot supplies batch or indexed child slot; indexed supplies indexed only",
+};
+export const authorReference = () => {
+  const indexes = indexDefinitions();
+  const batchIndexes = Object.entries(indexes).filter(([, d]) => d.slotMode === "batch").map(([n]) => n);
+  const anyIndexes = Object.entries(indexes).filter(([, d]) => d.slotMode !== "batch").map(([n]) => n);
+  const idxSlotMode = `batch for [${batchIndexes.join(", ")}]; indexed or batch for [${anyIndexes.join(", ")}]`;
+  return {
+    sections: ["parameters", "slots", "imports", "records", "instructions", "outputs"],
+    enums: { ...ENUMS, recordHeaderField: [...RECORD_HEADER_FIELDS] },
+    notes: {
+      records: "Record types and record expressions use [name, x] pairs; record literal values use JSON objects.",
+      relations: "Relation operands are [name] for a relation parameter or [name, label] for an earlier instruction result.",
+      indexRows: "read returns Set({ key, value }) using the index key and row types below; probe returns Set({ component, disposition, key, qualification }).",
+      values: 'Numbers take safe integers or "n"/"n/d" strings; options take null or {"some": value}; bytes/external/occurrence take objects; ref/key/entity take lowercase hex; target takes {"kind", ...} matching draft pointers (entity uses "name").',
     },
-  },
-  slotModes: {
-    batch: 'Required for index "all" (read/probe). Also serves every other index, discover, correct, and indexed or batch child slots; one batch slot suffices for a container. Root batch slots require "batch": true in run --input.',
-    indexed: 'Serves every index except "all", discover, correct, and indexed child slots.',
-  },
-  records: {
-    entry: { name: "output relation name", from: 'source slot name (auto-declared mode "batch" if omitted from slots; refused if declared "indexed")', head: "pointer role required at position 0", fields: "{ [fieldName]: [role, scalarKind] } (ref is reserved and always included)", header: "optional array of extra header fields (e.g. [\"author\"])" },
-    semantics: 'Expands before encoding to standing assertions (position-0 head role, same-author "negates" withdrawals applied) with rows { ref, ...header, ...fields }. Every field is required: an assertion lacking a field or matching target kind yields no row. A role occurring multiple times yields one row per value. No optional fields.',
-    naming: "Instructions: <name>_unit, <name>_all, <name>_ids, <name>_ptrs, <name>_heads, <name>_cand, <name>_neg, <name>_live (rule binders <name>_src, <name>_tgt), <name>_live_ptrs, <name>_f_<field>_p/_x/<name>_f_<field> (sorted by field name), <name>_j1.., <name>_hdr (if header set), <name>.",
-    inspect: "Use `author --spec <json> --expand` to print the expanded program description.",
-  },
-  compare: {
-    verdicts: 'Output in run --input "answers" (default --verdict when sole answer): Set({ question: Q, verdict: V }).',
-    support: 'Output in run --input "candidates" (default --support when sole candidate): Set({ question: Q, verdict: V, witness: W }).',
-    rules: 'Before and after exports must share identical Q, V and W types and distinct verdict/support labels. CLI fixes witness unit to "witness".',
-  },
-  runInput: {
-    imports: 'Array of .cbor paths for --program runs; relative paths resolve from the directory of the --input JSON file, not CWD. Cannot be used with --pin (imports resolve from --from).',
-    batch: 'Set "batch": true whenever the program declares any slot with mode "batch" (including slots declared by records).',
-  },
-  expressions: { literal: ["type", "value"], ...EXPR_TABLE }, reducers: REDUCER_TABLE, scalarKinds: [...KINDS], indexes: indexDefinitions(),
-});
+    operations: Object.fromEntries(Object.entries(OP_FIELDS).map(([op, fs]) => {
+      const slotMode = op === "read" || op === "probe" ? idxSlotMode : OP_NON_INDEX_SLOT_MODE[op as Operation];
+      return [op, { fields: Object.fromEntries(fs), results: op === "correct" ? Object.keys(CORRECT_PORTS) : op === "call" ? "selected output labels of import" : ["rows"], rowShape: OP_ROW_SHAPES[op as Operation], ...(slotMode === undefined ? {} : { slotMode }) }];
+    })),
+    correctRule: {
+      ...correctRuleSchemas(),
+      forms: {
+        testRow: "pair (with whichever endpoint fields the rule reads)",
+        matching: "predicate sees predicateRow { p: pointer, pair }",
+        pointer: "predicate sees predicateRow { p: pointer, pair }",
+        exists: "leftKey sees pair; rightKey sees relation row; predicate sees { left: pair, right: relationRow }",
+        correlate: "leftKey sees predicateRow { p, pair }; rightKey sees relation row; predicate sees { left: predicateRow, right: relationRow }",
+      },
+    },
+    slotModes: {
+      batch: { requiredByIndexes: batchIndexes, alsoServesIndexes: anyIndexes, alsoServesOps: ["discover", "correct", "call(indexed|batch)"], runInputRequires: { batch: true } },
+      indexed: { servesIndexes: anyIndexes, alsoServesOps: ["discover", "correct", "call(indexed)"] },
+    },
+    records: {
+      entry: { name: "output relation name", from: 'source slot name (auto-declared mode "batch" if omitted from slots; refused if declared "indexed")', head: "pointer role required at position 0", fields: "{ [fieldName]: [role, scalarKind] } (ref is reserved and always included)", header: "optional array of extra header fields (e.g. [\"author\"])" },
+      limits: { maxRecords: MAX_RECORDS, maxFieldsPerRecord: MAX_RECORD_FIELDS },
+      semantics: 'A record lists every body in the slot whose position-0 pointer has role `head`, signed or not. The `author` header field is the claimed author. A "negates" withdrawal counts when its own author signed it and equals the target\'s claimed author (removing a target proof cannot undo withdrawal). Rows have shape { ref, ...header, ...fields }. Every field is required: an assertion lacking a field or matching target kind yields no row. A role occurring multiple times yields one row per value. No optional fields.',
+      reservedNames: "Each record <name> reserves <name>, <name>_unit, <name>_all, <name>_ids, <name>_ptrs, <name>_heads, <name>_cand, <name>_neg, <name>_live, <name>_live_ptrs, <name>_f_<field>, <name>_f_<field>_p, <name>_f_<field>_x, <name>_j<k>, <name>_hdr, and rule binders <name>_src and <name>_tgt; none may collide with any parameter, slot, import, instruction, other record, or another field of the same record (e.g. fields `a` and `a_p`).",
+      inspect: "Use `author --spec <json> --expand` to print the expanded program description.",
+    },
+    compare: {
+      verdicts: 'Output in run --input "answers" (default --verdict when sole answer): Set({ question: Q, verdict: V }).',
+      support: 'Output in run --input "candidates" (default --support when sole candidate): Set({ question: Q, verdict: V, witness: W }).',
+      rules: 'Before and after exports must share identical Q, V and W types and distinct verdict/support labels. CLI fixes witness unit to "witness".',
+    },
+    runInput: {
+      imports: 'Array of .cbor paths for --program runs; relative paths resolve from the directory of the --input JSON file, not CWD. Cannot be used with --pin (imports resolve from --from).',
+      batch: 'Set "batch": true whenever the program declares any slot with mode "batch" (including slots declared by records).',
+    },
+    expressions: { literal: ["type", "value"], ...EXPR_TABLE }, reducers: REDUCER_TABLE, scalarKinds: [...KINDS], indexes,
+  };
+};
 
 function writeVal(w: Writer, kind: FieldKind, v: unknown, p: string, b: Budget, level: number): void {
   switch (kind) {
@@ -401,13 +413,11 @@ export const SECTION_FIELDS: Readonly<Record<"param" | "slot" | "import" | "outp
 export { DISCOVER_MODES, MATCH_MODES, OP_FIELDS, PARAM_KINDS, SLOT_MODES };
 export const encodeOperation = (op: unknown, budget?: Budget, path = "operation"): Uint8Array => emit((w, b) => writeOp(w, op, path, b, false), budget);
 
-export function encodeProgramBytes(spec: unknown, budget: Budget = new Budget()): EncodeProgramResult {
-  const expanded = expandProgramSpec(spec, budget);
-  if (!expanded.ok) return expanded;
+export function encodeExpandedBytes(expanded: unknown, budget: Budget = new Budget()): EncodeProgramResult {
   let bytes: Uint8Array;
   try {
     bytes = emit((w, b) => {
-      const o = asObj(expanded.spec, "program", ["parameters", "slots", "imports", "instructions", "outputs"]);
+      const o = asObj(expanded, "program", ["parameters", "slots", "imports", "instructions", "outputs"]);
       if (!Object.hasOwn(o, "outputs")) fail("program.outputs", 'missing field "outputs"');
       w.head(4, 8).text(DOMAIN).head(0, GENERATION).text(PROFILE);
       writeParams(w, o.parameters, "parameters", b);
@@ -423,4 +433,9 @@ export function encodeProgramBytes(spec: unknown, budget: Budget = new Budget())
   const checked = checkProgramBytes(bytes, budget);
   if (!checked.ok) return "site" in checked ? { ok: false, reason: checked.reason, site: checked.site } : { ok: false, reason: checked.reason };
   return { ok: true, bytes, pin: programPin(checked.plan), interface: programInterface(checked.plan) };
+}
+
+export function encodeProgramBytes(spec: unknown, budget: Budget = new Budget()): EncodeProgramResult {
+  const expanded = expandProgramSpec(spec, budget);
+  return expanded.ok ? encodeExpandedBytes(expanded.spec, budget) : expanded;
 }
