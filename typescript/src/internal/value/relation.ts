@@ -12,7 +12,7 @@ import {
   type SharedBindings, type Vals,
 } from "./plan.ts";
 import {
-  checkSyntax, Compile, compile, declared, instruction, isRowType, parametersRead,
+  checkSyntax, Compile, compile, declared, fmtTy, instruction, isRowType, parametersRead,
 } from "./expression.ts";
 import {
   bindParameters, bindSharedValues, type Env, evaluate, isSharedBindings, presentBindings,
@@ -72,13 +72,13 @@ function checkValuesIn(
       if (rowInput === null) throw new Invalid();
     }
     const row = checkType(b, rowInput, 1);
-    if (!isRowType(row)) throw new Invalid();
+    if (!isRowType(row)) throw new Invalid(`values row type must be a record or tuple, got ${fmtTy(row)}`);
     const result: Ty = { k: SET, of: row };
     typeFits(result, b.budget);
     const c = new Compile(b, undefined, decls, context);
     const roots = c.items(item[2], (x) => {
       const root = compile(c, x, 1);
-      if (!typeEqual(row, root.ty, c.b.budget)) throw new Invalid();
+      if (!typeEqual(row, root.ty, c.b.budget)) throw new Invalid(`values row has type ${fmtTy(root.ty)}, expected ${fmtTy(row)}`);
       return root;
     });
     return { ok: true, values: makeValues({ decls, row, result, roots: roots }) };

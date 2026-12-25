@@ -14,7 +14,7 @@ import {
   SITE_KINDS, type SiteKind,
 } from "./plan.ts";
 import {
-  checkedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, isRowType,
+  checkedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, fmtTy, isRowType,
   operandPair, parametersRead, relationName, type Snap, SyntaxReader,
 } from "./expression.ts";
 import { bindParameters, bindSharedValues, isSharedBindings } from "./evaluate.ts";
@@ -200,7 +200,7 @@ function checkRuleIn(
     for (let i = 0; i < count; i += 1) {
       c.sites = [];
       const root = compile(c, snapshots[i], 1);
-      if (root.ty.k !== BOOL.k) throw new Invalid();
+      if (root.ty.k !== BOOL.k) throw new Invalid(`rule test ${i} must be Bool, got ${fmtTy(root.ty)}`);
       const own = c.sites;
       c.sites = undefined;
       roots.push(root);
@@ -364,13 +364,13 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
     case "pointer":
       // Only in a test, never inside an argument of a correction form (11 §4). Both predicates see
       // the same pair.
-      if (mode !== IN_TEST) throw new Invalid();
+      if (mode !== IN_TEST) throw new Invalid(`rule form "${tag}" cannot be nested inside another rule form`);
       arity(2);
       out = [tag, resolve(r, form[1], level + 1, IN_PREDICATE)];
       break;
     case "exists":
     case "correlate": {
-      if (mode !== IN_TEST) throw new Invalid();
+      if (mode !== IN_TEST) throw new Invalid(`rule form "${tag}" cannot be nested inside another rule form`);
       // Without a resolver a program rule stops locally before its operands are read.
       if (r.context !== undefined && r.operand === undefined) {
         throw new Unimplemented(`the ${tag} form of a program rule is not implemented`);

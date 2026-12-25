@@ -33,6 +33,7 @@ import {
 import {
   type BasisCapture, type BasisInputs, runBasisInputs, type VerifySupply,
 } from "./program/basis-inputs.ts";
+import { fmtType, refusalWhy, safeName, withWhy } from "./why.ts";
 
 export {
   type Body as CheckedBody, boundByName, type CheckProgramResult, type DiscoverMode,
@@ -84,7 +85,7 @@ export function runObservedIn(
 }
 
 function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown }): ObservedResult {
-  if (!r.ok) return { ok: false, reason: r.reason, site: r.site, observation: sealRefusal(r.reason, r.site) };
+  if (!r.ok) return withWhy({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(r.reason, r.site) }, refusalWhy(r));
   if (r.run === null) throw new Error("an executed run returns its run");
   const local = openRun(r.run);
   const o = local.observed!;
@@ -115,7 +116,7 @@ export function bindRootIn(
     budget);
   if (!r.ok) {
     if (r.reason !== "invalid-binding") throw new Error("a binding refuses only invalid-binding");
-    return { ok: false, reason: r.reason, site: r.site };
+    return withWhy({ ok: false, reason: r.reason, site: r.site }, refusalWhy(r));
   }
   if (!("bound" in r)) throw new Error("an authorized root stops after binding");
   return { ok: true, bound: r.bound };
@@ -241,19 +242,22 @@ function execute(
   const decide = binding.decide as (decision: Decision) => unknown;
   let { columns: meta, objects } = snapshotContextColumns(columns, width, at0, budget);
 
-  const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle", site: Site): RunProgramResult =>
-    ({ ok: false, reason, site });
+  const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle", site: Site, why?: string): RunProgramResult =>
+    withWhy({ ok: false, reason, site }, why);
 
   // A standalone plan with imports has no resolved children: as with every child missing.
-  if (graph === null && s.imports.length > 0) return refuse("invalid-program", at("imports", 0));
+  if (graph === null && s.imports.length > 0) return refuse("invalid-program", at("imports", 0), `import ${safeName(s.imports[0]!.name)} requires a resolved program graph`);
 
   // Binding in 09 §4 order: the root, then each parameter in declaration order, then each root
   // slot in declaration order, unused ones included.
   const selected = new Uint8Array(s.outputs.length);
+  let rootWhy: string | undefined;
   let rootFault = labels.length === 0;
+  if (rootFault) rootWhy = "at least one answer output must be selected";
   for (const label of labels) {
     const o = s.outputIndex.get(label);
-    if (o === undefined || selected[o] === 1) rootFault = true;
+    if (o === undefined) { rootFault = true; rootWhy ??= `unknown answer output ${safeName(label)}`; }
+    else if (selected[o] === 1) { rootFault = true; rootWhy ??= `duplicate answer output ${safeName(label)}`; }
     else selected[o] = 1;
   }
   const counts = new Uint32Array(s.parameters.length);
@@ -262,6 +266,7 @@ function execute(
     const i = s.parameterIndex.get(a.name);
     if (i === undefined) {
       rootFault = true;
+      rootWhy ??= `unknown argument ${safeName(a.name)}`;
       continue;
     }
     counts[i]! += 1;
@@ -271,12 +276,17 @@ function execute(
   const bySlot: Assigned[][] = s.slots.map(() => []);
   for (const a of assigned) {
     const j = s.slotIndex.get(a.name);
-    if (j === undefined) rootFault = true;
+    if (j === undefined) { rootFault = true; rootWhy ??= `unknown slot ${safeName(a.name)}`; }
     else bySlot[j]!.push(a);
   }
+  let bindWhy: string | undefined;
+  const failBind = (site: Site, why?: string): Site => { bindWhy = why; return site; };
   const parameterFault = (): Site | null => {
     for (let i = 0; i < s.parameters.length; i += 1) {
-      if (counts[i] !== 1 || !programTypeMatches(s.parameters[i]!.checked, bound[i]!)) return at("parameters", i);
+      const p = s.parameters[i]!;
+      if (counts[i] === 0) return failBind(at("parameters", i), `missing required argument ${safeName(p.name)}`);
+      if (counts[i]! > 1) return failBind(at("parameters", i), `duplicate argument ${safeName(p.name)}`);
+      if (!programTypeMatches(p.checked, bound[i]!)) return failBind(at("parameters", i), `argument ${safeName(p.name)} does not match declared type ${fmtType(p.type)}`);
     }
     return null;
   };
@@ -317,18 +327,22 @@ function execute(
 
   let rootMarks: Uint8Array | undefined;
   const designated = new Uint8Array(s.outputs.length);
-  function designationFault(): boolean {
+  function designationFault(): string | null {
     const parameters = new Uint8Array(s.parameters.length);
     rootMarks = markDemand(s, requestedRoot, parameters);
     if (produce !== null) produce.relations = parameters;
     for (const label of designations) {
       const o = s.outputIndex.get(label);
-      if (o === undefined || designated[o] === 1 || selected[o] === 1) return true;
+      if (o === undefined) return `unknown candidate output ${safeName(label)}`;
+      if (designated[o] === 1) return `duplicate candidate output ${safeName(label)}`;
+      if (selected[o] === 1) return `output ${safeName(label)} cannot be both an answer and a candidate`;
       designated[o] = 1;
       const link = s.outputs[o]!.operand;
-      if ((link.kind === "instruction" ? rootMarks[link.instruction] : parameters[link.parameter]) !== 1) return true;
+      if ((link.kind === "instruction" ? rootMarks[link.instruction] : parameters[link.parameter]) !== 1) {
+        return `candidate output ${safeName(label)} is not depended on by any selected answer (${labels.map(safeName).join(", ")})`;
+      }
     }
-    return false;
+    return null;
   }
 
   // Binding runs before demand: decisions at every declared site of every declared instance.
@@ -337,7 +351,7 @@ function execute(
   /** The declared record each restriction addresses, once its path is walked. */
   const targets: number[] = new Array(restricted.length).fill(-1);
   const bindFault = bindContext();
-  if (bindFault !== null) return refuse("invalid-binding", bindFault);
+  if (bindFault !== null) return refuse("invalid-binding", bindFault, bindWhy);
   if (root !== null) {
     const emitted = root.emit(boundRoot());
     if (calls === null && !produce) return { ok: true, run: null, bound: emitted };
@@ -484,9 +498,13 @@ function execute(
         kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: labels.slice(), level,
         candidates: designations.slice(), batch: root.batch, publications: root.publications, recordCalls: true,
       };
-    if (!ask(execution) || clock === "missing" || unknownPath || rootFault) return ROOT;
+    if (!ask(execution)) return failBind(ROOT, "execution was denied");
+    if (clock === "missing") return failBind(ROOT, "clock is missing");
+    if (unknownPath) return failBind(ROOT, "restriction names an unknown call path");
+    if (rootFault) return failBind(ROOT, rootWhy);
     // An observed run checks its designations with the other root faults, by the one root walk.
-    if (designationFault()) return ROOT;
+    const df = designationFault();
+    if (df !== null) return failBind(ROOT, df);
     const pf = parameterFault();
     if (pf !== null) return pf;
 
@@ -534,13 +552,16 @@ function execute(
       const path = rec.path;
       for (let j = 0; j < st.slots.length; j += 1) {
         let b: SlotBinding;
+        const slot = st.slots[j]!;
         if (rec.parent < 0) {
           const mine = bySlot[j]!;
-          if (mine.length !== 1 || mine[0]!.invalid) return at("slots", j);
+          if (mine.length === 0) return failBind(at("slots", j), `missing binding for slot ${safeName(slot.name)}`);
+          if (mine.length > 1) return failBind(at("slots", j), `duplicate binding for slot ${safeName(slot.name)}`);
+          if (mine[0]!.invalid) return failBind(at("slots", j), `invalid binding for slot ${safeName(slot.name)}`);
           const flat = mine[0]!.columns;
-          for (const c of flat) if (meta[c]!.generation !== GENERATION || meta[c]!.profile !== PROFILE) return at("slots", j);
+          for (const c of flat) if (meta[c]!.generation !== GENERATION || meta[c]!.profile !== PROFILE) return failBind(at("slots", j), `slot ${safeName(slot.name)} column has unsupported generation or profile`);
           // A batch root slot requires an explicit batch grant, checked before its slot decision even if unused.
-          if (st.slots[j]!.mode === "batch" && root?.batch !== true) return at("slots", j);
+          if (slot.mode === "batch" && root?.batch !== true) return failBind(at("slots", j), `batch slot ${safeName(slot.name)} requires batch permission ("batch": true)`);
           b = { caller: -1, root: j, columns: flat, parents: null, restriction: -1 };
         } else {
           const up = records[rec.parent]!;
@@ -550,15 +571,14 @@ function execute(
           if (mine === undefined) {
             b = { caller, root: from.root, columns: from.columns, parents: null, restriction: -1 };
           } else {
-            if (mine.length !== 1) return at("slots", j);
+            if (mine.length !== 1 || restricted[mine[0]!]!.override) return failBind(at("slots", j), `invalid restriction for slot ${safeName(slot.name)}`);
             const r = restricted[mine[0]!]!;
-            if (r.override) return at("slots", j);
             const result = narrow(from.columns, r);
-            if (result === null) return at("slots", j);
+            if (result === null) return failBind(at("slots", j), `invalid narrowing restriction for slot ${safeName(slot.name)}`);
             b = { caller, root: from.root, columns: result.columns, parents: result.parents, restriction: r.index };
           }
         }
-        if (!ask({ kind: "slot", path, ordinal: j, columns: b.columns, parents: b.parents })) return at("slots", j);
+        if (!ask({ kind: "slot", path, ordinal: j, columns: b.columns, parents: b.parents })) return failBind(at("slots", j), `slot ${safeName(slot.name)} binding was denied`);
         rec.slots[j] = b;
       }
       for (let k = 0; k < st.instructions.length; k += 1) {
@@ -566,22 +586,22 @@ function execute(
         if (ins.operation === "read" || ins.operation === "probe") {
           const local = ins.slot!;
           const kind = ins.operation === "read" ? "key" as const : "probe" as const;
-          if (!ask({ kind, path, ordinal: k, slot: local, columns: rec.slots[local]!.columns })) return at("instructions", k);
+          if (!ask({ kind, path, ordinal: k, slot: local, columns: rec.slots[local]!.columns })) return failBind(at("instructions", k), `${kind} flow at instruction ${safeName(ins.name)} was denied`);
         } else if (ins.correct !== null) {
           const c = ins.correct;
           const binding = (j: number) => ({ slot: j, columns: rec.slots[j]!.columns });
           const slots = [binding(c.S), binding(c.H), binding(c.P)];
-          if (!ask({ kind: "correction", path, ordinal: k, slots })) return at("instructions", k);
+          if (!ask({ kind: "correction", path, ordinal: k, slots })) return failBind(at("instructions", k), `correction flow at instruction ${safeName(ins.name)} was denied`);
         } else if (ins.discover !== null) {
           const local = ins.discover.S;
           const kind = ins.discover.mode === "whole" ? "discovery" as const : "parts" as const;
           if (!ask({ kind, path, ordinal: k, slot: local, columns: rec.slots[local]!.columns })) {
-            return at("instructions", k);
+            return failBind(at("instructions", k), `${kind} flow at instruction ${safeName(ins.name)} was denied`);
           }
         } else if (ins.call !== null) {
-          if (!ask({ kind: "argument", path, ordinal: k })) return at("instructions", k);
+          if (!ask({ kind: "argument", path, ordinal: k })) return failBind(at("instructions", k), `argument flow at call ${safeName(ins.name)} was denied`);
           const child = rec.children[k]!;
-          if (records[child]!.missing) return at("instructions", k);
+          if (records[child]!.missing) return failBind(at("instructions", k), `restriction at call ${safeName(ins.name)} names an unknown child slot`);
           const fault = walk(child);
           if (fault !== null) return prefixed("instructions", k, fault);
         }

@@ -4,9 +4,9 @@ import { createHash } from "node:crypto";
 import { type StrictAnswer } from "../coverage.ts";
 import { inspectFile, type MemberOutcome } from "../file.ts";
 import { ExecutionLimit, Unimplemented } from "../limits.ts";
-import { graphProgram, programInstruction, programOutput, type InvocationIdentity, type OperandLink, type ProgramGraph, type ProgramPlan } from "../program.ts";
+import { graphProgram, invocationCandidates, invocationOutputs, programImport, programInstruction, programInterface, programOutput, type InvocationIdentity, type OperandLink, type ProgramGraph, type ProgramPlan } from "../program.ts";
 import { basisRequest, calculateBasis, checkBasisInputs, evaluationInvocation, inputsInstance, replayBasis, replayEvaluation, type BasisCalculation, type BasisItem, type ReplayItem } from "../replay.ts";
-import { encodeValue, inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../value.ts";
+import { encodeValue, inspectValue, makeValue, setSize, type Value, type ValueInput, type ValueType } from "../value.ts";
 
 export const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 export const sha256 = (b: Uint8Array): Uint8Array => new Uint8Array(createHash("sha256").update(b).digest());
@@ -127,16 +127,19 @@ export function calculateExport(basis: BasisItem, graph: ProgramGraph): BasisCal
   return calculated.calculation;
 }
 
-/** Traces one output row backward through BasisCalculation to its reads, contributors and assertion Refs. */
-export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basis: BasisItem, outputOrdinal: number, rowIndex: number) {
-  const rootPlan = graphProgram(graph, 0), planFor = new Map<number, ProgramPlan>([[0, rootPlan]]);
-  const readsMap = new Map<string, { instruction: number; component: string; index: string; entry: number; contributors: { use: number; row: number; ref: string | null }[] }>();
+/** Traces one or more output rows backward through BasisCalculation to reads, contributors and assertion Refs. */
+export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basis: BasisItem, outputOrdinal: number, rowIndex: number | readonly number[]) {
+  const rootPlan = graphProgram(graph, 0), planFor = new Map<number, ProgramPlan>([[0, rootPlan]]), pathFor = new Map<number, readonly string[]>([[0, []]]);
+  const readsMap = new Map<string, { program: string; instruction: number; instructionName: string; operation: string; component: string; index: string; entry: number; contributors: { use: number; row: number; ref: string | null }[] }>();
   const refs = new Set<string>(), seen = new Set<string>();
-  const recUse = (ins: number, useIdx: number, localRow: number) => {
+  const recUse = (inst: number, ins: number, useIdx: number, localRow: number) => {
     const u = calc.uses[useIdx]!, q = calc.entries[u.entry]!.question, br = basisRequest(basis, u.entry);
     const list = br.response.form === "rows" ? rowRefs(br.response.rows) : [];
     const ref = localRow < list.length ? (refs.add(hexOf(list[localRow]!)), hexOf(list[localRow]!)) : null;
-    const key = `${ins}:${u.entry}`, rec = readsMap.get(key) ?? (readsMap.set(key, { instruction: ins, component: q.name, index: q.index, entry: u.entry, contributors: [] }), readsMap.get(key)!);
+    const pi = programInstruction(planFor.get(inst)!, ins), path = pathFor.get(inst)!;
+    const program = path.length === 0 ? "root" : `root/${path.join("/")}`;
+    const key = `${inst}:${ins}:${u.entry}`;
+    const rec = readsMap.get(key) ?? (readsMap.set(key, { program, instruction: ins, instructionName: pi.name, operation: pi.operation, component: q.name, index: q.index, entry: u.entry, contributors: [] }), readsMap.get(key)!);
     if (!rec.contributors.some((c) => c.use === useIdx && c.row === localRow)) rec.contributors.push({ use: useIdx, row: localRow, ref });
   };
   const traceLink = (inst: number, link: OperandLink, row: number) => {
@@ -152,9 +155,9 @@ export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basi
     if (!ci.executed) return;
     const ops = programInstruction(planFor.get(inst)!, ins).operands;
     switch (ci.operation) {
-      case "read": for (const c of calc.reads[ci.read]!.rows[row]!.contributors) recUse(ins, c.use, c.row); return;
-      case "discover": for (const c of calc.discoveries[ci.discovery]!.rows[row]!.contributors) recUse(ins, c.use, c.row); return;
-      case "probe": recUse(ins, calc.probes[ci.probe]!.reports[row]!.use, 0); return;
+      case "read": for (const c of calc.reads[ci.read]!.rows[row]!.contributors) recUse(inst, ins, c.use, c.row); return;
+      case "discover": for (const c of calc.discoveries[ci.discovery]!.rows[row]!.contributors) recUse(inst, ins, c.use, c.row); return;
+      case "probe": recUse(inst, ins, calc.probes[ci.probe]!.reports[row]!.use, 0); return;
       case "where": { const l = ci.run.links(); if (l.kind === "where") traceLink(inst, ops[0]!, l.kept[row]!); return; }
       case "project": { const l = ci.run.links(); if (l.kind === "project") for (const r of l.contributors[row]!) traceLink(inst, ops[0]!, r); return; }
       case "expand": traceLink(inst, ops[0]!, ci.run.expansionSource(row)[0]); return;
@@ -168,17 +171,69 @@ export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basi
         const corr = calc.corrections[ci.correction]!;
         const targetRef = port === 0 ? (fieldOf(rowsOf(corr.ports[0]!)[row]!, "ref") as { readonly address: Uint8Array }).address : port === 1 ? corr.causes[row]!.target : null;
         for (const p of port === 2 ? [corr.pairs[corr.decisions[row]!]!] : corr.pairs.filter((x) => targetRef === null || sameBytes(x.target, targetRef))) {
-          for (const m of p.members) for (const c of m.contributors) recUse(ins, c.use, c.row);
-          for (const er of p.reads) if (er !== null) for (const r of corr.endpointReads[er]!.rows) for (const c of r.contributors) recUse(ins, c.use, c.row);
+          for (const m of p.members) for (const c of m.contributors) recUse(inst, ins, c.use, c.row);
+          for (const er of p.reads) if (er !== null) for (const r of corr.endpointReads[er]!.rows) for (const c of r.contributors) recUse(inst, ins, c.use, c.row);
         }
         const seeds = rowsOf(corr.seeds);
         for (let i = 0; i < seeds.length; i += 1) if (targetRef === null || sameBytes((fieldOf(seeds[i]!, "ref") as { readonly address: Uint8Array }).address, targetRef)) traceLink(inst, corr.operands[0]!, i);
         return;
       }
-      case "call": { const c = ci.child, p = graphProgram(graph, inputsInstance(calc.inputs, c).body); planFor.set(c, p); traceLink(c, programOutput(p, calc.instances[c]!.results[port]!.output).operand, row); return; }
+      case "call": {
+        const c = ci.child, parentPlan = planFor.get(inst)!, pi = programInstruction(parentPlan, ins), p = graphProgram(graph, inputsInstance(calc.inputs, c).body);
+        planFor.set(c, p); pathFor.set(c, [...pathFor.get(inst)!, `${pi.name}:${programImport(parentPlan, pi.call!.import).name}`]);
+        traceLink(c, programOutput(p, calc.instances[c]!.results[port]!.output).operand, row);
+        return;
+      }
       case "values": return;
     }
   };
-  traceLink(0, programOutput(rootPlan, outputOrdinal).operand, rowIndex);
+  const opd = programOutput(rootPlan, outputOrdinal).operand;
+  for (const r of Array.isArray(rowIndex) ? rowIndex : [rowIndex]) traceLink(0, opd, r);
   return { reads: [...readsMap.values()], refs: [...refs].sort() };
+}
+
+/** Finds newly effective suppressions in `after` that explain rows removed from `before`. */
+export function findWithdrawals(
+  before: { readonly items: Items; readonly graph: ProgramGraph },
+  after: { readonly items: Items; readonly graph: ProgramGraph },
+  verdictLabel: string, supportLabel: string, removedVerdicts: Value, removedSupport: Value,
+): { readonly change: "removedVerdicts" | "removedSupport"; readonly withdrawn: string; readonly by: string }[] {
+  if (setSize(removedVerdicts) === 0 && setSize(removedSupport) === 0) return [];
+  const afterCalc = calculateExport(after.items.basis, after.graph);
+  const afterSup = afterCalc.corrections.flatMap((c) => c.pairs.filter((p) => p.disposition === "suppress" && p.effective));
+  if (afterSup.length === 0) return [];
+  const beforeCalc = calculateExport(before.items.basis, before.graph);
+  const prev = new Set(beforeCalc.corrections.flatMap((c) => c.pairs.filter((p) => p.disposition === "suppress" && p.effective).map((p) => `${hexOf(p.target)}:${hexOf(p.source)}`)));
+  const byTarget = new Map<string, string[]>();
+  for (const p of afterSup) {
+    const tgt = hexOf(p.target), src = hexOf(p.source);
+    if (prev.has(`${tgt}:${src}`)) continue;
+    const list = byTarget.get(tgt) ?? (byTarget.set(tgt, []), byTarget.get(tgt)!);
+    if (!list.includes(src)) list.push(src);
+  }
+  if (byTarget.size === 0) return [];
+  const iface = programInterface(graphProgram(before.graph, 0));
+  const outs = [
+    ...invocationOutputs(before.items.invocation).map((o, i) => ({ output: Number(o), name: iface.outputs[Number(o)]!.name, value: beforeCalc.outputs[i]! })),
+    ...invocationCandidates(before.items.invocation).map((o, i) => ({ output: Number(o), name: iface.outputs[Number(o)]!.name, value: beforeCalc.candidates[i]! })),
+  ];
+  const seen = new Set<string>(), found: { readonly change: "removedVerdicts" | "removedSupport"; readonly withdrawn: string; readonly by: string }[] = [];
+  for (const [change, label, removed] of [["removedVerdicts", verdictLabel, removedVerdicts], ["removedSupport", supportLabel, removedSupport]] as const) {
+    if (setSize(removed) === 0) continue;
+    const rem = inspectValue(removed), remTy = (rem.type as { readonly of: ValueType }).of;
+    const wanted = new Set((rem.value as readonly ValueInput[]).map((r) => JSON.stringify(formatTyped(remTy, r))));
+    const out = outs.find((o) => o.name === label);
+    if (out === undefined) continue;
+    const oi = inspectValue(out.value), outTy = (oi.type as { readonly of: ValueType }).of, rows = oi.value as readonly ValueInput[];
+    const matching: number[] = [];
+    for (let i = 0; i < rows.length; i += 1) if (wanted.has(JSON.stringify(formatTyped(outTy, rows[i]!)))) matching.push(i);
+    if (matching.length === 0) continue;
+    for (const ref of traceOutputRow(beforeCalc, before.graph, before.items.basis, out.output, matching).refs) {
+      for (const by of byTarget.get(ref) ?? []) {
+        const k = `${change}:${ref}:${by}`;
+        if (!seen.has(k)) { seen.add(k); found.push({ change, withdrawn: ref, by }); }
+      }
+    }
+  }
+  return found.sort((a, b) => a.change.localeCompare(b.change) || a.withdrawn.localeCompare(b.withdrawn) || a.by.localeCompare(b.by));
 }

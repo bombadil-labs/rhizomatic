@@ -8,6 +8,7 @@ import { inspectValue } from "../value/inspect.ts";
 import type { Value, ValueInput } from "../value/rep.ts";
 import { storeColumn, type CoverageSigner, type StoreColumnConfig } from "./column.ts";
 import type { ContainerId, Store } from "./index.ts";
+import { refusalWhy, withWhy } from "../why.ts";
 
 interface StoreRun { readonly store: Store; readonly container: ContainerId; readonly revision: Uint8Array; readonly signer: CoverageSigner; readonly trust: StoreColumnConfig["trust"]; readonly name?: string; readonly limits?: Limits }
 export interface GatherProgramInput extends StoreRun { readonly program: string | Uint8Array; readonly authors: readonly Uint8Array[]; readonly gatherBytes?: Uint8Array }
@@ -28,7 +29,9 @@ export function gatherProgram(input: GatherProgramInput): (AssembleResult | { re
   const progVal = makeValueIn({ kind: "entity" }, { kind: "entity", name: prog }, budget), authVal = makeValueIn({ kind: "set", of: { kind: "key" } }, input.authors.map((k) => ({ kind: "key", key: k })), budget);
   if (!progVal.ok || !authVal.ok) return { ok: false, reason: "invalid-declaration", message: "invalid gather arguments" };
   const ran = runIndexed(input, input.gatherBytes ?? gatherProgramBytes(), [["program", progVal.value], ["authors", authVal.value]], "declarations");
-  return ran.ok ? { ...assembleProgram(ran.value, input.limits), declarations: ran.value } : ran;
+  if (!ran.ok) return ran;
+  const assembled = assembleProgram(ran.value, input.limits);
+  return withWhy({ ...assembled, declarations: ran.value }, refusalWhy(assembled));
 }
 export function standingPublications(input: StandingPublicationsInput): { readonly ok: true; readonly publications: readonly { readonly ref: Uint8Array; readonly author: Uint8Array }[] } | { readonly ok: false; readonly reason: string; readonly site?: readonly (readonly [string, number])[] } {
   const budget = freshBudget(input.limits), pinVal = makeValueIn({ kind: "bytes" }, { kind: "bytes", media: PIN_MEDIA, contents: input.pin }, budget), pubVal = makeValueIn({ kind: "set", of: { kind: "key" } }, input.publishers.map((k) => ({ kind: "key", key: k })), budget);

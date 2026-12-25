@@ -11,6 +11,8 @@ import {
   at, checkTree, decodeTree, DOMAIN, Fault, GENERATION, type ImportHook, isName, isPin, prefixed,
   PROFILE, ROOT,
 } from "./check.ts";
+import { safeName, withWhy } from "../why.ts";
+const IFACE_PARTS = ["parameters", "slots", "outputs"] as const;
 
 /** One reached pin: no resolution, or the single matching item, framed once and decoded once. */
 interface Resolved {
@@ -129,32 +131,36 @@ function resolve(
     bodies.push(null);
     const tree = entry.tree!;
     const resolvedChildren: Resolved[] = [];
+    const resolvedNames: string[] = [];
     const hook: ImportHook = {
       resolve(k, decl) {
         const child = fetch(decl.pin);
-        if (child.status !== "matching") throw new Fault(at("imports", k));
+        if (child.status !== "matching") throw new Fault(at("imports", k), `import ${safeName(decl.name)} program pin is ${child.status}`);
         const actual = childInterface(child);
-        if (actual === null) throw new Fault(at("imports", k));
+        if (actual === null) throw new Fault(at("imports", k), `import ${safeName(decl.name)} has an invalid interface`);
         const parentBytes = entry.bytes!;
         for (let s = 0; s < 3; s += 1) {
           const [a, b] = decl.iface.spans[s]!;
           const x = actual[s]!;
           // Lengths before octets.
-          if (b - a !== x.length || compareBytes(parentBytes.subarray(a, b), x) !== 0) throw new Fault(at("imports", k));
+          if (b - a !== x.length || compareBytes(parentBytes.subarray(a, b), x) !== 0) {
+            throw new Fault(at("imports", k), `import ${safeName(decl.name)} expected ${IFACE_PARTS[s]} do not match the imported program`);
+          }
         }
         resolvedChildren.push(child);
+        resolvedNames.push(decl.name);
         return resolvedChildren.length - 1;
       },
       descend(k, target) {
         const child = resolvedChildren[target]!;
         // An import naming a program on the active path closes a cycle there.
-        if (child.active) throw new Fault(at("imports", k));
+        if (child.active) throw new Fault(at("imports", k), `import ${safeName(resolvedNames[target]!)} creates an import cycle`);
         // A body checked earlier is not checked again, nor its subgraph expanded.
         if (child.body >= 0) return;
         try {
           checkBody(child);
         } catch (error) {
-          if (error instanceof Fault) throw new Fault(prefixed("imports", k, error.site));
+          if (error instanceof Fault) throw new Fault(prefixed("imports", k, error.site), error.why);
           throw error;
         }
       },
@@ -166,10 +172,10 @@ function resolve(
   };
   try {
     const top = fetch(root);
-    if (top.status !== "matching") throw new Fault(ROOT);
+    if (top.status !== "matching") throw new Fault(ROOT, `root program pin is ${top.status}`);
     checkBody(top);
   } catch (error) {
-    if (error instanceof Fault) return { ok: false, reason: "invalid-program", site: error.site };
+    if (error instanceof Fault) return withWhy({ ok: false, reason: "invalid-program", site: error.site }, error.why);
     throw error;
   }
   const sealedBodies = bodies.map((b) => b!);
