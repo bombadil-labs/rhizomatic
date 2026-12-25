@@ -456,6 +456,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
   if (!cfg.trust.accepted.some((a) => sameBytes(a.issuer, keys.issuer.key) && sameBytes(a.observer, keys.observer.key))) {
     fail("config trust.accepted does not accept this store's coverage keys (issuer/observer in key file)");
   }
+  const baseLimits = limits;
   limits = opLimits(cfg.limits, limits);
   const inputAbs = resolve(inputPath), inputObj = asObj(readJson(inputAbs, "run input"), "run input", ["arguments", "slots", "answers", "candidates", "batch", "at", "imports"]);
   let rootPin: Uint8Array, sel: ReturnType<typeof selectPublications>, fromOut: { container: string; rev: number; revision: string } | undefined, pubsOut: { path: number[]; pin: string; ref: string }[] | undefined;
@@ -547,8 +548,14 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
     }
     const pubLog = fromOut && pubsOut ? `, from ${fromOut.container}@${fromOut.rev} (${short(fromOut.revision)}), ${pubsOut.length} publication(s)` : "";
     process.stderr.write(`run: pin ${short(rootPin)}${pubLog}, revisions ${Object.entries(revisions).map(([k, v]) => `${k}=${short(v)}`).join(", ")}, digest ${short(digestHex)}${exportedInfo ? ` (exported ${exportedInfo.octets} octets)` : ""}\n`);
-    const high = ExecutionLimit.usage(r);
+    const usage = ExecutionLimit.usage(r), high = usage.filter((u) => u.used > u.limit / 2);
     if (high.length > 0) process.stderr.write(`limit usage (>50%): ${high.map((u) => `${u.name} ${u.used}/${u.limit}`).join(", ")}\n`);
+    const defOf = (k: keyof Limits) => baseLimits?.[k] ?? DEFAULT_LIMITS[k];
+    const risk = usage.filter((u) => u.used > defOf(u.name) / 2);
+    if (risk.length > 0) {
+      const list = risk.map((u) => `${u.name} ${u.used}/${defOf(u.name)}`).join(", ");
+      process.stderr.write(`warning: ${list} exceeds half of default; verify under default limits may refuse this export (set verifyLimits)\n`);
+    }
     return { programPin: hexOf(rootPin), ...(fromOut ? { from: fromOut, publications: pubsOut } : {}), revisions, digest: digestHex, result: { answer: obsJson("answer"), candidates: obsJson("candidates") }, ...(exportedInfo === undefined ? {} : { export: exportedInfo }) };
   } finally { store.close(); }
 }
@@ -831,8 +838,10 @@ function commandHelp(cmd: string): string | null {
       + "  another party or passed on the command line; hostile input can then use up to the value set. Ceilings bound typing errors, not\n"
       + "  memory (~100 KB/assertion; runs near a ceiling can hit a Node OOM abort with no export). Config \"limits\" never applies to verify,\n"
       + "  compare, explain, or import. Exports made under raised limits can be refused by verify under defaults (on size, nesting, candidates,\n"
-      + "  or other work limits); the verifier sets separate \"verifyLimits\" to decide how much work to spend on a file from elsewhere.\n"
-      + "  Non-default limits print one stderr line.\n"
+      + "  or other work limits); verify can need more than the run did (up to about twice in the case measured), so copying \"limits\" into\n"
+      + "  \"verifyLimits\" may not be enough, and a run past half of default candidates, suppliedOctets, or keyColumns can write an export that\n"
+      + "  default verify refuses. The verifier sets separate \"verifyLimits\" to decide how much work to spend on a file from elsewhere.\n"
+      + "  Non-default limits print one stderr line; exceeding half of a default limit prints a verify warning naming verifyLimits.\n"
       + "Usage line (>50%) reports the evaluation budget only; it omits separate budgets for program check, --input parsing, publication lookup and\n"
       + "  item sizing (so itemOctets, valueNodes, suppliedOctets or outputOctets there may not appear). To stay under a limit: pass fewer keys per\n"
       + "  read or split a slot (keyColumns); shorten call chains/nesting (callInstances, depth); use smaller input sets or split the program\n"
@@ -840,7 +849,9 @@ function commandHelp(cmd: string): string | null {
     : cmd === "verify" || cmd === "compare" || cmd === "explain"
       ? "\nChecker limits: optional config \"verifyLimits\": { \"<name>\": <positive integer> } (same names and ceilings as \"limits\") lets the\n"
         + "  verifier decide how much work to spend on a file from elsewhere; a hostile export can cost up to the value set, while defaults spend\n"
-        + "  little. Config \"limits\" is ignored here; non-default checker limits print one stderr line.\n"
+        + "  little. verify can need more than the run did (up to about twice in the case measured), so copying \"limits\" into \"verifyLimits\" may\n"
+        + "  not be enough; a run past half of default candidates, suppliedOctets, or keyColumns can write an export that default verify refuses.\n"
+        + "  Config \"limits\" is ignored here; non-default checker limits print one stderr line.\n"
     : cmd === "import" ? "\nFractions in drafts are reduced on the way in (gcd, sign on the numerator), so 18/1000 is stored and printed as 9/500."
       + " Canonical files passed to --file are not changed: unreduced fractions in canonical bytes stay refused.\n" : "";
   const out = "Output: results go to stdout as JSON only; messages and warnings go to stderr.";

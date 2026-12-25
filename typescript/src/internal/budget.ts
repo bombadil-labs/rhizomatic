@@ -88,7 +88,7 @@ export class Budget {
       keyColumns: Math.max(p.keyColumns, l.keyColumns - this.keyColumns),
       candidates: l.candidates - this.candidates, suppliedOctets: l.suppliedOctets - this.suppliedOctets,
     };
-    return LIMIT_KEYS.filter((k) => used[k] > l[k] / 2).map((k) => ({ name: k, used: used[k], limit: l[k] }));
+    return LIMIT_KEYS.map((k) => ({ name: k, used: used[k], limit: l[k] }));
   }
 
   /** Maximum expanded nodes allowed for one value within the remaining run budget. */

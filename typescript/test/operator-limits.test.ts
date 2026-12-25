@@ -841,6 +841,77 @@ describe("verifyLimits: separate checker limits for verify, compare, and explain
       // Note: makeRequest (cli.ts) and heldAt (cli.ts) only check itemOctets/cutoffs on one request or response strictly smaller than Basis already checked in indexDeliveries, so dropping limits there only diverges on a >16 MiB item.
     });
   });
+
+  test("run warns when usage exceeds half of default (even with raised limits); same limits refuse verify and twice passes", () => {
+    withDir((dir) => {
+      const { cfgPath, baseCfg, trust } = initWorkspace(dir);
+      const drafts = Array.from({ length: 4 }, (_, i) => ({
+        author: "author",
+        pointers: [
+          { role: "entry", target: { kind: "entity", text: `item/${i}` }, context: null },
+          { role: "lbl", target: { kind: "text", value: `v${i}` }, context: null },
+        ],
+      }));
+      cliOk(["import", "--config", cfgPath, "--container", "data", "--draft", writeJson(join(dir, "d.json"), drafts)]);
+      const progPath = join(dir, "rec.cbor");
+      const enc = encodeProgram({
+        records: [{ name: "r", from: "data", head: "entry", signed: true, fields: { lbl: ["lbl", "text"] } }],
+        outputs: [{
+          name: "rows",
+          type: { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }], ["lbl", { kind: "text" }]] } },
+          relation: ["r", "rows"],
+        }],
+      });
+      assert.ok(enc.ok, enc.ok ? "" : enc.reason);
+      writeFileSync(progPath, enc.bytes);
+      const inPath = writeJson(join(dir, "in.json"), { arguments: {}, slots: { data: ["data"] }, answers: ["rows"], batch: true });
+      const defVerify = writeJson(join(dir, "ver.json"), { trust });
+
+      // First run well under half of limits: no warning line.
+      const expLow = join(dir, "low.cbor");
+      const lowRun = cliOk(["run", "--config", cfgPath, "--program", progPath, "--input", inPath, "--export", expLow], { keyColumns: 100 });
+      assert.doesNotMatch(lowRun.stderr, /warning:.*verifyLimits/);
+
+      // Run with hook keyColumns=24: finishes under 24 (> 12), prints warning naming keyColumns and verifyLimits.
+      const expWarn = join(dir, "warn.cbor");
+      const warnRun = cliOk(["run", "--config", cfgPath, "--program", progPath, "--input", inPath, "--export", expWarn], { keyColumns: 24 });
+      assert.match(warnRun.stderr, /warning:.*keyColumns \d+\/24.*exceeds half of default; verify under default limits may refuse this export \(set verifyLimits\)/);
+      assert.equal(warnRun.json.digest, lowRun.json.digest);
+      assert.deepEqual(readFileSync(expWarn), readFileSync(expLow), "warning must not change export bytes");
+
+      // verify under the same limit (24) refuses with keyColumns named; twice that limit (48) passes.
+      const verSame = captureCli(["verify", "--config", defVerify, "--file", expWarn], { keyColumns: 24 });
+      assert.equal(verSame.status, 2);
+      assert.match(verSame.stderr, /limit keyColumns exceeded.*limit 24/);
+      const verTwice = cliOk(["verify", "--config", writeJson(join(dir, "ver2x.json"), { trust, verifyLimits: { keyColumns: 48 } }), "--file", expWarn], { keyColumns: 24 });
+      assert.equal(verTwice.json.verified, true);
+
+      // Raised run limit (limits.keyColumns=100) still compares against the default (24), NOT the raised limit (100):
+      // usage > 24/2 so warning still fires, while usage <= 100/2 so limit usage (>50%) does not.
+      const raisedCfg = writeJson(join(dir, "raised.json"), { ...baseCfg, limits: { keyColumns: 100 } });
+      const raisedRun = cliOk(["run", "--config", raisedCfg, "--program", progPath, "--input", inPath], { keyColumns: 24 });
+      assert.doesNotMatch(raisedRun.stderr, /limit usage \(>50%\)/);
+      assert.match(raisedRun.stderr, /warning:.*keyColumns \d+\/24.*verifyLimits/);
+
+      // Same check with real DEFAULT_LIMITS (no hook): Option^80(bool) output value (depth > 128/2) under raised limits.depth=300 still warns against default 128.
+      let deepT: unknown = { kind: "bool" }, deepV: unknown = true;
+      for (let i = 0; i < 80; i += 1) { deepT = { kind: "option", of: deepT }; deepV = { some: deepV }; }
+      const rowT = { kind: "set", of: { kind: "record", fields: [["v", deepT]] } };
+      const encD = encodeProgram({
+        parameters: [{ name: "r", kind: "relation", type: rowT }],
+        instructions: [],
+        outputs: [{ name: "out", type: rowT, relation: ["r"] }],
+      });
+      assert.ok(encD.ok);
+      const dp = join(dir, "d80.cbor");
+      writeFileSync(dp, encD.bytes);
+      const din = writeJson(join(dir, "d80-in.json"), { arguments: { r: [{ v: deepV }] }, slots: {}, answers: ["out"] });
+      const raisedDepthCfg = writeJson(join(dir, "raised-d.json"), { ...baseCfg, limits: { depth: 300 } });
+      const dRun = cliOk(["run", "--config", raisedDepthCfg, "--program", dp, "--input", din]);
+      assert.doesNotMatch(dRun.stderr, /limit usage \(>50%\)/);
+      assert.match(dRun.stderr, /warning:.*depth \d+\/128.*verifyLimits/);
+    });
+  });
 });
 
 describe("docs and ceilings table", () => {
@@ -860,6 +931,9 @@ describe("docs and ceilings table", () => {
     assert.match(help.stdout, /Ceilings bound typing errors, not\s+memory/i);
     assert.match(help.stdout, /never applies to verify,\s+compare, explain, or import/i);
     assert.match(help.stdout, /refused by verify under defaults \(on size, nesting, candidates/i);
+    assert.match(help.stdout, /up to about twice in the case measured/i);
+    assert.match(help.stdout, /copying "limits" into\s+"verifyLimits" may not be enough/i);
+    assert.match(help.stdout, /half of default candidates, suppliedOctets, or keyColumns/i);
     assert.match(help.stdout, /verifyLimits/);
 
     for (const cmd of ["verify", "compare", "explain"] as const) {
@@ -867,6 +941,8 @@ describe("docs and ceilings table", () => {
       assert.equal(ch.status, 0);
       assert.match(ch.stdout, /verifyLimits/);
       assert.match(ch.stdout, /hostile export can cost up to the value set/i);
+      assert.match(ch.stdout, /up to about twice in the case measured/i);
+      assert.match(ch.stdout, /half of default candidates, suppliedOctets, or keyColumns/i);
       assert.match(ch.stdout, /Config "limits" is ignored here/i);
     }
 
@@ -878,6 +954,9 @@ describe("docs and ceilings table", () => {
     assert.match(alg2, /applies to everything a local `run`, `publish`, or `author --against` reads/i);
     assert.match(alg2, /`"verifyLimits"`/);
     assert.match(alg2, /not only on file size or nesting depth, but also on `candidates`/i);
+    assert.match(alg2, /up to about twice in the case measured/i);
+    assert.match(alg2, /copying `"limits"` into `"verifyLimits"` may not be enough/i);
+    assert.match(alg2, /passes half of `candidates`, `suppliedOctets`, or `keyColumns` under the defaults/i);
     assert.match(alg2, /person who verifies decides how much work they will spend on a file from elsewhere/i);
     for (const k of LIMIT_KEYS) {
       assert.ok(help.stdout.includes(String(ExecutionLimit.ceilings[k])), `run --help missing ceiling for ${k}`);
