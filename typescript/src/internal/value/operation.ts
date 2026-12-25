@@ -12,7 +12,7 @@ import {
   type ProgramDeclaration, type ProgramState, type Right,
 } from "./plan.ts";
 import {
-  checkSyntax, Compile, compile, declared, instruction, isRowType, parametersRead, relationOperand,
+  checkSyntax, Compile, compile, declared, fmtTy, instruction, isRowType, parametersRead, relationOperand,
 } from "./expression.ts";
 
 type CheckOperationResult =
@@ -93,7 +93,7 @@ function checkOperationIn(
       const rightInput = declType(decls, rightAt);
       c.row = (rightInput as { of: Ty }).of;
       const rightRoot = compile(c, item[4], 1);
-      if (!typeEqual(root.ty, rightRoot.ty, c.b.budget)) throw new Invalid();
+      if (!typeEqual(root.ty, rightRoot.ty, c.b.budget)) throw new Invalid(`${tag} keys have different types: ${fmtTy(root.ty)} and ${fmtTy(rightRoot.ty)}`);
       right = { mode, at: rightAt, input: rightInput, root: rightRoot };
       // "left" precedes "right" in name order. Both row types are the declared ones, shared.
       // attach wraps the right row type in Option.
@@ -107,12 +107,12 @@ function checkOperationIn(
         },
       };
     } else if (tag === "where") {
-      if (root.ty.k !== BOOL.k) throw new Invalid();
+      if (root.ty.k !== BOOL.k) throw new Invalid(`where predicate must be Bool, got ${fmtTy(root.ty)}`);
       result = input;
     } else if (tag === "expand") {
       result = expandedType((input as { of: Ty }).of, root.ty);
     } else {
-      if (!isRowType(root.ty)) throw new Invalid();
+      if (!isRowType(root.ty)) throw new Invalid(`project expression must be a record or tuple, got ${fmtTy(root.ty)}`);
       result = { k: SET, of: root.ty };
     }
     typeFits(result, b.budget);
@@ -125,7 +125,7 @@ function checkUnion(b: Build, decls: Declarations, item: readonly unknown[]): Ch
   const secondAt = relationOperand(b, decls, item[2]);
   const input = declType(decls, at);
   const other = declType(decls, secondAt);
-  if (!typeEqual((input as { of: Ty }).of, (other as { of: Ty }).of, b.budget, true)) throw new Invalid();
+  if (!typeEqual((input as { of: Ty }).of, (other as { of: Ty }).of, b.budget, true)) throw new Invalid(`union inputs have different row types: ${fmtTy((input as { of: Ty }).of)} and ${fmtTy((other as { of: Ty }).of)}`);
   return makeOperation({
     kind: "union", at, input, root: null, decls, result: input, right: undefined,
     second: { at: secondAt, input: other },
@@ -140,16 +140,15 @@ function checkWalk(b: Build, decls: Declarations, item: readonly unknown[]): Che
   const seedRow = (input as { of: Ty }).of;
   const edgeRow = (edges as { of: Ty }).of;
   const named = (row: Ty, names: readonly string[]): readonly Ty[] => {
-    if (row.k !== RECORD) throw new Invalid();
+    if (row.k !== RECORD) throw new Invalid(`walk expects record {${names.join(", ")}}, got ${fmtTy(row)}`);
     const r = row as Extract<Ty, { k: typeof RECORD }>;
-    if (r.names.length !== names.length) throw new Invalid();
-    for (let i = 0; i < names.length; i += 1) if (compareText(r.names[i]!, names[i]!, b.budget) !== 0) throw new Invalid();
+    if (r.names.length !== names.length) throw new Invalid(`walk expects record {${names.join(", ")}}, got ${fmtTy(row)}`);
+    for (let i = 0; i < names.length; i += 1) if (compareText(r.names[i]!, names[i]!, b.budget) !== 0) throw new Invalid(`walk expects record {${names.join(", ")}}, got ${fmtTy(row)}`);
     return r.types;
   };
   const vertex = named(seedRow, WALK_SEED_NAMES)[0]!;
   const ends = named(edgeRow, WALK_EDGE_NAMES);
-  if (!typeEqual(vertex, ends[0]!, b.budget, true)) throw new Invalid();
-  if (!typeEqual(vertex, ends[1]!, b.budget, true)) throw new Invalid();
+  if (!typeEqual(vertex, ends[0]!, b.budget, true) || !typeEqual(vertex, ends[1]!, b.budget, true)) throw new Invalid(`walk edge endpoint types (${fmtTy(ends[0]!)}, ${fmtTy(ends[1]!)}) must match seed vertex type ${fmtTy(vertex)}`);
   return makeOperation({
     kind: "walk", at, input, root: null, decls, result: input, right: undefined,
     second: { at: edgesAt, input: edges },
@@ -160,7 +159,7 @@ const WALK_EDGE_NAMES: readonly string[] = Object.freeze(["from", "to"]);
 
 function expandedType(row: Ty, selection: Ty): Ty {
   const k = selection.k;
-  if (k !== OPTION && k !== SET && k !== LIST) throw new Invalid();
+  if (k !== OPTION && k !== SET && k !== LIST) throw new Invalid(`expand expression must be Option, Set, or List, got ${fmtTy(selection)}`);
   const of = (selection as { of: Ty }).of;
   const names = k === LIST ? ["left", "position", "value"] : ["left", "value"];
   const types = k === LIST ? [row, NUMBER, of] : [row, of];

@@ -12,6 +12,7 @@ import { encodeCallArguments, encodeCallSources, encodeExpandedBytes, encodeExpr
 import { programInterface, programPin, type ProgramInterface } from "./plan-fields.ts";
 import { expandProgramSpec } from "./records.ts";
 import type { Operation, Site } from "./state.ts";
+import { refusalWhy, safeText, withWhy } from "../why.ts";
 
 export const DECL_ROLE = "rhizomatic.program.decl", CBOR_MEDIA = "application/cbor", PIN_MEDIA = "application/octet-stream";
 const SECTIONS = ["param", "slot", "import", "instruction", "output"] as const;
@@ -146,9 +147,9 @@ export function assembleProgram(rows: Value | readonly DeclarationRow[], limits?
     for (const sec of SECTIONS) { w.head(4, parsed.buckets[sec].length); for (const d of parsed.buckets[sec]) w.raw(d.entry); }
     const bytes = w.finish(), checked = checkProgramBytes(bytes, budget);
     if (!checked.ok) {
-      if (!("site" in checked)) return { ok: false, reason: checked.reason };
+      if (!("site" in checked)) return withWhy({ ok: false, reason: checked.reason }, refusalWhy(checked));
       const top = checked.site[0], sec = top ? SITE_SECTION[top[0]] : undefined, mapped = sec ? parsed.buckets[sec][top![1]]?.ref : undefined;
-      return mapped === undefined ? { ok: false, reason: checked.reason, site: checked.site } : { ok: false, reason: checked.reason, site: checked.site, refs: [mapped] };
+      return withWhy(mapped === undefined ? { ok: false, reason: checked.reason, site: checked.site } : { ok: false, reason: checked.reason, site: checked.site, refs: [mapped] }, refusalWhy(checked));
     }
     return { ok: true, bytes, pin: programPin(checked.plan), interface: programInterface(checked.plan) };
   } catch (e) { if (e instanceof ExecutionLimit) return { ok: false, reason: "invalid-declaration", message: e.message }; throw e; }
@@ -259,7 +260,7 @@ export function reviseProgramDraftsIn(spec: unknown, existing: Value | readonly 
   }
   const assembled = assembleProgram([...keptRows, ...addedRows], budget.limits);
   if (!assembled.ok || !equal(assembled.pin, fresh.pin)) {
-    return { ok: false, reason: assembled.ok ? "invalid-declaration" : assembled.reason, message: `revised declaration orders are too long (${assembled.ok ? "pin mismatch" : assembled.message ?? assembled.reason}); publish under a new program id` };
+    return withWhy({ ok: false, reason: assembled.ok ? "invalid-declaration" : assembled.reason, message: `revised declaration orders are too long (${assembled.ok ? "pin mismatch" : safeText(assembled.message ?? assembled.reason, 256)}); publish under a new program id` }, assembled.ok ? undefined : refusalWhy(assembled));
   }
   return { ok: true, drafts: [...withdrawals, ...additions], withdrawals: withdrawals.length, additions: additions.length, unchanged, pin: fresh.pin, interface: fresh.interface };
 }

@@ -10,12 +10,12 @@ import { authorReference, encodeProgram, expandProgram, parseTarget, parseValue,
 import { encodeRequest, makeRequest, type RosterEntry } from "./coverage.ts";
 import { exportReplay, inspectFile } from "./file.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
-import { checkProgram, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice, type Restriction, type Retained, type RootColumn } from "./program.ts";
+import { checkProgram, formatType, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, refusalWhy, selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice, type Restriction, type Retained, type RootColumn } from "./program.ts";
 import { evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay } from "./replay.ts";
 import { compareSupport, observationField, observationFields, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type PortableResult, type SupportSideInput } from "./result.ts";
 import { gatherProgram, localStore, standingPublications, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
 import { inspectValue, type Value, type ValueInput, type ValueType } from "./value.ts";
-import { calculateExport, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
+import { calculateExport, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
 import { publicationPointers, resolvePublishedClosure } from "./cli/publish.ts";
 
 class CliError extends Error { readonly code: 1 | 2; constructor(m: string, code: 1 | 2 = 1) { super(m); this.code = code; } }
@@ -138,16 +138,20 @@ function cmdList(opts: Map<string, string[]>): unknown {
     return { store: cfg.store, containers };
   } finally { store.close(); }
 }
+const fmtSite = (s?: readonly (readonly [string, number])[]) => s ? ` at ${s.map(([k, i]) => `${k}[${i}]`).join("/") || "root"}` : "";
+const whyOf = (x: unknown) => { const w = refusalWhy(x); return w === undefined ? "" : `: ${w}`; };
+const siteOf = (x: unknown) => fmtSite(typeof x === "object" && x !== null && "site" in x ? (x as { readonly site?: readonly (readonly [string, number])[] }).site : undefined);
+
 function cmdDescribe(programFile: string | undefined): unknown {
   const abs = resolve(programFile ?? fail("missing required <program.cbor> argument", 2));
   const bytes = readBin(abs, "program"), checked = checkProgram(bytes);
-  if (!checked.ok) fail(`program (${programFile}) failed checkProgram: ${checked.reason}`);
+  if (!checked.ok) fail(`program (${programFile}) failed checkProgram: ${checked.reason}${siteOf(checked)}${whyOf(checked)}`);
   const pin = hexOf(sha256(bytes)), iface = programInterface(checked.plan);
   const imports = Array.from({ length: programImportCount(checked.plan) }, (_, i) => { const im = programImport(checked.plan, i); return { name: im.name, pin: hexOf(im.pin) }; });
   process.stderr.write(`describe ${short(pin)}: ${iface.parameters.length} param(s), ${iface.slots.length} slot(s), ${iface.outputs.length} output(s), ${imports.length} import(s)\n`);
   return { file: abs, pin, parameters: iface.parameters, slots: iface.slots, outputs: iface.outputs, imports };
 }
-function gatherFromStore(opts: Map<string, string[]>, containerName: string, programId: string) {
+function gatherFromStore(opts: Map<string, string[]>, containerName: string, programId: string, verb: string) {
   if (programId.length === 0 || !programId.isWellFormed()) fail("--program-id must be nonempty text", 2);
   const wantRev = opts.get("--rev")?.[0] === undefined ? undefined : parsePosInt(opts.get("--rev")![0]!, "--rev");
   const cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: true }), keys = loadKeys(cfg.keys!), signer: CoverageSigner = { issuer: keys.issuer, observer: keys.observer };
@@ -158,7 +162,7 @@ function gatherFromStore(opts: Map<string, string[]>, containerName: string, pro
   try {
     const info = requireRev(store, c, containerName, wantRev), g = gatherProgram({ store, container: c, revision: info.revision, program: programId, authors, signer, trust: cfg.trust });
     const declCount = g.declarations ? (inspectValue(g.declarations).value as readonly unknown[]).length : -1;
-    if (!g.ok) fail(declCount === 0 ? `no declarations for program id ${JSON.stringify(programId)} by ${authors.map(hexOf).join(", ")} at ${containerName}@${info.rev}` : `gather refused (${g.reason}${g.site ? ` at ${g.site.map(([k, i]) => `${k}[${i}]`).join("/") || "root"}` : ""})${g.message ? `: ${g.message}` : ""}${g.refs?.length ? ` [refs: ${g.refs.join(", ")}]` : ""}`);
+    if (!g.ok) fail(declCount === 0 ? `no declarations for program id ${JSON.stringify(programId)} by ${authors.map(hexOf).join(", ")} at ${containerName}@${info.rev}` : `${verb} refused (${g.reason}${fmtSite(g.site)})${g.message ? `: ${g.message}` : whyOf(g)}${g.refs?.length ? ` [refs: ${g.refs.join(", ")}]` : ""}`);
     return { store, cfg, keys, signer, c, info, g, declCount, authors };
   } catch (e) { store.close(); throw e; }
 }
@@ -169,7 +173,7 @@ function cmdAuthor(opts: Map<string, string[]>): unknown {
   if ((draftsPath !== undefined) !== (programId !== undefined)) fail("--drafts and --program-id must be given together", 2);
   if (against !== undefined && draftsPath === undefined) fail("--against requires --drafts and --program-id", 2);
   if (against === undefined && (opts.has("--config") || opts.has("--rev") || opts.has("--authors"))) fail("--config, --rev and --authors require --against", 2);
-  const raw = readJson(resolve(specPath), "program spec"), siteOf = (s?: readonly (readonly [string, number])[]) => s ? ` at ${s.map(([k, i]) => `${k}[${i}]`).join("/") || "root"}` : "";
+  const raw = readJson(resolve(specPath), "program spec");
   if (expand) {
     const exp = expandProgram(raw);
     if (!exp.ok) fail(`program spec (${specPath}) refused: ${exp.reason}`);
@@ -177,24 +181,24 @@ function cmdAuthor(opts: Map<string, string[]>): unknown {
   }
   if (draftsPath !== undefined) {
     if (against !== undefined) {
-      const ctx = gatherFromStore(opts, against, programId!);
+      const ctx = gatherFromStore(opts, against, programId!, "gather");
       try {
         if (!ctx.authors.some((a) => sameBytes(a, ctx.keys.author.key))) fail(`--against refused: signing key "author" (${hexOf(ctx.keys.author.key)}) is not in --authors`);
         const res = reviseProgramDrafts(raw, ctx.g.declarations!, { program: programId! });
-        if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${siteOf(res.site)}${res.message ? `: ${res.message}` : ""}`);
+        if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${fmtSite(res.site)}${res.message ? `: ${res.message}` : whyOf(res)}`);
         const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);
         process.stderr.write(`author --against ${against}@${ctx.info.rev} -> ${short(pin)}: ${res.withdrawals} withdrawal(s), ${res.additions} addition(s), ${res.unchanged} unchanged -> ${abs}\n`);
         return { file: abs, programId, against: { container: against, rev: ctx.info.rev, revision: hexOf(ctx.info.revision), pin: hexOf(ctx.g.pin) }, pin, withdrawals: res.withdrawals, additions: res.additions, unchanged: res.unchanged, declarations: res.drafts.length };
       } finally { ctx.store.close(); }
     }
     const res = programDrafts(raw, { program: programId! });
-    if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${siteOf(res.site)}`);
+    if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${fmtSite(res.site)}${whyOf(res)}`);
     const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);
     process.stderr.write(`author --drafts ${short(pin)}: ${res.drafts.length} assertion(s) written to ${abs}\n`);
     return { file: abs, programId, pin, declarations: res.drafts.length };
   }
   const encoded = encodeProgram(raw);
-  if (!encoded.ok) fail(`program spec (${specPath}) refused: ${encoded.reason}${siteOf(encoded.site)}`);
+  if (!encoded.ok) fail(`program spec (${specPath}) refused: ${encoded.reason}${fmtSite(encoded.site)}${whyOf(encoded)}`);
   const abs = resolve(outPath!), pin = hexOf(encoded.pin), iface = encoded.interface; writeExclusive(abs, encoded.bytes);
   process.stderr.write(`author ${short(pin)}: ${encoded.bytes.length} octets written to ${abs}\n`);
   return { file: abs, pin, octets: encoded.bytes.length, parameters: iface.parameters, slots: iface.slots, outputs: iface.outputs };
@@ -249,7 +253,7 @@ function cmdImport(opts: Map<string, string[]>): unknown {
 
 function cmdPublish(opts: Map<string, string[]>): unknown {
   const containerName = opts.get("--container")?.[0] ?? fail("missing required --container <name>", 2), programId = opts.get("--program-id")?.[0] ?? fail("missing required --program-id <text>", 2);
-  const dryRun = opts.has("--dry-run"), { store, cfg, keys, signer, c, info, g, declCount } = gatherFromStore(opts, containerName, programId);
+  const dryRun = opts.has("--dry-run"), { store, cfg, keys, signer, c, info, g, declCount } = gatherFromStore(opts, containerName, programId, "publish");
   try {
     const head = store.head(c)!, existing = standingPublications({ store, container: c, revision: head.revision, pin: g.pin, publishers: [keys.author.key], signer, trust: cfg.trust });
     if (!existing.ok) fail(`publish refused (${existing.reason})`);
@@ -286,12 +290,12 @@ function cmdRun(opts: Map<string, string[]>): unknown {
   let rootPin: Uint8Array, sel: ReturnType<typeof selectPublications>, fromOut: { container: string; rev: number; revision: string } | undefined, pubsOut: { path: number[]; pin: string; ref: string }[] | undefined;
   if (progPath !== undefined) {
     const progBytes = readBin(resolve(progPath), "program"), checked = checkProgram(progBytes);
-    if (!checked.ok) fail(`program (${progPath}) failed checkProgram: ${checked.reason}`);
+    if (!checked.ok) fail(`program (${progPath}) failed checkProgram: ${checked.reason}${siteOf(checked)}${whyOf(checked)}`);
     rootPin = sha256(progBytes);
     const extra = new Map<string, Uint8Array>([[hexOf(rootPin), progBytes]]);
     if (inputObj.imports !== undefined) {
       if (!Array.isArray(inputObj.imports) || !inputObj.imports.every((x) => typeof x === "string")) fail("run input.imports must be a string array");
-      for (const rel of inputObj.imports) { const p = resolve(dirname(inputAbs), rel), b = readBin(p, "imported program"), c = checkProgram(b); if (!c.ok) fail(`imported program (${p}) failed checkProgram: ${c.reason}`); extra.set(hexOf(sha256(b)), b); }
+      for (const rel of inputObj.imports) { const p = resolve(dirname(inputAbs), rel), b = readBin(p, "imported program"), c = checkProgram(b); if (!c.ok) fail(`imported program (${p}) failed checkProgram: ${c.reason}${siteOf(c)}${whyOf(c)}`); extra.set(hexOf(sha256(b)), b); }
     }
     sel = selectPublications(rootPin, (pin) => { const b = extra.get(hexOf(pin)); return b === undefined ? [] : [b]; }, []);
   } else {
@@ -307,7 +311,7 @@ function cmdRun(opts: Map<string, string[]>): unknown {
       fromOut = { container: fromName, rev: fromInfo.rev, revision: hexOf(fromInfo.revision) }; pubsOut = closed.choices.map(([path, ref, pin]) => ({ path: path.map(Number), pin: hexOf(pin), ref: hexOf(ref) }));
     } finally { pubStore.close(); }
   }
-  if (!sel.ok) fail(`program closure refused: ${sel.reason}`);
+  if (!sel.ok) fail(`program closure refused: ${sel.reason}${siteOf(sel)}${whyOf(sel)}`);
   const iface = programInterface(graphProgram(selectionGraph(sel.selection), 0));
 
   const argsObj = inputObj.arguments === undefined ? {} : asObj(inputObj.arguments, "run input.arguments", iface.parameters.map((p) => p.name));
@@ -354,7 +358,7 @@ function cmdRun(opts: Map<string, string[]>): unknown {
       return storeColumn(store, { name, source: cid.source, revision: info.revision, boundary: cid.boundary, trust: cfg.trust }, signer);
     });
     const r = runReplay(sel.selection, args, answers, candidates, "replay", batch, clock, table, assignments, [], () => true, context);
-    if (!r.outcome.ok || r.record === null) fail(`run refused (${r.outcome.ok ? "incomplete" : r.outcome.reason} at ${r.outcome.ok ? "root" : r.outcome.site.map(([s, i]) => `${s}[${i}]`).join("/") || "root"})`);
+    if (!r.outcome.ok || r.record === null) fail(`run refused (${r.outcome.ok ? "incomplete" : r.outcome.reason}${r.outcome.ok ? " at root" : fmtSite(r.outcome.site)})${r.outcome.ok ? "" : whyOf(r.outcome)}`);
     const obs = r.outcome.observation, digestHex = hexOf(replayItemDigest(replayRecordReplay(r.record)));
     const obsJson = (kind: "answer" | "candidates") => Object.fromEntries(Array.from({ length: observationFields(obs, kind) }, (_, i) => { const f = observationField(obs, kind, i); return [f.label, formatValue(f.value)]; }));
     let exportedInfo: { file: string; digest: string; octets: number } | undefined;
@@ -383,11 +387,11 @@ function verifyExport(filePath: string, cfg: Config) {
     const p = invocationPublication(items.invocation, i), hit = idx.index.lookup(p.ref);
     if (hit.length !== 1) fail(`export file (${filePath}) lacks publication ${short(p.ref)}`);
     let cur = rootPin;
-    for (const step of p.importPath) { const h = idx.index.lookup(cur)[0], cp = h === undefined ? null : checkProgram(h.bytes); if (cp === null || !cp.ok) fail(`export file (${filePath}) lacks program ${short(cur)}`); cur = programImport(cp.plan, Number(step)).pin; }
+    for (const step of p.importPath) { const h = idx.index.lookup(cur)[0], cp = h === undefined ? null : checkProgram(h.bytes); if (cp === null) fail(`export file (${filePath}) lacks program ${short(cur)}`); if (!cp.ok) fail(`export file (${filePath}) program ${short(cur)} refused: ${cp.reason}${siteOf(cp)}${whyOf(cp)}`); cur = programImport(cp.plan, Number(step)).pin; }
     return [p.importPath, p.ref, cur, hit[0]!.bytes];
   });
   const sel = selectPublications(rootPin, (pin) => idx.index.lookup(pin).map((x) => x.bytes), pubChoices);
-  if (!sel.ok) fail(`export file (${filePath}) program closure failed: ${sel.reason}`);
+  if (!sel.ok) fail(`export file (${filePath}) program closure failed: ${sel.reason}${siteOf(sel)}${whyOf(sel)}`);
   const graph = selectionGraph(sel.selection), iface = programInterface(graphProgram(graph, 0));
   const revByName = new Map(Array.from({ length: evaluationRevisions(items.evaluation) }, (_, i) => { const r = evaluationRevision(items.evaluation, i); return [r.name, r.revision] as const; }));
   const colIndex = new Map<string, number>(), table: RootColumn[] = [], assignments: Assignment[] = [];
@@ -474,10 +478,19 @@ function cmdCompare(opts: Map<string, string[]>): unknown {
   const unit = "witness", bPin = invocationPin(before.items.invocation), aPin = invocationPin(after.items.invocation);
   const side = (pin: Uint8Array, res: PortableResult): SupportSideInput => ({ expectedPin: pin, verdictLabel, supportLabel, unit, actualPin: pin, observation: res });
   const report = compareSupport(side(bPin, bRes), side(aPin, aRes)), outcome = supportOutcome(report);
-  if (outcome !== "changes") fail(`cannot compare exports: ${outcome}`);
+  if (outcome !== "changes") {
+    if (outcome === "incompatible-comparison") {
+      const q = (s: string) => JSON.stringify(s.length > 64 ? `${s.slice(0, 64)}…` : s).replace(/[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+      const shape = (res: PortableResult, kind: "answer" | "candidates", label: string) => formatType(inspectValue(fieldsOf(res, kind).find((f) => f.label === label)!.value).type);
+      fail(`cannot compare exports: incompatible-comparison: compare requires verdict output Set({question: Q, verdict: V}) and support output Set({question: Q, verdict: V, witness: W}) with matching field types across both exports; got before --verdict ${q(verdictLabel)} = ${shape(bRes, "answer", verdictLabel)}, --support ${q(supportLabel)} = ${shape(bRes, "candidates", supportLabel)}; after --verdict ${q(verdictLabel)} = ${shape(aRes, "answer", verdictLabel)}, --support ${q(supportLabel)} = ${shape(aRes, "candidates", supportLabel)}`);
+    }
+    fail(`cannot compare exports: ${outcome}`);
+  }
   const changes = Object.fromEntries(SUPPORT_CHANGES.map((name) => [name, formatValue(supportChange(report, name))]));
-  process.stderr.write(`compare: changes (${SUPPORT_CHANGES.map((k) => `${k}=${(changes[k] as unknown[]).length}`).join(", ")})\n`);
-  return { before: { file: resolve(beforePath), replay: hexOf(before.digest), programPin: hexOf(bPin), revisions: before.revisions }, after: { file: resolve(afterPath), replay: hexOf(after.digest), programPin: hexOf(aPin), revisions: after.revisions }, verdictLabel, supportLabel, unit, outcome, reportDigest: hexOf(supportDigest(report)), changes };
+  const withdrawals = findWithdrawals(before, after, verdictLabel, supportLabel, supportChange(report, "removedVerdicts"), supportChange(report, "removedSupport"));
+  const wLog = withdrawals.length === 0 ? "" : `; withdrawn: ${withdrawals.map((w) => `${w.withdrawn} by ${w.by}`).join(", ")}`;
+  process.stderr.write(`compare: changes (${SUPPORT_CHANGES.map((k) => `${k}=${(changes[k] as unknown[]).length}`).join(", ")})${wLog}\n`);
+  return { before: { file: resolve(beforePath), replay: hexOf(before.digest), programPin: hexOf(bPin), revisions: before.revisions }, after: { file: resolve(afterPath), replay: hexOf(after.digest), programPin: hexOf(aPin), revisions: after.revisions }, verdictLabel, supportLabel, unit, outcome, reportDigest: hexOf(supportDigest(report)), changes, ...(withdrawals.length === 0 ? {} : { withdrawals }) };
 }
 
 function cmdExplain(opts: Map<string, string[]>): unknown {

@@ -3,6 +3,7 @@
 import { Budget, ExecutionLimit } from "../budget.ts";
 import { compareText } from "../value/order.ts";
 import { KINDS, type ScalarKind } from "../value/rep.ts";
+import { safeName, safeText, showAtom } from "../why.ts";
 import type { Expr, InstructionSpec, JsonValue, ProgramSpec, RelationOperand, RuleSpec } from "./encode.ts";
 
 export const MAX_RECORDS = 256, MAX_RECORD_FIELDS = 64;
@@ -16,7 +17,7 @@ function bad(path: string, detail: string): never { throw new RecordError(path, 
 function obj(raw: unknown, path: string, allowed?: readonly string[]): Record<string, unknown> {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) bad(path, "must be an object");
   const o = raw as Record<string, unknown>;
-  if (allowed !== undefined) for (const k of Object.keys(o)) if (!allowed.includes(k)) bad(`${path}.${k}`, `unknown field "${k}"`);
+  if (allowed !== undefined) for (const k of Object.keys(o)) if (!allowed.includes(k)) bad(`${path}.${safeText(k)}`, `unknown field ${safeName(k)}`);
   return o;
 }
 function arr(raw: unknown, path: string, b: Budget, exact?: number): readonly unknown[] {
@@ -47,10 +48,10 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
   if (fKeys.length > MAX_RECORD_FIELDS) bad(`${rp}.fields`, `too many fields (${fKeys.length} > ${MAX_RECORD_FIELDS})`);
   const fields: [string, string, ScalarKind][] = [];
   for (const fk of fKeys) {
-    text(fk, `${rp}.fields.${fk}`, b);
+    text(fk, `${rp}.fields.${safeText(fk)}`, b);
     if (fk === "ref") bad(`${rp}.fields.ref`, 'field "ref" is reserved and always included');
-    const pair = arr(fObj[fk], `${rp}.fields.${fk}`, b, 2), role = text(pair[0], `${rp}.fields.${fk}[0]`, b), kind = pair[1];
-    if (typeof kind !== "string" || !(KINDS as readonly string[]).includes(kind)) bad(`${rp}.fields.${fk}[1]`, `unknown scalar kind ${JSON.stringify(kind)}`);
+    const pair = arr(fObj[fk], `${rp}.fields.${safeText(fk)}`, b, 2), role = text(pair[0], `${rp}.fields.${safeText(fk)}[0]`, b), kind = pair[1];
+    if (typeof kind !== "string" || !(KINDS as readonly string[]).includes(kind)) bad(`${rp}.fields.${safeText(fk)}[1]`, `unknown scalar kind ${showAtom(kind)}`);
     fields.push([fk, role, kind as ScalarKind]);
   }
   fields.sort((a, x) => compareText(a[0], x[0], b));
@@ -58,14 +59,14 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
   if (r.header !== undefined) {
     const seen = new Set<string>();
     for (const [j, h] of arr(r.header, `${rp}.header`, b).entries()) {
-      if (typeof h !== "string" || !(RECORD_HEADER_FIELDS as readonly string[]).includes(h)) bad(`${rp}.header[${j}]`, `unknown header field ${JSON.stringify(h)}`);
-      if (seen.has(h)) bad(`${rp}.header[${j}]`, `duplicate header field "${h}"`);
-      if (Object.hasOwn(fObj, h)) bad(`${rp}.header[${j}]`, `header field "${h}" collides with fields.${h}`);
+      if (typeof h !== "string" || !(RECORD_HEADER_FIELDS as readonly string[]).includes(h)) bad(`${rp}.header[${j}]`, `unknown header field ${showAtom(h)}`);
+      if (seen.has(h)) bad(`${rp}.header[${j}]`, `duplicate header field ${safeName(h)}`);
+      if (Object.hasOwn(fObj, h)) bad(`${rp}.header[${j}]`, `header field ${safeName(h)} collides with fields.${safeText(h)}`);
       seen.add(h); header.push(h as RecordHeaderField);
     }
   }
-  const ins: InstructionSpec[] = [], claimed: [string, string][] = [[name, `record "${name}"`]];
-  const push = (spec: InstructionSpec, label = `instruction "${spec.name}"`) => { ins.push(spec); claimed.push([spec.name, label]); };
+  const ins: InstructionSpec[] = [], claimed: [string, string][] = [[name, `record ${safeName(name)}`]];
+  const push = (spec: InstructionSpec, label = `instruction ${safeName(spec.name)}`) => { ins.push(spec); claimed.push([spec.name, label]); };
   push({ name: `${name}_unit`, op: "values", type: { kind: "record", fields: [] }, rows: [["record", []]] });
   push({ name: `${name}_all`, op: "read", slot: from, index: "all", keys: [`${name}_unit`, "rows"] });
   push({ name: `${name}_ids`, op: "project", input: [`${name}_all`, "rows"], expr: ["record", [["ref", val("ref")]]] });
@@ -74,14 +75,14 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
   push({ name: `${name}_cand`, op: "project", input: [`${name}_heads`, "rows"], expr: ["record", [["ref", val("ref")]]] });
   push({ name: `${name}_neg`, op: "values", type: { kind: "record", fields: [["role", { kind: "text" }]] }, rows: [["record", [["role", lit("text", "negates")]]]] });
   push({ name: `${name}_live`, op: "correct", seeds: [`${name}_cand`, "rows"], slot: from, roles: [`${name}_neg`, "rows"], headers: from, proofs: from, rule: sameAuthorRule(`${name}_src`, `${name}_tgt`) });
-  claimed.push([`${name}_src`, `rule binder "${name}_src"`], [`${name}_tgt`, `rule binder "${name}_tgt"`]);
+  claimed.push([`${name}_src`, `rule binder ${safeName(`${name}_src`)}`], [`${name}_tgt`, `rule binder ${safeName(`${name}_tgt`)}`]);
   let cur: RelationOperand = [`${name}_live`, "survivors"], refPath: string[] = ["ref"], fPaths: [string, string[]][] = [];
   if (fields.length > 0) {
     push({ name: `${name}_live_ptrs`, op: "read", slot: from, index: "pointers", keys: [`${name}_live`, "survivors"] });
     for (const [fk, role, kind] of fields) {
-      push({ name: `${name}_f_${fk}_p`, op: "where", input: [`${name}_live_ptrs`, "rows"], expr: ["eq", val("role"), lit("text", role)] }, `field "${fk}" ("${name}_f_${fk}_p")`);
-      push({ name: `${name}_f_${fk}_x`, op: "expand", input: [`${name}_f_${fk}_p`, "rows"], expr: ["extract", kind, val("target")] }, `field "${fk}" ("${name}_f_${fk}_x")`);
-      push({ name: `${name}_f_${fk}`, op: "project", input: [`${name}_f_${fk}_x`, "rows"], expr: ["record", [["ref", fld(row, "left", "value", "ref")], [fk, fld(row, "value")]]] }, `field "${fk}" ("${name}_f_${fk}")`);
+      push({ name: `${name}_f_${fk}_p`, op: "where", input: [`${name}_live_ptrs`, "rows"], expr: ["eq", val("role"), lit("text", role)] }, `field ${safeName(fk)} (${safeName(`${name}_f_${fk}_p`)})`);
+      push({ name: `${name}_f_${fk}_x`, op: "expand", input: [`${name}_f_${fk}_p`, "rows"], expr: ["extract", kind, val("target")] }, `field ${safeName(fk)} (${safeName(`${name}_f_${fk}_x`)})`);
+      push({ name: `${name}_f_${fk}`, op: "project", input: [`${name}_f_${fk}_x`, "rows"], expr: ["record", [["ref", fld(row, "left", "value", "ref")], [fk, fld(row, "value")]]] }, `field ${safeName(fk)} (${safeName(`${name}_f_${fk}`)})`);
     }
     const first = fields[0]![0];
     cur = [`${name}_f_${first}`, "rows"]; refPath = ["ref"]; fPaths = [[first, [first]]];
@@ -118,7 +119,7 @@ export function expandProgramSpec(raw: unknown, budget: Budget = new Budget()): 
       for (let i = 0; i < list.length; i += 1) {
         const it = list[i] as Record<string, unknown> | null;
         if (typeof it === "object" && it !== null && !Array.isArray(it) && typeof it.name === "string") {
-          if (!owners.has(it.name)) owners.set(it.name, `${sec}[${i}] "${it.name}"`);
+          if (!owners.has(it.name)) owners.set(it.name, `${sec}[${i}] ${safeName(it.name)}`);
           if (sec === "slots" && typeof it.mode === "string") slotModes.set(it.name, it.mode);
         }
       }
@@ -127,10 +128,10 @@ export function expandProgramSpec(raw: unknown, budget: Budget = new Budget()): 
     for (let i = 0; i < recs.length; i += 1) {
       const rp = `records[${i}]`, { from, instructions, claimed } = expandOne(obj(recs[i], rp, ["name", "from", "head", "fields", "header"]), rp, budget);
       const mode = slotModes.get(from);
-      if (mode === "indexed") bad(`${rp}.from`, `slot "${from}" is declared "indexed"; records require mode "batch" (or omit it from slots)`);
+      if (mode === "indexed") bad(`${rp}.from`, `slot ${safeName(from)} is declared "indexed"; records require mode "batch" (or omit it from slots)`);
       if (mode === undefined) {
-        if (owners.has(from)) bad(`${rp}.from`, `slot "${from}" collides with ${owners.get(from)}`);
-        slotsList.push({ name: from, mode: "batch" }); slotModes.set(from, "batch"); owners.set(from, `${rp}.from slot "${from}"`);
+        if (owners.has(from)) bad(`${rp}.from`, `slot ${safeName(from)} collides with ${owners.get(from)}`);
+        slotsList.push({ name: from, mode: "batch" }); slotModes.set(from, "batch"); owners.set(from, `${rp}.from slot ${safeName(from)}`);
       }
       for (const [n, label] of claimed) {
         if (owners.has(n)) bad(rp, `name collision: ${label} collides with ${owners.get(n)}`);

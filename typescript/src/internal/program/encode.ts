@@ -14,6 +14,7 @@ import { checkProgramBytes, CORRECT_PORTS, DOMAIN, GENERATION, PROFILE } from ".
 import { programInterface, programPin, type ProgramInterface } from "./plan-fields.ts";
 import { expandProgramSpec, MAX_RECORD_FIELDS, MAX_RECORDS, RECORD_HEADER_FIELDS, type RecordSpec } from "./records.ts";
 import type { DiscoverMode, Operation, Site } from "./state.ts";
+import { refusalWhy, withWhy } from "../why.ts";
 
 export type RelationOperand = readonly [name: string] | readonly [name: string, label: string];
 export type JsonInt = number | string;
@@ -431,7 +432,7 @@ export function encodeExpandedBytes(expanded: unknown, budget: Budget = new Budg
     }, budget);
   } catch (e) { if (e instanceof SpecError) return { ok: false, reason: e.message }; throw e; }
   const checked = checkProgramBytes(bytes, budget);
-  if (!checked.ok) return "site" in checked ? { ok: false, reason: checked.reason, site: checked.site } : { ok: false, reason: checked.reason };
+  if (!checked.ok) return withWhy("site" in checked ? { ok: false, reason: checked.reason, site: checked.site } : { ok: false, reason: checked.reason }, refusalWhy(checked));
   return { ok: true, bytes, pin: programPin(checked.plan), interface: programInterface(checked.plan) };
 }
 

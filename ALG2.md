@@ -73,6 +73,11 @@ $CLI run --config "$WORK/config.json" --program "$PROG/one.cbor" --input "$WORK/
 echo "Session outputs kept in $WORK"
 ```
 
+## Inspect and compare
+
+In `explain` output, each `reads` entry includes `program` (`root` or `root/<call>:<import>/...`), `instructionName`, and `operation` alongside `instruction`; reads from two call instances appear as two entries even when they share an instruction ordinal and Basis entry.
+In `compare` output, when a removed verdict or support row traces to an assertion newly suppressed in `after`, an optional `withdrawals` array lists `{ change, withdrawn, by }` with both assertion Refs.
+
 ## Write a program
 
 Describe a program as plain JSON, compile it with `author`, inspect it with `describe`, and run it on a local container. Run `node typescript/src/cli.ts author --reference` (or `rhizomatic author --reference`) to print all operations, result labels, expressions, reducers, and index schemas as JSON:
