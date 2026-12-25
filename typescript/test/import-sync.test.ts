@@ -5,22 +5,29 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { encodeAssertion, GENERATION, PROFILE, sha256, signAssertion } from "../src/assertion.ts";
 import { rel, T } from "../src/author.ts";
 import { hexOf, short } from "../src/cli/offline.ts";
 import { planSync, type PreparedDraft } from "../src/cli/sync.ts";
+import { ExecutionLimit } from "../src/limits.ts";
 import { localStore, storeStanding, type ContainerId } from "../src/store.ts";
 import { makeKey } from "./helpers/store.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const utf8 = (s: string) => new TextEncoder().encode(s);
+const createdTmpDirs = new Set<string>();
+after(() => {
+  for (const d of createdTmpDirs) rmSync(d, { recursive: true, force: true });
+  createdTmpDirs.clear();
+});
 
 function withDir<T>(fn: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "rhizomatic-sync-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+  createdTmpDirs.add(dir);
+  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); createdTmpDirs.delete(dir); }
 }
 function cli(args: readonly string[], cwd: string) {
   const r = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 60_000 });
@@ -317,13 +324,14 @@ describe("Item 3: list --container --count and --dump, round-trip to --sync, and
       assert.equal(cnt2.json.withdrawn, 1);
       assert.deepEqual(cnt2.json.byRole, { [ctrlRole]: 1, metric: 1, negates: 1, note: 1 });
 
-      // --dump --role metric --limit 1
-      const dumpRole = cliJson(["list", "--config", cfgPath, "--container", "lab", "--rev", "1", "--dump", "--role", "metric", "--limit", "1"], dir);
-      const arrRole = dumpRole.json as unknown as { ref: string; author: string; pointers: { role: string }[] }[];
+      // --dump --role metric --limit 1: cuts 2 -> 1, prints the 1 row JSON to stdout, says 1 left out on stderr, exits 4.
+      const dumpRole = cli(["list", "--config", cfgPath, "--container", "lab", "--rev", "1", "--dump", "--role", "metric", "--limit", "1"], dir);
+      assert.equal(dumpRole.status, 4);
+      const arrRole = JSON.parse(dumpRole.stdout) as { ref: string; author: string; pointers: { role: string }[] }[];
       assert.equal(arrRole.length, 1);
       assert.equal(arrRole[0]?.pointers[0]?.role, "metric");
       assert.equal(arrRole[0]?.author, pub.author);
-      assert.match(dumpRole.stderr, /limited to 1/);
+      assert.match(dumpRole.stderr, /1 left out by --limit 1/);
 
       // Single-author container: --dump output given back to import --draft --sync writes NOTHING!
       cliJson(["import", "--config", cfgPath, "--container", "archive", "--draft", writeJson(join(dir, "arch.json"), d1.slice(0, 3)), "--sync"], dir);
@@ -382,7 +390,7 @@ describe("Randomized 200-step sync proof (fixed seed, 12 assertions)", () => {
           assert.equal(enc.ok, true);
           const sig = signAssertion(enc.bytes, "author", author.seed);
           assert.equal(sig.ok, true);
-          return { index: i, ref: enc.ref, refHex: hexOf(enc.ref), author: author.key, items: [enc.bytes, sig.proof] };
+          return { index: i, ref: enc.ref, refHex: hexOf(enc.ref), author: author.key, headRole: "item", items: [enc.bytes, sig.proof] };
         });
 
         let seed = 0x5eed2026 >>> 0;
@@ -513,9 +521,253 @@ describe("Entity text in --dump, --roles with --sync, and command --help", () =>
       }
       const listHelp = cli(["list", "--help"], dir);
       assert.equal(listHelp.status, 0);
-      for (const opt of ["--container", "--rev", "--count", "--dump", "--role", "--limit"]) {
+      for (const opt of ["--container", "--rev", "--count", "--dump", "--role", "--author", "--limit"]) {
         assert.ok(listHelp.stdout.includes(opt), `list --help missing ${opt}:\n${listHelp.stdout}`);
       }
+      // S6: import --help states signing key, guard numbers, and reserved/negates scope.
+      assert.match(impHelp.stdout, /author/);
+      assert.match(impHelp.stdout, /rhizomatic\.\*/);
+      assert.match(impHelp.stdout, /> 10 AND > 20%/);
+      assert.match(impHelp.stdout, /empty/);
+
+      // S9: unknown container escapes control/bidi chars via safeName.
+      const badCont = cli(["list", "--config", cfgPath, "--container", "bad\u202econt", "--count"], dir);
+      assert.notEqual(badCont.status, 0);
+      assert.match(badCont.stderr, /unknown container "bad\\u202econt"/);
+    });
+  });
+});
+
+describe("Review fixes M1, M2, S1-S5 and mutant-killing proofs", () => {
+  test("M1 & S1: sync ignores rhizomatic.* declarations/publications, refuses reserved and negates drafts, and keeps run --pin working", () => {
+    withDir((dir) => {
+      const { cfgPath, pub, storePath } = setupLab(dir);
+      // Author, import, and publish a program into "lab" (acting as director container).
+      const specPath = writeJson(join(dir, "prog.json"), {
+        records: [{ name: "st", from: "lab", head: "item", fields: { v: ["item", "number"] } }],
+        outputs: [{ name: "items", type: T.set(T.record({ ref: T.ref, v: T.number })), relation: rel("st", "rows") }],
+      });
+      const progDrafts = join(dir, "prog.drafts.json");
+      cliJson(["author", "--spec", specPath, "--drafts", progDrafts, "--program-id", "myprog"], dir);
+      cliJson(["import", "--config", cfgPath, "--container", "lab", "--draft", progDrafts], dir);
+      const published = cliJson(["publish", "--config", cfgPath, "--container", "lab", "--program-id", "myprog"], dir);
+      const pin = String(published.json.pin);
+
+      // Import 30 lab drafts into the SAME container, then sync with only those 30 drafts.
+      const labDrafts = Array.from({ length: 30 }, (_, i) => ({
+        author: "author",
+        pointers: [{ role: "item", target: { kind: "number", numerator: i, denominator: 1 }, context: null }],
+      }));
+      const labFile = writeJson(join(dir, "lab30.json"), labDrafts);
+      cliJson(["import", "--config", cfgPath, "--container", "lab", "--draft", labFile], dir);
+      const synced = cliJson(["import", "--config", cfgPath, "--container", "lab", "--draft", labFile, "--sync"], dir);
+      assert.equal(synced.json.created, false);
+      assert.deepEqual(synced.json.withdrawals, []);
+      assert.deepEqual(synced.json.additions, []);
+      assert.deepEqual(synced.json.revivals, []);
+
+      // Published program pin STILL runs after sync!
+      const inPath = writeJson(join(dir, "in.json"), { arguments: {}, slots: { lab: ["lab"] }, answers: ["items"], batch: true });
+      const ran = cliJson(["run", "--config", cfgPath, "--pin", pin, "--from", "lab", "--publisher", pub.author, "--input", inPath], dir);
+      assert.equal(((ran.json.result as { answer: { items: unknown[] } }).answer.items).length, 30);
+
+      // Sync refuses a file containing a reserved rhizomatic.* head role without writing.
+      const h1 = fileHash(storePath);
+      const badRes = cli(["import", "--config", cfgPath, "--container", "lab", "--draft", writeJson(join(dir, "res.json"), [
+        { author: "author", pointers: [{ role: "rhizomatic.program", target: { kind: "text", value: "x" }, context: null }] },
+      ]), "--sync"], dir);
+      assert.notEqual(badRes.status, 0);
+      assert.match(badRes.stderr, /reserved head role.*author\/publish/);
+      assert.equal(fileHash(storePath), h1);
+
+      // S1: sync refuses a file containing a negates draft (even alongside its target) without writing.
+      const badNeg = cli(["import", "--config", cfgPath, "--container", "lab", "--draft", writeJson(join(dir, "neg.json"), [
+        labDrafts[0],
+        { author: "author", pointers: [{ role: "negates", target: { kind: "ref", address: "00".repeat(32) }, context: null }] },
+      ]), "--sync"], dir);
+      assert.notEqual(badNeg.status, 0);
+      assert.match(badNeg.stderr, /head role "negates"/);
+      assert.equal(fileHash(storePath), h1);
+    });
+  });
+
+  test("M2 & S2: 220-draft dump has no default limit (sync dry-run empty), explicit --limit exits 4 with count, --dump --author isolates one author", () => {
+    withDir((dir) => {
+      const { cfgPath, pub } = setupLab(dir);
+      const drafts220 = Array.from({ length: 220 }, (_, i) => ({
+        author: "author",
+        pointers: [{ role: "row", target: { kind: "number", numerator: i, denominator: 1 }, context: null }],
+      }));
+      cliJson(["import", "--config", cfgPath, "--container", "lab", "--draft", writeJson(join(dir, "d220.json"), drafts220)], dir);
+
+      // Dump without --limit returns all 220 rows and exits 0; sync dry-run gives empty plan.
+      const dumped = cli(["list", "--config", cfgPath, "--container", "lab", "--dump"], dir);
+      assert.equal(dumped.status, 0);
+      const rows = JSON.parse(dumped.stdout) as unknown[];
+      assert.equal(rows.length, 220);
+      const dumpFile = join(dir, "dump220.json");
+      writeFileSync(dumpFile, dumped.stdout);
+      const dry = cliJson(["import", "--config", cfgPath, "--container", "lab", "--draft", dumpFile, "--sync", "--dry-run"], dir);
+      assert.equal(dry.json.wouldWrite, false);
+      assert.deepEqual(dry.json.additions, []);
+      assert.deepEqual(dry.json.revivals, []);
+      assert.deepEqual(dry.json.withdrawals, []);
+
+      // Explicit --limit 50 prints 50 rows, exits 4, and says 170 left out on stderr.
+      const cut = cli(["list", "--config", cfgPath, "--container", "lab", "--dump", "--limit", "50"], dir);
+      assert.equal(cut.status, 4);
+      assert.equal((JSON.parse(cut.stdout) as unknown[]).length, 50);
+      assert.match(cut.stderr, /170 left out by --limit 50/);
+
+      // S2: two-author container -> --dump --author (by name and by hex) filters to one author and feeds sync cleanly.
+      cliJson(["import", "--config", cfgPath, "--container", "archive", "--draft", writeJson(join(dir, "two.json"), [
+        { author: "author", pointers: [{ role: "note", target: { kind: "text", value: "mine" }, context: null }] },
+        { author: "other", pointers: [{ role: "note", target: { kind: "text", value: "theirs" }, context: null }] },
+      ])], dir);
+      const byName = cli(["list", "--config", cfgPath, "--container", "archive", "--dump", "--author", "author"], dir);
+      assert.equal(byName.status, 0);
+      assert.equal((JSON.parse(byName.stdout) as { author: string }[]).length, 1);
+      assert.equal((JSON.parse(byName.stdout) as { author: string }[])[0]!.author, pub.author);
+      const byHex = cli(["list", "--config", cfgPath, "--container", "archive", "--dump", "--author", pub.author], dir);
+      assert.equal(byHex.status, 0);
+      assert.equal(byHex.stdout, byName.stdout);
+      const filteredPath = join(dir, "mine.json");
+      writeFileSync(filteredPath, byName.stdout);
+      const syncMine = cliJson(["import", "--config", cfgPath, "--container", "archive", "--draft", filteredPath, "--sync"], dir);
+      assert.equal(syncMine.json.created, false);
+    });
+  });
+
+  test("S3, S4, S5: dry-run limit matches store, unsigned body gets missing author proof, and expectedHead refuses stale head", () => {
+    withDir((dir) => {
+      const store = localStore(join(dir, "unit.sqlite"));
+      try {
+        const author = makeKey();
+        const cid: ContainerId = { source: utf8("lab"), boundary: Uint8Array.of(1) };
+        const mkDraft = (n: number, idx = 0): PreparedDraft => {
+          const enc = encodeAssertion({
+            generation: GENERATION, profile: PROFILE, author: author.key, authored: null, lower: null, upper: null,
+            pointers: [{ role: "k", target: { kind: "number", numerator: BigInt(n), denominator: 1n }, context: null }],
+          });
+          assert.ok(enc.ok);
+          const sig = signAssertion(enc.bytes, "author", author.seed);
+          assert.ok(sig.ok);
+          return { index: idx, ref: enc.ref, refHex: hexOf(enc.ref), author: author.key, headRole: "k", items: [enc.bytes, sig.proof] };
+        };
+        const d0 = mkDraft(0, 0), d1 = mkDraft(1, 1);
+
+        // S3: planSync checks candidate and suppliedOctets limits with the exact same ExecutionLimit message as store.importItems.
+        let storeErr = "", planErr = "";
+        try { store.importItems(cid, [...d0.items, ...d1.items], { candidates: 3 }); } catch (e) { storeErr = (e as Error).message; }
+        try { planSync(store, cid, null, [d0, d1], author, false, { candidates: 3 }); } catch (e) {
+          assert.ok(e instanceof ExecutionLimit); planErr = e.message;
+        }
+        assert.equal(planErr, storeErr);
+        assert.equal(planErr, "run exceeds 3 candidates");
+
+        // S4: body imported unsigned -> sync adds missing author proof (proofsAdded: 1, bodiesAdded: 0) then becomes no-op.
+        const impBodyOnly = store.importItems(cid, [d0.items[0]!]);
+        assert.ok(impBodyOnly.ok && impBodyOnly.bodiesAdded === 1 && impBodyOnly.proofsAdded === 0);
+        const h1 = store.head(cid)!;
+        const pProof = planSync(store, cid, h1, [d0], author, false);
+        assert.ok(pProof.ok);
+        assert.deepEqual(pProof.plan.additions, []);
+        assert.equal(pProof.plan.items.length, 1);
+        const addP = store.importItems(cid, pProof.plan.items, undefined, h1.revision);
+        assert.ok(addP.ok && addP.created && addP.bodiesAdded === 0 && addP.proofsAdded === 1);
+        const pAgain = planSync(store, cid, store.head(cid)!, [d0], author, false);
+        assert.ok(pAgain.ok && pAgain.plan.items.length === 0);
+
+        // S5: stale expectedHead (both non-null and null) refused inside write transaction with "head-changed".
+        const staleNonNull = store.importItems(cid, [...d1.items], undefined, h1.revision);
+        assert.deepEqual(staleNonNull, { ok: false, reason: "head-changed", member: null });
+        const staleNull = store.importItems(cid, [...d1.items], undefined, null);
+        assert.deepEqual(staleNull, { ok: false, reason: "head-changed", member: null });
+      } finally { store.close(); }
+    });
+  });
+
+  test("Mutant-killing cases m1, m3, m7, m8, m10", () => {
+    withDir((dir) => {
+      const store = localStore(join(dir, "mutants.sqlite"));
+      try {
+        const author = makeKey();
+        const cid: ContainerId = { source: utf8("lab"), boundary: Uint8Array.of(9) };
+        const mk = (role: string, val: string, idx = 0): PreparedDraft => {
+          const enc = encodeAssertion({
+            generation: GENERATION, profile: PROFILE, author: author.key, authored: null, lower: null, upper: null,
+            pointers: [{ role, target: { kind: "text", value: val }, context: null }],
+          });
+          assert.ok(enc.ok);
+          const sig = signAssertion(enc.bytes, "author", author.seed);
+          assert.ok(sig.ok);
+          return { index: idx, ref: enc.ref, refHex: hexOf(enc.ref), author: author.key, headRole: role, items: [enc.bytes, sig.proof] };
+        };
+        const a = mk("item", "alpha", 0), b = mk("item", "beta", 1), c = mk("item", "gamma", 2);
+
+        // m10: duplicate drafts in file must be deduplicated (additions length 1, items length 2).
+        const dupPlan = planSync(store, cid, null, [a, { ...a, index: 1 }], author, false);
+        assert.ok(dupPlan.ok);
+        assert.deepEqual(dupPlan.plan.additions, [a.refHex]);
+        assert.equal(dupPlan.plan.items.length, 2);
+        assert.ok(store.importItems(cid, dupPlan.plan.items).ok);
+
+        // m1 & m8: unsigned canonical negates -> a does NOT suppress a; planSync withdrawing a adds the missing proof for that negates!
+        const wCanon = encodeAssertion({
+          generation: GENERATION, profile: PROFILE, author: author.key, authored: null, lower: null, upper: null,
+          pointers: [{ role: "negates", target: { kind: "ref", address: a.ref }, context: null }],
+        });
+        assert.ok(wCanon.ok);
+        assert.ok(store.importItems(cid, [wCanon.bytes]).ok);
+        const stM1 = storeStanding({ store, container: cid, revision: store.head(cid)!.revision, refs: [a.ref] });
+        assert.ok(stM1.ok);
+        assert.equal(stM1.standing.length, 1, "m1: unsigned withdrawal must not suppress target");
+        assert.equal(stM1.suppressors.size, 0);
+        // Sync to [b] withdraws a by adding the proof for the existing unsigned wCanon (bodiesAdded=1 for b, proofsAdded=2 for b + wCanon)!
+        const pM8 = planSync(store, cid, store.head(cid)!, [b], author, false);
+        assert.ok(pM8.ok);
+        const impM8 = store.importItems(cid, pM8.plan.items);
+        assert.ok(impM8.ok && impM8.bodiesAdded === 1 && impM8.proofsAdded === 2);
+        const stAfterM8 = storeStanding({ store, container: cid, revision: store.head(cid)!.revision, refs: [a.ref] });
+        assert.ok(stAfterM8.ok && stAfterM8.standing.length === 0, "m8: proof for existing unsigned withdrawal must suppress a");
+
+        // m3: a single signed withdrawal with TWO negates pointers at the same target b must deduplicate and suppress b cleanly.
+        const wDup = encodeAssertion({
+          generation: GENERATION, profile: PROFILE, author: author.key, authored: null, lower: null, upper: null,
+          pointers: [
+            { role: "negates", target: { kind: "ref", address: b.ref }, context: null },
+            { role: "negates", target: { kind: "ref", address: b.ref }, context: null },
+          ],
+        });
+        assert.ok(wDup.ok);
+        const sDup = signAssertion(wDup.bytes, "author", author.seed);
+        assert.ok(sDup.ok);
+        assert.ok(store.importItems(cid, [wDup.bytes, sDup.proof]).ok);
+        const stM3 = storeStanding({ store, container: cid, revision: store.head(cid)!.revision, refs: [b.ref] });
+        assert.ok(stM3.ok, `m3: duplicate negates pointers in one source must not fail: ${stM3.ok ? "" : stM3.reason}`);
+        assert.equal(stM3.standing.length, 0);
+
+        // m7: two distinct signed withdrawals on c -> sync reviving c must withdraw BOTH suppressors so c stands.
+        assert.ok(store.importItems(cid, [...c.items]).ok);
+        for (const t of [100n, 200n]) {
+          const w = encodeAssertion({
+            generation: GENERATION, profile: PROFILE, author: author.key, authored: t, lower: null, upper: null,
+            pointers: [{ role: "negates", target: { kind: "ref", address: c.ref }, context: null }],
+          });
+          assert.ok(w.ok);
+          const s = signAssertion(w.bytes, "author", author.seed);
+          assert.ok(s.ok);
+          assert.ok(store.importItems(cid, [w.bytes, s.proof]).ok);
+        }
+        const stBeforeM7 = storeStanding({ store, container: cid, revision: store.head(cid)!.revision, refs: [c.ref] });
+        assert.ok(stBeforeM7.ok && stBeforeM7.suppressors.get(c.refHex)?.length === 2);
+        const pM7 = planSync(store, cid, store.head(cid)!, [c], author, false);
+        assert.ok(pM7.ok);
+        assert.deepEqual(pM7.plan.revivals, [c.refHex]);
+        assert.ok(store.importItems(cid, pM7.plan.items).ok);
+        const stAfterM7 = storeStanding({ store, container: cid, revision: store.head(cid)!.revision, refs: [c.ref] });
+        assert.ok(stAfterM7.ok && stAfterM7.standing.length === 1, "m7: reviving c must withdraw both suppressors");
+      } finally { store.close(); }
     });
   });
 });

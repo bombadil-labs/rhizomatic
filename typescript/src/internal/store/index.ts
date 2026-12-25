@@ -33,7 +33,7 @@ const DEFAULT_BUSY_TIMEOUT_MS = 5_000;
 
 export interface StoreOptions { readonly busyTimeoutMs?: number }
 export interface RevisionInfo { readonly rev: number; readonly revision: Uint8Array; readonly qualification: Qualification }
-export type ImportRefusal = Exclude<MemberRefusal, "invalid-program"> | "unsupported-member" | "identity-conflict";
+export type ImportRefusal = Exclude<MemberRefusal, "invalid-program"> | "unsupported-member" | "identity-conflict" | "head-changed";
 export type ImportResult =
   | { readonly ok: true; readonly rev: number; readonly revision: Uint8Array; readonly created: boolean; readonly bodiesAdded: number; readonly proofsAdded: number }
   | { readonly ok: false; readonly reason: ImportRefusal; readonly member: number | null };
@@ -43,7 +43,7 @@ export type StoreAnswer =
   | { readonly kind: "unavailable"; readonly qualification: Qualification }
   | { readonly kind: "missing" };
 export interface Store {
-  readonly importItems: (container: ContainerId, items: readonly Uint8Array[], limits?: Limits) => ImportResult;
+  readonly importItems: (container: ContainerId, items: readonly Uint8Array[], limits?: Limits, expectedHead?: Uint8Array | null) => ImportResult;
   readonly query: (requests: readonly Request[], opts?: QueryOptions) => StoreAnswer[];
   readonly head: (container: ContainerId) => RevisionInfo | null;
   readonly revision: (container: ContainerId, rev: number) => RevisionInfo | null;
@@ -264,10 +264,12 @@ export function localStore(path: string, opts?: StoreOptions): Store {
     return rRow === undefined ? null : { containerId: cRow.id, rev: rRow.rev, qualification: rRow.qualification as Qualification };
   }
 
-  function importItems(container: ContainerId, items: readonly Uint8Array[], limits?: Limits): ImportResult {
+  function importItems(container: ContainerId, items: readonly Uint8Array[], limits?: Limits, expectedHead?: Uint8Array | null): ImportResult {
     ensureOpen();
     const { source, boundary } = validateContainer(container);
     if (!Array.isArray(items)) throw new TypeError("import items must be an array");
+    const badHead = expectedHead !== undefined && expectedHead !== null && !(expectedHead instanceof Uint8Array);
+    if (badHead) throw new TypeError("expectedHead must be Uint8Array or null");
     const prepared = prepareImport(items, freshBudget(limits));
     if (!prepared.ok) return prepared;
 
@@ -280,6 +282,13 @@ export function localStore(path: string, opts?: StoreOptions): Store {
       const cRow = stmt("getContainer").get(cHash, source, boundary) as { id: number; head_rev: number } | undefined;
       const existingId = cRow?.id ?? null;
       const headRev = cRow?.head_rev ?? 0;
+      if (expectedHead !== undefined) {
+        const cur = existingId !== null && headRev > 0
+          ? (stmt("getRevisionBySeq").get(existingId, headRev) as { revision_bytes: Uint8Array } | undefined)?.revision_bytes ?? null : null;
+        if (expectedHead === null ? cur !== null : cur === null || !equal(cur, expectedHead)) {
+          db.exec(TX.rollback); return { ok: false, reason: "head-changed", member: null };
+        }
+      }
       const newBodies = prepared.bodies.filter((b) => existingId === null || stmt("hasContainerBody").get(existingId, b.ref) === undefined);
       const newProofs: { readonly proof: PreparedProof; readonly id: number | null }[] = [];
       for (const p of prepared.proofs) {
