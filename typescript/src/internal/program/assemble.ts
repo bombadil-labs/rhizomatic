@@ -11,6 +11,7 @@ import { checkProgramBytes, decodeTree, DOMAIN, GENERATION, isName, PROFILE } fr
 import { DISCOVER_MODES, encodeCallArguments, encodeCallSources, encodeExpression, encodeInterface, encodeProgramBytes, encodeReducers, encodeRule, encodeType, MATCH_MODES, OP_FIELDS, PARAM_KINDS, SECTION_FIELDS, SLOT_MODES, type Expr, type JsonTarget, type ProgramSpec, type RelationOperand, type SectionFieldKind } from "./encode.ts";
 import { programInterface, programPin, type ProgramInterface } from "./plan-fields.ts";
 import type { Operation, Site } from "./state.ts";
+import { refusalWhy, withWhy } from "../why.ts";
 
 export const DECL_ROLE = "rhizomatic.program.decl", CBOR_MEDIA = "application/cbor", PIN_MEDIA = "application/octet-stream";
 const SECTIONS = ["param", "slot", "import", "instruction", "output"] as const;
@@ -134,9 +135,9 @@ export function assembleProgram(rows: Value | readonly DeclarationRow[], limits?
     for (const sec of SECTIONS) { w.head(4, buckets[sec].length); for (const d of buckets[sec]) w.raw(d.entry); }
     const bytes = w.finish(), checked = checkProgramBytes(bytes, budget);
     if (!checked.ok) {
-      if (!("site" in checked)) return { ok: false, reason: checked.reason };
+      if (!("site" in checked)) return withWhy({ ok: false, reason: checked.reason }, refusalWhy(checked));
       const top = checked.site[0], sec = top ? SITE_SECTION[top[0]] : undefined, mapped = sec ? buckets[sec][top![1]]?.ref : undefined;
-      return mapped === undefined ? { ok: false, reason: checked.reason, site: checked.site } : { ok: false, reason: checked.reason, site: checked.site, refs: [mapped] };
+      return withWhy(mapped === undefined ? { ok: false, reason: checked.reason, site: checked.site } : { ok: false, reason: checked.reason, site: checked.site, refs: [mapped] }, refusalWhy(checked));
     }
     return { ok: true, bytes, pin: programPin(checked.plan), interface: programInterface(checked.plan) };
   } catch (e) { if (e instanceof ExecutionLimit) return { ok: false, reason: "invalid-declaration", message: e.message }; throw e; }

@@ -10,6 +10,7 @@ import {
 } from "./program.ts";
 import { copy, requireBytes } from "./octets.ts";
 import { position } from "./host.ts";
+import { refusalWhy, withWhy } from "./why.ts";
 
 export type AdmissionRefusal = DecodeRefusal | "invalid-publication";
 export type AdmitResult =
@@ -268,11 +269,11 @@ const ROOT_SITE: Site = Object.freeze([]);
 const issued = new WeakSet<object>();
 
 /** Builds, deeply freezes and registers one refusal as a selection returns it. */
-function refused(reason: SelectionRefusal["reason"], site: Site): SelectionRefusal {
+function refused(reason: SelectionRefusal["reason"], site: Site, why?: string): SelectionRefusal {
   for (const step of site) Object.freeze(step);
   const refusal: SelectionRefusal = Object.freeze({ ok: false, reason, site: Object.freeze(site) });
   issued.add(refusal);
-  return refusal;
+  return withWhy(refusal, why);
 }
 
 export function isSelectionRefusal(x: unknown): x is SelectionRefusal {
@@ -303,7 +304,7 @@ export function selectPublicationsIn(
 
   const resolved = resolveProgramGraph(root, lookup, budget);
   if (!resolved.ok) {
-    return resolved.reason === "invalid-encoding" ? resolved : refused(resolved.reason, resolved.site);
+    return resolved.reason === "invalid-encoding" ? resolved : refused(resolved.reason, resolved.site, refusalWhy(resolved));
   }
   const graph = resolved.graph;
 
@@ -314,10 +315,10 @@ export function selectPublicationsIn(
     let body = 0;
     for (const ordinal of choice.path) {
       const imports = programImportCount(graphProgram(graph, body));
-      if (ordinal >= BigInt(imports)) return refused("invalid-binding", ROOT_SITE);
+      if (ordinal >= BigInt(imports)) return refused("invalid-binding", ROOT_SITE, `publication import path ordinal ${ordinal} is out of range`);
       body = graphImport(graph, body, Number(ordinal));
     }
-    if (!equal(programPin(graphProgram(graph, body)), choice.pin)) return refused("invalid-binding", ROOT_SITE);
+    if (!equal(programPin(graphProgram(graph, body)), choice.pin)) return refused("invalid-binding", ROOT_SITE, "publication pin does not match the program at that import path");
     links.push({ path: choice.path, publication: publications[k]!, body });
   }
   const arrivals: number[][] = Array.from({ length: graphPrograms(graph) }, () => []);

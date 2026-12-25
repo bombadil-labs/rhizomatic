@@ -8,18 +8,19 @@ import { Budget } from "../budget.ts";
 import { decodeValuePairIn, readTypeItem } from "../value/bytes.ts";
 import { makeValueIn } from "../value/construct.ts";
 import {
-  checkProgramExpression, expressionHasType, expressionParameters,
+  checkProgramExpression, expressionHasType, expressionParameters, fmtTy,
 } from "../value/expression.ts";
 import { checkProgramOperation, operationParameters } from "../value/operation.ts";
 import {
   type Declarations, makeProgramContext, makeValueDeclarations, type ProgramType,
-  programTypeEmptySet, programTypeFrom, programTypeMatches, programTypeOfOperation,
+  programTypeEmptySet, programTypeFrom, programTypeInspect, programTypeMatches, programTypeOfOperation,
   programTypeOfValue, programTypeOfValues, withRelations,
 } from "../value/plan.ts";
 import { checkProgramValues, valuesParameters } from "../value/relation.ts";
 import { checkProgramRule, ruleParameters } from "../value/rule.ts";
 import { checkProgramSummary, summaryParameters, summaryProgramType } from "../value/summary.ts";
 import { framedItems } from "../framing.ts";
+import { fmtType, refusalWhy, showAtom, withWhy } from "../why.ts";
 import {
   type CallArgument, type CheckProgramResult, constructPlan, type DiscoverMode,
   type ExpectedInterface, type ExpressionSpan, type ImportDecl, type Instruction, type Link,
@@ -95,8 +96,10 @@ export function decodeTree(bytes: Uint8Array): { root: unknown; spans: WeakMap<o
 /** A program fault at one site, thrown inside a check and caught at the boundary. */
 export class Fault {
   readonly site: Site;
-  constructor(site: Site) {
+  readonly why: string | undefined;
+  constructor(site: Site, why?: string) {
     this.site = site;
+    this.why = why;
   }
 }
 
@@ -167,7 +170,7 @@ export function checkProgramBytes(
     const { state } = checkTree(root, owned, tree.spans, null, budget, null);
     return { ok: true, plan: constructPlan(state) };
   } catch (error) {
-    if (error instanceof Fault) return { ok: false, reason: "invalid-program", site: error.site };
+    if (error instanceof Fault) return withWhy({ ok: false, reason: "invalid-program", site: error.site }, error.why);
     throw error;
   }
 }
@@ -181,11 +184,11 @@ export function checkTree(
   hook: ImportHook | null,
 ): { state: PlanState; targets: number[] } {
   // The program root first: exact arity, five section arrays and at least one output.
-  if (root.length !== 8) throw new Fault(ROOT);
+  if (root.length !== 8) throw new Fault(ROOT, "program root must have 5 section arrays");
   const sections = root.slice(3) as unknown[];
-  for (const s of sections) if (!Array.isArray(s)) throw new Fault(ROOT);
+  for (const s of sections) if (!Array.isArray(s)) throw new Fault(ROOT, "program sections must be arrays");
   const [params, slots, imports, instructions, outputs] = sections as unknown[][];
-  if (outputs!.length === 0) throw new Fault(ROOT);
+  if (outputs!.length === 0) throw new Fault(ROOT, "program must declare at least one output");
   budget.step(params!.length + slots!.length + imports!.length + instructions!.length + outputs!.length);
 
   /** One type item of the tree under the shared strict reader, or null. */
@@ -229,10 +232,11 @@ export function checkTree(
   };
 
   // One local namespace: parameters, slots, imports and instructions.
-  const local = new Map<string, true>();
-  const declare = (name: string, site: Site) => {
-    if (local.has(name)) throw new Fault(site);
-    local.set(name, true);
+  const local = new Map<string, string>();
+  const declare = (name: string, site: Site, kind: string) => {
+    const prev = local.get(name);
+    if (prev !== undefined) throw new Fault(site, `duplicate name "${name}" (already declared as ${prev})`);
+    local.set(name, kind);
   };
 
   const parameters: Parameter[] = [];
@@ -244,9 +248,9 @@ export function checkTree(
     if (!Array.isArray(e) || e.length !== 3) throw new Fault(site);
     const name = e[0];
     if (!isName(name)) throw new Fault(site);
-    declare(name, site);
+    declare(name, site, "parameter");
     const p = parameterOf(e);
-    if (p === null) throw new Fault(site);
+    if (p === null) throw new Fault(site, `invalid parameter "${name}" (relation parameters must have Set of records or tuples type)`);
     if (p.kind === "value") valueParameters.push(i);
     parameterIndex.set(name, i);
     parameters.push(p);
@@ -260,8 +264,8 @@ export function checkTree(
     if (!Array.isArray(e) || e.length !== 2) throw new Fault(site);
     const [name, mode] = e as [unknown, unknown];
     if (!isName(name)) throw new Fault(site);
-    declare(name, site);
-    if (mode !== "indexed" && mode !== "batch") throw new Fault(site);
+    declare(name, site, "slot");
+    if (mode !== "indexed" && mode !== "batch") throw new Fault(site, `slot "${name}" mode must be "indexed" or "batch"`);
     slotIndex.set(name, j);
     slotDecls.push({ name, mode });
   }
@@ -322,8 +326,8 @@ export function checkTree(
     if (!Array.isArray(e) || e.length !== 3) throw new Fault(site);
     const [name, pin, iface] = e as [unknown, unknown, unknown];
     if (!isName(name)) throw new Fault(site);
-    declare(name, site);
-    if (!isPin(pin)) throw new Fault(site);
+    declare(name, site, "import");
+    if (!isPin(pin)) throw new Fault(site, `import "${name}" pin must be 32 octets`);
     const expected = checkInterface(iface, site);
     const decl: ImportDecl = { name, pin: pin.slice(), iface: expected };
     // Resolve and compare the exact interface, slot modes included, then descend.
@@ -338,12 +342,16 @@ export function checkTree(
   // form [name, operation] declares its name, whatever its operation. Any other entry declares
   // nothing here and still faults at its own position, so the earliest fault decides.
   const namespace: string[] = [...parameters.map((p) => p.name)];
+  const declKinds = new Map<string, string>(local);
   for (const d of slotDecls) namespace.push(d.name);
   for (const d of importDecls) namespace.push(d.name);
   for (const e of instructions!) {
-    if (Array.isArray(e) && e.length === 2 && isName(e[0])) namespace.push(e[0]);
+    if (Array.isArray(e) && e.length === 2 && isName(e[0])) {
+      namespace.push(e[0]);
+      if (!declKinds.has(e[0])) declKinds.set(e[0], "instruction");
+    }
   }
-  const context = makeProgramContext(namespace, literalOf, typeOf);
+  const context = makeProgramContext(namespace, literalOf, typeOf, declKinds);
   const { decls: valueDecls, order: valueOrder } = makeValueDeclarations(
     valueParameters.map((i) => [parameters[i]!.name, parameters[i]!.checked, i] as const),
   );
@@ -351,26 +359,33 @@ export function checkTree(
   const checked: Instruction[] = [];
   const earlier = new Map<string, number>();
   const operand = (x: unknown, site: Site): Link => {
-    if (!Array.isArray(x)) throw new Fault(site);
+    if (!Array.isArray(x)) throw new Fault(site, "relation operand must be [parameter] or [instruction, label]");
     if (x.length === 1) {
-      const p = isName(x[0]) ? parameterIndex.get(x[0]) : undefined;
-      if (p === undefined || parameters[p]!.kind !== "relation") throw new Fault(site);
+      const n = x[0];
+      const p = isName(n) ? parameterIndex.get(n) : undefined;
+      if (p === undefined) {
+        throw new Fault(site, isName(n) && earlier.has(n) ? `operand ["${n}"] names an instruction; specify a result label like ["${n}", "rows"]` : `unknown relation parameter ${showAtom(n)}`);
+      }
+      if (parameters[p]!.kind !== "relation") throw new Fault(site, `parameter "${n}" is a value parameter, not a relation`);
       return { kind: "parameter", parameter: p };
     }
-    if (x.length !== 2) throw new Fault(site);
-    const k = isName(x[0]) ? earlier.get(x[0]) : undefined;
-    if (k === undefined) throw new Fault(site);
+    if (x.length !== 2) throw new Fault(site, "relation operand must be [parameter] or [instruction, label]");
+    const n = x[0];
+    const k = isName(n) ? earlier.get(n) : undefined;
+    if (k === undefined) {
+      throw new Fault(site, isName(n) && parameterIndex.has(n) ? `operand "${n}" is a parameter; write ["${n}"] without a label` : `unknown instruction ${showAtom(n)} (must be declared earlier)`);
+    }
     const label: unknown = x[1];
     const producer = checked[k]!;
     const labels = producer.call !== null ? producer.call.labels : producer.correct !== null ? producer.correct.labels : null;
     if (labels === null) {
-      if (label !== "rows") throw new Fault(site);
+      if (label !== "rows") throw new Fault(site, `instruction "${n}" has result label "rows", not ${showAtom(label)}`);
       return { kind: "instruction", instruction: k, label: "rows", port: 0 };
     }
     // A call's results are exactly its selected labels, a correction's its three ports: check the
     // link by producer and label. A correction has no rows port.
     const port = typeof label === "string" ? labels.indexOf(label) : -1;
-    if (port < 0) throw new Fault(site);
+    if (port < 0) throw new Fault(site, `instruction "${n}" has no result label ${showAtom(label)} (available: ${labels.join(", ")})`);
     return { kind: "instruction", instruction: k, label: labels[port]!, port };
   };
   const linkType = (link: Link): ProgramType => {
@@ -392,7 +407,7 @@ export function checkTree(
     if (!Array.isArray(e) || e.length !== 2) throw new Fault(site);
     const [name, op] = e as [unknown, unknown];
     if (!isName(name)) throw new Fault(site);
-    declare(name, site);
+    declare(name, site, "instruction");
     if (!Array.isArray(op) || op.length === 0 || typeof op[0] !== "string") throw new Fault(site);
     const tag = op[0];
     let instruction: Instruction;
@@ -413,7 +428,7 @@ export function checkTree(
     } else if (DEFERRED.has(tag)) {
       throw new Unimplemented(`the ${tag} instruction is not implemented`);
     } else {
-      throw new Fault(site);
+      throw new Fault(site, `unknown instruction operation ${showAtom(tag)} in "${name}"`);
     }
     checked.push(instruction);
     earlier.set(name, k);
@@ -426,16 +441,18 @@ export function checkTree(
     };
   }
 
+  function fmtPt(pt: ProgramType): string { return fmtType(programTypeInspect(pt)); }
+
   function checkDiscover(op: unknown[], name: string, site: Site): Instruction {
     if (op.length !== 5) throw new Fault(site);
     const S = typeof op[1] === "string" ? slotIndex.get(op[1]) : undefined;
-    if (S === undefined) throw new Fault(site);
+    if (S === undefined) throw new Fault(site, `discover "${name}" references unknown slot ${showAtom(op[1])}`);
     const K = operand(op[2], site);
-    if (!programTypeMatches(linkType(K), emptyOf(SEEDS_T))) throw new Fault(site);
+    if (!programTypeMatches(linkType(K), emptyOf(SEEDS_T))) throw new Fault(site, `discover "${name}" seeds must be Set({ref: Ref}), got ${fmtPt(linkType(K))}`);
     const roles = operand(op[3], site);
-    if (!programTypeMatches(linkType(roles), emptyOf(ROLES_T))) throw new Fault(site);
+    if (!programTypeMatches(linkType(roles), emptyOf(ROLES_T))) throw new Fault(site, `discover "${name}" roles must be Set({role: Text}), got ${fmtPt(linkType(roles))}`);
     const mode = op[4];
-    if (mode !== "whole" && mode !== "whole-and-parts") throw new Fault(site);
+    if (mode !== "whole" && mode !== "whole-and-parts") throw new Fault(site, `discover "${name}" mode must be "whole" or "whole-and-parts"`);
     return {
       ...base(name, "discover"), operands: [K, roles], parameters: [],
       result: programTypeOfValue(emptyOf(POINTERS_T)), expressions: [],
@@ -445,32 +462,33 @@ export function checkTree(
 
   function checkCorrect(op: unknown[], name: string, site: Site): Instruction {
     if (op.length !== 7) throw new Fault(site);
-    const slotOf = (x: unknown): number => {
+    const slotOf = (x: unknown, role: string): number => {
       const ordinal = typeof x === "string" ? slotIndex.get(x) : undefined;
-      if (ordinal === undefined) throw new Fault(site);
+      if (ordinal === undefined) throw new Fault(site, `correct "${name}" ${role} references unknown slot ${showAtom(x)}`);
       return ordinal;
     };
     const D = operand(op[1], site);
-    if (!programTypeMatches(linkType(D), emptyOf(SEEDS_T))) throw new Fault(site);
-    const S = slotOf(op[2]);
+    if (!programTypeMatches(linkType(D), emptyOf(SEEDS_T))) throw new Fault(site, `correct "${name}" seeds must be Set({ref: Ref}), got ${fmtPt(linkType(D))}`);
+    const S = slotOf(op[2], "slot");
     const roles = operand(op[3], site);
-    if (!programTypeMatches(linkType(roles), emptyOf(ROLES_T))) throw new Fault(site);
-    const H = slotOf(op[4]);
-    const P = slotOf(op[5]);
+    if (!programTypeMatches(linkType(roles), emptyOf(ROLES_T))) throw new Fault(site, `correct "${name}" roles must be Set({role: Text}), got ${fmtPt(linkType(roles))}`);
+    const H = slotOf(op[4], "headers");
+    const P = slotOf(op[5], "proofs");
     const links: Link[] = [D, roles];
+    let ruleErr: string | undefined;
     const resolveA = (x: unknown): ProgramType | null => {
       let link: Link;
       try {
         link = operand(x, site);
       } catch (error) {
-        if (error instanceof Fault) return null;
+        if (error instanceof Fault) { ruleErr ??= error.why; return null; }
         throw error;
       }
       links.push(link);
       return linkType(link);
     };
     const result = checkProgramRule(op[6], valueDecls, context, resolveA, budget);
-    if (!result.ok) throw new Fault(site);
+    if (!result.ok) throw new Fault(site, ruleErr ?? refusalWhy(result));
     const used = ruleParameters(result.plan);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const results = CORRECT_TYPES.map((t) => programTypeOfValue(emptyOf(t)));
@@ -486,17 +504,19 @@ export function checkTree(
     if (op.length !== 4) throw new Fault(site);
     const [, source, index, keys] = op;
     const ordinal = typeof source === "string" ? slotIndex.get(source) : undefined;
-    if (ordinal === undefined) throw new Fault(site);
-    if (!isIndexName(index)) throw new Fault(site);
+    if (ordinal === undefined) throw new Fault(site, `${tag} "${name}" references unknown slot ${showAtom(source)}`);
+    if (!isIndexName(index)) throw new Fault(site, `${tag} "${name}" references unknown index ${showAtom(index)}`);
     // Only a batch slot may use the "all" index, checked before the key operand.
-    if (index === "all" && slotDecls[ordinal]!.mode !== "batch") throw new Fault(site);
+    if (index === "all" && slotDecls[ordinal]!.mode !== "batch") {
+      throw new Fault(site, `${tag} "${name}" uses index "all" on ${slotDecls[ordinal]!.mode} slot "${source}"; index "all" requires a batch slot`);
+    }
     const link = operand(keys, site);
     // The exact key schema against the operand's checked type: a parameter's or an earlier
     // result's, shared and never expanded. Only the bounded index schemas are compared.
     const keyType = link.kind === "parameter" ? parameters[link.parameter]!.empty! : programTypeEmptySet(linkType(link));
     if (keyType === null) throw new Error("a relation operand has a Set type");
     const result = keySetResponseType(index, keyType);
-    if (result === null) throw new Fault(site);
+    if (result === null) throw new Fault(site, `${tag} "${name}" keys have type ${fmtPt(linkType(link))}, which does not match index "${index}"`);
     const rows = tag === "read" ? result : reportsType(result);
     return {
       ...base(name, tag), index, slot: ordinal, operands: [link], parameters: [],
@@ -507,7 +527,7 @@ export function checkTree(
   function checkValuesItem(op: unknown[], name: string, site: Site): Instruction {
     // Only the value parameters are declared: no relation operand supplies a row.
     const result = checkProgramValues(op, valueDecls, context, budget);
-    if (!result.ok) throw new Fault(site);
+    if (!result.ok) throw new Fault(site, refusalWhy(result));
     const used = valuesParameters(result.values);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const rows = op[2] as unknown[];
@@ -540,7 +560,7 @@ export function checkTree(
       : bare ? [tag, [names[0]], [names[1]]]
       : paired ? [tag, [names[0]], [names[1]], op[3], op[4]] : [tag, [names[0]], op[2]];
     const result = checkProgramOperation(item, decls, context, budget);
-    if (!result.ok) throw new Fault(site);
+    if (!result.ok) throw new Fault(site, refusalWhy(result));
     const used = operationParameters(result.operation);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const paths = bare ? [] : paired ? [3, 4] : [2];
@@ -571,7 +591,7 @@ export function checkTree(
     const links = [operand(op[1], site), operand(op[2], site)];
     const { decls, names } = privateDeclarations(links, name);
     const result = checkProgramSummary(["summarize", [names[0]], [names[1]], op[3], op[4]], decls, context, budget);
-    if (!result.ok) throw new Fault(site);
+    if (!result.ok) throw new Fault(site, refusalWhy(result));
     const used = summaryParameters(result.summary);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     // A checked expression is an array: E's span, then each collect, list, sum or mean V and each
@@ -610,9 +630,9 @@ export function checkTree(
     if (op.length !== 5) throw new Fault(site);
     const [, importName, args, sources, selected] = op;
     const i = isName(importName) ? importIndex.get(importName) : undefined;
-    if (i === undefined) throw new Fault(site);
+    if (i === undefined) throw new Fault(site, `call "${name}" references unknown import ${showAtom(importName)}`);
     const iface = importDecls[i]!.iface;
-    if (!Array.isArray(args) || args.length !== iface.parameters.length) throw new Fault(site);
+    if (!Array.isArray(args) || args.length !== iface.parameters.length) throw new Fault(site, `call "${name}" expects ${iface.parameters.length} argument(s) for import "${importName}"`);
     const callArgs: CallArgument[] = [];
     const operands: Link[] = [];
     const expressions: ExpressionSpan[] = [];
@@ -621,18 +641,19 @@ export function checkTree(
       const formal = iface.parameters[j]!;
       const entry: unknown = args[j];
       if (!Array.isArray(entry) || entry.length !== 3) throw new Fault(site);
-      if (entry[0] !== formal.name || entry[1] !== formal.kind) throw new Fault(site);
+      if (entry[0] !== formal.name || entry[1] !== formal.kind) throw new Fault(site, `call "${name}" argument ${j} must be ${formal.kind} "${formal.name}"`);
       const x: unknown = entry[2];
       if (formal.kind === "relation") {
         const link = operand(x, site);
-        if (!programTypeMatches(linkType(link), formal.empty!)) throw new Fault(site);
+        if (!programTypeMatches(linkType(link), formal.empty!)) throw new Fault(site, `call "${name}" argument "${formal.name}" has type ${fmtPt(linkType(link))}, expected ${fmtType(formal.type)}`);
         operands.push(link);
         callArgs.push({ name: formal.name, kind: formal.kind, link, expression: null, span: null, parameters: [] });
         continue;
       }
       // A value argument: an expression with no current row in the caller, under its own allowances.
       const result = checkProgramExpression(x, valueDecls, context, budget);
-      if (!result.ok || !expressionHasType(result.expression, formal.checked)) throw new Fault(site);
+      if (!result.ok) throw new Fault(site, refusalWhy(result));
+      if (!expressionHasType(result.expression, formal.checked)) throw new Fault(site, `call "${name}" argument "${formal.name}" has type ${fmtTy(result.expression.root.ty)}, expected ${fmtType(formal.type)}`);
       const names = expressionParameters(result.expression);
       const positions = names.map((p) => parameterIndex.get(p)!).sort((a, b) => a - b);
       for (const p of positions) used.add(p);
@@ -645,20 +666,20 @@ export function checkTree(
     }
     // Exactly one mapping per child slot, by name in child declaration order. Each right side
     // names a declared caller slot, which can supply several child slots.
-    if (!Array.isArray(sources) || sources.length !== iface.slots.length) throw new Fault(site);
+    if (!Array.isArray(sources) || sources.length !== iface.slots.length) throw new Fault(site, `call "${name}" expects ${iface.slots.length} slot mapping(s) for import "${importName}"`);
     const mapped: { child: string; caller: number }[] = [];
     for (let j = 0; j < sources.length; j += 1) {
       const entry: unknown = sources[j];
       if (!Array.isArray(entry) || entry.length !== 2) throw new Fault(site);
       const childSlot = iface.slots[j]!;
-      if (entry[0] !== childSlot.name) throw new Fault(site);
+      if (entry[0] !== childSlot.name) throw new Fault(site, `call "${name}" slot mapping ${j} must name child slot "${childSlot.name}"`);
       // A batch caller slot may supply either mode; an indexed caller slot supplies only an indexed child slot.
       const caller = typeof entry[1] === "string" ? slotIndex.get(entry[1]) : undefined;
-      if (caller === undefined) throw new Fault(site);
-      if (childSlot.mode === "batch" && slotDecls[caller]!.mode !== "batch") throw new Fault(site);
+      if (caller === undefined) throw new Fault(site, `call "${name}" references unknown slot ${showAtom(entry[1])}`);
+      if (childSlot.mode === "batch" && slotDecls[caller]!.mode !== "batch") throw new Fault(site, `call "${name}" maps ${slotDecls[caller]!.mode} slot "${entry[1]}" to batch slot "${childSlot.name}" of import "${importName}"`);
       mapped.push({ child: childSlot.name, caller });
     }
-    if (!Array.isArray(selected) || selected.length === 0) throw new Fault(site);
+    if (!Array.isArray(selected) || selected.length === 0) throw new Fault(site, `call "${name}" must select at least one output from import "${importName}"`);
     const positions: number[] = [];
     let last = -1;
     for (const label of selected) {
@@ -671,7 +692,7 @@ export function checkTree(
         }
       }
       // Unknown, repeated or out of the imported port order.
-      if (p < 0) throw new Fault(site);
+      if (p < 0) throw new Fault(site, `call "${name}" selected output ${showAtom(label)} is unknown, repeated, or out of port order for import "${importName}"`);
       positions.push(p);
       last = p;
     }
@@ -698,12 +719,12 @@ export function checkTree(
     if (!Array.isArray(e) || e.length !== 3) throw new Fault(site);
     const [label, typeItem, x] = e as [unknown, unknown, unknown];
     if (!isName(label)) throw new Fault(site);
-    if (outputIndex.has(label)) throw new Fault(site);
+    if (outputIndex.has(label)) throw new Fault(site, `duplicate output label "${label}"`);
     const type = typeOf(typeItem);
-    if (type === null || !isRelation(type)) throw new Fault(site);
+    if (type === null || !isRelation(type)) throw new Fault(site, `output "${label}" type must be a Set of records or tuples`);
     const link = operand(x, site);
     const checked = linkType(link);
-    if (!programTypeMatches(checked, emptyOf(type))) throw new Fault(site);
+    if (!programTypeMatches(checked, emptyOf(type))) throw new Fault(site, `output "${label}" relation has type ${fmtPt(checked)}, expected ${fmtType(type)}`);
     outputIndex.set(label, o);
     out.push({ name: label, type, checked, operand: link });
   }

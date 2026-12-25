@@ -18,7 +18,7 @@ import {
   type Summ,
 } from "./plan.ts";
 import {
-  checkSyntax, Compile, compile, declared, instruction, operandPair, parametersRead,
+  checkSyntax, Compile, compile, declared, fmtTy, instruction, operandPair, parametersRead,
   relationOperand,
 } from "./expression.ts";
 import {
@@ -114,14 +114,13 @@ function checkSummaryIn(
     const domainTy = declType(decls, domainAt);
     const inputTy = declType(decls, inputAt);
     const domainRow = (domainTy as { of: Ty }).of;
-    if (domainRow.k !== RECORD) throw new Invalid();
+    if (domainRow.k !== RECORD) throw new Invalid(`summarize keys must be Set({key}), got ${fmtTy(domainTy)}`);
     const kr = domainRow as Extract<Ty, { k: typeof RECORD }>;
-    if (kr.names.length !== 1) throw new Invalid();
-    if (compareText(kr.names[0]!, "key") !== 0) throw new Invalid();
+    if (kr.names.length !== 1 || compareText(kr.names[0]!, "key") !== 0) throw new Invalid(`summarize keys must be Set({key}), got ${fmtTy(domainTy)}`);
     const key = kr.types[0]!;
     const c = new Compile(b, (inputTy as { of: Ty }).of, decls, context);
     const root = compile(c, item[3], 1);
-    if (!typeEqual(root.ty, key, c.b.budget)) throw new Invalid();
+    if (!typeEqual(root.ty, key, c.b.budget)) throw new Invalid(`summarize group expression has type ${fmtTy(root.ty)}, expected ${fmtTy(key)}`);
     const { names: reducers, tags, terms, orders, numeric, collects, ordinals, ordered, orderOrdinals } =
       reducerEntries(c, typeNodes(domainTy), item[4]);
     const inputRow = (inputTy as { of: Ty }).of;
@@ -210,7 +209,7 @@ function reducerEntries(
       nodes += 1;
       c.b.budget.checkValueNodes(nodes, "result type");
       const term = compile(c, reducer[1], 1);
-      if (term.ty.k !== NUMBER.k) throw new Invalid();
+      if (term.ty.k !== NUMBER.k) throw new Invalid(`${tag} reducer "${name}" expects Number, got ${fmtTy(term.ty)}`);
       terms[i] = term;
       numeric += 1;
     } else if (tag === "list" || tag === "first") {
@@ -260,7 +259,7 @@ function resultNames(reducers: readonly string[]): { names: string[]; keyAt: num
   const compare = (x: string, y: string): number => compareText(x, y);
   const order = mergeSort(reducers.map((_, i) => i), (i, j) => compare(reducers[i]!, reducers[j]!));
   for (let s = 1; s < order.length; s += 1) {
-    if (compare(reducers[order[s - 1]!]!, reducers[order[s]!]!) === 0) throw new Invalid();
+    if (compare(reducers[order[s - 1]!]!, reducers[order[s]!]!) === 0) throw new Invalid(`duplicate reducer name "${reducers[order[s]!]!}"`);
   }
   // The insertion point of "key", by binary search.
   let lo = 0;
@@ -268,7 +267,7 @@ function resultNames(reducers: readonly string[]): { names: string[]; keyAt: num
   while (lo < hi) {
     const mid = lo + ((hi - lo) >> 1);
     const k = compare("key", reducers[order[mid]!]!);
-    if (k === 0) throw new Invalid();
+    if (k === 0) throw new Invalid('reducer name cannot be "key"');
     if (k < 0) hi = mid;
     else lo = mid + 1;
   }

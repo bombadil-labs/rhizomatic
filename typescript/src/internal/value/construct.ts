@@ -13,7 +13,7 @@ export type MakeResult =
   | { readonly ok: false; readonly reason: "invalid-value" };
 
 /** An invalid type or input, thrown inside construction and caught at the boundary. */
-export class Invalid {}
+export class Invalid { readonly why: string | undefined; constructor(why?: string) { this.why = why; } }
 
 export class Build {
   readonly path = new Set<object>();

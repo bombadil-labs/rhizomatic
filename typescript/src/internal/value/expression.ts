@@ -8,7 +8,8 @@ import {
 } from "./rep.ts";
 import { compareText, findName, typeEqual } from "./order.ts";
 import { Build, checkType, emptyRecord, Invalid, sequence } from "./construct.ts";
-import { isPosition } from "./inspect.ts";
+import { isPosition, showType } from "./inspect.ts";
+import { fmtType, showAtom, withWhy } from "../why.ts";
 import {
   BOOL, BYTES, NUMBER, OCCURRENCE, OCTETS_TY, optionOf, POINTER_TY, recordTy, REF, TEXT, TIME,
 } from "./types.ts";
@@ -44,13 +45,15 @@ export function isRowType(ty: Ty): boolean {
 
 type InvalidProgram = { readonly ok: false; readonly reason: "invalid-program" };
 
+export const fmtTy = (ty: Ty): string => fmtType(showType(ty));
+
 /** One check under one allowance of type nodes. The first fault is invalid-program; limits and host errors propagate. */
 export function checkSyntax<T>(check: (b: Build) => T, budget: Budget = new Budget()): T | InvalidProgram {
   const b = new Build(budget);
   try {
     return check(b);
   } catch (error) {
-    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
+    if (error instanceof Invalid) return withWhy({ ok: false, reason: "invalid-program" }, error.why);
     throw error;
   }
 }
@@ -301,7 +304,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     case "row": {
       arity(1);
-      if (c.row === undefined) throw new Invalid();
+      if (c.row === undefined) throw new Invalid("row expression is not allowed without a current row");
       result = node(X_ROW, c.row, []);
       break;
     }
@@ -310,7 +313,8 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       const name: unknown = form[1];
       if (typeof name !== "string") throw new Invalid();
       const at = findName(c.decls.names, name);
-      if (at < 0 || c.decls.kinds[at] !== "value") throw new Invalid();
+      if (at < 0) throw new Invalid(`unknown value parameter "${name}"`);
+      if (c.decls.kinds[at] !== "value") throw new Invalid(`parameter "${name}" is a relation, not a value parameter`);
       result = node(X_PARAM, c.decls.types[at]!, [], at);
       break;
     }
@@ -353,35 +357,35 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     case "ge": {
       arity(3);
       const [left, right] = [operand(1), operand(2)];
-      if (!typeEqual(left.ty, right.ty, c.b.budget)) throw new Invalid();
+      if (!typeEqual(left.ty, right.ty, c.b.budget)) throw new Invalid(`${tag} operands have different types: ${fmtTy(left.ty)} and ${fmtTy(right.ty)}`);
       result = node(X_COMPARE, BOOL, [left, right], COMPARISONS.indexOf(tag));
       break;
     }
     case "prefix": {
       arity(3);
       const [left, right] = [operand(1), operand(2)];
-      if (left.ty.k !== TEXT.k || right.ty.k !== TEXT.k) throw new Invalid();
+      if (left.ty.k !== TEXT.k || right.ty.k !== TEXT.k) throw new Invalid(`prefix expects Text operands, got ${fmtTy(left.ty)} and ${fmtTy(right.ty)}`);
       result = node(X_PREFIX, BOOL, [left, right]);
       break;
     }
     case "occurrence": {
       arity(3);
       const [left, right] = [operand(1), operand(2)];
-      if (left.ty.k !== REF.k || right.ty.k !== NUMBER.k) throw new Invalid();
+      if (left.ty.k !== REF.k || right.ty.k !== NUMBER.k) throw new Invalid(`occurrence expects (Ref, Number), got (${fmtTy(left.ty)}, ${fmtTy(right.ty)})`);
       result = constructed(optionOf(OCCURRENCE), [left, right], c.b.budget, X_OCCURRENCE);
       break;
     }
     case "member": {
       arity(3);
       const [left, right] = [operand(1), operand(2)];
-      if (right.ty.k !== SET || !typeEqual(left.ty, (right.ty as { of: Ty }).of, c.b.budget)) throw new Invalid();
+      if (right.ty.k !== SET || !typeEqual(left.ty, (right.ty as { of: Ty }).of, c.b.budget)) throw new Invalid(`member expects element matching Set type, got ${fmtTy(left.ty)} in ${fmtTy(right.ty)}`);
       result = node(X_MEMBER, BOOL, [left, right]);
       break;
     }
     case "not": {
       arity(2);
       const of = operand(1);
-      if (of.ty.k !== BOOL.k) throw new Invalid();
+      if (of.ty.k !== BOOL.k) throw new Invalid(`not expects Bool, got ${fmtTy(of.ty)}`);
       result = node(X_NOT, BOOL, [of]);
       break;
     }
@@ -389,14 +393,15 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     case "or": {
       arity(3);
       const [left, right] = [operand(1), operand(2)];
-      if (left.ty.k !== BOOL.k || right.ty.k !== BOOL.k) throw new Invalid();
+      if (left.ty.k !== BOOL.k || right.ty.k !== BOOL.k) throw new Invalid(`${tag} expects Bool operands, got ${fmtTy(left.ty)} and ${fmtTy(right.ty)}`);
       result = node(tag === "and" ? X_AND : X_OR, BOOL, [left, right]);
       break;
     }
     case "if": {
       arity(4);
       const [condition, then, otherwise] = [operand(1), operand(2), operand(3)];
-      if (condition.ty.k !== BOOL.k || !typeEqual(then.ty, otherwise.ty, c.b.budget)) throw new Invalid();
+      if (condition.ty.k !== BOOL.k) throw new Invalid(`if condition must be Bool, got ${fmtTy(condition.ty)}`);
+      if (!typeEqual(then.ty, otherwise.ty, c.b.budget)) throw new Invalid(`if branches have different types: ${fmtTy(then.ty)} and ${fmtTy(otherwise.ty)}`);
       result = node(X_IF, then.ty, [condition, then, otherwise]);
       break;
     }
@@ -404,7 +409,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(3);
       const v = variantCode(form[1]);
       const payload = operand(2);
-      if (payload.ty.k !== v) throw new Invalid();
+      if (payload.ty.k !== v) throw new Invalid(`inject ${KINDS[v]} expects ${KINDS[v]}, got ${fmtTy(payload.ty)}`);
       result = constructed(SCALARS[TARGET]!, [payload], c.b.budget, X_INJECT, v);
       break;
     }
@@ -413,7 +418,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       arity(3);
       const v = variantCode(form[1]);
       const of = operand(2);
-      if (of.ty.k !== TARGET) throw new Invalid();
+      if (of.ty.k !== TARGET) throw new Invalid(`${tag} expects Target, got ${fmtTy(of.ty)}`);
       result = tag === "is" ? node(X_IS, BOOL, [of], v) : constructed(optionOf(SCALARS[v]!), [of], c.b.budget, X_EXTRACT, v);
       break;
     }
@@ -435,7 +440,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       const of = suppliedType(c, form[1]);
       const kids = c.items(form[2], (x) => {
         const item = compile(c, x, level + 1);
-        if (!typeEqual(item.ty, of, c.b.budget)) throw new Invalid();
+        if (!typeEqual(item.ty, of, c.b.budget)) throw new Invalid(`${tag} element has type ${fmtTy(item.ty)}, expected ${fmtTy(of)}`);
         return item;
       });
       // The inferred collection type, its wrapper included, even with no items.
@@ -446,35 +451,32 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     case "case": {
       arity(5);
       const option = operand(1);
-      if (option.ty.k !== OPTION) throw new Invalid();
+      if (option.ty.k !== OPTION) throw new Invalid(`case expects Option, got ${fmtTy(option.ty)}`);
       const absent = operand(2);
       const name = localName(c, form[3]);
-      // A binder never shadows a parameter, used or not and of either kind, an active binder or,
-      // inside a rule predicate, a binder outside it.
-      if (
-        findName(c.decls.names, name) >= 0 ||
-        (c.decls.relations !== undefined && findName(c.decls.relations.names, name) >= 0) ||
-        findBinder(c, name) >= 0 ||
-        isReserved(c, name)
-      ) {
-        throw new Invalid();
+      // A binder never shadows a parameter, slot, import, instruction, active binder or enclosing rule binder (11 §2).
+      if (findBinder(c, name) >= 0 || isReserved(c, name)) throw new Invalid(`local name "${name}" collides with enclosing local binder "${name}"`);
+      if (c.context !== undefined && findName(c.context.names, name) >= 0) {
+        const kind = c.context.kinds?.get(name);
+        throw new Invalid(`local name "${name}" collides with ${kind ?? "declaration"} "${name}" in scope`);
       }
-      // In a program a binder also avoids every parameter, slot, import and instruction name,
-      // later ones included (11 §2).
-      if (c.context !== undefined && findName(c.context.names, name) >= 0) throw new Invalid();
+      if (findName(c.decls.names, name) >= 0 || (c.decls.relations !== undefined && findName(c.decls.relations.names, name) >= 0)) {
+        throw new Invalid(`local name "${name}" collides with parameter "${name}" in scope`);
+      }
       c.binders.push(name);
       c.binderTypes.push((option.ty as { of: Ty }).of);
       const present = operand(4);
       c.binders.pop();
       c.binderTypes.pop();
-      if (!typeEqual(absent.ty, present.ty, c.b.budget)) throw new Invalid();
+      if (!typeEqual(absent.ty, present.ty, c.b.budget)) throw new Invalid(`case branches have different types: ${fmtTy(absent.ty)} and ${fmtTy(present.ty)}`);
       result = node(X_CASE, absent.ty, [option, absent, present]);
       break;
     }
     case "local": {
       arity(2);
-      const at = findBinder(c, localName(c, form[1]));
-      if (at < 0) throw new Invalid();
+      const name = localName(c, form[1]);
+      const at = findBinder(c, name);
+      if (at < 0) throw new Invalid(`unknown local "${name}"`);
       result = node(X_LOCAL, c.binderTypes[at]!, [], at);
       break;
     }
@@ -489,7 +491,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
         result = node(X_ELAPSED, NUMBER, [left, right]);
         break;
       }
-      if (left.ty.k !== NUMBER.k || right.ty.k !== NUMBER.k) throw new Invalid();
+      if (left.ty.k !== NUMBER.k || right.ty.k !== NUMBER.k) throw new Invalid(`${tag} expects Number operands, got ${fmtTy(left.ty)} and ${fmtTy(right.ty)}`);
       // The Option result is a constructed value, counted as `some` and `extract` count theirs.
       if (tag === "div") {
         result = constructed(optionOf(NUMBER), [left, right], c.b.budget, X_DIV);
@@ -531,7 +533,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       const left = c.argument(correlate ? c.env : c.pair, form[2], level + 1);
       const right = c.argument(gRow, form[3], level + 1);
       // The two keys have exactly the same type, under the rule's shared visit allowance.
-      if (!typeEqual(left.ty, right.ty, c.b.budget)) throw new Invalid();
+      if (!typeEqual(left.ty, right.ty, c.b.budget)) throw new Invalid(`${tag} keys have different types: ${fmtTy(left.ty)} and ${fmtTy(right.ty)}`);
       const env = correlate ? recordTy(["g", "p", "pair"], [gRow, POINTER_TY, c.pair!]) : recordTy(["g", "pair"], [gRow, c.pair!]);
       const predicate = c.argument(env, form[4], level + 1);
       c.endArguments(outer);
@@ -540,7 +542,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     default:
       // Instruction tags and anything else are not row expressions.
-      throw new Invalid();
+      throw new Invalid(`unknown expression tag ${showAtom(tag)}`);
   }
   c.path.delete(form);
   return result;
@@ -551,14 +553,14 @@ function selected(c: Compile, of: Node, selector: unknown): Node {
   const ty = of.ty;
   if (ty.k === TUPLE && isPosition(selector)) {
     const types = (ty as { types: readonly Ty[] }).types;
-    if (selector >= types.length) throw new Invalid();
+    if (selector >= types.length) throw new Invalid(`tuple position ${selector} out of range (length ${types.length})`);
     return node(X_FIELD, types[selector]!, [of], selector);
   }
-  if (typeof selector !== "string") throw new Invalid();
+  if (typeof selector !== "string") throw new Invalid(`selector ${showAtom(selector)} is not valid for type ${fmtTy(ty)}`);
   if (ty.k === RECORD) {
     const r = ty as Extract<Ty, { k: typeof RECORD }>;
     const at = findName(r.names, selector);
-    if (at < 0) throw new Invalid();
+    if (at < 0) throw new Invalid(`unknown field "${selector}" on record {${r.names.join(", ")}}`);
     return node(X_FIELD, r.types[at]!, [of], at);
   }
   // The scalar tag alone decides, with no structural visit.
@@ -573,12 +575,12 @@ function selected(c: Compile, of: Node, selector: unknown): Node {
     // octets gives List(Number): its two inferred type nodes are counted here.
     return selector === "media" ? node(X_MEDIA, TEXT, [of]) : constructed(OCTETS_TY, [of], c.b.budget, X_OCTETS);
   }
-  throw new Invalid();
+  throw new Invalid(`unknown field "${selector}" on type ${fmtTy(ty)}`);
 }
 
 /** One correction form, whose predicate must be Bool, as the next site of the current test. */
 function siteNode(c: Compile, site: Site): Node {
-  if (site.predicate.ty.k !== BOOL.k) throw new Invalid();
+  if (site.predicate.ty.k !== BOOL.k) throw new Invalid(`rule predicate must be Bool, got ${fmtTy(site.predicate.ty)}`);
   const result = node(X_RULE_SITE, BOOL, [], c.sites!.length);
   c.sites!.push(site);
   c.kinds.push(site.kind);
