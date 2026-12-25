@@ -26,3 +26,16 @@ assertion bytes (`bodyHex`), chapter 03 author proof bytes (`proofHex`), and rea
 draft (`draft`). Decoding the eight bodies, feeding their pointers to assembly under chapter 22 §3
 (or importing the eight body/proof pairs and running `gather.cbor` for Entity `63656e737573` and
 author set `{K}`) yields `expectedProgramHex` and `expectedPin`.
+
+## Four single-fault refusal cases
+
+Each case under `refusals` in [program-assertions.json](program-assertions.json) introduces
+exactly one fault into the eight `census` declarations and states its expected refusal code
+and Ref set:
+
+| Case | Fault | Expected code |
+|---|---|---|
+| `trailing-octet-in-expr` | Append `0x00` to `expr` of declaration 4 (`refs`) | `invalid-declaration` |
+| `conflicting-slot-order` | Add slot `v` at order `0/1` alongside slot `u` | `conflicting-order` |
+| `duplicate-local-name` | Add slot `ask` at order `1/1` colliding with param `ask` | `duplicate-name` |
+| `mixed-program-entity` | Point declaration 1 (`u`) at Entity `"other"` (`6f74686572`) | `mixed-program` |

@@ -573,5 +573,287 @@
         ]
       }
     }
+  ],
+  "refusals": [
+    {
+      "name": "trailing-octet-in-expr",
+      "description": "Replace census declaration 4 (instruction refs) with one trailing 0x00 octet on its expr CBOR part.",
+      "replaceIndex": 4,
+      "declaration": {
+        "section": "instruction",
+        "order": "2/1",
+        "name": "refs",
+        "ref": "51e032d4bbab5ab4601aec35cf8c35cadfdd8e6f4acd769782ce06ed150df49e",
+        "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68883777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e82026b696e737472756374696f6ef683656f7264657283010201f683646e616d6582026472656673f683626f7082026770726f6a656374f68365696e7075748202656665746368f6836a696e7075744c6162656c820264726f7773f68364657870728303706170706c69636174696f6e2f63626f72582c82667265636f726481826372656683656669656c6483656669656c648163726f776576616c75656372656600f6",
+        "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a582051e032d4bbab5ab4601aec35cf8c35cadfdd8e6f4acd769782ce06ed150df49e584092397123f0a749beff9cfc2907c14bb4c1a8023be3e6b7530ab2590b63eb3cb8a7c227c15e6a61d2344cd38532d6b0b975ceea31d526ea8be1f09936aa740a0f",
+        "draft": {
+          "author": "author",
+          "pointers": [
+            {
+              "role": "rhizomatic.program.decl",
+              "target": {
+                "kind": "entity",
+                "name": "63656e737573"
+              },
+              "context": null
+            },
+            {
+              "role": "section",
+              "target": {
+                "kind": "text",
+                "value": "instruction"
+              },
+              "context": null
+            },
+            {
+              "role": "order",
+              "target": {
+                "kind": "number",
+                "numerator": 2,
+                "denominator": 1
+              },
+              "context": null
+            },
+            {
+              "role": "name",
+              "target": {
+                "kind": "text",
+                "value": "refs"
+              },
+              "context": null
+            },
+            {
+              "role": "op",
+              "target": {
+                "kind": "text",
+                "value": "project"
+              },
+              "context": null
+            },
+            {
+              "role": "input",
+              "target": {
+                "kind": "text",
+                "value": "fetch"
+              },
+              "context": null
+            },
+            {
+              "role": "inputLabel",
+              "target": {
+                "kind": "text",
+                "value": "rows"
+              },
+              "context": null
+            },
+            {
+              "role": "expr",
+              "target": {
+                "kind": "bytes",
+                "media": "application/cbor",
+                "contents": "82667265636f726481826372656683656669656c6483656669656c648163726f776576616c75656372656600"
+              },
+              "context": null
+            }
+          ]
+        }
+      },
+      "expectedReason": "invalid-declaration",
+      "expectedRefs": [
+        "51e032d4bbab5ab4601aec35cf8c35cadfdd8e6f4acd769782ce06ed150df49e"
+      ]
+    },
+    {
+      "name": "conflicting-slot-order",
+      "description": "Add a second batch slot named v at order 0/1 alongside slot u at order 0/1.",
+      "append": true,
+      "declaration": {
+        "section": "slot",
+        "order": "0/1",
+        "name": "v",
+        "ref": "dc9ac754bdd9277e325c7165213d20ef94007702880bebf2cdd9e60c77137c35",
+        "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68583777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e820264736c6f74f683656f7264657283010001f683646e616d6582026176f683646d6f64658202656261746368f6",
+        "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a5820dc9ac754bdd9277e325c7165213d20ef94007702880bebf2cdd9e60c77137c35584097ff8716d53b908f8341cb9c938694bc6f19dc76d92e5b18c9b29114fee9e24966d96ace5271bd3b8885ac0ee5da6e814285511d713c16af58256b93992b550f",
+        "draft": {
+          "author": "author",
+          "pointers": [
+            {
+              "role": "rhizomatic.program.decl",
+              "target": {
+                "kind": "entity",
+                "name": "63656e737573"
+              },
+              "context": null
+            },
+            {
+              "role": "section",
+              "target": {
+                "kind": "text",
+                "value": "slot"
+              },
+              "context": null
+            },
+            {
+              "role": "order",
+              "target": {
+                "kind": "number",
+                "numerator": 0,
+                "denominator": 1
+              },
+              "context": null
+            },
+            {
+              "role": "name",
+              "target": {
+                "kind": "text",
+                "value": "v"
+              },
+              "context": null
+            },
+            {
+              "role": "mode",
+              "target": {
+                "kind": "text",
+                "value": "batch"
+              },
+              "context": null
+            }
+          ]
+        }
+      },
+      "expectedReason": "conflicting-order",
+      "expectedRefs": [
+        "1a6b0b7a8a9f14b093645049e894397af3828a78f3f6b432d043c9b7d67b044c",
+        "dc9ac754bdd9277e325c7165213d20ef94007702880bebf2cdd9e60c77137c35"
+      ]
+    },
+    {
+      "name": "duplicate-local-name",
+      "description": "Add an indexed slot named ask at order 1/1 colliding with parameter ask.",
+      "append": true,
+      "declaration": {
+        "section": "slot",
+        "order": "1/1",
+        "name": "ask",
+        "ref": "cf91c8f63c2d629c0eacfc29d5c7e0f0726949d0da802ef5a818ed481abd2698",
+        "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68583777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e820264736c6f74f683656f7264657283010101f683646e616d6582026361736bf683646d6f6465820267696e6465786564f6",
+        "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a5820cf91c8f63c2d629c0eacfc29d5c7e0f0726949d0da802ef5a818ed481abd26985840c7da505df339e84a4f123580313bc818da68ba6a89b3f983081b6ecc6bbba98eb01a5a0ab2d2e1c8aa6387f4312c392f625f944602546bfcaac6b6ddb3433807",
+        "draft": {
+          "author": "author",
+          "pointers": [
+            {
+              "role": "rhizomatic.program.decl",
+              "target": {
+                "kind": "entity",
+                "name": "63656e737573"
+              },
+              "context": null
+            },
+            {
+              "role": "section",
+              "target": {
+                "kind": "text",
+                "value": "slot"
+              },
+              "context": null
+            },
+            {
+              "role": "order",
+              "target": {
+                "kind": "number",
+                "numerator": 1,
+                "denominator": 1
+              },
+              "context": null
+            },
+            {
+              "role": "name",
+              "target": {
+                "kind": "text",
+                "value": "ask"
+              },
+              "context": null
+            },
+            {
+              "role": "mode",
+              "target": {
+                "kind": "text",
+                "value": "indexed"
+              },
+              "context": null
+            }
+          ]
+        }
+      },
+      "expectedReason": "duplicate-name",
+      "expectedRefs": [
+        "51f869c23c5f6680a427ff209038d4bc7fd8702f7e5df8376b7439f540633e44",
+        "cf91c8f63c2d629c0eacfc29d5c7e0f0726949d0da802ef5a818ed481abd2698"
+      ]
+    },
+    {
+      "name": "mixed-program-entity",
+      "description": "Replace census declaration 1 (slot u) so rhizomatic.program.decl targets Entity(\"other\").",
+      "replaceIndex": 1,
+      "declaration": {
+        "section": "slot",
+        "order": "0/1",
+        "name": "u",
+        "ref": "1f8e3f11429aa330806519f39cfc6984f6bc1423619cbbc8970f584a73935d39",
+        "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68583777268697a6f6d617469632e70726f6772616d2e6465636c8205456f74686572f6836773656374696f6e820264736c6f74f683656f7264657283010001f683646e616d6582026175f683646d6f64658202656261746368f6",
+        "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a58201f8e3f11429aa330806519f39cfc6984f6bc1423619cbbc8970f584a73935d395840c1b8a5e913225da1cedce3c555f68a4f6c1ac49be630777a7c75619e78ecb4ac3785076cdda9255cf76c88c5e9958e83437eb43cb88a2dd0ad42c47b1455cc0a",
+        "draft": {
+          "author": "author",
+          "pointers": [
+            {
+              "role": "rhizomatic.program.decl",
+              "target": {
+                "kind": "entity",
+                "name": "6f74686572"
+              },
+              "context": null
+            },
+            {
+              "role": "section",
+              "target": {
+                "kind": "text",
+                "value": "slot"
+              },
+              "context": null
+            },
+            {
+              "role": "order",
+              "target": {
+                "kind": "number",
+                "numerator": 0,
+                "denominator": 1
+              },
+              "context": null
+            },
+            {
+              "role": "name",
+              "target": {
+                "kind": "text",
+                "value": "u"
+              },
+              "context": null
+            },
+            {
+              "role": "mode",
+              "target": {
+                "kind": "text",
+                "value": "batch"
+              },
+              "context": null
+            }
+          ]
+        }
+      },
+      "expectedReason": "mixed-program",
+      "expectedRefs": [
+        "1f8e3f11429aa330806519f39cfc6984f6bc1423619cbbc8970f584a73935d39",
+        "51f869c23c5f6680a427ff209038d4bc7fd8702f7e5df8376b7439f540633e44"
+      ]
+    }
   ]
 }

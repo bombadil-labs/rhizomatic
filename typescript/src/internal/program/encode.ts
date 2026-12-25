@@ -339,7 +339,7 @@ export type SectionFieldKind = FieldKind | "paramKind" | "slotMode" | "pin" | "i
 export const SECTION_FIELDS: Readonly<Record<"param" | "slot" | "import" | "output", readonly (readonly [string, SectionFieldKind])[]>> = {
   param: [["kind", "paramKind"], ["type", "type"]], slot: [["mode", "slotMode"]], import: [["pin", "pin"], ["interface", "interface"]], output: [["type", "type"], ["relation", "rel"]],
 };
-export { DIRECTIONS, DISCOVER_MODES, DISPOSITIONS, EXPR_TABLE, MATCH_MODES, OP_FIELDS, PARAM_KINDS, REDUCER_TABLE, SLOT_MODES };
+export { DISCOVER_MODES, MATCH_MODES, OP_FIELDS, PARAM_KINDS, SLOT_MODES };
 export const encodeOperation = (op: unknown, budget?: Budget, path = "operation"): Uint8Array => emit((w, b) => writeOp(w, op, path, b, false), budget);
 
 export function encodeProgramBytes(spec: unknown, budget: Budget = new Budget()): EncodeProgramResult {

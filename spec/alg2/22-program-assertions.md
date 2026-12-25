@@ -5,14 +5,15 @@ This chapter represents a [chapter 11 program](11-program-bytes.md) as ordinary
 [chapter 02 assertions](02-assertion-bytes.md), one per declaration, and specifies the fixed
 gathering program and deterministic assembly that recover the exact chapter 11 item.
 The chapter 11 grammar, program pin, evaluator and store do not change.
-The [census vector](../../vectors/alg2/program-assertions.md) gives all eight declarations
-and their assembled bytes.
+The [census vector](../../vectors/alg2/program-assertions.md) gives all eight declarations,
+their assembled bytes and four single-fault refusal cases.
 
 ## 1. Declarations
 
 Represent one program under a nonempty Entity identifier `P`. Author one assertion per
-parameter, slot, import, instruction and output. Every pointer on a declaration MUST have
-`context = None`. Every declaration carries these four common roles, each once:
+parameter, slot, import, instruction and output. A `rhizomatic.program.decl` pointer with
+a context is not a declaration and is not gathered; a context on any other pointer of a
+gathered declaration is refused. Every declaration carries these four common roles, each once:
 
 | Role | Target | Meaning |
 |---|---|---|
@@ -64,8 +65,10 @@ Every relation operand `<r>` denotes required `<r>` Text and optional `<r>Label`
 
 ## 2. Gathering program
 
-One fixed chapter 11 program gathers standing declarations for `P` from a single indexed
-slot `s`. Its parameters are `program` (value Entity) and `authors` (value Set(Key)).
+One fixed chapter 11 program gathers standing declarations for `P` from one indexed slot `s`.
+Its parameters are `program` (value Entity) and `authors` (value Set(Key)). Gathering runs
+with no effective time (history mode), so the validity bounds (`lower` and `upper`) of a
+declaration do not change what is built.
 
 1. Strictly read `incoming` on `s` with key `(context = None, role = "rhizomatic.program.decl", target = Entity(program))`.
 2. Read `body` and `proof` on `s` for each distinct Ref. Keep assertions whose claimed author
@@ -80,7 +83,10 @@ slot `s`. Its parameters are `program` (value Entity) and `authors` (value Set(K
 
 The gathering program never resolves conflicts between declarations. It is a fixed point:
 expressing its 19 declarations under §1, running it over them and assembling under §3
-reproduces its own exact bytes. Supply it under its SHA-256 pin:
+reproduces its own exact bytes. The fixed point is a check of consistency, not an anchor
+of trust. Any gathering program described in its own declarations rebuilds itself, a wrong
+one too. A reader trusts four things from outside: the gather pin, their own assembly code,
+the author set they pass, and their coverage trust. Supply it under its SHA-256 pin:
 
     ee064b67dd46977fc9b14485130318ac8445324e9d4902e9f964ada299f81b10
 
@@ -91,28 +97,35 @@ program item. It never repairs input, drops a declaration or breaks a tie.
 
 1. **Per-declaration checks.** For each row `r`, require every pointer to have `context = None`,
    all four common roles once, a valid `section`, a reduced rational `order` with positive
-   denominator, a nonempty well-formed `name`, and a matching `rhizomatic.program.decl`
-   Entity across all rows. Reject any unknown role, missing required role, repeated single
-   role, wrong target kind, wrong media type or wrong pin length, naming `r` (or both Refs
-   for mismatched program entities).
-2. **Opaque CBOR parts.** Before splicing any `application/cbor` part into the output,
-   require it to be exactly one complete canonical restricted CBOR item consuming the
-   entire byte string (no trailing octets, no second item, minimal integers, valid UTF-8).
-   Decode and validate it against the exact chapter 05 / 11 grammar expected at that role
-   (rejecting rule-only forms outside `rule`, unsorted record fields, empty tuples, bad
-   literals or unknown tags). Refuse naming `r` on any fault or per-part host limit stop.
+   denominator, and a nonempty well-formed `name`. Refuse `invalid-declaration` naming `r`
+   for any unknown role, missing required role, repeated single role, wrong target kind,
+   wrong media type or wrong pin length. Require all rows to name the same `rhizomatic.program.decl`
+   Entity; otherwise refuse `mixed-program` naming both Refs.
+2. **Opaque CBOR part framing.** Before splicing any `application/cbor` part into the output,
+   check the item octet limit, require exactly one complete canonical restricted CBOR item
+   consuming the entire byte string (no trailing octets, no second item, minimal integers,
+   definite lengths, valid UTF-8), and bound its expanded nodes and nesting depth. Refuse
+   `invalid-declaration` naming `r` on any framing fault or per-part limit stop.
 3. **Ordering and uniqueness.** Partition declarations by `section`. Sort each section by
-   rational `order` under [chapter 01](01-values.md#1-types-and-comparison). Refuse naming
-   both Refs if two declarations share `(section, order)`. Refuse naming both Refs if two
-   declarations share a `name` across `{param, slot, import, instruction}` or within `output`.
+   rational `order` under [chapter 01](01-values.md#1-types-and-comparison). Refuse
+   `conflicting-order` naming both Refs if two declarations share `(section, order)`. Refuse
+   `duplicate-name` naming both Refs if two declarations share a `name` across
+   `{param, slot, import, instruction}` or within `output`.
 4. **Emit and check.** Write `["rhizomatic.program", 2, "preview.1", params, slots, imports, instructions, outputs]`
-   using the exact chapter 11 entry forms and validated part bytes. Run standalone
-   [chapter 11 §6](11-program-bytes.md#6-acceptance-and-cost) validation on the result and
-   pass any refusal and site through unchanged.
+   using the exact chapter 11 entry forms and framed part bytes. Run standalone
+   [chapter 11 §6](11-program-bytes.md#6-acceptance-and-cost) validation once on the result.
+   Pass any refusal reason (`invalid-encoding`, `unsupported`, `invalid-program`) and site
+   through unchanged; when the site names a section and ordinal, also return the Ref of the
+   declaration at that place.
+
+The normative refusal codes are `invalid-declaration`, `conflicting-order`, `duplicate-name`,
+`mixed-program`, and the chapter 11 pass-through codes above. Any accompanying readable detail
+message is not normative. When several faults exist, which one is reported is not fixed by
+this chapter; each refusal vector therefore holds exactly one fault.
 
 ## 4. Cost
 
 Charge declaration count, pointer count, every CBOR part's octets, framed items, expanded
 nodes and nesting depth, rational comparison width products during sorting, output octets
 and full chapter 11 validation under the host limits. Reject any part exceeding item octet
-or nesting limits before decoding it. No assembly step reads a store or performs I/O.
+or nesting limits before splicing it. No assembly step reads a store or performs I/O.
