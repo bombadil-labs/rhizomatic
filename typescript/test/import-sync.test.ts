@@ -233,6 +233,41 @@ describe("Item 2: import --draft --sync (cycles, idempotence, isolation, guards,
     });
   });
 
+  test("small-set guard: 2 or more withdrawals that are half or more of the set stop; one withdrawal passes", () => {
+    withDir((dir) => {
+      const { cfgPath, storePath } = setupLab(dir);
+      const mk = (tag: string, n: number) => Array.from({ length: n }, (_, i) => ({
+        author: "author", pointers: [{ role: "item", target: { kind: "text", value: `${tag}${i}` }, context: null }],
+      }));
+      const sync = (name: string, drafts: unknown, ...more: string[]) =>
+        cli(["import", "--config", cfgPath, "--container", "lab", "--draft", writeJson(join(dir, `${name}.json`), drafts), "--sync", ...more], dir);
+      // [set size, largest count that passes, smallest count that stops]
+      for (const [n, pass, stop] of [[1, 1, null], [2, 1, 2], [5, 2, 3], [20, 9, 10]] as const) {
+        const all = mk(`s${n}-`, n), other = mk(`o${n}-`, 1);
+        assert.equal(sync(`all${n}`, all, "--allow-mass-withdrawal").status, 0);
+        if (stop !== null) {
+          const before = fileHash(storePath), cut = [...all.slice(0, n - stop), ...other];
+          const refused = sync(`cut${n}`, cut);
+          assert.equal(refused.status, 1, `${stop} of ${n} must stop`);
+          assert.match(refused.stderr, new RegExp(`${stop} of ${n}.*--allow-mass-withdrawal`));
+          assert.equal(fileHash(storePath), before);
+          const dry = sync(`cut${n}`, cut, "--dry-run");
+          assert.equal(dry.status, 0);
+          assert.match(dry.stderr, /a run without --dry-run stops: .*edited assertion counts as withdrawn/);
+          const shown = JSON.parse(dry.stdout) as { withdrawals: unknown[]; wouldRefuse: string | null };
+          assert.equal(shown.withdrawals.length, stop);
+          assert.match(shown.wouldRefuse ?? "", new RegExp(`${stop} of ${n}`));
+          assert.equal(fileHash(storePath), before);
+        }
+        const kept = sync(`keep${n}`, [...all.slice(0, n - pass), ...other]);
+        assert.equal(kept.status, 0, `${pass} of ${n} must pass`);
+        assert.equal((JSON.parse(kept.stdout) as { withdrawals: unknown[] }).withdrawals.length, pass);
+      }
+      const fine = JSON.parse(sync("fine", mk("s20-", 11).concat(mk("o20-", 1)), "--dry-run").stdout) as { wouldRefuse: string | null };
+      assert.equal(fine.wouldRefuse, null);
+    });
+  });
+
   test("mass-withdrawal guard (>10 AND >20%) and empty-file guard refuse without --allow-mass-withdrawal", () => {
     withDir((dir) => {
       const { cfgPath, storePath } = setupLab(dir);
@@ -527,7 +562,7 @@ describe("Entity text in --dump, --roles with --sync, and command --help", () =>
       // S6: import --help states signing key, guard numbers, and reserved/negates scope.
       assert.match(impHelp.stdout, /author/);
       assert.match(impHelp.stdout, /rhizomatic\.\*/);
-      assert.match(impHelp.stdout, /> 10 AND > 20%/);
+      assert.match(impHelp.stdout, /2 or more that are half or more, or > 10 that are > 20%/);
       assert.match(impHelp.stdout, /empty/);
 
       // S9: unknown container escapes control/bidi chars via safeName.

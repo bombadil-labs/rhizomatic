@@ -61,9 +61,11 @@ export function planSync(
   const existing = new Set(st.existing.map(hexOf)), suppressors = st.suppressors, signed = st.signed ?? new Set<string>();
   const standingOwn = st.standing.filter((a) => !isWithdrawal(a) && !isReserved(a.pointers[0]?.role ?? ""));
   const toWithdraw = standingOwn.filter((a) => !fileRefs.has(hexOf(a.ref)));
-  if (!allowMass && toWithdraw.length > 10 && toWithdraw.length * 5 > standingOwn.length) {
+  const gone = toWithdraw.length, own = standingOwn.length;
+  if (!allowMass && ((gone >= 2 && gone * 2 >= own) || (gone > 10 && gone * 5 > own))) {
     const msg = `would withdraw ${toWithdraw.length} of ${standingOwn.length} standing assertion(s) by ${short(authorSigner.key)}`;
-    return { ok: false, reason: `refusing mass withdrawal: ${msg} (pass --allow-mass-withdrawal to proceed)` };
+    const fix = "an edited assertion counts as withdrawn; read the plan with --dry-run, then pass --allow-mass-withdrawal";
+    return { ok: false, reason: `refusing mass withdrawal: ${msg} (${fix})` };
   }
   const additions: string[] = [], revivals: string[] = [], items: Uint8Array[] = [];
   const withdrawals = toWithdraw.map((a) => ({ ref: hexOf(a.ref), role: a.pointers[0]?.role ?? "", summary: shortSummary(a.pointers) }));
