@@ -650,6 +650,197 @@ describe("verifyLimits: separate checker limits for verify, compare, and explain
       assert.match(agFail.stderr, /limit candidates exceeded.*limit 2/);
     });
   });
+
+  test("checker limit coverage across verify, compare (withdrawals+additions), explain: suppliedOctets, candidates hook, published import checkProgram, and deep output type", () => {
+    withDir((dir) => {
+      const { baseCfg, cfgPath, trust } = initWorkspace(dir);
+      const imp1 = cliOk(["import", "--config", cfgPath, "--container", "data", "--draft", writeJson(join(dir, "d1.json"), [
+        { author: "author", pointers: [{ role: "item", target: { kind: "text", value: "a" }, context: null }] },
+      ])]);
+      const refA = (imp1.json.refs as string[])[0]!;
+      // rev 2 withdraws `a` and adds `c` so compare exercises both findWithdrawals and findAdditions.
+      cliOk(["import", "--config", cfgPath, "--container", "data", "--draft", writeJson(join(dir, "d2.json"), [
+        { author: "author", pointers: [{ role: "negates", target: { kind: "ref", address: refA }, context: null }] },
+        { author: "author", pointers: [{ role: "item", target: { kind: "text", value: "c" }, context: null }] },
+      ])]);
+
+      // Build a verdict+support program using a record (for real same-author withdrawal) with a 130-deep Option verdict type.
+      const nestDepth = 130;
+      let deepBoolTy: unknown = { kind: "bool" };
+      let deepBoolExpr: unknown = ["literal", { kind: "bool" }, true];
+      for (let i = 0; i < nestDepth; i += 1) {
+        deepBoolTy = { kind: "option", of: deepBoolTy };
+        deepBoolExpr = ["some", deepBoolExpr];
+      }
+      const supTy = { kind: "set", of: { kind: "record", fields: [["question", { kind: "text" }], ["verdict", deepBoolTy], ["witness", { kind: "ref" }]] } };
+      const verTy = { kind: "set", of: { kind: "record", fields: [["question", { kind: "text" }], ["verdict", deepBoolTy]] } };
+      const deepOutSpec = {
+        records: [{ name: "rec", from: "data", head: "item", fields: { label: ["item", "text"] } }],
+        instructions: [
+          {
+            name: "sup", op: "project", input: ["rec", "rows"],
+            expr: ["record", [["question", ["field", ["row"], "label"]], ["verdict", deepBoolExpr], ["witness", ["field", ["row"], "ref"]]]],
+          },
+          {
+            name: "ver", op: "project", input: ["sup", "rows"],
+            expr: ["record", [["question", ["field", ["row"], "question"]], ["verdict", ["field", ["row"], "verdict"]]]],
+          },
+        ],
+        outputs: [
+          { name: "verdicts", type: verTy, relation: ["ver", "rows"] },
+          { name: "support", type: supTy, relation: ["sup", "rows"] },
+        ],
+      };
+      const encDeep = encodeProgram(deepOutSpec, { depth: 200 });
+      assert.ok(encDeep.ok, encDeep.ok ? "" : encDeep.reason);
+      const deepProg = join(dir, "deep-out.cbor");
+      writeFileSync(deepProg, encDeep.bytes);
+      const inDeep = writeJson(join(dir, "deep-out-in.json"), {
+        arguments: {}, slots: { data: ["data"] }, answers: ["verdicts"], candidates: ["support"], batch: true,
+      });
+
+      const runCfg = writeJson(join(dir, "run-deep.json"), { ...baseCfg, limits: { depth: 200 } });
+      const vlDepthCfg = writeJson(join(dir, "vl-depth.json"), { trust, verifyLimits: { depth: 200, candidates: 200_000, suppliedOctets: 500_000 } });
+      const defVerify = writeJson(join(dir, "def-ver.json"), { trust });
+      const exp1 = join(dir, "deep-r1.cbor"), exp2 = join(dir, "deep-r2.cbor");
+      cliOk(["run", "--config", runCfg, "--program", deepProg, "--input", inDeep, "--rev", "data=1", "--export", exp1]);
+      cliOk(["run", "--config", runCfg, "--program", deepProg, "--input", inDeep, "--rev", "data=2", "--export", exp2]);
+
+      // 1. Deep output type + real withdrawal & addition: exercises verify, compare (projectBasis, compareSupport, findWithdrawals, findAdditions), and explain (calculateExport).
+      const cmpOk = cliOk(["compare", "--config", vlDepthCfg, "--before", exp1, "--after", exp2]);
+      assert.equal(cmpOk.json.outcome, "changes");
+      assert.ok(Array.isArray(cmpOk.json.withdrawals) && cmpOk.json.withdrawals.length > 0, "compare must reach findWithdrawals");
+      assert.ok(Array.isArray(cmpOk.json.additions) && cmpOk.json.additions.length > 0, "compare must reach findAdditions");
+      const expOk = cliOk(["explain", "--config", vlDepthCfg, "--file", exp1, "--output", "support", "--row", "0"]);
+      assert.equal(expOk.json.output, "support");
+
+      // 2. candidates hook ({ candidates: 5 }) extended to compare and explain with non-empty withdrawal/addition diff.
+      for (const [cmd, argv] of [
+        ["verify", ["verify", "--config", defVerify, "--file", exp1]],
+        ["compare", ["compare", "--config", defVerify, "--before", exp1, "--after", exp2]],
+        ["explain", ["explain", "--config", defVerify, "--file", exp1, "--output", "support", "--row", "0"]],
+      ] as const) {
+        const failC = captureCli(argv, { depth: 200, candidates: 5 });
+        assert.equal(failC.status, 2, `${cmd} must fail at hook candidates=5`);
+        assert.match(failC.stderr, /limit candidates exceeded.*limit 5/);
+      }
+      const cmpCandOk = cliOk(["compare", "--config", vlDepthCfg, "--before", exp1, "--after", exp2], { depth: 200, candidates: 5 });
+      assert.ok(Array.isArray(cmpCandOk.json.withdrawals) && cmpCandOk.json.withdrawals.length > 0);
+      assert.ok(Array.isArray(cmpCandOk.json.additions) && cmpCandOk.json.additions.length > 0);
+      const expCandOk = cliOk(["explain", "--config", vlDepthCfg, "--file", exp1, "--output", "support", "--row", "0"], { depth: 200, candidates: 5 });
+      assert.equal(expCandOk.json.output, "support");
+
+      // 3. suppliedOctets size case on verify, compare, and explain: hook below export size fails in readBin/checkSize (exit 1), verifyLimits above passes.
+      for (const [cmd, argv] of [
+        ["verify", ["verify", "--config", defVerify, "--file", exp1]],
+        ["compare", ["compare", "--config", defVerify, "--before", exp1, "--after", exp2]],
+        ["explain", ["explain", "--config", defVerify, "--file", exp1, "--output", "support", "--row", "0"]],
+      ] as const) {
+        const failS = captureCli(argv, { depth: 200, suppliedOctets: 500 });
+        assert.equal(failS.status, 1, `${cmd} must fail in readBin checkSize at suppliedOctets=500`);
+        assert.match(failS.stderr, /export file .* exceeds suppliedOctets limit.*limit 500/);
+      }
+      cliOk(["verify", "--config", vlDepthCfg, "--file", exp1], { depth: 200, suppliedOctets: 500 });
+      cliOk(["compare", "--config", vlDepthCfg, "--before", exp1, "--after", exp2], { depth: 200, suppliedOctets: 500 });
+      cliOk(["explain", "--config", vlDepthCfg, "--file", exp1, "--output", "support", "--row", "0"], { depth: 200, suppliedOctets: 500 });
+
+      // 4. Published root program (depth 132) importing a published child program: reaches checkProgram on the importPath loop in loadExport.
+      const rowT = { kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }]] } };
+      const childSpec = writeJson(join(dir, "child.json"), {
+        parameters: [{ name: "r", kind: "relation", type: rowT }],
+        instructions: [{ name: "c", op: "where", input: ["r"], expr: ["gt", ["field", ["row"], "n"], ["literal", { kind: "number" }, 0]] }],
+        outputs: [{ name: "out", type: rowT, relation: ["c", "rows"] }],
+      });
+      const childDrafts = join(dir, "child.drafts.json");
+      cliOk(["author", "--spec", childSpec, "--drafts", childDrafts, "--program-id", "child_p"]);
+      cliOk(["import", "--config", cfgPath, "--container", "director", "--draft", childDrafts]);
+      const pubChild = cliOk(["publish", "--config", cfgPath, "--container", "director", "--program-id", "child_p"]);
+      const childPin = pubChild.json.pin as string;
+
+      let deepNot: unknown = ["literal", { kind: "bool" }, true];
+      for (let i = 0; i < 132; i += 1) deepNot = ["not", deepNot];
+      const rootSpec = writeJson(join(dir, "root.json"), {
+        parameters: [{ name: "r", kind: "relation", type: rowT }],
+        imports: [{ name: "sub", pin: childPin, interface: { parameters: [{ name: "r", kind: "relation", type: rowT }], slots: [], outputs: [{ name: "out", type: rowT }] } }],
+        instructions: [
+          { name: "f", op: "where", input: ["r"], expr: deepNot },
+          { name: "k", op: "call", import: "sub", arguments: [{ name: "r", kind: "relation", argument: ["f", "rows"] }], sources: [], selected: ["out"] },
+        ],
+        outputs: [{ name: "out", type: rowT, relation: ["k", "out"] }],
+      });
+      const rootDrafts = join(dir, "root.drafts.json");
+      cliOk(["author", "--spec", rootSpec, "--drafts", rootDrafts, "--program-id", "root_p"], { depth: 200 });
+      cliOk(["import", "--config", cfgPath, "--container", "director", "--draft", rootDrafts]);
+      const pubRoot = cliOk(["publish", "--config", runCfg, "--container", "director", "--program-id", "root_p"]);
+      const rootPin = pubRoot.json.pin as string, publisher = pubRoot.json.publisher as string;
+      const inRoot = writeJson(join(dir, "root-in.json"), { arguments: { r: [{ n: 1 }] }, slots: {}, answers: ["out"] });
+      const pubExp = join(dir, "pub-deep.cbor");
+      cliOk(["run", "--config", runCfg, "--pin", rootPin, "--from", "director", "--publisher", publisher, "--input", inRoot, "--export", pubExp]);
+
+      const pubVerFail = captureCli(["verify", "--config", defVerify, "--file", pubExp]);
+      assert.equal(pubVerFail.status, 2);
+      assert.match(pubVerFail.stderr, /limit depth exceeded.*limit 128/);
+      const pubVerOk = cliOk(["verify", "--config", vlDepthCfg, "--file", pubExp]);
+      assert.equal(pubVerOk.json.verified, true);
+
+      // 5. Big-integer rational arithmetic (~2.75 KB coprime num & den): single fraction stays under default (~15.1M < 16.77M),
+      //    while two comparisons exceed default (> 30M > 16.77M), killing compareSupport, explain calculateExport, and findWithdrawals.
+      const bigBase = (1n << 22_000n);
+      const bigLow = `${bigBase - 1n}/${bigBase + 1n}`, bigHigh = `${bigBase + 5n}/${bigBase + 7n}`;
+      const impBig1 = cliOk(["import", "--config", cfgPath, "--container", "data", "--draft", writeJson(join(dir, "big1.json"), [
+        { author: "author", pointers: [{ role: "bignum", target: { kind: "number", numerator: (bigBase + 1n).toString(), denominator: (bigBase + 3n).toString() }, context: null }] },
+      ])]);
+      const bigRef1 = (impBig1.json.refs as string[])[0]!;
+      const revBig1 = (impBig1.json.rev as number);
+      const impBig2 = cliOk(["import", "--config", cfgPath, "--container", "data", "--draft", writeJson(join(dir, "big2.json"), [
+        { author: "author", pointers: [{ role: "negates", target: { kind: "ref", address: bigRef1 }, context: null }] },
+        { author: "author", pointers: [{ role: "bignum", target: { kind: "number", numerator: (bigBase + 3n).toString(), denominator: (bigBase + 5n).toString() }, context: null }] },
+      ])]);
+      const revBig2 = (impBig2.json.rev as number);
+
+      const numSupTy = { kind: "set", of: { kind: "record", fields: [["question", { kind: "number" }], ["verdict", { kind: "bool" }], ["witness", { kind: "ref" }]] } };
+      const numVerTy = { kind: "set", of: { kind: "record", fields: [["question", { kind: "number" }], ["verdict", { kind: "bool" }]] } };
+      const encArith = encodeProgram({
+        records: [{ name: "rec", from: "data", head: "bignum", fields: { q: ["bignum", "number"] } }],
+        instructions: [
+          {
+            name: "gt_big", op: "where", input: ["rec", "rows"],
+            expr: ["and", ["gt", ["field", ["row"], "q"], ["literal", { kind: "number" }, bigLow]], ["lt", ["field", ["row"], "q"], ["literal", { kind: "number" }, bigHigh]]],
+          },
+          {
+            name: "sup", op: "project", input: ["gt_big", "rows"],
+            expr: ["record", [["question", ["field", ["row"], "q"]], ["verdict", ["literal", { kind: "bool" }, true]], ["witness", ["field", ["row"], "ref"]]]],
+          },
+          {
+            name: "ver", op: "project", input: ["sup", "rows"],
+            expr: ["record", [["question", ["field", ["row"], "question"]], ["verdict", ["field", ["row"], "verdict"]]]],
+          },
+        ],
+        outputs: [
+          { name: "verdicts", type: numVerTy, relation: ["ver", "rows"] },
+          { name: "support", type: numSupTy, relation: ["sup", "rows"] },
+        ],
+      }, { arithmetic: 60_000_000 });
+      assert.ok(encArith.ok, encArith.ok ? "" : encArith.reason);
+      const arithProg = join(dir, "arith.cbor");
+      writeFileSync(arithProg, encArith.bytes);
+      const inArith = writeJson(join(dir, "arith-in.json"), {
+        arguments: {}, slots: { data: ["data"] }, answers: ["verdicts"], candidates: ["support"], batch: true,
+      });
+      const runArithCfg = writeJson(join(dir, "run-arith.json"), { ...baseCfg, limits: { arithmetic: 120_000_000 } });
+      const vlArithCfg = writeJson(join(dir, "vl-arith.json"), { trust, verifyLimits: { arithmetic: 120_000_000 } });
+      const aExp1 = join(dir, "arith-1.cbor"), aExp2 = join(dir, "arith-2.cbor");
+      cliOk(["run", "--config", runArithCfg, "--program", arithProg, "--input", inArith, "--rev", `data=${revBig1}`, "--export", aExp1]);
+      cliOk(["run", "--config", runArithCfg, "--program", arithProg, "--input", inArith, "--rev", `data=${revBig2}`, "--export", aExp2]);
+
+      const cmpArith = cliOk(["compare", "--config", vlArithCfg, "--before", aExp1, "--after", aExp2]);
+      assert.equal(cmpArith.json.outcome, "changes");
+      assert.ok(Array.isArray(cmpArith.json.withdrawals) && cmpArith.json.withdrawals.length > 0);
+      const expArith = cliOk(["explain", "--config", vlArithCfg, "--file", aExp1, "--output", "support", "--row", "0"]);
+      assert.equal(expArith.json.output, "support");
+      // Note: makeRequest (cli.ts) and heldAt (cli.ts) only check itemOctets/cutoffs on one request or response strictly smaller than Basis already checked in indexDeliveries, so dropping limits there only diverges on a >16 MiB item.
+    });
+  });
 });
 
 describe("docs and ceilings table", () => {
