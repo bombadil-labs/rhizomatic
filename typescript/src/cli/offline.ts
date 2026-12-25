@@ -9,13 +9,22 @@ import { graphProgram, invocationCandidates, invocationOutputs, programImport, p
 import { basisRequest, calculateBasis, checkBasisInputs, evaluationInvocation, inputsInstance, replayBasis, replayEvaluation, type BasisCalculation, type BasisItem, type ReplayItem } from "../replay.ts";
 import { encodeValue, inspectValue, makeValue, setSize, type Value, type ValueInput, type ValueType } from "../value.ts";
 
-const CTRL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const CTRL = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/;
 const utf8Fatal = new TextDecoder("utf-8", { fatal: true });
 const entityText = (bytes: Uint8Array): string | null => {
   if (bytes.length === 0 || !isUtf8(bytes)) return null;
   const s = utf8Fatal.decode(bytes);
   return CTRL.test(s) ? null : s;
 };
+export function safeName(s: string): string {
+  let out = "", n = 0;
+  for (const ch of s) {
+    if (n === 64) { out += "…"; break; }
+    n += 1;
+    out += ch === "\\" || ch === "\"" ? `\\${ch}` : CTRL.test(ch) ? `\\u${ch.codePointAt(0)!.toString(16).padStart(4, "0")}` : ch;
+  }
+  return `"${out}"`;
+}
 
 export const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 export const sha256 = (b: Uint8Array): Uint8Array => new Uint8Array(createHash("sha256").update(b).digest());

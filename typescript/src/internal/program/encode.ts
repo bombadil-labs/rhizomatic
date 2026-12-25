@@ -296,7 +296,7 @@ export const authorReference = () => {
       records: "Record types and record expressions use [name, x] pairs; record literal values use JSON objects.",
       relations: "Relation operands are [name] for a relation parameter or [name, label] for an earlier instruction result.",
       indexRows: "read returns Set({ key, value }) using the index key and row types below; probe returns Set({ component, disposition, key, qualification }).",
-      values: 'Numbers take safe integers or "n"/"n/d" strings; options take null or {"some": value}; bytes/external/occurrence take objects; ref/key take lowercase hex; entity takes lowercase hex or {"kind":"entity","text":"..."}; target takes {"kind", ...} matching draft pointers (time uses "microseconds"; entity "name" hex and "text" UTF-8 are two spellings of the same bytes).',
+      values: 'Numbers take safe integers or "n"/"n/d" strings; options take null or {"some": value}; bytes/external/occurrence take objects; ref/key take lowercase hex; entity takes lowercase hex or {"kind":"entity","text":"..."} on input (entity values print as bare hex strings); target takes {"kind", ...} matching draft pointers (time uses "microseconds"; entity "name" hex and "text" UTF-8 are two spellings of the same bytes, and target outputs add "text" when clean UTF-8).',
     },
     operations: Object.fromEntries(Object.entries(OP_FIELDS).map(([op, fs]) => {
       const slotMode = op === "read" || op === "probe" ? idxSlotMode : OP_NON_INDEX_SLOT_MODE[op as Operation];

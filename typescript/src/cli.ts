@@ -15,7 +15,7 @@ import { evaluationContext, evaluationRequest, evaluationRequests, evaluationRev
 import { compareSupport, observationField, observationFields, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type PortableResult, type SupportSideInput } from "./result.ts";
 import { gatherProgram, localStore, standingPublications, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
 import { inspectValue, setSize, type Value, type ValueInput, type ValueType } from "./value.ts";
-import { calculateExport, findAdditions, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
+import { calculateExport, findAdditions, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, safeName, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
 import { publicationPointers, resolvePublishedClosure } from "./cli/publish.ts";
 
 class CliError extends Error { readonly code: 1 | 2; constructor(m: string, code: 1 | 2 = 1) { super(m); this.code = code; } }
@@ -231,7 +231,7 @@ function cmdImport(opts: Map<string, string[]>): unknown {
         const t = parseTarget(po.target, `${pw}.target`);
         if (!t.ok) fail(t.reason);
         const role = reqStr(po.role, `${pw}.role`);
-        if (allowedRoles !== null && !allowedRoles.has(role)) fail(`unknown role ${JSON.stringify(role)} at ${what}.pointers[${j}]`);
+        if (allowedRoles !== null && !allowedRoles.has(role)) fail(`unknown role ${safeName(role)} at ${what}.pointers[${j}]`);
         return { role, target: t.target, context: (po.context as string | null | undefined) ?? null };
       });
       const enc = encodeAssertion({ generation: GENERATION, profile: PROFILE, author: authorKey.key, authored, lower: null, upper: null, pointers } satisfies AssertionBody);
@@ -491,22 +491,21 @@ function cmdCompare(opts: Map<string, string[]>): unknown {
   const shapeHint = 'compare requires a verdict output Set({question: Q, verdict: V}) in "answers" (--verdict) and a support output Set({question: Q, verdict: V, witness: W}) in "candidates" (--support)';
   const pickLabel = (flag: string, kind: "answer" | "candidates", given: string | undefined) => {
     const bAvail = fieldsOf(bRes, kind).map((f) => f.label), aAvail = fieldsOf(aRes, kind).map((f) => f.label);
-    const label = given ?? (bAvail.length === 1 ? bAvail[0]! : fail(`missing ${flag} <label> (available ${kind}: ${bAvail.join(", ") || "none"}; ${shapeHint})`, 2));
-    if (!bAvail.includes(label)) fail(`unknown ${flag} "${label}" in before export (available: ${bAvail.join(", ") || "none"})`);
-    if (!aAvail.includes(label)) fail(`unknown ${flag} "${label}" in after export (available: ${aAvail.join(", ") || "none"})`);
+    const label = given ?? (bAvail.length === 1 ? bAvail[0]! : fail(`missing ${flag} <label> (before export has ${bAvail.length} ${kind} output(s); ${shapeHint})`, 2));
+    if (!bAvail.includes(label)) fail(`unknown ${flag} ${safeName(label)} in before export (${bAvail.length} ${kind} output(s))`);
+    if (!aAvail.includes(label)) fail(`unknown ${flag} ${safeName(label)} in after export (${aAvail.length} ${kind} output(s))`);
     return label;
   };
   const verdictLabel = pickLabel("--verdict", "answer", verdictOpt), supportLabel = pickLabel("--support", "candidates", supportOpt);
-  if (verdictLabel === supportLabel) fail(`--verdict and --support must name distinct outputs (both resolved to "${verdictLabel}")`, 2);
+  if (verdictLabel === supportLabel) fail("--verdict and --support must name distinct outputs", 2);
   before.verify(); after.verify();
   const unit = "witness", bPin = invocationPin(before.items.invocation), aPin = invocationPin(after.items.invocation);
   const side = (pin: Uint8Array, res: PortableResult): SupportSideInput => ({ expectedPin: pin, verdictLabel, supportLabel, unit, actualPin: pin, observation: res });
   const report = compareSupport(side(bPin, bRes), side(aPin, aRes)), outcome = supportOutcome(report);
   if (outcome !== "changes") {
     if (outcome === "incompatible-comparison") {
-      const q = (s: string) => JSON.stringify(s.length > 64 ? `${s.slice(0, 64)}…` : s).replace(/[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
       const shape = (res: PortableResult, kind: "answer" | "candidates", label: string) => formatType(inspectValue(fieldsOf(res, kind).find((f) => f.label === label)!.value).type);
-      fail(`cannot compare exports: incompatible-comparison: compare requires verdict output Set({question: Q, verdict: V}) and support output Set({question: Q, verdict: V, witness: W}) with matching field types across both exports; got before --verdict ${q(verdictLabel)} = ${shape(bRes, "answer", verdictLabel)}, --support ${q(supportLabel)} = ${shape(bRes, "candidates", supportLabel)}; after --verdict ${q(verdictLabel)} = ${shape(aRes, "answer", verdictLabel)}, --support ${q(supportLabel)} = ${shape(aRes, "candidates", supportLabel)}`);
+      fail(`cannot compare exports: incompatible-comparison: compare requires verdict output Set({question: Q, verdict: V}) and support output Set({question: Q, verdict: V, witness: W}) with matching field types across both exports; got before --verdict ${safeName(verdictLabel)} = ${shape(bRes, "answer", verdictLabel)}, --support ${safeName(supportLabel)} = ${shape(bRes, "candidates", supportLabel)}; after --verdict ${safeName(verdictLabel)} = ${shape(aRes, "answer", verdictLabel)}, --support ${safeName(supportLabel)} = ${shape(aRes, "candidates", supportLabel)}`);
     }
     fail(`cannot compare exports: ${outcome}`);
   }
@@ -581,8 +580,9 @@ Roles & shipped programs (typescript/programs/): the store holds any role; progr
   mappings & withdrawals signed by curator J=3d4017c3...; outputs: verdicts, support.
   connect.cbor / loose.cbor: maps/negates on slots catalog, tools. census.cbor: batch slot u.
 Lossless JSON: numbers ("1000","4/5"), times, occurrence positions as strings; target values use the
-  same {"kind", ...} shape as drafts (entity uses "name"); options as null or {"some":...}; records as objects;
-  sets/lists/tuples as arrays; ref/key/entity/bytes as lowercase hex. No env vars or default trust.
+  same {"kind", ...} shape as drafts (entity targets keep "name" hex and add "text" when clean UTF-8; entity
+  values print as bare hex strings); options as null or {"some":...}; records as objects; sets/lists/tuples as
+  arrays; ref/key/entity/bytes as lowercase hex. No env vars or default trust.
 Config (--config; verify/compare/explain need only "trust"):
   { "store": "./lab.sqlite", "keys": "./keys.json", "containers": { "eng": { "source": "eng", "boundary": "01" } },
     "trust": { "authority": "reader", "choice": "01", "accepted": [{ "issuer": "<64-hex>", "observer": "<64-hex>" }] } }
@@ -639,7 +639,7 @@ export function runCli(argv: readonly string[]): 0 | 1 | 2 {
   if (argv.includes("--help") || argv.includes("-h")) {
     const sub = commandHelp(cmd);
     if (sub !== null) { process.stdout.write(sub); return 0; }
-    process.stderr.write(`unknown command ${JSON.stringify(cmd)}\nRun with --help for usage.\n`); return 2;
+    process.stderr.write(`unknown command ${safeName(cmd)}\nRun with --help for usage.\n`); return 2;
   }
   try {
     let result: unknown;
@@ -647,7 +647,7 @@ export function runCli(argv: readonly string[]): 0 | 1 | 2 {
     else if (cmd === "author" && argv.includes("--reference")) { if (argv.length !== 2) fail("usage: author --reference", 2); result = authorReference(); }
     else {
       const allowed = FLAGS[cmd];
-      if (allowed === undefined) { process.stderr.write(`unknown command ${JSON.stringify(cmd)}\nRun with --help for usage.\n`); return 2; }
+      if (allowed === undefined) { process.stderr.write(`unknown command ${safeName(cmd)}\nRun with --help for usage.\n`); return 2; }
       const opts = new Map<string, string[]>();
       for (let i = 1; i < argv.length;) {
         const a = argv[i]!; if (!allowed.includes(a)) fail(`unknown option ${JSON.stringify(a)} for "${cmd}"`, 2);

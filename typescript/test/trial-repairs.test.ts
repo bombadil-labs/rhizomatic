@@ -7,8 +7,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { encodeAssertion, GENERATION, PROFILE } from "../src/assertion.ts";
 import { authorReference, E, encodeProgram, expandProgram, Op, parseTarget, parseValue, rel, T, type ProgramSpec } from "../src/author.ts";
+import { makeRequest } from "../src/coverage.ts";
 import { formatTyped } from "../src/cli/offline.ts";
+import { clearEd25519Cache, ed25519Predicate, ed25519Signer } from "../src/internal/ed25519.ts";
+import { revisionDigest } from "../src/internal/store/keys.ts";
+import { localStore } from "../src/store.ts";
+import { makeValue } from "../src/value.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
@@ -43,6 +49,48 @@ function initWorkspace(dir: string) {
   const verifyCfg = writeJson(join(dir, "verify.json"), { trust });
   return { keysPath, pub, trust, cfgPath, verifyCfg };
 }
+
+describe("A: cache safety (32-octet key cache, no cached revision misses)", () => {
+  test("key cache uses all 32 octets: warming with A refuses A's signature under -A (flipped sign bit in octet 31)", () => {
+    clearEd25519Cache();
+    const signer = ed25519Signer(new Uint8Array(32).fill(0x5a));
+    const msg = utf8("key-cache-32-octets");
+    const sig = signer.sign(msg);
+    assert.equal(ed25519Predicate(signer.key, msg, sig), true);
+    const negA = new Uint8Array(signer.key);
+    negA[31] = negA[31]! ^ 0x80;
+    assert.equal(ed25519Predicate(negA, msg, sig), false);
+  });
+
+  test("store revision cache does not cache misses across handles", () => {
+    withDir((dir) => {
+      const dbPath = join(dir, "rev-cache.sqlite");
+      const cid = { source: utf8("lab"), boundary: Uint8Array.of(1) };
+      const signer = ed25519Signer(new Uint8Array(32).fill(0x19));
+      const enc = encodeAssertion({
+        generation: GENERATION, profile: PROFILE, author: signer.key, authored: null, lower: null, upper: null,
+        pointers: [{ role: "note", target: { kind: "text", value: "fresh" }, context: null }],
+      });
+      assert.ok(enc.ok);
+      const rev1 = revisionDigest(cid, [enc.ref], []);
+      const keyVal = makeValue(T.record({ ref: T.ref }), [["ref", { kind: "ref", address: enc.ref }]]);
+      assert.ok(keyVal.ok);
+      const req = makeRequest({
+        generation: GENERATION, profile: PROFILE, source: cid.source, revision: rev1, boundary: cid.boundary,
+        cutoffs: [], at: null, index: "body", key: keyVal.value,
+      });
+      assert.ok(req.ok);
+
+      const s1 = localStore(dbPath), s2 = localStore(dbPath);
+      try {
+        assert.equal(s1.query([req.request])[0]?.kind, "missing");
+        const imp = s2.importItems(cid, [enc.bytes]);
+        assert.ok(imp.ok && Buffer.compare(imp.revision, rev1) === 0);
+        assert.equal(s1.query([req.request])[0]?.kind, "complete");
+      } finally { s1.close(); s2.close(); }
+    });
+  });
+});
 
 describe("B: record missing rows", () => {
   test("missing field, wrong kind, complete, withdrawn, two missing fields, 0-field, 1-field, collisions, and byte-identical without flag", () => {
@@ -144,24 +192,25 @@ describe("B: record missing rows", () => {
   });
 });
 
-describe("C: coverage refusal names missing accepted issuer", () => {
-  test("publish and run with two trust.accepted pairs name the unvouched issuer short hex", () => {
+describe("C: coverage refusal names every silent accepted issuer", () => {
+  test("publish and run with three trust.accepted pairs (two silent) name both unvouched issuers with full 64-hex keys", () => {
     withDir((dir) => {
       const { keysPath, pub } = initWorkspace(dir);
-      const otherKeys = join(dir, "other-keys.json");
-      const { json: otherOut } = cliJson(["keys", "--out", otherKeys], dir);
-      const otherPub = otherOut.publicKeys as { issuer: string; observer: string };
-      const twoTrust = {
+      const otherKeys1 = join(dir, "other1-keys.json"), otherKeys2 = join(dir, "other2-keys.json");
+      const otherPub1 = cliJson(["keys", "--out", otherKeys1], dir).json.publicKeys as { issuer: string; observer: string };
+      const otherPub2 = cliJson(["keys", "--out", otherKeys2], dir).json.publicKeys as { issuer: string; observer: string };
+      const threeTrust = {
         authority: "reader", choice: "01",
         accepted: [
           { issuer: pub.issuer, observer: pub.observer },
-          { issuer: otherPub.issuer, observer: otherPub.observer },
+          { issuer: otherPub1.issuer, observer: otherPub1.observer },
+          { issuer: otherPub2.issuer, observer: otherPub2.observer },
         ],
       };
-      const cfgTwo = writeJson(join(dir, "cfg-two.json"), {
+      const cfgThree = writeJson(join(dir, "cfg-three.json"), {
         store: "./lab.sqlite", keys: keysPath,
         containers: { res: { source: "res", boundary: "01" }, dir: { source: "dir", boundary: "02" } },
-        trust: twoTrust,
+        trust: threeTrust,
       });
       const cfgOne = writeJson(join(dir, "cfg-one.json"), {
         store: "./lab.sqlite", keys: keysPath,
@@ -183,23 +232,20 @@ describe("C: coverage refusal names missing accepted issuer", () => {
       ])], dir);
       const pubRes = cliJson(["publish", "--config", cfgOne, "--container", "dir", "--program-id", "notes"], dir);
 
-      const expectedPrefix = otherPub.issuer.slice(0, 8);
-      // publish under two-pair trust names the missing issuer.
-      const badPub = cli(["publish", "--config", cfgTwo, "--container", "dir", "--program-id", "notes"], dir);
-      assert.notEqual(badPub.status, 0);
-      assert.match(badPub.stderr, new RegExp(`accepted issuer ${expectedPrefix}… gave no observation`));
-      assert.match(badPub.stderr, /every accepted pair in trust\.accepted must vouch/);
+      const checkBoth = (stderr: string) => {
+        assert.ok(stderr.includes(otherPub1.issuer), `missing full 64-hex issuer 1 in: ${stderr}`);
+        assert.ok(stderr.includes(otherPub2.issuer), `missing full 64-hex issuer 2 in: ${stderr}`);
+        assert.match(stderr, /every accepted pair in trust\.accepted must vouch/);
+      };
+      const badPub = cli(["publish", "--config", cfgThree, "--container", "dir", "--program-id", "notes"], dir);
+      assert.notEqual(badPub.status, 0); checkBoth(badPub.stderr);
 
-      // run --program under two-pair trust names the missing issuer.
       const inPath = writeJson(join(dir, "in.json"), { arguments: {}, slots: { res: ["res"] }, answers: ["notes"], batch: true });
-      const badRunProg = cli(["run", "--config", cfgTwo, "--program", cborPath, "--input", inPath], dir);
-      assert.notEqual(badRunProg.status, 0);
-      assert.match(badRunProg.stderr, new RegExp(`accepted issuer ${expectedPrefix}… gave no observation`));
+      const badRunProg = cli(["run", "--config", cfgThree, "--program", cborPath, "--input", inPath], dir);
+      assert.notEqual(badRunProg.status, 0); checkBoth(badRunProg.stderr);
 
-      // run --pin --from under two-pair trust names the missing issuer.
-      const badRunPin = cli(["run", "--config", cfgTwo, "--pin", String(pubRes.json.pin), "--from", "dir", "--publisher", pub.author, "--input", inPath], dir);
-      assert.notEqual(badRunPin.status, 0);
-      assert.match(badRunPin.stderr, new RegExp(`accepted issuer ${expectedPrefix}… gave no observation`));
+      const badRunPin = cli(["run", "--config", cfgThree, "--pin", String(pubRes.json.pin), "--from", "dir", "--publisher", pub.author, "--input", inPath], dir);
+      assert.notEqual(badRunPin.status, 0); checkBoth(badRunPin.stderr);
     });
   });
 });
@@ -222,10 +268,11 @@ describe("D: entity as text", () => {
     assert.ok(rt.ok);
     assert.deepEqual(rt.target, fromText.target);
 
-    // Invalid UTF-8 or control/bidi chars omit text.
+    // Invalid UTF-8 or control/bidi/zero-width chars omit text.
     assert.deepEqual(formatTyped({ kind: "target" }, { kind: "entity", name: Uint8Array.of(0xe0, 0x01) }), { kind: "entity", name: "e001" });
-    assert.deepEqual(formatTyped({ kind: "target" }, { kind: "entity", name: utf8("a\nb") }), { kind: "entity", name: hex(utf8("a\nb")) });
-    assert.deepEqual(formatTyped({ kind: "target" }, { kind: "entity", name: utf8("a\u202eb") }), { kind: "entity", name: hex(utf8("a\u202eb")) });
+    for (const bad of ["a\nb", "a\u202eb", "a\u200eb", "a\u200fb", "a\u061cb", "a\u200bb", "a\u200cb", "a\u200db", "a\ufeffb"]) {
+      assert.deepEqual(formatTyped({ kind: "target" }, { kind: "entity", name: utf8(bad) }), { kind: "entity", name: hex(utf8(bad)) });
+    }
 
     // Refusals: empty text, lone surrogate, missing both, mismatched name & text.
     assert.equal(parseTarget({ kind: "entity", text: "" }).ok, false);
@@ -307,6 +354,14 @@ describe("E: import --draft --roles allowlist", () => {
       const ok = cliJson(["import", "--config", cfgPath, "--container", "res", "--draft", goodDraft, "--roles", rolesPath], dir);
       assert.equal(ok.json.rev, 1);
 
+      // --roles escapes control/bidi characters in unknown role names via safeName.
+      const bidiDraft = writeJson(join(dir, "bidi.json"), [
+        { author: "author", pointers: [{ role: "bad\u202erole", target: { kind: "text", value: "x" }, context: null }] },
+      ]);
+      const badBidi = cli(["import", "--config", cfgPath, "--container", "res", "--draft", bidiDraft, "--roles", rolesPath], dir);
+      assert.notEqual(badBidi.status, 0);
+      assert.match(badBidi.stderr, /unknown role "bad\\u202erole"/);
+
       // --roles with --file is refused with exit 2.
       const withFile = cli(["import", "--config", cfgPath, "--container", "res", "--file", join(dir, "none.cbor"), "--roles", rolesPath], dir);
       assert.equal(withFile.status, 2);
@@ -342,11 +397,11 @@ describe("F, G, I, J: docs, compare options/shapes/additions, and command help",
       const prog = join(dir, "p.cbor");
       cliJson(["author", "--spec", writeJson(join(dir, "p.json"), {
         records: [{ name: "r", from: "res", head: "cites", fields: { study: ["cites", "entity"] } }],
-        outputs: [{ name: "out", type: T.set(T.record({ ref: T.ref, study: T.entity })), relation: rel("r", "rows") }],
+        outputs: [{ name: "secret_unverified_label", type: T.set(T.record({ ref: T.ref, study: T.entity })), relation: rel("r", "rows") }],
       }), "--out", prog], dir);
       const exp = join(dir, "e.cbor");
       cliJson(["run", "--config", cfgPath, "--program", prog, "--input", writeJson(join(dir, "in.json"), {
-        arguments: {}, slots: { res: ["res"] }, answers: ["out"], batch: true,
+        arguments: {}, slots: { res: ["res"] }, answers: ["secret_unverified_label"], batch: true,
       }), "--export", exp], dir);
 
       const otherKeys = join(dir, "stranger.json");
@@ -359,8 +414,16 @@ describe("F, G, I, J: docs, compare options/shapes/additions, and command help",
       const missingSup = cli(["compare", "--config", wrongTrustCfg, "--before", exp, "--after", exp], dir);
       assert.equal(missingSup.status, 2);
       assert.match(missingSup.stderr, /missing --support <label>/);
+      assert.match(missingSup.stderr, /0 candidates output\(s\)/);
       assert.match(missingSup.stderr, /Set\(\{question: Q, verdict: V\}\)/);
       assert.match(missingSup.stderr, /Set\(\{question: Q, verdict: V, witness: W\}\)/);
+      assert.doesNotMatch(missingSup.stderr, /secret_unverified_label/);
+
+      // Unknown --verdict before verification prints count only and does not leak unverified export label names.
+      const unknownVer = cli(["compare", "--config", wrongTrustCfg, "--before", exp, "--after", exp, "--verdict", "nope"], dir);
+      assert.notEqual(unknownVer.status, 0);
+      assert.match(unknownVer.stderr, /unknown --verdict "nope" in before export \(1 answer output\(s\)\)/);
+      assert.doesNotMatch(unknownVer.stderr, /secret_unverified_label/);
     });
   });
 
@@ -449,9 +512,12 @@ describe("F, G, I, J: docs, compare options/shapes/additions, and command help",
         assert.doesNotMatch(sub.stdout, /^Commands:/m, `${cmd} --help must not dump full help`);
       }
 
-      const unknown = cli(["bogus", "--help"], dir);
+      const unknown = cli(["bogus\u202ecmd", "--help"], dir);
       assert.equal(unknown.status, 2);
-      assert.match(unknown.stderr, /unknown command "bogus"/);
+      assert.match(unknown.stderr, /unknown command "bogus\\u202ecmd"/);
+      const unknownBare = cli(["bogus\u202ecmd"], dir);
+      assert.equal(unknownBare.status, 2);
+      assert.match(unknownBare.stderr, /unknown command "bogus\\u202ecmd"/);
 
       assert.match(authorReference().notes.values, /"microseconds"/);
     });

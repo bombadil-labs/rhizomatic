@@ -13,9 +13,8 @@ const L = (1n << 252n) + 27742317777372353535851937790883648493n;
 const PKCS8_PREFIX = Uint8Array.from(Buffer.from("302e020100300506032b657004220420", "hex"));
 const SPKI_PREFIX = Uint8Array.from(Buffer.from("302a300506032b6570032100", "hex"));
 const KEY_CACHE_MAX = 4096;
-const ORIGINAL_FROM_BYTES = Point.fromBytes;
 const keyCache = new Map<string, KeyObject | null>();
-export const ed25519Cacheable = (): boolean => Point.fromBytes === ORIGINAL_FROM_BYTES;
+export const clearEd25519Cache = (): void => { keyCache.clear(); };
 
 function isIdentityPoint(bytes: Uint8Array): boolean {
   if (bytes[0] !== 1) return false;
@@ -24,7 +23,6 @@ function isIdentityPoint(bytes: Uint8Array): boolean {
 }
 
 function verifiedPublicKey(key: Uint8Array): KeyObject | null {
-  if (!ed25519Cacheable()) return primeOrderPoint(key) ? publicKey(key) : null;
   const k = latin1(key);
   let cached = keyCache.get(k);
   if (cached !== undefined) return cached;
