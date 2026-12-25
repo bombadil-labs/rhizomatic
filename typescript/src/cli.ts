@@ -10,16 +10,17 @@ import { authorReference, encodeProgram, expandProgram, parseTarget, parseValue,
 import { encodeRequest, makeRequest, type RosterEntry } from "./coverage.ts";
 import { exportReplay, inspectFile } from "./file.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
-import { checkProgram, formatType, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, refusalWhy, selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice, type Restriction, type Retained, type RootColumn } from "./program.ts";
+import { checkProgram, formatType, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, refusalWhy, safeText, selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice, type Restriction, type Retained, type RootColumn } from "./program.ts";
 import { evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay } from "./replay.ts";
 import { compareSupport, observationField, observationFields, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type PortableResult, type SupportSideInput } from "./result.ts";
-import { gatherProgram, localStore, standingPublications, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
+import { gatherProgram, localStore, standingPublications, storeColumn, storeStanding, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
 import { inspectValue, type Value, type ValueInput, type ValueType } from "./value.ts";
 import { calculateExport, findWithdrawals, formatTyped, formatValue, heldAt, hexOf, indexDeliveries, interruption, made, resolveReplayItems, sameBytes, sha256, short, traceOutputRow } from "./cli/offline.ts";
 import { publicationPointers, resolvePublishedClosure } from "./cli/publish.ts";
+import { findWithdrawnMatches, planSync, type PreparedDraft, type WithdrawnMatch } from "./cli/sync.ts";
 
-class CliError extends Error { readonly code: 1 | 2; constructor(m: string, code: 1 | 2 = 1) { super(m); this.code = code; } }
-function fail(message: string, code: 1 | 2 = 1): never { throw new CliError(message, code); }
+class CliError extends Error { readonly code: 1 | 2 | 3; readonly result?: unknown; constructor(m: string, code: 1 | 2 | 3 = 1, result?: unknown) { super(m); this.code = code; this.result = result; } }
+function fail(message: string, code: 1 | 2 | 3 = 1, result?: unknown): never { throw new CliError(message, code, result); }
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 const textOf = (b: Uint8Array): string => new TextDecoder().decode(b);
 const msg = (e: unknown): string => e instanceof Error ? e.message : String(e);
@@ -127,15 +128,54 @@ function cmdKeys(opts: Map<string, string[]>): unknown {
   return { file: abs, rehearsal: true, publicKeys: { author: payload.author.public, issuer: payload.issuer.public, observer: payload.observer.public } };
 }
 function cmdList(opts: Map<string, string[]>): unknown {
+  const count = opts.has("--count"), dump = opts.has("--dump"), containerName = opts.get("--container")?.[0];
+  const wantRev = opts.get("--rev")?.[0], roleFilter = opts.get("--role")?.[0], limitRaw = opts.get("--limit")?.[0];
+  if (count && dump) fail("provide at most one of --count or --dump", 2);
+  if (!count && !dump && (containerName !== undefined || wantRev !== undefined || roleFilter !== undefined || limitRaw !== undefined)) fail("--container, --rev, --role and --limit require --count or --dump", 2);
+  if (count && (roleFilter !== undefined || limitRaw !== undefined)) fail("--role and --limit require --dump", 2);
+  const revNum = wantRev === undefined ? undefined : parsePosInt(wantRev, "--rev");
+  const limit = limitRaw === undefined ? 200 : (/^[0-9]+$/.test(limitRaw) ? Number(limitRaw) : fail(`invalid --limit ${JSON.stringify(limitRaw)} (expected non-negative integer)`, 2));
   const cfg = loadConfig(opts.get("--config")?.[0], { store: true }), store = localStore(cfg.store!);
   try {
-    const containers = [...cfg.containers.entries()].map(([name, cid]) => {
-      const h = store.head(cid);
-      const revisions = h === null ? [] : Array.from({ length: h.rev }, (_, i) => { const r = store.revision(cid, i + 1)!; return { rev: r.rev, revision: hexOf(r.revision) }; });
-      process.stderr.write(`${name}: ${h === null ? "empty" : `head rev ${h.rev} (${short(h.revision)})`}\n`);
-      return { name, head: h?.rev ?? null, revisions };
-    });
-    return { store: cfg.store, containers };
+    if (!count && !dump) {
+      const containers = [...cfg.containers.entries()].map(([name, cid]) => {
+        const h = store.head(cid);
+        const revisions = h === null ? [] : Array.from({ length: h.rev }, (_, i) => { const r = store.revision(cid, i + 1)!; return { rev: r.rev, revision: hexOf(r.revision) }; });
+        process.stderr.write(`${name}: ${h === null ? "empty" : `head rev ${h.rev} (${short(h.revision)})`}\n`);
+        return { name, head: h?.rev ?? null, revisions };
+      });
+      return { store: cfg.store, containers };
+    }
+    const name = containerName ?? fail("missing required --container <name>", 2), cid = requireContainer(cfg, name);
+    const info = revNum !== undefined ? requireRev(store, cid, name, revNum) : store.head(cid);
+    if (info === null) {
+      process.stderr.write(`${safeText(name)}: empty\n`);
+      return count ? { container: name, rev: null, revision: null, standing: 0, withdrawn: 0, byRole: {}, byAuthor: {} } : [];
+    }
+    const st = storeStanding({ store, container: cid, revision: info.revision, all: true });
+    if (!st.ok) fail(`list refused (${st.reason})`);
+    if (count) {
+      const roles = new Map<string, number>(), authors = new Map<string, number>();
+      for (const a of st.standing) {
+        const r = a.pointers[0]?.role ?? "", au = short(a.author);
+        roles.set(r, (roles.get(r) ?? 0) + 1); authors.set(au, (authors.get(au) ?? 0) + 1);
+      }
+      const byRole = Object.fromEntries([...roles.entries()].sort((a, b) => a[0].localeCompare(b[0])));
+      const byAuthor = Object.fromEntries([...authors.entries()].sort((a, b) => a[0].localeCompare(b[0])));
+      const withdrawn = st.existing.length - st.standing.length;
+      process.stderr.write(`${safeText(name)}@${info.rev} (${short(info.revision)}): ${st.standing.length} standing, ${withdrawn} withdrawn\n`);
+      for (const [r, n] of Object.entries(byRole)) process.stderr.write(`  role ${safeText(r)}: ${n}\n`);
+      for (const [au, n] of Object.entries(byAuthor)) process.stderr.write(`  author ${au}: ${n}\n`);
+      return { container: name, rev: info.rev, revision: hexOf(info.revision), standing: st.standing.length, withdrawn, byRole, byAuthor };
+    }
+    const filtered = (roleFilter === undefined ? st.standing : st.standing.filter((a) => a.pointers[0]?.role === roleFilter))
+      .map((a) => ({ ref: hexOf(a.ref), a })).sort((x, y) => x.ref.localeCompare(y.ref));
+    const shown = filtered.slice(0, limit);
+    process.stderr.write(`${safeText(name)}@${info.rev}: ${shown.length} of ${filtered.length} standing assertion(s)${roleFilter === undefined ? "" : ` with role "${safeText(roleFilter)}"`}${filtered.length > shown.length ? ` (limited to ${limit})` : ""}\n`);
+    return shown.map(({ ref, a }) => ({
+      ref, author: hexOf(a.author), ...(a.authored === null ? {} : { authored: a.authored.toString() }),
+      pointers: a.pointers.map((p) => ({ role: p.role, target: formatTyped({ kind: "target" }, p.target), context: p.context })),
+    }));
   } finally { store.close(); }
 }
 const fmtSite = (s?: readonly (readonly [string, number])[]) => s ? ` at ${s.map(([k, i]) => `${k}[${i}]`).join("/") || "root"}` : "";
@@ -206,16 +246,24 @@ function cmdAuthor(opts: Map<string, string[]>): unknown {
 function cmdImport(opts: Map<string, string[]>): unknown {
   const containerName = opts.get("--container")?.[0] ?? fail("missing required --container <name>", 2);
   const draftPath = opts.get("--draft")?.[0], filePath = opts.get("--file")?.[0];
+  const sync = opts.has("--sync"), dryRun = opts.has("--dry-run"), allowWithdrawn = opts.has("--allow-withdrawn"), allowMass = opts.has("--allow-mass-withdrawal");
   if ((draftPath === undefined) === (filePath === undefined)) fail("provide exactly one of --draft <json> or --file <cbor>", 2);
+  if (filePath !== undefined && (sync || dryRun || allowWithdrawn || allowMass)) fail("--sync, --dry-run, --allow-withdrawn and --allow-mass-withdrawal require --draft", 2);
+  if (!sync && (dryRun || allowMass)) fail("--dry-run and --allow-mass-withdrawal require --sync", 2);
+  if (sync && allowWithdrawn) fail("--allow-withdrawn cannot be used with --sync", 2);
   const cfg = loadConfig(opts.get("--config")?.[0], { store: true, keys: draftPath !== undefined });
-  const container = requireContainer(cfg, containerName), items: Uint8Array[] = [], refs: string[] = [];
+  const container = requireContainer(cfg, containerName), items: Uint8Array[] = [], refs: string[] = [], drafts: PreparedDraft[] = [];
+  let keys: KeyBundle | undefined, syncAuthor: NamedKey | null = null;
   if (draftPath !== undefined) {
-    const keys = loadKeys(cfg.keys!), raw = readJson(resolve(draftPath), "draft"), keyNames = [...keys.byName.keys()].join(", ");
-    if (!Array.isArray(raw) || raw.length === 0) fail("draft must be a nonempty JSON array of assertions");
-    const lookupKey = (name: unknown, w: string) => typeof name === "string" ? (keys.byName.get(name) ?? fail(`unknown key "${name}" in ${w} (available: ${keyNames})`)) : fail(`${w} must name a key in ${cfg.keys} (available: ${keyNames})`);
+    keys = loadKeys(cfg.keys!);
+    const raw = readJson(resolve(draftPath), "draft"), keyNames = [...keys.byName.keys()].join(", ");
+    if (!Array.isArray(raw) || (!sync && raw.length === 0)) fail("draft must be a nonempty JSON array of assertions");
+    const byHex = new Map([...keys.byName.values()].map((k) => [hexOf(k.key), k] as const));
+    const lookupKey = (name: unknown, w: string) => typeof name === "string" ? (keys!.byName.get(name) ?? byHex.get(name) ?? fail(`unknown key "${name}" in ${w} (available: ${keyNames})`)) : fail(`${w} must name a key in ${cfg.keys} (available: ${keyNames})`);
     for (let i = 0; i < raw.length; i += 1) {
-      const what = `draft[${i}]`, d = asObj(raw[i], what, ["author", "authored", "pointers", "cosigners"]);
+      const what = `draft[${i}]`, d = asObj(raw[i], what, ["author", "authored", "pointers", "cosigners", "ref"]);
       const authorKey = lookupKey(d.author, `${what}.author`), authored = d.authored == null ? null : parseBigInt(d.authored, `${what}.authored`);
+      if (sync) { if (syncAuthor === null) syncAuthor = authorKey; else if (!sameBytes(syncAuthor.key, authorKey.key)) fail("--sync requires all drafts to have the same author"); }
       if (!Array.isArray(d.pointers)) fail(`${what}.pointers must be an array`);
       const pointers: Pointer[] = d.pointers.map((p, j) => {
         const pw = `${what}.pointers[${j}]`, po = asObj(p, pw, ["role", "target", "context"]);
@@ -227,10 +275,12 @@ function cmdImport(opts: Map<string, string[]>): unknown {
       });
       const enc = encodeAssertion({ generation: GENERATION, profile: PROFILE, author: authorKey.key, authored, lower: null, upper: null, pointers } satisfies AssertionBody);
       if (!enc.ok) fail(`${what} failed encoding (${enc.reason})`);
-      items.push(enc.bytes); refs.push(hexOf(enc.ref));
-      const addSig = (mode: "author" | "co-sign", seed: Uint8Array) => { const s = signAssertion(enc.bytes, mode, seed); if (!s.ok) fail(`${what} failed ${mode} signing (${s.reason})`); items.push(s.proof); };
+      const draftItems: Uint8Array[] = [enc.bytes], refHex = hexOf(enc.ref);
+      const addSig = (mode: "author" | "co-sign", seed: Uint8Array) => { const s = signAssertion(enc.bytes, mode, seed); if (!s.ok) fail(`${what} failed ${mode} signing (${s.reason})`); draftItems.push(s.proof); };
       addSig("author", authorKey.seed);
       if (d.cosigners !== undefined) { if (!Array.isArray(d.cosigners)) fail(`${what}.cosigners must be an array`); for (const r of d.cosigners) addSig("co-sign", lookupKey(r, `${what}.cosigners`).seed); }
+      items.push(...draftItems); refs.push(refHex);
+      drafts.push({ index: i, ref: enc.ref, refHex, author: authorKey.key, items: draftItems });
     }
   } else {
     const inspected = inspectFile(readBin(resolve(filePath!), "import file"));
@@ -243,11 +293,40 @@ function cmdImport(opts: Map<string, string[]>): unknown {
   }
   const store = localStore(cfg.store!);
   try {
+    const head = store.head(container);
+    if (sync) {
+      const planned = planSync(store, container, head, drafts, syncAuthor ?? keys!.author, allowMass);
+      if (!planned.ok) fail(planned.reason);
+      const { additions, revivals, withdrawals, items: syncItems } = planned.plan, base = { container: containerName, additions, revivals, withdrawals };
+      if (dryRun) {
+        process.stderr.write(`${safeText(containerName)}: sync (dry-run) +${additions.length} additions, ${revivals.length} revivals, -${withdrawals.length} withdrawals\n`);
+        for (const r of additions) process.stderr.write(`  add ${r}\n`);
+        for (const r of revivals) process.stderr.write(`  revive ${r}\n`);
+        for (const w of withdrawals) process.stderr.write(`  withdraw ${w.ref} [${safeText(w.role)}] ${safeText(w.summary, 128)}\n`);
+        return { ...base, rev: head?.rev ?? null, revision: head ? hexOf(head.revision) : null, dryRun: true, wouldWrite: syncItems.length > 0 };
+      }
+      if (syncItems.length === 0) { process.stderr.write(`${safeText(containerName)}: sync no-op (${head ? `rev ${head.rev}` : "empty"})\n`); return { ...base, rev: head?.rev ?? null, revision: head ? hexOf(head.revision) : null, created: false, bodiesAdded: 0, proofsAdded: 0 }; }
+      const res = store.importItems(container, syncItems);
+      if (!res.ok) fail(`sync refused (${res.reason}${res.member === null ? "" : ` at member ${res.member}`})`);
+      const revHex = hexOf(res.revision);
+      process.stderr.write(`${safeText(containerName)}: sync rev ${res.rev} (${short(revHex)}), +${additions.length} additions, ${revivals.length} revivals, -${withdrawals.length} withdrawals\n`);
+      return { ...base, rev: res.rev, revision: revHex, created: res.created, bodiesAdded: res.bodiesAdded, proofsAdded: res.proofsAdded };
+    }
+    let withdrawnMatches: readonly WithdrawnMatch[] = [];
+    if (draftPath !== undefined && head !== null) {
+      const wm = findWithdrawnMatches(store, container, head, drafts);
+      if (!wm.ok) fail(`withdrawn check refused (${wm.reason})`);
+      withdrawnMatches = wm.matches;
+      for (const m of withdrawnMatches) process.stderr.write(`warning: draft[${m.index}] (${m.ref}) is already in ${safeText(containerName)} and withdrawn by ${m.withdrawnBy.join(", ")}\n`);
+      if (withdrawnMatches.length > 0 && !allowWithdrawn) {
+        fail(`refusing import: ${withdrawnMatches.length} draft(s) match withdrawn assertion(s) (pass --allow-withdrawn to ignore, or --sync to revive)`, 3, { container: containerName, rev: head.rev, revision: hexOf(head.revision), created: false, bodiesAdded: 0, proofsAdded: 0, refs, withdrawnMatches });
+      }
+    }
     const res = store.importItems(container, items);
     if (!res.ok) fail(`import refused (${res.reason}${res.member === null ? "" : ` at member ${res.member}`})`);
     const revHex = hexOf(res.revision);
     process.stderr.write(`${containerName}: rev ${res.rev} (${short(revHex)}), created=${res.created}, +${res.bodiesAdded} bodies, +${res.proofsAdded} proofs\n`);
-    return { container: containerName, rev: res.rev, revision: revHex, created: res.created, bodiesAdded: res.bodiesAdded, proofsAdded: res.proofsAdded, refs };
+    return { container: containerName, rev: res.rev, revision: revHex, created: res.created, bodiesAdded: res.bodiesAdded, proofsAdded: res.proofsAdded, refs, ...(withdrawnMatches.length > 0 ? { withdrawnMatches } : {}) };
   } finally { store.close(); }
 }
 
@@ -523,10 +602,10 @@ Commands:
   keys     --out <file>
            Create disposable REHEARSAL Ed25519 keys (author, issuer, observer), mode 0600,
            outside SQLite. Refuses to overwrite existing files.
-  import   --config <json> --container <name> (--draft <json> | --file <cbor>)
-           Sign and ADD a JSON draft (never replaces earlier assertions), or import a ch. 16 file.
-  list     --config <json>
-           List configured containers, their revision numbers/coordinates, and head.
+  import   --config <json> --container <name> (--draft <json> [--allow-withdrawn | --sync [--dry-run] [--allow-mass-withdrawal]] | --file <cbor>)
+           Sign and ADD a JSON draft (never replaces earlier assertions; exits 3 if a draft matches a withdrawn assertion unless --allow-withdrawn), sync a draft file to the container with --sync, or import a ch. 16 file.
+  list     --config <json> [--container <name> [--rev <n>] (--count | --dump [--role <role>] [--limit <n>])]
+           List configured containers and revisions, or count/dump standing assertions in one container (default limit 200).
   describe <program.cbor>
            Print a program's pin, parameters (with types), slots (indexed/batch), outputs, imports.
   author   --spec <json> --out <cbor> | --reference | --spec <json> --expand | --spec <json> --drafts <json-out> --program-id <text> [--against <container> --config <json> [--rev <n>] [--authors <key,...>]]
@@ -569,7 +648,7 @@ Run input (--input; example for one.cbor with O1 in res and E, mappings in eng):
 `;
 
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
-  keys: ["--out"], list: ["--config"], import: ["--config", "--container", "--draft", "--file"],
+  keys: ["--out"], list: ["--config", "--container", "--rev", "--count", "--dump", "--role", "--limit"], import: ["--config", "--container", "--draft", "--file", "--allow-withdrawn", "--sync", "--dry-run", "--allow-mass-withdrawal"],
   author: ["--spec", "--out", "--expand", "--drafts", "--program-id", "--against", "--config", "--rev", "--authors"],
   publish: ["--config", "--container", "--program-id", "--rev", "--authors", "--dry-run"], verify: ["--config", "--file"],
   run: ["--config", "--program", "--pin", "--from", "--publisher", "--publication", "--input", "--rev", "--export"],
@@ -577,10 +656,11 @@ const FLAGS: Readonly<Record<string, readonly string[]>> = {
   explain: ["--config", "--file", "--output", "--row"],
 };
 
+const BOOL_FLAGS = new Set(["--dry-run", "--expand", "--sync", "--allow-withdrawn", "--allow-mass-withdrawal", "--count", "--dump"]);
 const HANDLERS: Readonly<Record<string, (opts: Map<string, string[]>) => unknown>> = {
   keys: cmdKeys, list: cmdList, import: cmdImport, author: cmdAuthor, publish: cmdPublish, run: cmdRun, verify: cmdVerify, compare: cmdCompare, explain: cmdExplain,
 };
-export function runCli(argv: readonly string[]): 0 | 1 | 2 {
+export function runCli(argv: readonly string[]): 0 | 1 | 2 | 3 {
   if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) { process.stdout.write(HELP); return 0; }
   const cmd = argv[0]!;
   try {
@@ -593,7 +673,7 @@ export function runCli(argv: readonly string[]): 0 | 1 | 2 {
       const opts = new Map<string, string[]>();
       for (let i = 1; i < argv.length;) {
         const a = argv[i]!; if (!allowed.includes(a)) fail(`unknown option ${JSON.stringify(a)} for "${cmd}"`, 2);
-        if (a === "--dry-run" || a === "--expand") { opts.set(a, ["true"]); i += 1; continue; }
+        if (BOOL_FLAGS.has(a)) { opts.set(a, ["true"]); i += 1; continue; }
         const v = argv[i + 1]; if (v === undefined || v.startsWith("--")) fail(`option ${a} requires a value`, 2);
         const list = opts.get(a) ?? []; list.push(v); opts.set(a, list); i += 2;
       }
@@ -601,7 +681,7 @@ export function runCli(argv: readonly string[]): 0 | 1 | 2 {
     }
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`); return 0;
   } catch (e) {
-    if (e instanceof CliError) { process.stderr.write(`error: ${e.message}\n`); return e.code; }
+    if (e instanceof CliError) { if (e.result !== undefined) process.stdout.write(`${JSON.stringify(e.result, null, 2)}\n`); process.stderr.write(`error: ${e.message}\n`); return e.code; }
     const i = interruption(e);
     process.stderr.write(i !== null ? `interrupted (${i.kind}): ${i.message}\n` : `error: ${msg(e)}\n`);
     return i !== null ? 2 : 1;
