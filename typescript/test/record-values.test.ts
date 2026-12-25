@@ -7,8 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { authorReference, E, encodeProgram, expandProgram, Op, parseValue, rel, T, type ProgramSpec } from "../src/author.ts";
+import { encodeAssertion, GENERATION, PROFILE, signAssertion, type Pointer } from "../src/assertion.ts";
+import { authorReference, E, encodeProgram, expandProgram, Op, parseValue, Red, rel, T, type ProgramSpec } from "../src/author.ts";
 import { formatTyped } from "../src/cli/offline.ts";
+import { encodeFile } from "../src/file.ts";
+import { ed25519Signer } from "../src/internal/ed25519.ts";
 import { encodeValue, makeValue, type ValueInput, type ValueType } from "../src/value.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -604,5 +607,267 @@ describe("Item 3: optional record fields", () => {
     const expPlain = expandProgram(withHeadSpec);
     assert.ok(expPlain.ok);
     assert.equal(expPlain.spec.instructions!.some((i) => i.name.endsWith("_s") || i.name.endsWith("_n")), false);
+  });
+});
+
+describe('Item 4: record "signed": true', () => {
+  test("filters bare and co-signed-only bodies, preserves withdrawals, updates distinct author counts, reports unsigned in _missing, and supports 0-field/1-opt", () => {
+    withDir((dir) => {
+      const { cfgPath, verifyCfg } = initWorkspace(dir);
+      const mkKey = (byte: number) => {
+        const seed = new Uint8Array(32).fill(byte);
+        return { seed, key: ed25519Signer(seed).key };
+      };
+      const kA = mkKey(0x11), kB = mkKey(0x22), kC = mkKey(0x33), kD = mkKey(0x44), kE = mkKey(0x55), kF = mkKey(0x66);
+      const mkBody = (author: Uint8Array, pointers: readonly Pointer[]) => {
+        const enc = encodeAssertion({ generation: GENERATION, profile: PROFILE, author, authored: null, lower: null, upper: null, pointers });
+        assert.equal(enc.ok, true);
+        return enc;
+      };
+      const mkSig = (bodyBytes: Uint8Array, mode: "author" | "co-sign", seed: Uint8Array) => {
+        const s = signAssertion(bodyBytes, mode, seed);
+        assert.equal(s.ok, true);
+        return s.proof;
+      };
+      const cites: Pointer = { role: "cites", target: { kind: "entity", name: utf8("topic/1") }, context: null };
+      const textPtr = (role: string, value: string): Pointer => ({ role, target: { kind: "text", value }, context: null });
+      const negPtr = (ref: Uint8Array): Pointer => ({ role: "negates", target: { kind: "ref", address: ref }, context: null });
+
+      const signedA = mkBody(kA.key, [cites, textPtr("stance", "supports"), textPtr("note", "n1")]);
+      const signedA2 = mkBody(kA.key, [cites, textPtr("stance", "replicates")]);
+      const bareB = mkBody(kB.key, [cites, textPtr("stance", "bare")]);
+      const cosignedOnlyC = mkBody(kC.key, [cites, textPtr("stance", "cosigned-only")]);
+      const cosignedAndAuthorF = mkBody(kF.key, [cites, textPtr("stance", "both-proofs")]);
+      const withdrawnSignedD = mkBody(kD.key, [cites, textPtr("stance", "withdrawn-signed")]);
+      const negD = mkBody(kD.key, [negPtr(withdrawnSignedD.ref)]);
+      const withdrawnBareE = mkBody(kE.key, [cites, textPtr("stance", "withdrawn-bare")]);
+      const negE = mkBody(kE.key, [negPtr(withdrawnBareE.ref)]);
+      const signedMissingFieldA = mkBody(kA.key, [cites, { role: "note", target: { kind: "number", numerator: 7n, denominator: 1n }, context: null }]);
+      const bareMissingFieldB = mkBody(kB.key, [cites, textPtr("extra", "no-stance")]);
+
+      const fileItems: Uint8Array[] = [
+        signedA.bytes, mkSig(signedA.bytes, "author", kA.seed),
+        signedA2.bytes, mkSig(signedA2.bytes, "author", kA.seed),
+        bareB.bytes, // bare body, no proof
+        cosignedOnlyC.bytes, mkSig(cosignedOnlyC.bytes, "co-sign", kA.seed), // proof by non-author only
+        cosignedAndAuthorF.bytes, mkSig(cosignedAndAuthorF.bytes, "author", kF.seed), mkSig(cosignedAndAuthorF.bytes, "co-sign", kA.seed),
+        withdrawnSignedD.bytes, mkSig(withdrawnSignedD.bytes, "author", kD.seed),
+        negD.bytes, mkSig(negD.bytes, "author", kD.seed),
+        withdrawnBareE.bytes, // bare body withdrawn by same-author signed withdrawal
+        negE.bytes, mkSig(negE.bytes, "author", kE.seed),
+        signedMissingFieldA.bytes, mkSig(signedMissingFieldA.bytes, "author", kA.seed),
+        bareMissingFieldB.bytes, // bare body that also lacks required stance
+      ];
+      const packed = encodeFile(fileItems);
+      const packPath = join(dir, "pack.cbor");
+      writeFileSync(packPath, packed.bytes);
+      cliJson(["import", "--config", cfgPath, "--container", "res", "--file", packPath], dir);
+
+      const topicEnt = { kind: "entity", name: hex(utf8("topic/1")), text: "topic/1" };
+      const refObj = (ref: Uint8Array) => ({ kind: "ref", address: hex(ref) });
+      const keyObj = (key: Uint8Array) => ({ kind: "key", key: hex(key) });
+      const rowT = T.record({ author: T.key, note: T.option(T.text), ref: T.ref, stance: T.text, topic: T.entity });
+      const countT = T.record({ count: T.number, key: T.entity });
+      const missT = T.record({ field: T.text, ref: T.ref });
+
+      const runVariant = (tag: string, signed: boolean, missing: boolean, exportPath?: string) => {
+        const spec: ProgramSpec = {
+          records: [{
+            name: "claim", from: "res", head: "cites", header: ["author"],
+            ...(signed ? { signed: true } : {}), ...(missing ? { missing: true } : {}),
+            fields: { note: ["note", "text", "optional"], stance: ["stance", "text"], topic: ["cites", "entity"] },
+          }],
+          instructions: [
+            { name: "topics", ...Op.project(rel("claim", "rows"), E.record({ key: E.field(E.row, "topic") })) },
+            { name: "pairs", ...Op.project(rel("claim", "rows"), E.record({ author: E.field(E.row, "author"), topic: E.field(E.row, "topic") })) },
+            { name: "authors", ...Op.summarize(rel("topics", "rows"), rel("pairs", "rows"), E.field(E.row, "topic"), [["count", Red.count()]]) },
+          ],
+          outputs: [
+            { name: "claims", type: T.set(rowT), relation: rel("claim", "rows") },
+            { name: "authors", type: T.set(countT), relation: rel("authors", "rows") },
+            ...(missing ? [{ name: "missing", type: T.set(missT), relation: rel("claim_missing", "rows") }] : []),
+          ],
+        };
+        const specPath = writeJson(join(dir, `${tag}.json`), spec), cborPath = join(dir, `${tag}.cbor`);
+        const expanded = cliJson(["author", "--spec", specPath, "--expand"], dir).json as unknown as ProgramSpec;
+        const eSpec = encodeProgram(spec), eExp = encodeProgram(expanded);
+        assert.equal(eSpec.ok, true, `${tag} spec encode failed: ${eSpec.ok ? "" : eSpec.reason}`);
+        assert.equal(eExp.ok, true, `${tag} expanded encode failed: ${eExp.ok ? "" : eExp.reason}`);
+        assert.equal(Buffer.compare(eSpec.bytes, eExp.bytes), 0, `${tag} expand round-trip mismatch`);
+        cliJson(["author", "--spec", specPath, "--out", cborPath], dir);
+        const args = ["run", "--config", cfgPath, "--program", cborPath, "--input", writeJson(join(dir, `${tag}-in.json`), {
+          arguments: {}, slots: { res: ["res"] }, answers: missing ? ["claims", "authors", "missing"] : ["claims", "authors"], batch: true,
+        })];
+        if (exportPath !== undefined) args.push("--export", exportPath);
+        const ran = cliJson(args, dir);
+        const ans = (ran.json.result as { answer: { claims: unknown[]; authors: unknown[]; missing?: { field: string; ref: { address: string } }[] } }).answer;
+        return {
+          claims: [...ans.claims].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+          authors: ans.authors,
+          missing: ans.missing?.map((m) => [m.field, m.ref.address] as const).sort(),
+        };
+      };
+
+      const signedRows = [
+        { author: keyObj(kA.key), note: { some: "n1" }, ref: refObj(signedA.ref), stance: "supports", topic: topicEnt },
+        { author: keyObj(kA.key), note: null, ref: refObj(signedA2.ref), stance: "replicates", topic: topicEnt },
+        { author: keyObj(kF.key), note: null, ref: refObj(cosignedAndAuthorF.ref), stance: "both-proofs", topic: topicEnt },
+      ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+      const allStandingRows = [
+        ...signedRows,
+        { author: keyObj(kB.key), note: null, ref: refObj(bareB.ref), stance: "bare", topic: topicEnt },
+        { author: keyObj(kC.key), note: null, ref: refObj(cosignedOnlyC.ref), stance: "cosigned-only", topic: topicEnt },
+      ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+
+      // 1. signed: false, missing: false
+      const r00 = runVariant("s0m0", false, false);
+      assert.deepEqual(r00.claims, allStandingRows);
+      assert.deepEqual(r00.authors, [{ count: 4, key: topicEnt }]);
+
+      // 2. signed: false, missing: true
+      const r01 = runVariant("s0m1", false, true);
+      assert.deepEqual(r01.claims, allStandingRows);
+      assert.deepEqual(r01.authors, [{ count: 4, key: topicEnt }]);
+      assert.deepEqual(r01.missing, [
+        ["note", hex(signedMissingFieldA.ref)],
+        ["stance", hex(bareMissingFieldB.ref)],
+        ["stance", hex(signedMissingFieldA.ref)],
+      ].sort());
+
+      // 3. signed: true, missing: false
+      const r10 = runVariant("s1m0", true, false);
+      assert.deepEqual(r10.claims, signedRows);
+      assert.deepEqual(r10.authors, [{ count: 2, key: topicEnt }]);
+
+      // 4. signed: true, missing: true (with export + explain check)
+      const expCbor = join(dir, "signed-export.cbor");
+      const r11 = runVariant("s1m1", true, true, expCbor);
+      assert.deepEqual(r11.claims, signedRows);
+      assert.deepEqual(r11.authors, [{ count: 2, key: topicEnt }]);
+      assert.deepEqual(r11.missing, [
+        ["note", hex(signedMissingFieldA.ref)],
+        ["stance", hex(signedMissingFieldA.ref)],
+        ["unsigned", hex(bareB.ref)],
+        ["unsigned", hex(bareMissingFieldB.ref)],
+        ["unsigned", hex(cosignedOnlyC.ref)],
+      ].sort());
+      const explained = cliJson(["explain", "--config", verifyCfg, "--file", expCbor, "--output", "claims", "--row", "0"], dir);
+      assert.ok(Array.isArray(explained.json.refs) && (explained.json.refs as string[]).length >= 1);
+
+      // 5. 0-field record with signed: true, missing: true still reports unsigned rows
+      const zeroCbor = join(dir, "zero-signed.cbor");
+      cliJson(["author", "--spec", writeJson(join(dir, "zero-signed.json"), {
+        records: [{ name: "z", from: "res", head: "cites", signed: true, missing: true, fields: {} }],
+        outputs: [
+          { name: "rows", type: T.set(T.record({ ref: T.ref })), relation: rel("z", "rows") },
+          { name: "miss", type: T.set(missT), relation: rel("z_missing", "rows") },
+        ],
+      }), "--out", zeroCbor], dir);
+      const ranZero = cliJson(["run", "--config", cfgPath, "--program", zeroCbor, "--input", writeJson(join(dir, "zero-in.json"), {
+        arguments: {}, slots: { res: ["res"] }, answers: ["rows", "miss"], batch: true,
+      })], dir);
+      const ansZero = (ranZero.json.result as { answer: { rows: { ref: { address: string } }[]; miss: { field: string; ref: { address: string } }[] } }).answer;
+      assert.deepEqual(ansZero.rows.map((r) => r.ref.address).sort(), [
+        hex(signedA.ref), hex(signedA2.ref), hex(cosignedAndAuthorF.ref), hex(signedMissingFieldA.ref),
+      ].sort());
+      assert.deepEqual(ansZero.miss.map((m) => [m.field, m.ref.address]).sort(), [
+        ["unsigned", hex(bareB.ref)],
+        ["unsigned", hex(bareMissingFieldB.ref)],
+        ["unsigned", hex(cosignedOnlyC.ref)],
+      ].sort());
+
+      // 6. 1-field optional non-head record with signed: true, missing: true unions wrong-kind optional + unsigned
+      const optCbor = join(dir, "opt-signed.cbor");
+      cliJson(["author", "--spec", writeJson(join(dir, "opt-signed.json"), {
+        records: [{ name: "o", from: "res", head: "cites", signed: true, missing: true, fields: { note: ["note", "text", "optional"] } }],
+        outputs: [
+          { name: "rows", type: T.set(T.record({ note: T.option(T.text), ref: T.ref })), relation: rel("o", "rows") },
+          { name: "miss", type: T.set(missT), relation: rel("o_missing", "rows") },
+        ],
+      }), "--out", optCbor], dir);
+      const ranOpt = cliJson(["run", "--config", cfgPath, "--program", optCbor, "--input", writeJson(join(dir, "opt-in.json"), {
+        arguments: {}, slots: { res: ["res"] }, answers: ["rows", "miss"], batch: true,
+      })], dir);
+      const ansOpt = (ranOpt.json.result as { answer: { rows: { ref: { address: string } }[]; miss: { field: string; ref: { address: string } }[] } }).answer;
+      assert.deepEqual(ansOpt.rows.map((r) => r.ref.address).sort(), [
+        hex(signedA.ref), hex(signedA2.ref), hex(cosignedAndAuthorF.ref), hex(signedMissingFieldA.ref),
+      ].sort());
+      assert.deepEqual(ansOpt.miss.map((m) => [m.field, m.ref.address]).sort(), [
+        ["note", hex(signedMissingFieldA.ref)],
+        ["unsigned", hex(bareB.ref)],
+        ["unsigned", hex(bareMissingFieldB.ref)],
+        ["unsigned", hex(cosignedOnlyC.ref)],
+      ].sort());
+    });
+  });
+
+  test("validation, reserved field unsigned, instruction collisions, byte-identical without flag, and reference/ALG2.md docs", () => {
+    for (const [label, spec, pat] of [
+      ["non-boolean signed string", { records: [{ name: "r", from: "res", head: "h", signed: "yes", fields: {} }], outputs: [] },
+        /^records\[0\]\.signed: must be a boolean/],
+      ["non-boolean signed number", { records: [{ name: "r", from: "res", head: "h", signed: 1, fields: {} }], outputs: [] },
+        /^records\[0\]\.signed: must be a boolean/],
+      ["reserved field unsigned without signed", { records: [{ name: "r", from: "res", head: "h", fields: { unsigned: ["u", "text"] } }], outputs: [] },
+        /field "unsigned" is reserved/],
+      ["reserved field unsigned with signed", { records: [{ name: "r", from: "res", head: "h", signed: true, fields: { unsigned: ["u", "text"] } }], outputs: [] },
+        /field "unsigned" is reserved/],
+      ["collides with r_proofs", {
+        records: [{ name: "r", from: "res", head: "h", signed: true, fields: {} }],
+        instructions: [{ name: "r_proofs", op: "values", type: T.record(), rows: [] }], outputs: [],
+      }, /r_proofs/],
+      ["collides with r_signed_m", {
+        records: [{ name: "r", from: "res", head: "h", signed: true, fields: {} }],
+        instructions: [{ name: "r_signed_m", op: "values", type: T.record(), rows: [] }], outputs: [],
+      }, /r_signed_m/],
+      ["collides with r_signed", {
+        records: [{ name: "r", from: "res", head: "h", signed: true, fields: {} }],
+        instructions: [{ name: "r_signed", op: "values", type: T.record(), rows: [] }], outputs: [],
+      }, /r_signed/],
+      ["collides with r_unsigned_a", {
+        records: [{ name: "r", from: "res", head: "h", signed: true, missing: true, fields: {} }],
+        instructions: [{ name: "r_unsigned_a", op: "values", type: T.record(), rows: [] }], outputs: [],
+      }, /r_unsigned_a/],
+      ["collides with r_unsigned", {
+        records: [{ name: "r", from: "res", head: "h", signed: true, missing: true, fields: { a: ["a", "text"] } }],
+        instructions: [{ name: "r_unsigned", op: "values", type: T.record(), rows: [] }], outputs: [],
+      }, /r_unsigned/],
+    ] as const) {
+      const r = expandProgram(spec);
+      assert.equal(r.ok, false, `expected refusal for ${label}`);
+      assert.match(r.reason, pat, label);
+    }
+
+    // Without signed: true (omitted or signed: false), expansion and pin are byte-identical to origin/alg2.
+    const baseSpec: ProgramSpec = {
+      records: [{
+        name: "result", from: "lab", head: "experiment", header: ["author"],
+        fields: { experiment: ["experiment", "entity"], metric: ["metric", "text"], value: ["value", "number"] },
+      }],
+      outputs: [{ name: "results", type: T.set(T.record({ author: T.key, experiment: T.entity, metric: T.text, ref: T.ref, value: T.number })), relation: rel("result", "rows") }],
+    };
+    const falseSpec: ProgramSpec = { ...baseSpec, records: [{ ...baseSpec.records![0]!, signed: false }] };
+    const trueSpec: ProgramSpec = { ...baseSpec, records: [{ ...baseSpec.records![0]!, signed: true }] };
+    const eBase = encodeProgram(baseSpec), eFalse = encodeProgram(falseSpec), eTrue = encodeProgram(trueSpec);
+    assert.ok(eBase.ok && eFalse.ok && eTrue.ok);
+    assert.equal(Buffer.compare(eBase.bytes, eFalse.bytes), 0);
+    assert.equal(hex(eBase.pin), "965a0de4e80a1964a524d1c3bfff4b73512c559dcf4e05a10a8f0e502ffb7b83");
+    assert.notEqual(Buffer.compare(eBase.bytes, eTrue.bytes), 0);
+
+    // Reference and ALG2.md documentation checks.
+    const ref = authorReference();
+    assert.ok("signed" in ref.records.entry);
+    assert.match(ref.records.entry.fields, /unsigned/);
+    assert.match(ref.records.semantics, /"signed": true/);
+    assert.match(ref.records.semantics, /unsigned body gives no row whether or not it is withdrawn/);
+    assert.match(ref.records.semantics, /another key's proof alone does not count/);
+    assert.match(ref.records.reservedNames, /unsigned/);
+    assert.match(ref.records.reservedNames, /<name>_proofs/);
+    assert.match(ref.records.reservedNames, /<name>_signed/);
+    assert.match(ref.records.reservedNames, /<name>_unsigned/);
+
+    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+    assert.match(alg2, /a signature shows which key wrote an assertion\. It does not show that two keys belong to two independent parties\. One holder can have many keys\./);
+    assert.match(alg2, /"signed": true/);
+    assert.match(alg2, /"unsigned"/);
   });
 });

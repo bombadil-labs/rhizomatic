@@ -12,7 +12,8 @@ export type RecordHeaderField = (typeof RECORD_HEADER_FIELDS)[number];
 export type RecordFieldSpec = readonly [role: string, kind: ScalarKind] | readonly [role: string, kind: ScalarKind, "optional"];
 export interface RecordSpec {
   readonly name: string; readonly from: string; readonly head: string;
-  readonly fields: Readonly<Record<string, RecordFieldSpec>>; readonly header?: readonly RecordHeaderField[]; readonly missing?: boolean;
+  readonly fields: Readonly<Record<string, RecordFieldSpec>>; readonly header?: readonly RecordHeaderField[];
+  readonly missing?: boolean; readonly signed?: boolean;
 }
 export type ExpandProgramResult = { readonly ok: true; readonly spec: ProgramSpec } | { readonly ok: false; readonly reason: string };
 
@@ -54,7 +55,7 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
   for (const fk of fKeys) {
     const fp = `${rp}.fields.${safeText(fk)}`;
     text(fk, fp, b);
-    if (fk === "ref" || fk === "head-repeated") bad(`${rp}.fields.${safeText(fk)}`, `field "${fk}" is reserved`);
+    if (fk === "ref" || fk === "head-repeated" || fk === "unsigned") bad(`${rp}.fields.${safeText(fk)}`, `field "${fk}" is reserved`);
     const spec = arr(fObj[fk], fp, b);
     if (spec.length !== 2 && spec.length !== 3) bad(fp, `expected [role, kind] or [role, kind, "optional"], got length ${spec.length}`);
     const role = text(spec[0], `${fp}[0]`, b), kind = spec[1];
@@ -80,7 +81,8 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
     }
   }
   if (r.missing !== undefined && typeof r.missing !== "boolean") bad(`${rp}.missing`, "must be a boolean");
-  const wantMissing = r.missing === true;
+  if (r.signed !== undefined && typeof r.signed !== "boolean") bad(`${rp}.signed`, "must be a boolean");
+  const wantMissing = r.missing === true, wantSigned = r.signed === true;
   const ins: InstructionSpec[] = [], claimed: [string, string][] = [[name, `record ${safeName(name)}`]];
   const push = (spec: InstructionSpec, label = `instruction ${safeName(spec.name)}`) => { ins.push(spec); claimed.push([spec.name, label]); };
   push({ name: `${name}_unit`, op: "values", type: { kind: "record", fields: [] }, rows: [["record", []]] });
@@ -92,9 +94,17 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
   push({ name: `${name}_neg`, op: "values", type: { kind: "record", fields: [["role", { kind: "text" }]] }, rows: [["record", [["role", lit("text", "negates")]]]] });
   push({ name: `${name}_live`, op: "correct", seeds: [`${name}_cand`, "rows"], slot: from, roles: [`${name}_neg`, "rows"], headers: from, proofs: from, rule: sameAuthorRule(`${name}_src`, `${name}_tgt`) });
   claimed.push([`${name}_src`, `rule binder ${safeName(`${name}_src`)}`], [`${name}_tgt`, `rule binder ${safeName(`${name}_tgt`)}`]);
-  let cur: RelationOperand = [`${name}_live`, "survivors"], refPath: string[] = ["ref"], fPaths: [string, string[]][] = [];
+  let live: RelationOperand = [`${name}_live`, "survivors"];
+  if (wantSigned) {
+    push({ name: `${name}_proofs`, op: "read", slot: from, index: "proof", keys: live });
+    push({ name: `${name}_signed_m`, op: "match", left: [`${name}_all`, "rows"], right: [`${name}_proofs`, "rows"],
+      leftKey: ["tuple", [val("ref"), val("author")]], rightKey: ["tuple", [val("ref"), val("signer")]], mode: "present" });
+    push({ name: `${name}_signed`, op: "project", input: [`${name}_signed_m`, "rows"], expr: ["record", [["ref", val("ref")]]] });
+    live = [`${name}_signed`, "rows"];
+  }
+  let cur: RelationOperand = live, refPath: string[] = ["ref"], fPaths: [string, string[]][] = [];
   if (fields.length > 0) {
-    push({ name: `${name}_live_ptrs`, op: "read", slot: from, index: "pointers", keys: [`${name}_live`, "survivors"] });
+    push({ name: `${name}_live_ptrs`, op: "read", slot: from, index: "pointers", keys: live });
     for (const [fk, role, kind, opt] of fields) {
       const fl = (n: string) => `field ${safeName(fk)} (${safeName(n)})`, pn = `${name}_f_${fk}_p`, xn = `${name}_f_${fk}_x`, fn = `${name}_f_${fk}`;
       const roleExpr: Expr = role === head
@@ -106,7 +116,7 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
         const sn = `${name}_f_${fk}_s`, an = `${name}_f_${fk}_a`, nn = `${name}_f_${fk}_n`;
         push({ name: sn, op: "project", input: [xn, "rows"],
           expr: ["record", [["ref", fld(row, "left", "value", "ref")], [fk, ["some", fld(row, "value")]]]] }, fl(sn));
-        push({ name: an, op: "match", left: [`${name}_live`, "survivors"], right: [sn, "rows"],
+        push({ name: an, op: "match", left: live, right: [sn, "rows"],
           leftKey: fld(row, "ref"), rightKey: fld(row, "ref"), mode: "absent" }, fl(an));
         push({ name: nn, op: "project", input: [an, "rows"], expr: ["record", [["ref", fld(row, "ref")], [fk, ["none", { kind }]]]] }, fl(nn));
         push({ name: fn, op: "union", left: [sn, "rows"], right: [nn, "rows"] }, fl(fn));
@@ -136,11 +146,11 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
     const mRels: RelationOperand[] = [], missProj = (n: string, src: string, f: string, refE: Expr, lbl: string) =>
       (push({ name: n, op: "project", input: [src, "rows"], expr: ["record", [["field", lit("text", f)], ["ref", refE]]] }, lbl), mRels.push([n, "rows"]));
     const hasHead = fields.some(([, role]) => role === head);
-    if (fields.length === 0) {
+    if (fields.length === 0 && !wantSigned) {
       push({ name: `${name}_missing`, op: "values", type: { kind: "record", fields: [["field", { kind: "text" }], ["ref", { kind: "ref" }]] }, rows: [] },
         `missing relation ${safeName(`${name}_missing`)}`);
     } else {
-      const soloOpt = fields.length === 1 && fields[0]![3] && !hasHead;
+      const soloOpt = fields.length === 1 && fields[0]![3] && !hasHead && !wantSigned;
       for (const [fk, , kind, opt] of fields) {
         const ml = (n: string) => `missing field ${safeName(fk)} (${safeName(n)})`, wn = `${name}_m_${fk}_w`;
         push({ name: wn, op: "where", input: [`${name}_f_${fk}_p`, "rows"], expr: ["not", ["is", kind, val("target")]] }, ml(wn));
@@ -148,7 +158,7 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
         missProj(wp, wn, fk, val("ref"), soloOpt ? `missing relation ${safeName(wp)}` : ml(wp));
         if (!opt) {
           const an = `${name}_m_${fk}_a`, ap = `${name}_m_${fk}`;
-          push({ name: an, op: "match", left: [`${name}_live`, "survivors"], right: [`${name}_f_${fk}`, "rows"],
+          push({ name: an, op: "match", left: live, right: [`${name}_f_${fk}`, "rows"],
             leftKey: fld(row, "ref"), rightKey: fld(row, "ref"), mode: "absent" }, ml(an));
           missProj(ap, an, fk, fld(row, "ref"), ml(ap));
         }
@@ -158,6 +168,12 @@ function expandOne(r: Record<string, unknown>, rp: string, b: Budget) {
         push({ name: hp, op: "where", input: [`${name}_live_ptrs`, "rows"],
           expr: ["and", ["gt", val("position"), lit("number", 0)], ["eq", val("role"), lit("text", head)]] }, `repeated head (${safeName(hp)})`);
         missProj(hn, hp, "head-repeated", val("ref"), `repeated head (${safeName(hn)})`);
+      }
+      if (wantSigned) {
+        const ua = `${name}_unsigned_a`, un = fields.length === 0 ? `${name}_missing` : `${name}_unsigned`;
+        push({ name: ua, op: "match", left: [`${name}_live`, "survivors"], right: live,
+          leftKey: fld(row, "ref"), rightKey: fld(row, "ref"), mode: "absent" }, `unsigned (${safeName(ua)})`);
+        missProj(un, ua, "unsigned", fld(row, "ref"), fields.length === 0 ? `missing relation ${safeName(un)}` : `unsigned (${safeName(un)})`);
       }
       if (mRels.length > 1) {
         let mCur = mRels[0]!;
@@ -193,7 +209,10 @@ export function expandProgramSpec(raw: unknown, budget: Budget = new Budget()): 
     }
     const expandedIns: InstructionSpec[] = [];
     for (let i = 0; i < recs.length; i += 1) {
-      const rp = `records[${i}]`, { from, instructions, claimed } = expandOne(obj(recs[i], rp, ["name", "from", "head", "fields", "header", "missing"]), rp, budget);
+      const rp = `records[${i}]`;
+      const { from, instructions, claimed } = expandOne(
+        obj(recs[i], rp, ["name", "from", "head", "fields", "header", "missing", "signed"]), rp, budget,
+      );
       const mode = slotModes.get(from);
       if (mode === "indexed") bad(`${rp}.from`, `slot ${safeName(from)} is declared "indexed"; records require mode "batch" (or omit it from slots)`);
       if (mode === undefined) {
