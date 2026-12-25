@@ -9,10 +9,13 @@ import { encodeAssertion, GENERATION, PROFILE, signAssertion, type AssertionBody
 import { authorReference, encodeProgram, expandProgram, parseTarget, parseValue, programDrafts, reviseProgramDrafts } from "./author.ts";
 import { encodeRequest, makeRequest, type RosterEntry } from "./coverage.ts";
 import { exportReplay, inspectFile } from "./file.ts";
-import { DEFAULT_LIMITS } from "./limits.ts";
+import { DEFAULT_LIMITS, ExecutionLimit, type Limits } from "./limits.ts";
 import { checkProgram, formatType, graphProgram, identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationComponent, invocationComponents, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestriction, invocationRestrictions, invocationSlots, programImport, programImportCount, programInterface, refusalWhy, selectionGraph, selectPublications, type Assignment, type Clock, type ContextColumn, type PublicationChoice, type Restriction, type Retained, type RootColumn } from "./program.ts";
 import { safeText } from "./program.ts";
-import { evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay } from "./replay.ts";
+import {
+  evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions,
+  projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay,
+} from "./replay.ts";
 import { compareSupport, observationField, observationFields, resultField, resultFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type PortableResult, type SupportSideInput } from "./result.ts";
 import { gatherProgram, localStore, standingPublications, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
 import { storeStanding } from "./store.ts";
@@ -50,18 +53,22 @@ function parseBigInt(raw: unknown, what: string): bigint {
   fail(`${what} must be an integer or decimal integer string`);
 }
 const reqStr = (raw: unknown, what: string, allowEmpty = false): string =>
-  typeof raw === "string" && (allowEmpty || raw.length > 0) ? raw : fail(`${what} must be a ${allowEmpty ? "" : "nonempty "}string`);
+  typeof raw !== "string" || (!allowEmpty && raw.length === 0) ? fail(`${what} must be a ${allowEmpty ? "" : "nonempty "}string`)
+    : raw.isWellFormed() ? raw : fail(`${what} contains a lone surrogate`);
 function asObj(raw: unknown, what: string, allowed?: readonly string[]): Record<string, unknown> {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) fail(`${what} must be a JSON object`);
   const o = raw as Record<string, unknown>;
   if (allowed !== undefined) for (const k of Object.keys(o)) if (!allowed.includes(k)) fail(`unknown field "${k}" in ${what}`);
   return o;
 }
-function checkSize(filePath: string, what: string): number {
+function checkSize(filePath: string, what: string, limits?: Limits): number {
   let st: ReturnType<typeof statSync>;
   try { st = statSync(filePath); } catch (e) { fail(`cannot stat ${what} (${filePath}): ${msg(e)}`); }
   if (!st.isFile()) fail(`${what} (${filePath}) is not a regular file`);
-  if (st.size > MAX_OCTETS) fail(`${what} (${filePath}) exceeds suppliedOctets limit (${st.size} > ${MAX_OCTETS})`);
+  const max = limits?.suppliedOctets ?? MAX_OCTETS;
+  if (st.size > max) {
+    fail(`${what} (${filePath}) exceeds suppliedOctets limit (reached ${st.size}, limit ${max}; counts ${ExecutionLimit.counts.suppliedOctets})`);
+  }
   return st.mode & 0o777;
 }
 function readJson(filePath: string, what: string): unknown {
@@ -192,9 +199,9 @@ const fmtSite = (s?: readonly (readonly [string, number])[]) => s ? ` at ${s.map
 const whyOf = (x: unknown) => { const w = refusalWhy(x); return w === undefined ? "" : `: ${w}`; };
 const siteOf = (x: unknown) => fmtSite(typeof x === "object" && x !== null && "site" in x ? (x as { readonly site?: readonly (readonly [string, number])[] }).site : undefined);
 
-function cmdDescribe(programFile: string | undefined): unknown {
+function cmdDescribe(programFile: string | undefined, limits?: Limits): unknown {
   const abs = resolve(programFile ?? fail("missing required <program.cbor> argument", 2));
-  const bytes = readBin(abs, "program"), checked = checkProgram(bytes);
+  const bytes = readBin(abs, "program"), checked = checkProgram(bytes, limits);
   if (!checked.ok) fail(`program (${programFile}) failed checkProgram: ${checked.reason}${siteOf(checked)}${whyOf(checked)}`);
   const pin = hexOf(sha256(bytes)), iface = programInterface(checked.plan);
   const imports = Array.from({ length: programImportCount(checked.plan) }, (_, i) => { const im = programImport(checked.plan, i); return { name: im.name, pin: hexOf(im.pin) }; });
@@ -216,7 +223,7 @@ function gatherFromStore(opts: Map<string, string[]>, containerName: string, pro
     return { store, cfg, keys, signer, c, info, g, declCount, authors };
   } catch (e) { store.close(); throw e; }
 }
-function cmdAuthor(opts: Map<string, string[]>): unknown {
+function cmdAuthor(opts: Map<string, string[]>, limits?: Limits): unknown {
   const specPath = opts.get("--spec")?.[0] ?? fail("missing required --spec <json>", 2);
   const outPath = opts.get("--out")?.[0], expand = opts.has("--expand"), draftsPath = opts.get("--drafts")?.[0], programId = opts.get("--program-id")?.[0], against = opts.get("--against")?.[0];
   if (Number(outPath !== undefined) + Number(expand) + Number(draftsPath !== undefined) !== 1) fail("provide exactly one of --out <cbor>, --expand, or --drafts <json-out>", 2);
@@ -225,7 +232,7 @@ function cmdAuthor(opts: Map<string, string[]>): unknown {
   if (against === undefined && (opts.has("--config") || opts.has("--rev") || opts.has("--authors"))) fail("--config, --rev and --authors require --against", 2);
   const raw = readJson(resolve(specPath), "program spec");
   if (expand) {
-    const exp = expandProgram(raw);
+    const exp = expandProgram(raw, limits);
     if (!exp.ok) fail(`program spec (${specPath}) refused: ${exp.reason}`);
     return exp.spec;
   }
@@ -234,26 +241,26 @@ function cmdAuthor(opts: Map<string, string[]>): unknown {
       const ctx = gatherFromStore(opts, against, programId!, "gather");
       try {
         if (!ctx.authors.some((a) => sameBytes(a, ctx.keys.author.key))) fail(`--against refused: signing key "author" (${hexOf(ctx.keys.author.key)}) is not in --authors`);
-        const res = reviseProgramDrafts(raw, ctx.g.declarations!, { program: programId! });
+        const res = reviseProgramDrafts(raw, ctx.g.declarations!, { program: programId! }, limits);
         if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${fmtSite(res.site)}${res.message ? `: ${res.message}` : whyOf(res)}`);
         const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);
         process.stderr.write(`author --against ${against}@${ctx.info.rev} -> ${short(pin)}: ${res.withdrawals} withdrawal(s), ${res.additions} addition(s), ${res.unchanged} unchanged -> ${abs}\n`);
         return { file: abs, programId, against: { container: against, rev: ctx.info.rev, revision: hexOf(ctx.info.revision), pin: hexOf(ctx.g.pin) }, pin, withdrawals: res.withdrawals, additions: res.additions, unchanged: res.unchanged, declarations: res.drafts.length };
       } finally { ctx.store.close(); }
     }
-    const res = programDrafts(raw, { program: programId! });
+    const res = programDrafts(raw, { program: programId! }, limits);
     if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${fmtSite(res.site)}${whyOf(res)}`);
     const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);
     process.stderr.write(`author --drafts ${short(pin)}: ${res.drafts.length} assertion(s) written to ${abs}\n`);
     return { file: abs, programId, pin, declarations: res.drafts.length };
   }
-  const encoded = encodeProgram(raw);
+  const encoded = encodeProgram(raw, limits);
   if (!encoded.ok) fail(`program spec (${specPath}) refused: ${encoded.reason}${fmtSite(encoded.site)}${whyOf(encoded)}`);
   const abs = resolve(outPath!), pin = hexOf(encoded.pin), iface = encoded.interface; writeExclusive(abs, encoded.bytes);
   process.stderr.write(`author ${short(pin)}: ${encoded.bytes.length} octets written to ${abs}\n`);
   return { file: abs, pin, octets: encoded.bytes.length, parameters: iface.parameters, slots: iface.slots, outputs: iface.outputs };
 }
-function cmdImport(opts: Map<string, string[]>): unknown {
+function cmdImport(opts: Map<string, string[]>, limits?: Limits): unknown {
   const containerName = opts.get("--container")?.[0] ?? fail("missing required --container <name>", 2);
   const draftPath = opts.get("--draft")?.[0], filePath = opts.get("--file")?.[0], rolesPath = opts.get("--roles")?.[0];
   const sync = opts.has("--sync"), dryRun = opts.has("--dry-run"), allowW = opts.has("--allow-withdrawn"), allowM = opts.has("--allow-mass-withdrawal");
@@ -282,16 +289,17 @@ function cmdImport(opts: Map<string, string[]>): unknown {
       const what = `draft[${i}]`, d = asObj(raw[i], what, ["author", "authored", "pointers", "cosigners", "ref"]);
       const authorKey = lookupKey(d.author, `${what}.author`), authored = d.authored == null ? null : parseBigInt(d.authored, `${what}.authored`);
       if (sync) { if (syncAuthor === null) syncAuthor = authorKey; else if (!sameBytes(syncAuthor.key, authorKey.key)) fail("--sync requires one author"); }
-      if (!Array.isArray(d.pointers)) fail(`${what}.pointers must be an array`);
+      if (!Array.isArray(d.pointers) || d.pointers.length === 0) fail(`${what}.pointers must be a nonempty array`);
       const pointers: Pointer[] = d.pointers.map((p, j) => {
         const pw = `${what}.pointers[${j}]`, po = asObj(p, pw, ["role", "target", "context"]);
         if (po.target === undefined) fail(`missing "target" in ${pw}`);
-        if (po.context != null && typeof po.context !== "string") fail(`${pw}.context must be string or null`);
-        const t = parseTarget(po.target, `${pw}.target`);
+        const t = parseTarget(po.target, `${pw}.target`, limits), role = reqStr(po.role, `${pw}.role`);
         if (!t.ok) fail(t.reason);
-        const role = reqStr(po.role, `${pw}.role`);
-        if (allowedRoles !== null && !allowedRoles.has(role)) fail(`unknown role ${safeName(role)} at ${what}.pointers[${j}]`);
-        return { role, target: t.target, context: (po.context as string | null | undefined) ?? null };
+        if (allowedRoles !== null && !allowedRoles.has(role)) fail(`unknown role ${safeName(role)} at ${pw}`);
+        const ctx = po.context == null ? null : reqStr(po.context, `${pw}.context`);
+        if (ctx !== null && t.target.kind !== "entity" && t.target.kind !== "ref" && t.target.kind !== "occurrence")
+          fail(`${pw}.context is only allowed on entity, ref, or occurrence targets (got ${t.target.kind})`);
+        return { role, target: t.target, context: ctx };
       });
       const enc = encodeAssertion({ generation: GENERATION, profile: PROFILE, author: authorKey.key, authored, lower: null, upper: null, pointers } satisfies AssertionBody);
       if (!enc.ok) fail(`${what} failed encoding (${enc.reason})`);
@@ -305,7 +313,7 @@ function cmdImport(opts: Map<string, string[]>): unknown {
       drafts.push({ index: i, ref: enc.ref, refHex, author: authorKey.key, headRole: pointers[0]?.role ?? "", items: draftItems });
     }
   } else {
-    const inspected = inspectFile(readBin(resolve(filePath!), "import file"));
+    const inspected = inspectFile(readBin(resolve(filePath!), "import file"), undefined, limits);
     if (!inspected.ok) fail(`invalid chapter 16 file (${filePath}): ${inspected.reason}`);
     for (const m of inspected.members) {
       if (m.outcome.kind === "refused") fail(`member ${m.position} in ${filePath} refused: ${m.outcome.reason}`);
@@ -317,7 +325,7 @@ function cmdImport(opts: Map<string, string[]>): unknown {
   try {
     const head = store.head(container);
     if (sync) {
-      const plan = (allow: boolean) => planSync(store, container, head, drafts, syncAuthor ?? keys!.author, allow);
+      const plan = (allow: boolean) => planSync(store, container, head, drafts, syncAuthor ?? keys!.author, allow, limits);
       const strict = plan(allowM), planned = !strict.ok && dryRun ? plan(true) : strict, wouldRefuse = strict.ok ? null : strict.reason;
       if (!planned.ok) fail(planned.reason);
       const { additions, revivals, withdrawals, items: syncItems } = planned.plan, base = { container: containerName, additions, revivals, withdrawals };
@@ -351,7 +359,7 @@ function cmdImport(opts: Map<string, string[]>): unknown {
         fail(`refusing import: ${withdrawnMatches.length} draft(s) match withdrawn assertion(s)`, 3, { ...r0, refs, withdrawnMatches });
       }
     }
-    const res = store.importItems(container, items);
+    const res = store.importItems(container, items, limits);
     if (!res.ok) fail(`import refused (${res.reason}${res.member === null ? "" : ` at member ${res.member}`})`);
     const revHex = hexOf(res.revision), out = { container: containerName, rev: res.rev, revision: revHex, created: res.created };
     process.stderr.write(`${containerName}: rev ${res.rev} (${short(revHex)}), created=${res.created}, +${res.bodiesAdded} bodies, +${res.proofsAdded} proofs\n`);
@@ -384,7 +392,7 @@ function cmdPublish(opts: Map<string, string[]>): unknown {
   } finally { store.close(); }
 }
 
-function cmdRun(opts: Map<string, string[]>): unknown {
+function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
   const progPath = opts.get("--program")?.[0], pinRaw = opts.get("--pin")?.[0], fromRaw = opts.get("--from")?.[0], pubRefsRaw = opts.get("--publication"), pubKeysRaw = opts.get("--publisher");
   if ((progPath === undefined) === (pinRaw === undefined)) fail("provide exactly one of --program <cbor> or --pin <64-hex>", 2);
   if (progPath !== undefined && (fromRaw !== undefined || pubRefsRaw !== undefined || pubKeysRaw !== undefined)) fail("--from, --publisher and --publication require --pin", 2);
@@ -397,15 +405,18 @@ function cmdRun(opts: Map<string, string[]>): unknown {
   const inputAbs = resolve(inputPath), inputObj = asObj(readJson(inputAbs, "run input"), "run input", ["arguments", "slots", "answers", "candidates", "batch", "at", "imports"]);
   let rootPin: Uint8Array, sel: ReturnType<typeof selectPublications>, fromOut: { container: string; rev: number; revision: string } | undefined, pubsOut: { path: number[]; pin: string; ref: string }[] | undefined;
   if (progPath !== undefined) {
-    const progBytes = readBin(resolve(progPath), "program"), checked = checkProgram(progBytes);
+    const progBytes = readBin(resolve(progPath), "program"), checked = checkProgram(progBytes, limits);
     if (!checked.ok) fail(`program (${progPath}) failed checkProgram: ${checked.reason}${siteOf(checked)}${whyOf(checked)}`);
     rootPin = sha256(progBytes);
     const extra = new Map<string, Uint8Array>([[hexOf(rootPin), progBytes]]);
     if (inputObj.imports !== undefined) {
       if (!Array.isArray(inputObj.imports) || !inputObj.imports.every((x) => typeof x === "string")) fail("run input.imports must be a string array");
-      for (const rel of inputObj.imports) { const p = resolve(dirname(inputAbs), rel), b = readBin(p, "imported program"), c = checkProgram(b); if (!c.ok) fail(`imported program (${p}) failed checkProgram: ${c.reason}${siteOf(c)}${whyOf(c)}`); extra.set(hexOf(sha256(b)), b); }
+      for (const rel of inputObj.imports) {
+        const p = resolve(dirname(inputAbs), rel), b = readBin(p, "imported program"), c = checkProgram(b, limits);
+        if (!c.ok) fail(`imported program (${p}) failed checkProgram: ${c.reason}${siteOf(c)}${whyOf(c)}`); extra.set(hexOf(sha256(b)), b);
+      }
     }
-    sel = selectPublications(rootPin, (pin) => { const b = extra.get(hexOf(pin)); return b === undefined ? [] : [b]; }, []);
+    sel = selectPublications(rootPin, (pin) => { const b = extra.get(hexOf(pin)); return b === undefined ? [] : [b]; }, [], limits);
   } else {
     rootPin = parseHex(pinRaw, "--pin", 32);
     if (!fromRaw || !pubKeysRaw?.length) fail(!fromRaw ? "missing required --from <container>[@<rev>]" : "missing required --publisher <key-name|64-hex> (default accepts none)", 2);
@@ -413,9 +424,11 @@ function cmdRun(opts: Map<string, string[]>): unknown {
     const at = fromRaw.indexOf("@"), fromName = at < 0 ? fromRaw : fromRaw.slice(0, at), fromWant = at < 0 ? undefined : parsePosInt(fromRaw.slice(at + 1), "--from revision");
     const fromCid = fromName ? requireContainer(cfg, fromName) : fail(`invalid --from ${JSON.stringify(fromRaw)} (expected <container>[@<rev>])`, 2), pubStore = localStore(cfg.store!);
     try {
-      const fromInfo = requireRev(pubStore, fromCid, fromName, fromWant), closed = resolvePublishedClosure(pubStore, fromCid, fromInfo.revision, rootPin, pubKeysRaw.map((p) => resolveKey(p, keys, "--publisher")), { issuer: keys.issuer, observer: keys.observer }, cfg.trust, (pubRefsRaw ?? []).map((r) => parseHex(r, "--publication", 32)));
+      const fromInfo = requireRev(pubStore, fromCid, fromName, fromWant), cov = { issuer: keys.issuer, observer: keys.observer };
+      const pubs = pubKeysRaw.map((p) => resolveKey(p, keys, "--publisher")), chosen = (pubRefsRaw ?? []).map((r) => parseHex(r, "--publication", 32));
+      const closed = resolvePublishedClosure(pubStore, fromCid, fromInfo.revision, rootPin, pubs, cov, cfg.trust, chosen, limits);
       if (!closed.ok) fail(`publication resolution refused (${closed.reason})${closed.pin ? ` for pin ${hexOf(closed.pin)}` : ""}${closed.path?.length ? ` at import path ${closed.path.map(String).join("/")}` : closed.pin ? " at root" : ""}${closed.refs?.length ? ` [refs: ${closed.refs.map(hexOf).join(", ")}]` : ""}${closed.why ? `: ${closed.why}` : ""}`);
-      sel = selectPublications(rootPin, (pin) => { const b = closed.programs.get(hexOf(pin)); return b === undefined ? [] : [b]; }, closed.choices);
+      sel = selectPublications(rootPin, (pin) => { const b = closed.programs.get(hexOf(pin)); return b === undefined ? [] : [b]; }, closed.choices, limits);
       fromOut = { container: fromName, rev: fromInfo.rev, revision: hexOf(fromInfo.revision) }; pubsOut = closed.choices.map(([path, ref, pin]) => ({ path: path.map(Number), pin: hexOf(pin), ref: hexOf(ref) }));
     } finally { pubStore.close(); }
   }
@@ -425,7 +438,7 @@ function cmdRun(opts: Map<string, string[]>): unknown {
   const argsObj = inputObj.arguments === undefined ? {} : asObj(inputObj.arguments, "run input.arguments", iface.parameters.map((p) => p.name));
   const args: [string, Value][] = iface.parameters.map((p) => {
     if (!(p.name in argsObj)) fail(`missing program argument "${p.name}" in run input.arguments`);
-    const v = parseValue(p.type, argsObj[p.name], `arguments.${p.name}`);
+    const v = parseValue(p.type, argsObj[p.name], `arguments.${p.name}`, limits);
     return v.ok ? [p.name, v.value] : fail(`invalid value for argument "${p.name}" (${v.reason})`);
   });
   const outNames = iface.outputs.map((o) => o.name);
@@ -463,21 +476,24 @@ function cmdRun(opts: Map<string, string[]>): unknown {
     const table: (RootColumn & ContextColumn)[] = colNames.map((name) => {
       const cid = requireContainer(cfg, name), info = requireRev(store, cid, name, revOverrides.get(name));
       revisions[name] = hexOf(info.revision);
-      return storeColumn(store, { name, source: cid.source, revision: info.revision, boundary: cid.boundary, trust: cfg.trust }, signer);
+      const opt = limits ? { limits } : {};
+      return storeColumn(store, { name, source: cid.source, revision: info.revision, boundary: cid.boundary, trust: cfg.trust, ...opt }, signer);
     });
-    const r = runReplay(sel.selection, args, answers, candidates, "replay", batch, clock, table, assignments, [], () => true, context);
+    const r = runReplay(sel.selection, args, answers, candidates, "replay", batch, clock, table, assignments, [], () => true, context, limits);
     if (!r.outcome.ok || r.record === null) fail(`run refused (${r.outcome.ok ? "incomplete" : r.outcome.reason}${r.outcome.ok ? " at root" : fmtSite(r.outcome.site)})${r.outcome.ok ? "" : whyOf(r.outcome)}`);
     const obs = r.outcome.observation, digestHex = hexOf(replayItemDigest(replayRecordReplay(r.record)));
     const obsJson = (kind: "answer" | "candidates") => Object.fromEntries(Array.from({ length: observationFields(obs, kind) }, (_, i) => { const f = observationField(obs, kind, i); return [f.label, formatValue(f.value)]; }));
     let exportedInfo: { file: string; digest: string; octets: number } | undefined;
     if (exportPath !== undefined) {
-      const exp = exportReplay(r.record, () => true);
+      const exp = exportReplay(r.record, () => true, limits);
       if (!exp.ok) fail(`exportReplay refused (${exp.reason})`);
       const abs = resolve(exportPath); writeExclusive(abs, exp.bytes);
       exportedInfo = { file: abs, digest: hexOf(exp.digest), octets: exp.bytes.length };
     }
     const pubLog = fromOut && pubsOut ? `, from ${fromOut.container}@${fromOut.rev} (${short(fromOut.revision)}), ${pubsOut.length} publication(s)` : "";
     process.stderr.write(`run: pin ${short(rootPin)}${pubLog}, revisions ${Object.entries(revisions).map(([k, v]) => `${k}=${short(v)}`).join(", ")}, digest ${short(digestHex)}${exportedInfo ? ` (exported ${exportedInfo.octets} octets)` : ""}\n`);
+    const high = ExecutionLimit.usage(r);
+    if (high.length > 0) process.stderr.write(`limit usage (>50%): ${high.map((u) => `${u.name} ${u.used}/${u.limit}`).join(", ")}\n`);
     return { programPin: hexOf(rootPin), ...(fromOut ? { from: fromOut, publications: pubsOut } : {}), revisions, digest: digestHex, result: { answer: obsJson("answer"), candidates: obsJson("candidates") }, ...(exportedInfo === undefined ? {} : { export: exportedInfo }) };
   } finally { store.close(); }
 }
@@ -733,14 +749,23 @@ function commandHelp(cmd: string): string | null {
   while (end < lines.length && lines[end]!.startsWith("   ")) end += 1;
   const usage = lines.slice(start, end).map((l) => l.trim()).join("\n  ");
   const opts = cmd === "describe" ? "<program.cbor>" : (FLAGS[cmd] ?? []).join(" ");
-  return `Usage:\n  rhizomatic ${usage}\nOptions: ${opts}\nExample:\n  ${EXAMPLES[cmd]}\nOutput: results go to stdout as JSON only; messages and warnings go to stderr.\n`;
+  const extra = cmd === "run"
+    ? `\nLimits (called programs share the budget of the run that calls them; CLI uses defaults, no flag or config raises them):\n${ExecutionLimit.table()}\n`
+      + "Usage line (>50%) reports the evaluation budget only; it omits separate budgets for program check, --input parsing, publication lookup and\n"
+      + "  item sizing (so itemOctets, valueNodes, suppliedOctets or outputOctets there may not appear). To stay under a limit: pass fewer keys per\n"
+      + "  read or split a slot (keyColumns); shorten call chains/nesting (callInstances, depth); use smaller input sets or split the program\n"
+      + "  (steps, runNodes, valueNodes, itemOctets, outputOctets, candidates, suppliedOctets); use smaller big integers (arithmetic).\n"
+    : cmd === "import" ? "\nFractions in drafts are reduced on the way in (gcd, sign on the numerator), so 18/1000 is stored and printed as 9/500."
+      + " Canonical files passed to --file are not changed: unreduced fractions in canonical bytes stay refused.\n" : "";
+  const out = "Output: results go to stdout as JSON only; messages and warnings go to stderr.";
+  return `Usage:\n  rhizomatic ${usage}\nOptions: ${opts}\nExample:\n  ${EXAMPLES[cmd]}\n${out}\n${extra}`;
 }
 
 const BOOL_FLAGS = new Set(["--dry-run", "--expand", "--sync", "--allow-withdrawn", "--allow-mass-withdrawal", "--count", "--dump"]);
-const HANDLERS: Readonly<Record<string, (opts: Map<string, string[]>) => unknown>> = {
+const HANDLERS: Readonly<Record<string, (opts: Map<string, string[]>, limits?: Limits) => unknown>> = {
   keys: cmdKeys, list: cmdList, import: cmdImport, author: cmdAuthor, publish: cmdPublish, run: cmdRun, verify: cmdVerify, compare: cmdCompare, explain: cmdExplain,
 };
-export function runCli(argv: readonly string[]): 0 | ExitCode {
+export function runCli(argv: readonly string[], limits?: Limits): 0 | ExitCode {
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") { process.stdout.write(HELP); return 0; }
   const cmd = argv[0]!;
   if (argv.includes("--help") || argv.includes("-h")) {
@@ -750,7 +775,9 @@ export function runCli(argv: readonly string[]): 0 | ExitCode {
   }
   try {
     let result: unknown;
-    if (cmd === "describe") { if (argv.length !== 2 || argv[1]!.startsWith("-")) fail("usage: describe <program.cbor>", 2); result = cmdDescribe(argv[1]); }
+    if (cmd === "describe") {
+      if (argv.length !== 2 || argv[1]!.startsWith("-")) fail("usage: describe <program.cbor>", 2); result = cmdDescribe(argv[1], limits);
+    }
     else if (cmd === "author" && argv.includes("--reference")) { if (argv.length !== 2) fail("usage: author --reference", 2); result = authorReference(); }
     else {
       const allowed = FLAGS[cmd];
@@ -762,7 +789,7 @@ export function runCli(argv: readonly string[]): 0 | ExitCode {
         const v = argv[i + 1]; if (v === undefined || v.startsWith("--")) fail(`option ${a} requires a value`, 2);
         const list = opts.get(a) ?? []; list.push(v); opts.set(a, list); i += 2;
       }
-      result = HANDLERS[cmd]!(opts);
+      result = HANDLERS[cmd]!(opts, limits);
     }
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`); return 0;
   } catch (e) {

@@ -29,10 +29,13 @@ function negBody(targetHex: string, signer: Signer) {
 const signOwn = (b: Uint8Array, s: Signer) => { const r = signAssertion(b, "author", s.seed); if (!r.ok) throw new Error(r.reason); return r.proof; };
 function checkImportBudget(items: readonly Uint8Array[], limits?: Limits): void {
   const lim = { ...DEFAULT_LIMITS, ...limits }; let oct = 0;
-  if (items.length > lim.candidates) throw new ExecutionLimit(`run exceeds ${lim.candidates} candidates`);
+  if (items.length > lim.candidates)
+    throw ExecutionLimit.mark(new ExecutionLimit(`run exceeds ${lim.candidates} candidates`), "candidates", items.length, lim.candidates);
   for (const b of items) {
-    if (b.length > lim.itemOctets) throw new ExecutionLimit(`member exceeds ${lim.itemOctets} octets`);
-    if ((oct += b.length) > lim.suppliedOctets) throw new ExecutionLimit(`run exceeds ${lim.suppliedOctets} supplied octets`);
+    if (b.length > lim.itemOctets)
+      throw ExecutionLimit.mark(new ExecutionLimit(`member exceeds ${lim.itemOctets} octets`), "itemOctets", b.length, lim.itemOctets);
+    if ((oct += b.length) > lim.suppliedOctets)
+      throw ExecutionLimit.mark(new ExecutionLimit(`run exceeds ${lim.suppliedOctets} supplied octets`), "suppliedOctets", oct, lim.suppliedOctets);
   }
 }
 export function findWithdrawnMatches(

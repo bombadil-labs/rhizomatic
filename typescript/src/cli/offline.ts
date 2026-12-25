@@ -31,7 +31,8 @@ export const sha256 = (b: Uint8Array): Uint8Array => new Uint8Array(createHash("
 export const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && Buffer.compare(a, b) === 0;
 export const short = (b: Uint8Array | string): string => `${typeof b === "string" ? b.slice(0, 8) : hexOf(b).slice(0, 8)}…`;
 export const interruption = (e: unknown): { kind: "limit" | "deferred"; message: string } | null =>
-  e instanceof ExecutionLimit ? { kind: "limit", message: e.message } : e instanceof Unimplemented ? { kind: "deferred", message: e.message } : null;
+  e instanceof ExecutionLimit ? { kind: "limit", message: ExecutionLimit.format(e) }
+    : e instanceof Unimplemented ? { kind: "deferred", message: e.message } : null;
 export const made = (type: ValueType, input: ValueInput): Value => { const r = makeValue(type, input); if (!r.ok) throw new Error("invalid value"); return r.value; };
 export const fieldOf = (input: ValueInput, name: string): ValueInput => {
   const f = (input as readonly (readonly [string, ValueInput])[]).find(([n]) => n === name);

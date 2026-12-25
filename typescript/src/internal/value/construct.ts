@@ -1,6 +1,6 @@
 // Expanded type checking and checked value construction: spec/alg2/01-values.md §1.
 
-import { reducedWithWidths, width } from "../assertion.ts";
+import { isReducedOn, reducedWithWidths, width } from "../assertion.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import {
   construct, type Int, KINDS, LIST, NONE, OPTION, type P, payloadNodes, RECORD, type ScalarKind,
@@ -305,7 +305,7 @@ function scalar(b: Build, k: number, input: unknown): P {
       if (d <= 0n) throw new Invalid();
       const wn = width(n);
       const wd = width(d);
-      if (!reducedWithWidths(n, d, wn, wd, b.budget)) throw new Invalid();
+      if (!isReducedOn(input, b.budget) && !reducedWithWidths(n, d, wn, wd, b.budget)) throw new Invalid();
       return { n, d, wn, wd };
     }
     case "text":

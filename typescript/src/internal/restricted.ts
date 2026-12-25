@@ -1,6 +1,6 @@
 // Restricted CBOR framing and layout reading shared by assertions, proofs and files: spec/alg2/02-assertion-bytes.md §1.
 
-import { ExecutionLimit } from "../limits.ts";
+import { ExecutionLimit, markLimit } from "./budget.ts";
 import { scanItem } from "./framing.ts";
 
 /** 02 §4: an encoding of at least 2^61 octets lies outside the SHA-256 message domain. */
@@ -23,7 +23,7 @@ export class Writer {
     this.size += chunk.length;
     if (this.size >= MAX_OCTETS) throw new ExecutionLimit("the encoding reaches 2^61 octets");
     if (this.maxOctets !== undefined && this.size > this.maxOctets) {
-      throw new ExecutionLimit(`the encoding exceeds ${this.maxOctets} octets`);
+      throw markLimit(new ExecutionLimit(`the encoding exceeds ${this.maxOctets} octets`), "itemOctets", this.size, this.maxOctets);
     }
     return this;
   }

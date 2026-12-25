@@ -2,7 +2,7 @@
 
 import { reducedWithWidths, sha256, width } from "../assertion.ts";
 import { framed, itemEnd } from "../restricted.ts";
-import { Budget, ExecutionLimit, freshBudget, type Limits } from "../budget.ts";
+import { Budget, ExecutionLimit, freshBudget, markLimit, type Limits } from "../budget.ts";
 import {
   type Byt, construct, counted, type Int, KINDS, LIST, NONE, type Num, type Occ, open, OPTION,
   type P, payloadNodes, RECORD, SCALARS, SET, type Some, TARGET, type Tgt, TUPLE, type Ty,
@@ -173,19 +173,26 @@ class Sizer extends TypedItem {
   total: number;
   readonly limit: number;
   readonly what: string;
-  constructor(start: number, limit: number, what = "a typed value item") {
+  readonly budget: Budget | undefined;
+  constructor(start: number, limit: number, what = "a typed value item", budget?: Budget) {
     super();
     this.total = start;
     this.limit = limit;
     this.what = what;
-    if (start > limit) throw new ExecutionLimit(`${what} exceeds ${limit} octets`);
+    this.budget = budget;
+    if (start > limit) this.over();
+  }
+
+  private over(): never {
+    const b = this.budget, out = b !== undefined && this.limit < b.limits.itemOctets;
+    const err = new ExecutionLimit(`${this.what} exceeds ${this.limit} octets`);
+    const reached = out ? b.limits.outputOctets - b.outputOctets + this.total : this.total;
+    throw markLimit(err, out ? "outputOctets" : "itemOctets", reached, out ? b.limits.outputOctets : this.limit, b?.place);
   }
 
   add(octets: number): void {
     this.total += octets;
-    if (this.total > this.limit) {
-      throw new ExecutionLimit(`${this.what} exceeds ${this.limit} octets`);
-    }
+    if (this.total > this.limit) this.over();
   }
   node(): void {}
   octets(...items: number[]): void { this.add(items.length); }
@@ -212,8 +219,9 @@ export class PortableSizer extends Sizer {
   private readonly measured = new Map<Value, { octets: number; arithmetic: number }>();
 
   constructor(start: number, budget: Budget, what: string, maxOctets: number = budget.limits.itemOctets) {
-    super(start, maxOctets, what);
+    super(start, maxOctets, what, budget);
     this.receipt = new Budget(budget.limits);
+    this.receipt.place = budget.place;
   }
 
   value({ value, ty, p }: Opened): void {
