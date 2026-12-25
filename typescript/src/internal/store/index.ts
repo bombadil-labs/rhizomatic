@@ -9,7 +9,7 @@ import {
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import type { Qualification } from "../evidence.ts";
 import { MEMBER_DOMAINS, type MemberRefusal } from "../member.ts";
-import { compareOctets, latin1 } from "../octets.ts";
+import { compareOctets, hexOf, latin1 } from "../octets.ts";
 import { checkProof, proofFields, SIGNATURE_DOMAIN } from "../proof.ts";
 import { inspectRequest, isRequest, responseType, type Request } from "../request.ts";
 import { admits, keyOf, named, PROOF_MEDIA, refOf, sameTarget, textOf, windowOf, type Fields } from "../response.ts";
@@ -49,6 +49,10 @@ export interface Store {
   readonly revision: (container: ContainerId, rev: number) => RevisionInfo | null;
   readonly close: () => void;
 }
+export interface SkippedProofs { readonly source: Uint8Array; readonly boundary: Uint8Array; readonly proofs: string[]; readonly refs: [string, string][]; }
+const storeSkipped = new WeakMap<Store, () => SkippedProofs[]>();
+/** Diagnostic counts of stored proofs read by the proof index and skipped for failing verification on this handle (spec/alg2/03-proofs.md §4). */
+export function skippedProofs(store: Store): SkippedProofs[] { return storeSkipped.get(store)?.() ?? []; }
 
 interface PreparedPointer { readonly position: number; readonly targetHash: Uint8Array; readonly roleHash: Uint8Array; readonly contextKey: Uint8Array; readonly locHash: Uint8Array | null }
 interface PreparedBody { readonly index: number; readonly ref: Uint8Array; readonly bytes: Uint8Array; readonly author: Uint8Array; readonly pointers: readonly PreparedPointer[] }
@@ -243,6 +247,12 @@ export function localStore(path: string, opts?: StoreOptions): Store {
   let closed = false;
   const cache = new Map<StatementName, StatementSync>();
   const revCache = new Map<string, ResolvedRevision>();
+  const skipped = new Map<string, { source: Uint8Array; boundary: Uint8Array; proofs: Set<string>; refs: Map<string, string> }>();
+  const noteSkipped = (src: Uint8Array, bnd: Uint8Array, hash: Uint8Array, ref: Uint8Array, role: string) => {
+    const ck = `${src.length}:${latin1(src)}|${latin1(bnd)}`;
+    const rec = skipped.get(ck) ?? { source: new Uint8Array(src), boundary: new Uint8Array(bnd), proofs: new Set(), refs: new Map() };
+    skipped.set(ck, rec); rec.proofs.add(hexOf(hash)); rec.refs.set(hexOf(ref), role);
+  };
   const ensureOpen = () => { if (closed) throw new StoreError("closed", "store is closed"); };
   const stmt = (name: StatementName): StatementSync => {
     let s = cache.get(name);
@@ -476,7 +486,7 @@ export function localStore(path: string, opts?: StoreOptions): Store {
                 if (!(pRow.bytes instanceof Uint8Array)) throw new StoreError("corrupt", "missing proof payload for indexed proof");
                 if (!equal(sha256(pRow.bytes), pRow.proof_hash)) throw new StoreError("corrupt", "stored proof hash mismatch");
                 const checked = checkProof(bodyRow.ref, body.author, pRow.bytes);
-                if (!checked.ok) continue;
+                if (!checked.ok) { noteSkipped(q.source, q.boundary, pRow.proof_hash, bodyRow.ref, body.pointers[0]?.role ?? ""); continue; }
                 rowInputs.push([["key", keyInput], ["value", proofInput(bodyRow.ref, checked.signer, checked.proof)]]);
                 keepBody(bodyRow.ref, bytes);
               }
@@ -532,5 +542,10 @@ export function localStore(path: string, opts?: StoreOptions): Store {
     db.close();
   }
 
-  return { importItems, query, head, revision, close };
+  const handle: Store = { importItems, query, head, revision, close };
+  storeSkipped.set(handle, () => [...skipped.values()].map((s) => ({
+    source: new Uint8Array(s.source), boundary: new Uint8Array(s.boundary),
+    proofs: [...s.proofs].sort(), refs: [...s.refs.entries()].sort((a, b) => a[0].localeCompare(b[0])),
+  })));
+  return handle;
 }

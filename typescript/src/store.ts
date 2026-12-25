@@ -13,6 +13,7 @@ export {
   type StoreErrorReason,
   type StoreOptions,
 } from "./internal/store/index.ts";
+export { skippedProofs, type SkippedProofs } from "./internal/store/index.ts";
 
 export { localSigner } from "./internal/ed25519.ts";
 export {
