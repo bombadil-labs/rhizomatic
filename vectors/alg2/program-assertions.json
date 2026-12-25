@@ -1,0 +1,859 @@
+{
+  "profile": "preview.1",
+  "generation": 2,
+  "program": "census",
+  "programIdHex": "63656e737573",
+  "authorPublicKey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "gatherPin": "ee064b67dd46977fc9b14485130318ac8445324e9d4902e9f964ada299f81b10",
+  "expectedPin": "665138f7647d731e9b2fe80fea1e44ca59379012f13f5449b54df3b341eb4023",
+  "expectedProgramHex": "88727268697a6f6d617469632e70726f6772616d0269707265766965772e3181836361736b6872656c6174696f6e820d820e808182617565626174636880838265636865636b846570726f6265617563616c6c816361736b82656665746368846472656164617563616c6c816361736b826472656673836770726f6a6563748265666574636864726f777382667265636f726481826372656683656669656c6483656669656c648163726f776576616c756563726566838367636174616c6f67820d820e8182637265660682647265667364726f777383677265706f727473820d820e848269636f6d706f6e656e7402826b646973706f736974696f6e0282636b6579820e80826d7175616c696669636174696f6e028265636865636b64726f7773836768656164657273820d820e8282636b6579820e80826576616c7565820e878266617574686f72078268617574686f726564820b04826a67656e65726174696f6e0182656c6f776572820b04826770726f66696c650282637265660682657570706572820b048265666574636864726f7773",
+  "declarations": [
+    {
+      "section": "param",
+      "order": "0/1",
+      "name": "ask",
+      "ref": "51f869c23c5f6680a427ff209038d4bc7fd8702f7e5df8376b7439f540633e44",
+      "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68683777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e820265706172616df683656f7264657283010001f683646e616d6582026361736bf683646b696e6482026872656c6174696f6ef68364747970658303706170706c69636174696f6e2f63626f7245820d820e80f6",
+      "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a582051f869c23c5f6680a427ff209038d4bc7fd8702f7e5df8376b7439f540633e445840290950d336e7529ab1202a75c44516589e1d007c87c6d60b14c4b969b7640da9f25e373b438684871f39aabba7ac560fb45d4471bd7da67aeaef29a5e7abb805",
+      "draft": {
+        "author": "author",
+        "pointers": [
+          {
+            "role": "rhizomatic.program.decl",
+            "target": {
+              "kind": "entity",
+              "name": "63656e737573"
+            },
+            "context": null
+          },
+          {
+            "role": "section",
+            "target": {
+              "kind": "text",
+              "value": "param"
+            },
+            "context": null
+          },
+          {
+            "role": "order",
+            "target": {
+              "kind": "number",
+              "numerator": 0,
+              "denominator": 1
+            },
+            "context": null
+          },
+          {
+            "role": "name",
+            "target": {
+              "kind": "text",
+              "value": "ask"
+            },
+            "context": null
+          },
+          {
+            "role": "kind",
+            "target": {
+              "kind": "text",
+              "value": "relation"
+            },
+            "context": null
+          },
+          {
+            "role": "type",
+            "target": {
+              "kind": "bytes",
+              "media": "application/cbor",
+              "contents": "820d820e80"
+            },
+            "context": null
+          }
+        ]
+      }
+    },
+    {
+      "section": "slot",
+      "order": "0/1",
+      "name": "u",
+      "ref": "1a6b0b7a8a9f14b093645049e894397af3828a78f3f6b432d043c9b7d67b044c",
+      "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68583777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e820264736c6f74f683656f7264657283010001f683646e616d6582026175f683646d6f64658202656261746368f6",
+      "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a58201a6b0b7a8a9f14b093645049e894397af3828a78f3f6b432d043c9b7d67b044c5840970f7905473341ffda3a1a0012828d07c545a8ff25120d8b22e9ae8fc12a7c640b265185c741b56cfe50ae82278efe5408e5cbc49dccecaeb5fe71f8ae6f7506",
+      "draft": {
+        "author": "author",
+        "pointers": [
+          {
+            "role": "rhizomatic.program.decl",
+            "target": {
+              "kind": "entity",
+              "name": "63656e737573"
+            },
+            "context": null
+          },
+          {
+            "role": "section",
+            "target": {
+              "kind": "text",
+              "value": "slot"
+            },
+            "context": null
+          },
+          {
+            "role": "order",
+            "target": {
+              "kind": "number",
+              "numerator": 0,
+              "denominator": 1
+            },
+            "context": null
+          },
+          {
+            "role": "name",
+            "target": {
+              "kind": "text",
+              "value": "u"
+            },
+            "context": null
+          },
+          {
+            "role": "mode",
+            "target": {
+              "kind": "text",
+              "value": "batch"
+            },
+            "context": null
+          }
+        ]
+      }
+    },
+    {
+      "section": "instruction",
+      "order": "0/1",
+      "name": "check",
+      "ref": "b5788efc7e4e2b219b2d6c5600760c9effb466b65c6a776337554e1a7a8e1b54",
+      "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68883777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e82026b696e737472756374696f6ef683656f7264657283010001f683646e616d65820265636865636bf683626f7082026570726f6265f68364736c6f7482026175f68365696e646578820263616c6cf683646b65797382026361736bf6",
+      "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a5820b5788efc7e4e2b219b2d6c5600760c9effb466b65c6a776337554e1a7a8e1b545840f1f52caf1a07ffff6022f25ba2117d8e81d8f238eb41601b4fdb6c63c58833299c9c2a5a2b334a08284d142e599bd24a59a6156846301bca041c22509f049a0c",
+      "draft": {
+        "author": "author",
+        "pointers": [
+          {
+            "role": "rhizomatic.program.decl",
+            "target": {
+              "kind": "entity",
+              "name": "63656e737573"
+            },
+            "context": null
+          },
+          {
+            "role": "section",
+            "target": {
+              "kind": "text",
+              "value": "instruction"
+            },
+            "context": null
+          },
+          {
+            "role": "order",
+            "target": {
+              "kind": "number",
+              "numerator": 0,
+              "denominator": 1
+            },
+            "context": null
+          },
+          {
+            "role": "name",
+            "target": {
+              "kind": "text",
+              "value": "check"
+            },
+            "context": null
+          },
+          {
+            "role": "op",
+            "target": {
+              "kind": "text",
+              "value": "probe"
+            },
+            "context": null
+          },
+          {
+            "role": "slot",
+            "target": {
+              "kind": "text",
+              "value": "u"
+            },
+            "context": null
+          },
+          {
+            "role": "index",
+            "target": {
+              "kind": "text",
+              "value": "all"
+            },
+            "context": null
+          },
+          {
+            "role": "keys",
+            "target": {
+              "kind": "text",
+              "value": "ask"
+            },
+            "context": null
+          }
+        ]
+      }
+    },
+    {
+      "section": "instruction",
+      "order": "1/1",
+      "name": "fetch",
+      "ref": "9aaa2cf43dfc77dd52ae16add3d4e6dadc5d85b3318e025ec8b343f76e4c0820",
+      "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68883777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e82026b696e737472756374696f6ef683656f7264657283010101f683646e616d658202656665746368f683626f7082026472656164f68364736c6f7482026175f68365696e646578820263616c6cf683646b65797382026361736bf6",
+      "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a58209aaa2cf43dfc77dd52ae16add3d4e6dadc5d85b3318e025ec8b343f76e4c0820584059624d067158f8553b424fdcf6c10dece2ed1a952a3f74d1554e32b8ca7f60df51f969004b6cddb0c6e5ff16af4c4d36fa0ddf64259e1d596bfedec66162ad0a",
+      "draft": {
+        "author": "author",
+        "pointers": [
+          {
+            "role": "rhizomatic.program.decl",
+            "target": {
+              "kind": "entity",
+              "name": "63656e737573"
+            },
+            "context": null
+          },
+          {
+            "role": "section",
+            "target": {
+              "kind": "text",
+              "value": "instruction"
+            },
+            "context": null
+          },
+          {
+            "role": "order",
+            "target": {
+              "kind": "number",
+              "numerator": 1,
+              "denominator": 1
+            },
+            "context": null
+          },
+          {
+            "role": "name",
+            "target": {
+              "kind": "text",
+              "value": "fetch"
+            },
+            "context": null
+          },
+          {
+            "role": "op",
+            "target": {
+              "kind": "text",
+              "value": "read"
+            },
+            "context": null
+          },
+          {
+            "role": "slot",
+            "target": {
+              "kind": "text",
+              "value": "u"
+            },
+            "context": null
+          },
+          {
+            "role": "index",
+            "target": {
+              "kind": "text",
+              "value": "all"
+            },
+            "context": null
+          },
+          {
+            "role": "keys",
+            "target": {
+              "kind": "text",
+              "value": "ask"
+            },
+            "context": null
+          }
+        ]
+      }
+    },
+    {
+      "section": "instruction",
+      "order": "2/1",
+      "name": "refs",
+      "ref": "38ea434b552d773e291aa45af9b5245db62bfdf8521218695181104a3c846d96",
+      "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68883777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e82026b696e737472756374696f6ef683656f7264657283010201f683646e616d6582026472656673f683626f7082026770726f6a656374f68365696e7075748202656665746368f6836a696e7075744c6162656c820264726f7773f68364657870728303706170706c69636174696f6e2f63626f72582b82667265636f726481826372656683656669656c6483656669656c648163726f776576616c756563726566f6",
+      "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a582038ea434b552d773e291aa45af9b5245db62bfdf8521218695181104a3c846d96584011f9e399bdf7133f7aed0ee0edd775c97c58e6b0d5198f56b26ebaa9f9d6f1e32401cc326145427c0937a0111f3a1b32959e526060f5c5d5cf01dd37567f3b04",
+      "draft": {
+        "author": "author",
+        "pointers": [
+          {
+            "role": "rhizomatic.program.decl",
+            "target": {
+              "kind": "entity",
+              "name": "63656e737573"
+            },
+            "context": null
+          },
+          {
+            "role": "section",
+            "target": {
+              "kind": "text",
+              "value": "instruction"
+            },
+            "context": null
+          },
+          {
+            "role": "order",
+            "target": {
+              "kind": "number",
+              "numerator": 2,
+              "denominator": 1
+            },
+            "context": null
+          },
+          {
+            "role": "name",
+            "target": {
+              "kind": "text",
+              "value": "refs"
+            },
+            "context": null
+          },
+          {
+            "role": "op",
+            "target": {
+              "kind": "text",
+              "value": "project"
+            },
+            "context": null
+          },
+          {
+            "role": "input",
+            "target": {
+              "kind": "text",
+              "value": "fetch"
+            },
+            "context": null
+          },
+          {
+            "role": "inputLabel",
+            "target": {
+              "kind": "text",
+              "value": "rows"
+            },
+            "context": null
+          },
+          {
+            "role": "expr",
+            "target": {
+              "kind": "bytes",
+              "media": "application/cbor",
+              "contents": "82667265636f726481826372656683656669656c6483656669656c648163726f776576616c756563726566"
+            },
+            "context": null
+          }
+        ]
+      }
+    },
+    {
+      "section": "output",
+      "order": "0/1",
+      "name": "catalog",
+      "ref": "8217537ccb59263aab00513912ad78b6e263f6a76052b30e2e26d0a0e99d6d10",
+      "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68783777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e8202666f7574707574f683656f7264657283010001f683646e616d65820267636174616c6f67f68364747970658303706170706c69636174696f6e2f63626f724b820d820e81826372656606f6836872656c6174696f6e82026472656673f6836d72656c6174696f6e4c6162656c820264726f7773f6",
+      "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a58208217537ccb59263aab00513912ad78b6e263f6a76052b30e2e26d0a0e99d6d10584003ef7e156f1258466f58d9921cf8639717272f156ed4a487e22cddb76f069307e52512ca9f09c176f0fcd6b895317f8b6380571a41a0900db8789e58a7d2840d",
+      "draft": {
+        "author": "author",
+        "pointers": [
+          {
+            "role": "rhizomatic.program.decl",
+            "target": {
+              "kind": "entity",
+              "name": "63656e737573"
+            },
+            "context": null
+          },
+          {
+            "role": "section",
+            "target": {
+              "kind": "text",
+              "value": "output"
+            },
+            "context": null
+          },
+          {
+            "role": "order",
+            "target": {
+              "kind": "number",
+              "numerator": 0,
+              "denominator": 1
+            },
+            "context": null
+          },
+          {
+            "role": "name",
+            "target": {
+              "kind": "text",
+              "value": "catalog"
+            },
+            "context": null
+          },
+          {
+            "role": "type",
+            "target": {
+              "kind": "bytes",
+              "media": "application/cbor",
+              "contents": "820d820e81826372656606"
+            },
+            "context": null
+          },
+          {
+            "role": "relation",
+            "target": {
+              "kind": "text",
+              "value": "refs"
+            },
+            "context": null
+          },
+          {
+            "role": "relationLabel",
+            "target": {
+              "kind": "text",
+              "value": "rows"
+            },
+            "context": null
+          }
+        ]
+      }
+    },
+    {
+      "section": "output",
+      "order": "1/1",
+      "name": "reports",
+      "ref": "d2e580f97ca6911dbd1d4916c5cbde2e492f512591170b50f229da9e8c5f8044",
+      "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68783777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e8202666f7574707574f683656f7264657283010101f683646e616d658202677265706f727473f68364747970658303706170706c69636174696f6e2f63626f725837820d820e848269636f6d706f6e656e7402826b646973706f736974696f6e0282636b6579820e80826d7175616c696669636174696f6e02f6836872656c6174696f6e820265636865636bf6836d72656c6174696f6e4c6162656c820264726f7773f6",
+      "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a5820d2e580f97ca6911dbd1d4916c5cbde2e492f512591170b50f229da9e8c5f804458409c97a92d8b54a9cc6656e05363200d0ec422b8207a72bda486c39a578c553d7440760987e7db182d758f8f81b1afbcdb3720cb6aa67adf3cb4b87147eb81e608",
+      "draft": {
+        "author": "author",
+        "pointers": [
+          {
+            "role": "rhizomatic.program.decl",
+            "target": {
+              "kind": "entity",
+              "name": "63656e737573"
+            },
+            "context": null
+          },
+          {
+            "role": "section",
+            "target": {
+              "kind": "text",
+              "value": "output"
+            },
+            "context": null
+          },
+          {
+            "role": "order",
+            "target": {
+              "kind": "number",
+              "numerator": 1,
+              "denominator": 1
+            },
+            "context": null
+          },
+          {
+            "role": "name",
+            "target": {
+              "kind": "text",
+              "value": "reports"
+            },
+            "context": null
+          },
+          {
+            "role": "type",
+            "target": {
+              "kind": "bytes",
+              "media": "application/cbor",
+              "contents": "820d820e848269636f6d706f6e656e7402826b646973706f736974696f6e0282636b6579820e80826d7175616c696669636174696f6e02"
+            },
+            "context": null
+          },
+          {
+            "role": "relation",
+            "target": {
+              "kind": "text",
+              "value": "check"
+            },
+            "context": null
+          },
+          {
+            "role": "relationLabel",
+            "target": {
+              "kind": "text",
+              "value": "rows"
+            },
+            "context": null
+          }
+        ]
+      }
+    },
+    {
+      "section": "output",
+      "order": "2/1",
+      "name": "headers",
+      "ref": "007f1cfc63e3b00104033dfd602170167c44c3b73c1f28d0cfa3261cf199ca0c",
+      "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68783777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e8202666f7574707574f683656f7264657283010201f683646e616d6582026768656164657273f68364747970658303706170706c69636174696f6e2f63626f72585e820d820e8282636b6579820e80826576616c7565820e878266617574686f72078268617574686f726564820b04826a67656e65726174696f6e0182656c6f776572820b04826770726f66696c650282637265660682657570706572820b04f6836872656c6174696f6e8202656665746368f6836d72656c6174696f6e4c6162656c820264726f7773f6",
+      "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a5820007f1cfc63e3b00104033dfd602170167c44c3b73c1f28d0cfa3261cf199ca0c5840c3e08abc2451d2da7b4d4dcf28afac1d6a5391884f453a82027425d9a58cfdd7fdbc5617058e8def8c7ac908a69f91da874f8a56214587ab2e65aabf9c00310b",
+      "draft": {
+        "author": "author",
+        "pointers": [
+          {
+            "role": "rhizomatic.program.decl",
+            "target": {
+              "kind": "entity",
+              "name": "63656e737573"
+            },
+            "context": null
+          },
+          {
+            "role": "section",
+            "target": {
+              "kind": "text",
+              "value": "output"
+            },
+            "context": null
+          },
+          {
+            "role": "order",
+            "target": {
+              "kind": "number",
+              "numerator": 2,
+              "denominator": 1
+            },
+            "context": null
+          },
+          {
+            "role": "name",
+            "target": {
+              "kind": "text",
+              "value": "headers"
+            },
+            "context": null
+          },
+          {
+            "role": "type",
+            "target": {
+              "kind": "bytes",
+              "media": "application/cbor",
+              "contents": "820d820e8282636b6579820e80826576616c7565820e878266617574686f72078268617574686f726564820b04826a67656e65726174696f6e0182656c6f776572820b04826770726f66696c650282637265660682657570706572820b04"
+            },
+            "context": null
+          },
+          {
+            "role": "relation",
+            "target": {
+              "kind": "text",
+              "value": "fetch"
+            },
+            "context": null
+          },
+          {
+            "role": "relationLabel",
+            "target": {
+              "kind": "text",
+              "value": "rows"
+            },
+            "context": null
+          }
+        ]
+      }
+    }
+  ],
+  "refusals": [
+    {
+      "name": "trailing-octet-in-expr",
+      "description": "Replace census declaration 4 (instruction refs) with one trailing 0x00 octet on its expr CBOR part.",
+      "replaceIndex": 4,
+      "declaration": {
+        "section": "instruction",
+        "order": "2/1",
+        "name": "refs",
+        "ref": "51e032d4bbab5ab4601aec35cf8c35cadfdd8e6f4acd769782ce06ed150df49e",
+        "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68883777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e82026b696e737472756374696f6ef683656f7264657283010201f683646e616d6582026472656673f683626f7082026770726f6a656374f68365696e7075748202656665746368f6836a696e7075744c6162656c820264726f7773f68364657870728303706170706c69636174696f6e2f63626f72582c82667265636f726481826372656683656669656c6483656669656c648163726f776576616c75656372656600f6",
+        "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a582051e032d4bbab5ab4601aec35cf8c35cadfdd8e6f4acd769782ce06ed150df49e584092397123f0a749beff9cfc2907c14bb4c1a8023be3e6b7530ab2590b63eb3cb8a7c227c15e6a61d2344cd38532d6b0b975ceea31d526ea8be1f09936aa740a0f",
+        "draft": {
+          "author": "author",
+          "pointers": [
+            {
+              "role": "rhizomatic.program.decl",
+              "target": {
+                "kind": "entity",
+                "name": "63656e737573"
+              },
+              "context": null
+            },
+            {
+              "role": "section",
+              "target": {
+                "kind": "text",
+                "value": "instruction"
+              },
+              "context": null
+            },
+            {
+              "role": "order",
+              "target": {
+                "kind": "number",
+                "numerator": 2,
+                "denominator": 1
+              },
+              "context": null
+            },
+            {
+              "role": "name",
+              "target": {
+                "kind": "text",
+                "value": "refs"
+              },
+              "context": null
+            },
+            {
+              "role": "op",
+              "target": {
+                "kind": "text",
+                "value": "project"
+              },
+              "context": null
+            },
+            {
+              "role": "input",
+              "target": {
+                "kind": "text",
+                "value": "fetch"
+              },
+              "context": null
+            },
+            {
+              "role": "inputLabel",
+              "target": {
+                "kind": "text",
+                "value": "rows"
+              },
+              "context": null
+            },
+            {
+              "role": "expr",
+              "target": {
+                "kind": "bytes",
+                "media": "application/cbor",
+                "contents": "82667265636f726481826372656683656669656c6483656669656c648163726f776576616c75656372656600"
+              },
+              "context": null
+            }
+          ]
+        }
+      },
+      "expectedReason": "invalid-declaration",
+      "expectedRefs": [
+        "51e032d4bbab5ab4601aec35cf8c35cadfdd8e6f4acd769782ce06ed150df49e"
+      ]
+    },
+    {
+      "name": "conflicting-slot-order",
+      "description": "Add a second batch slot named v at order 0/1 alongside slot u at order 0/1.",
+      "append": true,
+      "declaration": {
+        "section": "slot",
+        "order": "0/1",
+        "name": "v",
+        "ref": "dc9ac754bdd9277e325c7165213d20ef94007702880bebf2cdd9e60c77137c35",
+        "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68583777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e820264736c6f74f683656f7264657283010001f683646e616d6582026176f683646d6f64658202656261746368f6",
+        "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a5820dc9ac754bdd9277e325c7165213d20ef94007702880bebf2cdd9e60c77137c35584097ff8716d53b908f8341cb9c938694bc6f19dc76d92e5b18c9b29114fee9e24966d96ace5271bd3b8885ac0ee5da6e814285511d713c16af58256b93992b550f",
+        "draft": {
+          "author": "author",
+          "pointers": [
+            {
+              "role": "rhizomatic.program.decl",
+              "target": {
+                "kind": "entity",
+                "name": "63656e737573"
+              },
+              "context": null
+            },
+            {
+              "role": "section",
+              "target": {
+                "kind": "text",
+                "value": "slot"
+              },
+              "context": null
+            },
+            {
+              "role": "order",
+              "target": {
+                "kind": "number",
+                "numerator": 0,
+                "denominator": 1
+              },
+              "context": null
+            },
+            {
+              "role": "name",
+              "target": {
+                "kind": "text",
+                "value": "v"
+              },
+              "context": null
+            },
+            {
+              "role": "mode",
+              "target": {
+                "kind": "text",
+                "value": "batch"
+              },
+              "context": null
+            }
+          ]
+        }
+      },
+      "expectedReason": "conflicting-order",
+      "expectedRefs": [
+        "1a6b0b7a8a9f14b093645049e894397af3828a78f3f6b432d043c9b7d67b044c",
+        "dc9ac754bdd9277e325c7165213d20ef94007702880bebf2cdd9e60c77137c35"
+      ]
+    },
+    {
+      "name": "duplicate-local-name",
+      "description": "Add an indexed slot named ask at order 1/1 colliding with parameter ask.",
+      "append": true,
+      "declaration": {
+        "section": "slot",
+        "order": "1/1",
+        "name": "ask",
+        "ref": "cf91c8f63c2d629c0eacfc29d5c7e0f0726949d0da802ef5a818ed481abd2698",
+        "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68583777268697a6f6d617469632e70726f6772616d2e6465636c82054663656e737573f6836773656374696f6e820264736c6f74f683656f7264657283010101f683646e616d6582026361736bf683646d6f6465820267696e6465786564f6",
+        "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a5820cf91c8f63c2d629c0eacfc29d5c7e0f0726949d0da802ef5a818ed481abd26985840c7da505df339e84a4f123580313bc818da68ba6a89b3f983081b6ecc6bbba98eb01a5a0ab2d2e1c8aa6387f4312c392f625f944602546bfcaac6b6ddb3433807",
+        "draft": {
+          "author": "author",
+          "pointers": [
+            {
+              "role": "rhizomatic.program.decl",
+              "target": {
+                "kind": "entity",
+                "name": "63656e737573"
+              },
+              "context": null
+            },
+            {
+              "role": "section",
+              "target": {
+                "kind": "text",
+                "value": "slot"
+              },
+              "context": null
+            },
+            {
+              "role": "order",
+              "target": {
+                "kind": "number",
+                "numerator": 1,
+                "denominator": 1
+              },
+              "context": null
+            },
+            {
+              "role": "name",
+              "target": {
+                "kind": "text",
+                "value": "ask"
+              },
+              "context": null
+            },
+            {
+              "role": "mode",
+              "target": {
+                "kind": "text",
+                "value": "indexed"
+              },
+              "context": null
+            }
+          ]
+        }
+      },
+      "expectedReason": "duplicate-name",
+      "expectedRefs": [
+        "51f869c23c5f6680a427ff209038d4bc7fd8702f7e5df8376b7439f540633e44",
+        "cf91c8f63c2d629c0eacfc29d5c7e0f0726949d0da802ef5a818ed481abd2698"
+      ]
+    },
+    {
+      "name": "mixed-program-entity",
+      "description": "Replace census declaration 1 (slot u) so rhizomatic.program.decl targets Entity(\"other\").",
+      "replaceIndex": 1,
+      "declaration": {
+        "section": "slot",
+        "order": "0/1",
+        "name": "u",
+        "ref": "1f8e3f11429aa330806519f39cfc6984f6bc1423619cbbc8970f584a73935d39",
+        "bodyHex": "88747268697a6f6d617469632e617373657274696f6e0269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511af6f6f68583777268697a6f6d617469632e70726f6772616d2e6465636c8205456f74686572f6836773656374696f6e820264736c6f74f683656f7264657283010001f683646e616d6582026175f683646d6f64658202656261746368f6",
+        "proofHex": "86747268697a6f6d617469632e7369676e61747572650269707265766965772e315820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a58201f8e3f11429aa330806519f39cfc6984f6bc1423619cbbc8970f584a73935d395840c1b8a5e913225da1cedce3c555f68a4f6c1ac49be630777a7c75619e78ecb4ac3785076cdda9255cf76c88c5e9958e83437eb43cb88a2dd0ad42c47b1455cc0a",
+        "draft": {
+          "author": "author",
+          "pointers": [
+            {
+              "role": "rhizomatic.program.decl",
+              "target": {
+                "kind": "entity",
+                "name": "6f74686572"
+              },
+              "context": null
+            },
+            {
+              "role": "section",
+              "target": {
+                "kind": "text",
+                "value": "slot"
+              },
+              "context": null
+            },
+            {
+              "role": "order",
+              "target": {
+                "kind": "number",
+                "numerator": 0,
+                "denominator": 1
+              },
+              "context": null
+            },
+            {
+              "role": "name",
+              "target": {
+                "kind": "text",
+                "value": "u"
+              },
+              "context": null
+            },
+            {
+              "role": "mode",
+              "target": {
+                "kind": "text",
+                "value": "batch"
+              },
+              "context": null
+            }
+          ]
+        }
+      },
+      "expectedReason": "mixed-program",
+      "expectedRefs": [
+        "1f8e3f11429aa330806519f39cfc6984f6bc1423619cbbc8970f584a73935d39",
+        "51f869c23c5f6680a427ff209038d4bc7fd8702f7e5df8376b7439f540633e44"
+      ]
+    }
+  ]
+}

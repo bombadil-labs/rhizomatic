@@ -6,7 +6,7 @@ import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeAssertion, GENERATION, PROFILE, signAssertion, type AssertionBody, type Pointer } from "./assertion.ts";
-import { authorReference, encodeProgram, parseTarget, parseValue } from "./author.ts";
+import { authorReference, encodeProgram, parseTarget, parseValue, programDrafts } from "./author.ts";
 import { encodeRequest, makeRequest, type RosterEntry } from "./coverage.ts";
 import { exportReplay, inspectFile } from "./file.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
@@ -145,11 +145,20 @@ function cmdDescribe(programFile: string | undefined): unknown {
 }
 function cmdAuthor(opts: Map<string, string[]>): unknown {
   const specPath = opts.get("--spec")?.[0] ?? fail("missing required --spec <json>", 2);
-  const outPath = opts.get("--out")?.[0] ?? fail("missing required --out <cbor>", 2);
-  const encoded = encodeProgram(readJson(resolve(specPath), "program spec"));
-  if (!encoded.ok) fail(`program spec (${specPath}) refused: ${encoded.reason}${encoded.site ? ` at ${encoded.site.map(([s, i]) => `${s}[${i}]`).join("/") || "root"}` : ""}`);
-  const abs = resolve(outPath); writeExclusive(abs, encoded.bytes);
-  const pin = hexOf(encoded.pin), iface = encoded.interface;
+  const outPath = opts.get("--out")?.[0], draftsPath = opts.get("--drafts")?.[0], programId = opts.get("--program-id")?.[0];
+  if ((outPath === undefined) === (draftsPath === undefined)) fail("provide exactly one of --out <cbor> or --drafts <json-out>", 2);
+  if ((draftsPath !== undefined) !== (programId !== undefined)) fail("--drafts and --program-id must be given together", 2);
+  const raw = readJson(resolve(specPath), "program spec"), siteOf = (s?: readonly (readonly [string, number])[]) => s ? ` at ${s.map(([k, i]) => `${k}[${i}]`).join("/") || "root"}` : "";
+  if (draftsPath !== undefined) {
+    const res = programDrafts(raw, { program: programId! });
+    if (!res.ok) fail(`program spec (${specPath}) refused: ${res.reason}${siteOf(res.site)}`);
+    const abs = resolve(draftsPath), pin = hexOf(res.pin); writeExclusive(abs, `${JSON.stringify(res.drafts, null, 2)}\n`);
+    process.stderr.write(`author --drafts ${short(pin)}: ${res.drafts.length} assertion(s) written to ${abs}\n`);
+    return { file: abs, programId, pin, declarations: res.drafts.length };
+  }
+  const encoded = encodeProgram(raw);
+  if (!encoded.ok) fail(`program spec (${specPath}) refused: ${encoded.reason}${siteOf(encoded.site)}`);
+  const abs = resolve(outPath!), pin = hexOf(encoded.pin), iface = encoded.interface; writeExclusive(abs, encoded.bytes);
   process.stderr.write(`author ${short(pin)}: ${encoded.bytes.length} octets written to ${abs}\n`);
   return { file: abs, pin, octets: encoded.bytes.length, parameters: iface.parameters, slots: iface.slots, outputs: iface.outputs };
 }
@@ -433,9 +442,9 @@ Commands:
            List configured containers, their revision numbers/coordinates, and head.
   describe <program.cbor>
            Print a program's pin, parameters (with types), slots (indexed/batch), outputs, imports.
-  author   --spec <json> --out <cbor> | --reference
-           Validate and encode a JSON program description to CBOR (refuses overwrite), or print the
-           JSON reference of operations, result labels, expressions, reducers and index schemas.
+  author   --spec <json> --out <cbor> | --reference | --spec <json> --drafts <json-out> --program-id <text>
+           Validate and encode a JSON program description to CBOR or assertion drafts (refuses overwrite),
+           or print the JSON reference of operations, result labels, expressions, reducers and index schemas.
   run      --config <json> --program <cbor> --input <json> [--rev <container>=<n>]... [--export <cbor>]
            Run across one or more containers (union or multi-slot), no store writes. Default rev: head.
            Signs coverage with keys.json (every store reader needs it). --export refuses overwrite.
@@ -472,7 +481,7 @@ Run input (--input; example for one.cbor with O1 in res and E, mappings in eng):
 
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
   keys: ["--out"], list: ["--config"], import: ["--config", "--container", "--draft", "--file"],
-  author: ["--spec", "--out"],
+  author: ["--spec", "--out", "--drafts", "--program-id"],
   run: ["--config", "--program", "--input", "--rev", "--export"], verify: ["--config", "--file"],
   compare: ["--config", "--before", "--after", "--verdict", "--support"],
   explain: ["--config", "--file", "--output", "--row"],

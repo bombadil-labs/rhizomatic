@@ -1,0 +1,191 @@
+{
+  "parameters": [
+    { "name": "program", "kind": "value", "type": { "kind": "entity" } },
+    { "name": "authors", "kind": "value", "type": { "kind": "set", "of": { "kind": "key" } } }
+  ],
+  "slots": [
+    { "name": "s", "mode": "indexed" }
+  ],
+  "instructions": [
+    {
+      "name": "declKey",
+      "op": "values",
+      "type": {
+        "kind": "record",
+        "fields": [
+          ["context", { "kind": "option", "of": { "kind": "text" } }],
+          ["role", { "kind": "text" }],
+          ["target", { "kind": "target" }]
+        ]
+      },
+      "rows": [
+        [
+          "record",
+          [
+            ["context", ["none", { "kind": "text" }]],
+            ["role", ["literal", { "kind": "text" }, "rhizomatic.program.decl"]],
+            ["target", ["inject", "entity", ["param", "program"]]]
+          ]
+        ]
+      ]
+    },
+    { "name": "hits", "op": "read", "slot": "s", "index": "incoming", "keys": ["declKey", "rows"] },
+    {
+      "name": "ids",
+      "op": "project",
+      "input": ["hits", "rows"],
+      "expr": ["record", [["ref", ["field", ["field", ["row"], "value"], "ref"]]]]
+    },
+    { "name": "bodies", "op": "read", "slot": "s", "index": "body", "keys": ["ids", "rows"] },
+    { "name": "proofs", "op": "read", "slot": "s", "index": "proof", "keys": ["ids", "rows"] },
+    {
+      "name": "byAuthor",
+      "op": "where",
+      "input": ["bodies", "rows"],
+      "expr": ["member", ["field", ["field", ["row"], "value"], "author"], ["param", "authors"]]
+    },
+    {
+      "name": "signed",
+      "op": "match",
+      "left": ["byAuthor", "rows"],
+      "right": ["proofs", "rows"],
+      "leftKey": [
+        "tuple",
+        [
+          ["field", ["field", ["row"], "value"], "ref"],
+          ["field", ["field", ["row"], "value"], "author"]
+        ]
+      ],
+      "rightKey": [
+        "tuple",
+        [
+          ["field", ["field", ["row"], "value"], "ref"],
+          ["field", ["field", ["row"], "value"], "signer"]
+        ]
+      ],
+      "mode": "present"
+    },
+    {
+      "name": "candidates",
+      "op": "project",
+      "input": ["signed", "rows"],
+      "expr": ["record", [["ref", ["field", ["field", ["row"], "value"], "ref"]]]]
+    },
+    {
+      "name": "negRole",
+      "op": "values",
+      "type": { "kind": "record", "fields": [["role", { "kind": "text" }]] },
+      "rows": [["record", [["role", ["literal", { "kind": "text" }, "negates"]]]]]
+    },
+    {
+      "name": "standing",
+      "op": "correct",
+      "seeds": ["candidates", "rows"],
+      "slot": "s",
+      "roles": ["negRole", "rows"],
+      "headers": "s",
+      "proofs": "s",
+      "rule": {
+        "tests": [
+          [
+            [
+              "case",
+              ["field", ["row"], "sourceHeader"],
+              ["literal", { "kind": "bool" }, false],
+              "src",
+              [
+                "and",
+                ["member", ["field", ["local", "src"], "author"], ["field", ["row"], "sourceSigners"]],
+                ["member", ["field", ["local", "src"], "author"], ["param", "authors"]]
+              ]
+            ],
+            "suppress"
+          ]
+        ],
+        "fallback": "ignore"
+      }
+    },
+    { "name": "livePtrs", "op": "read", "slot": "s", "index": "pointers", "keys": ["standing", "survivors"] },
+    {
+      "name": "survKey",
+      "op": "project",
+      "input": ["standing", "survivors"],
+      "expr": ["record", [["key", ["field", ["row"], "ref"]]]]
+    },
+    {
+      "name": "grouped",
+      "op": "summarize",
+      "keys": ["survKey", "rows"],
+      "input": ["livePtrs", "rows"],
+      "group": ["field", ["field", ["row"], "value"], "ref"],
+      "reducers": [
+        [
+          "pointers",
+          [
+            "list",
+            [
+              "record",
+              [
+                ["context", ["field", ["field", ["row"], "value"], "context"]],
+                ["role", ["field", ["field", ["row"], "value"], "role"]],
+                ["target", ["field", ["field", ["row"], "value"], "target"]]
+              ]
+            ],
+            [[["field", ["field", ["row"], "value"], "position"], "asc"]]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "joined",
+      "op": "join",
+      "left": ["grouped", "rows"],
+      "right": ["signed", "rows"],
+      "leftKey": ["field", ["row"], "key"],
+      "rightKey": ["field", ["field", ["row"], "value"], "ref"]
+    },
+    {
+      "name": "decls",
+      "op": "project",
+      "input": ["joined", "rows"],
+      "expr": [
+        "record",
+        [
+          ["author", ["field", ["field", ["field", ["row"], "right"], "value"], "author"]],
+          ["pointers", ["field", ["field", ["row"], "left"], "pointers"]],
+          ["ref", ["field", ["field", ["row"], "left"], "key"]]
+        ]
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "declarations",
+      "type": {
+        "kind": "set",
+        "of": {
+          "kind": "record",
+          "fields": [
+            ["author", { "kind": "key" }],
+            [
+              "pointers",
+              {
+                "kind": "list",
+                "of": {
+                  "kind": "record",
+                  "fields": [
+                    ["context", { "kind": "option", "of": { "kind": "text" } }],
+                    ["role", { "kind": "text" }],
+                    ["target", { "kind": "target" }]
+                  ]
+                }
+              }
+            ],
+            ["ref", { "kind": "ref" }]
+          ]
+        }
+      },
+      "relation": ["decls", "rows"]
+    }
+  ]
+}

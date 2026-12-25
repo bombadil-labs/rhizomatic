@@ -9,13 +9,16 @@ import {
   type JsonValue, type OperationSpec, type OrderSpec, type OutputSpec, type ParameterSpec, type ProgramSpec,
   type Reducer, type ReducerEntry, type RelationOperand, type RuleSpec, type SlotSpec,
 } from "./internal/program/encode.ts";
+import {
+  programDraftsIn, type AssertionDraft, type DraftPointer, type ProgramDraftsOptions, type ProgramDraftsResult,
+} from "./internal/program/assemble.ts";
 import { checkProgram, programInterface, programPin, type DiscoverMode } from "./program.ts";
 import type { MatchMode, RuleDisposition, ScalarKind, Value, ValueType } from "./value.ts";
 
 export { authorReference };
 export type {
-  BinaryOp, CallArgSpec, EncodeProgramResult, Expr, ImportSpec, InstructionSpec, JsonInt, JsonTarget, JsonValue,
-  OperationSpec, OrderSpec, OutputSpec, ParameterSpec, ProgramSpec, Reducer, ReducerEntry, RelationOperand, RuleSpec, SlotSpec,
+  AssertionDraft, BinaryOp, CallArgSpec, DraftPointer, EncodeProgramResult, Expr, ImportSpec, InstructionSpec, JsonInt, JsonTarget, JsonValue,
+  OperationSpec, OrderSpec, OutputSpec, ParameterSpec, ProgramDraftsOptions, ProgramDraftsResult, ProgramSpec, Reducer, ReducerEntry, RelationOperand, RuleSpec, SlotSpec,
 };
 
 const scalar = <K extends ScalarKind | "target">(kind: K) => Object.freeze({ kind } as const);
@@ -83,3 +86,4 @@ export const parseTarget = (raw: unknown, path = "target", limits?: Limits): { r
 export const parseValue = (type: ValueType, raw: unknown, path = "value", limits?: Limits): { readonly ok: true; readonly value: Value } | { readonly ok: false; readonly reason: string } =>
   parseValueJson(type, raw, path, freshBudget(limits));
 export const encodeProgram = (spec: unknown, limits?: Limits): EncodeProgramResult => encodeProgramBytes(spec, freshBudget(limits));
+export const programDrafts = (spec: unknown, options: ProgramDraftsOptions, limits?: Limits): ProgramDraftsResult => programDraftsIn(spec, options, freshBudget(limits));

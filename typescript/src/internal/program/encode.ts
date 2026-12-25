@@ -335,6 +335,11 @@ export const encodeRule = (rule: unknown, budget?: Budget, path = "rule"): Uint8
 export const encodeCallArguments = (args: unknown, budget?: Budget, path = "arguments"): Uint8Array => emit((w, b) => writeCallArgs(w, args, path, b), budget);
 export const encodeCallSources = (sources: unknown, budget?: Budget, path = "sources"): Uint8Array => emit((w, b) => writeCallSources(w, sources, path, b), budget);
 export const encodeInterface = (iface: unknown, budget?: Budget, path = "interface"): Uint8Array => emit((w, b) => writeInterface(w, iface, path, b), budget);
+export type SectionFieldKind = FieldKind | "paramKind" | "slotMode" | "pin" | "interface";
+export const SECTION_FIELDS: Readonly<Record<"param" | "slot" | "import" | "output", readonly (readonly [string, SectionFieldKind])[]>> = {
+  param: [["kind", "paramKind"], ["type", "type"]], slot: [["mode", "slotMode"]], import: [["pin", "pin"], ["interface", "interface"]], output: [["type", "type"], ["relation", "rel"]],
+};
+export { DISCOVER_MODES, MATCH_MODES, OP_FIELDS, PARAM_KINDS, SLOT_MODES };
 export const encodeOperation = (op: unknown, budget?: Budget, path = "operation"): Uint8Array => emit((w, b) => writeOp(w, op, path, b, false), budget);
 
 export function encodeProgramBytes(spec: unknown, budget: Budget = new Budget()): EncodeProgramResult {
