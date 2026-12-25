@@ -317,14 +317,17 @@ function cmdImport(opts: Map<string, string[]>): unknown {
   try {
     const head = store.head(container);
     if (sync) {
-      const planned = planSync(store, container, head, drafts, syncAuthor ?? keys!.author, allowM); if (!planned.ok) fail(planned.reason);
+      const plan = (allow: boolean) => planSync(store, container, head, drafts, syncAuthor ?? keys!.author, allow);
+      const strict = plan(allowM), planned = !strict.ok && dryRun ? plan(true) : strict, wouldRefuse = strict.ok ? null : strict.reason;
+      if (!planned.ok) fail(planned.reason);
       const { additions, revivals, withdrawals, items: syncItems } = planned.plan, base = { container: containerName, additions, revivals, withdrawals };
       const counts = `+${additions.length} additions, ${revivals.length} revivals, -${withdrawals.length} withdrawals`, hr = head ? hexOf(head.revision) : null;
       if (dryRun) {
         process.stderr.write(`${safeText(containerName)}: sync (dry-run) ${counts}\n`);
         for (const [k, xs] of [["add", additions], ["revive", revivals]] as const) for (const r of xs) process.stderr.write(`  ${k} ${r}\n`);
         for (const w of withdrawals) process.stderr.write(`  withdraw ${w.ref} [${safeText(w.role)}] ${safeText(w.summary, 128)}\n`);
-        return { ...base, rev: head?.rev ?? null, revision: hr, dryRun: true, wouldWrite: syncItems.length > 0 };
+        if (wouldRefuse !== null) process.stderr.write(`  a run without --dry-run stops: ${wouldRefuse}\n`);
+        return { ...base, rev: head?.rev ?? null, revision: hr, dryRun: true, wouldWrite: syncItems.length > 0, wouldRefuse };
       }
       if (syncItems.length === 0) {
         process.stderr.write(`${safeText(containerName)}: sync no-op (${head ? `rev ${head.rev}` : "empty"})\n`);
@@ -651,7 +654,8 @@ Commands:
            --file <cbor>)
            Sign and ADD a JSON draft (exits 3 on withdrawn match unless --allow-withdrawn), or import a ch. 16 file. --sync signs with the draft's author
            key, acts only on non-"negates"/non-"rhizomatic.*" head roles (refuses those; use author/publish for rhizomatic.*), and refuses empty files or
-           withdrawing > 10 AND > 20% of this author's standing non-reserved assertions unless --allow-mass-withdrawal is passed.
+           withdrawing 2 or more that are half or more, or > 10 that are > 20%, of this author's standing non-reserved assertions unless
+           --allow-mass-withdrawal is passed (look at the plan with --dry-run first).
   list     --config <json> [--container <name> [--rev <n>] (--count | --dump [--role <role>] [--author <key>] [--limit <n>])]
            List configured containers and revisions, or count/dump standing assertions (no default --limit; --limit cutting rows prints them and exits 4).
   describe <program.cbor>
