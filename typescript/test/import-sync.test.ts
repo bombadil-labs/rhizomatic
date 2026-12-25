@@ -253,6 +253,7 @@ describe("Item 2: import --draft --sync (cycles, idempotence, isolation, guards,
           assert.equal(fileHash(storePath), before);
           const dry = sync(`cut${n}`, cut, "--dry-run");
           assert.equal(dry.status, 0);
+          assert.match(dry.stderr, /a run without --dry-run stops: .*edited assertion counts as withdrawn/);
           const shown = JSON.parse(dry.stdout) as { withdrawals: unknown[]; wouldRefuse: string | null };
           assert.equal(shown.withdrawals.length, stop);
           assert.match(shown.wouldRefuse ?? "", new RegExp(`${stop} of ${n}`));
