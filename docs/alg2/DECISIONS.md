@@ -217,3 +217,33 @@ when it took effect.
 - **2026-12-25 · One batch slot is enough.** The session declared two slots
   for one container because no message said otherwise. Chapter 09 §2 needs a
   batch slot only for the `all` index, and a batch slot serves the rest.
+- **2026-12-25 · The lab trial, and who is in charge of it (Myk).** The
+  umbrella lab director took charge of the trial and chose data, questions,
+  adapters and keys. The steward repairs the tool and merges on the
+  director's word. Rhizomatic stays internal until it is solid: one machine,
+  no publication, no live accounts, nothing on a public page.
+- **2026-12-25 · What the trial showed (#418 to #420).** Answers on real data
+  from six labs were right and equal for every role by pin. A script of 38
+  lines answered round one's questions too, and the first adapters cost 294
+  and 807 lines. So the value is not the single lab. It is the traced change
+  between two dates and a ledger across labs: what is open, who proposed, who
+  checked, what went stale. Matching does not belong in the store: text
+  matching found 0 useful links of 5, a reader found 2. Repairs that the
+  trial asked for: speed (6 to 10 times), a `_missing` relation for a record,
+  `import --sync` with a guard, `list --count` and `--dump`, readable entity
+  names, a refusal for a draft that matches a withdrawn assertion.
+- **2026-12-25 · A name for a thing, a Ref for exact bytes.** A limit, a use
+  or a proposal gets an entity name, because a Ref changes when the assertion
+  is corrected. A proposal points at its limit by name and by the Ref it
+  read; a program then shows it as current, stale or orphaned. One assertion
+  per part, not repeated pointers, when parts must be matched.
+- **2026-12-25 · The store key pair is the store's.** Issuer and observer keys
+  state that an answer is complete; the author key states an assertion. A
+  holder of the store pair can leave a body out of an answer. One shared
+  pair is accepted on one machine. It is not a model for federation.
+- **2026-12-25 · Open after the trial.** A record has no "signed only"
+  switch; build it before any file comes in from outside. The sync code holds
+  a second copy of the withdrawal rule (a shipped program was 7.6 times
+  slower). An entity that is a plain value in an answer prints as hex. A
+  record reads all assertions of its head role, so a query for one name is
+  not an indexed lookup. About 90 rare refusals from raw bytes give no reason.
