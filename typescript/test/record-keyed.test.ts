@@ -285,6 +285,47 @@ describe("keyed record matches batch scan across standing, signing, withdrawal, 
       assert.deepEqual(hkAns.rows, hbAns.rows);
       assert.deepEqual(hkAns.rows.map((r) => r.label), ["pos0"]);
       assert.deepEqual(hkAns.miss, [{ field: "head-repeated", ref: { kind: "ref", address: hex(headKeyMatch.b.ref) } }]);
+
+      // Wrong-kind pointer on the key role alongside a matching-kind key pointer: keyed and batch both emit the row AND report the field in _missing.
+      const mixedKeyBody = signed([entPtr("item", "i/9"), txtPtr("tag", "k/1"), entPtr("tag", "k/1")]);
+      importPack(dir, cfgPath, "c1", "c1-wrongkind-key", mixedKeyBody.items);
+      const wkKeyedSpec: ProgramSpec = {
+        records: [{
+          name: "tagged", from: "s", head: "item", signed: true, missing: true,
+          key: { role: "tag", target: { kind: "entity", text: "k/1" } },
+          fields: { item: ["item", "entity"], tag: ["tag", "entity"] },
+        }],
+        outputs: [
+          { name: "rows", type: T.set(T.record({ item: T.entity, ref: T.ref, tag: T.entity })), relation: rel("tagged", "rows") },
+          { name: "miss", type: T.set(missT), relation: rel("tagged_missing", "rows") },
+        ],
+      };
+      const wkBatchSpec: ProgramSpec = {
+        records: [{
+          name: "tagged_all", from: "s", head: "item", signed: true, missing: true,
+          fields: { item: ["item", "entity"], tag: ["tag", "entity"] },
+        }],
+        instructions: [{ name: "tagged", ...Op.where(rel("tagged_all", "rows"), E.eq(E.field(E.row, "tag"), E.literal(T.entity, { kind: "entity", text: "k/1" }))) }],
+        outputs: [
+          { name: "rows", type: T.set(T.record({ item: T.entity, ref: T.ref, tag: T.entity })), relation: rel("tagged", "rows") },
+          { name: "miss", type: T.set(missT), relation: rel("tagged_all_missing", "rows") },
+        ],
+      };
+      const wkKCbor = join(dir, "wkk.cbor"), wkBCbor = join(dir, "wkb.cbor");
+      cliJson(["author", "--spec", writeJson(join(dir, "wkk.json"), wkKeyedSpec), "--out", wkKCbor], dir);
+      cliJson(["author", "--spec", writeJson(join(dir, "wkb.json"), wkBatchSpec), "--out", wkBCbor], dir);
+      const wkKRun = cliJson(["run", "--config", cfgPath, "--program", wkKCbor, "--input", writeJson(join(dir, "wkk-in.json"), {
+        arguments: {}, slots: { s: ["c1", "c2"] }, answers: ["rows", "miss"],
+      })], dir);
+      const wkBRun = cliJson(["run", "--config", cfgPath, "--program", wkBCbor, "--input", writeJson(join(dir, "wkb-in.json"), {
+        arguments: {}, slots: { s: ["c1", "c2"] }, answers: ["rows", "miss"], batch: true,
+      })], dir);
+      const wkKAns = (wkKRun.json.result as { answer: { rows: unknown[]; miss: unknown[] } }).answer;
+      const wkBAns = (wkBRun.json.result as { answer: { rows: unknown[]; miss: unknown[] } }).answer;
+      assert.deepEqual(wkKAns.rows, wkBAns.rows);
+      assert.equal(wkKAns.rows.length, 1);
+      assert.deepEqual(wkKAns.miss, wkBAns.miss);
+      assert.deepEqual(wkKAns.miss, [{ field: "tag", ref: { kind: "ref", address: hex(mixedKeyBody.b.ref) } }]);
     });
   });
 });
@@ -582,6 +623,14 @@ describe("Validation refusals, slot mode rules, collisions, byte-identity, and d
       ["wrong target spelling input", { records: [{ name: "r", from: "s", head: "h", key: { role: "k", target: { input: "op" } }, fields: {} }], outputs: [] }, /must be a typed target/],
       ["unknown scalar kind", { records: [{ name: "r", from: "s", head: "h", key: { role: "k", target: { kind: "bogus\u202e" } }, fields: {} }], outputs: [] }, /unknown scalar kind "bogus\\u202e"/],
       ["bad constant target payload", { records: [{ name: "r", from: "s", head: "h", key: { role: "k", target: { kind: "ref", address: "zz" } }, fields: {} }], outputs: [] }, /records\[0\]\.key\.target\.address:/],
+      ["escaped unknown field in constant target", { records: [{ name: "r", from: "s", head: "h", key: { role: "k", target: { kind: "text", value: 5, "\u001b[31mX": 1 } }, fields: {} }], outputs: [] }, /records\[0\]\.key\.target\.\\u001b\[31mX: unknown field "\\u001b\[31mX"/],
+      ["field kind differs from constant key kind", { records: [{ name: "r", from: "s", head: "h", key: { role: "tag", target: { kind: "entity", text: "k/1" } }, fields: { tag: ["tag", "text"] } }], outputs: [] }, /records\[0\]\.fields\.tag: field "tag" uses key role "tag" with kind "text", which differs from key target kind "entity"/],
+      ["optional field kind differs from scalar param key kind", { parameters: [{ name: "k", kind: "value", type: T.entity }], records: [{ name: "r", from: "s", head: "h", key: { role: "tag", target: { param: "k" } }, fields: { tag: ["tag", "text", "optional"] } }], outputs: [] }, /records\[0\]\.fields\.tag: field "tag" uses key role "tag" with kind "text", which differs from key target kind "entity"/],
+      ["field kind differs from chained from-field key kind", { records: [
+        { name: "a", from: "s", head: "h1", fields: { x: ["x", "entity"] } },
+        { name: "b", from: "s", head: "h2", key: { role: "tag", target: { from: "a", field: "x" } }, fields: { tag: ["tag", "number"] } },
+      ], outputs: [] }, /records\[1\]\.fields\.tag: field "tag" uses key role "tag" with kind "number", which differs from key target kind "entity"/],
+      ["head field kind differs from head-role key kind", { records: [{ name: "r", from: "s", head: "h", key: { role: "h", target: { kind: "entity", text: "e/1" } }, fields: { h: ["h", "text"] } }], outputs: [] }, /records\[0\]\.fields\.h: field "h" uses key role "h" with kind "text", which differs from key target kind "entity"/],
       ["unknown param", { records: [{ name: "r", from: "s", head: "h", key: { role: "k", target: { param: "missing\u202e" } }, fields: {} }], outputs: [] }, /unknown parameter "missing\\u202e"/],
       ["relation param", { parameters: [{ name: "p", kind: "relation", type: T.set(T.record()) }], records: [{ name: "r", from: "s", head: "h", key: { role: "k", target: { param: "p" } }, fields: {} }], outputs: [] }, /must have kind "value"/],
       ["non-scalar param type", { parameters: [{ name: "p", kind: "value", type: T.set(T.entity) }], records: [{ name: "r", from: "s", head: "h", key: { role: "k", target: { param: "p" } }, fields: {} }], outputs: [] }, /must have a scalar or "target" type/],
@@ -628,7 +677,17 @@ describe("Validation refusals, slot mode rules, collisions, byte-identity, and d
       const r = expandProgram(spec);
       assert.equal(r.ok, false, `expected refusal for ${label}`);
       assert.match(r.reason, pat, label);
+      assert.equal(r.reason.includes("\u001b"), false, `${label}: raw ESC must not appear in reason`);
     }
+
+    // Also verify raw ESC in unknown field of a target literal is escaped in encodeProgram directly.
+    const escLit = encodeProgram({
+      instructions: [{ name: "v", op: "values", type: T.record({ t: T.target }), rows: [E.record({ t: ["literal", T.target, { kind: "text", value: "a", "\u001b[31mX": 1 } as never] })] }],
+      outputs: [{ name: "out", type: T.set(T.record({ t: T.target })), relation: rel("v", "rows") }],
+    });
+    assert.equal(escLit.ok, false);
+    assert.equal(escLit.reason.includes("\u001b"), false);
+    assert.match(escLit.reason, /unknown field "\\u001b\[31mX"/);
 
     // Slot mode upgrade: keyed record first + unkeyed record second on omitted slot upgrades slot to "batch".
     const mixed = expandProgram({
@@ -641,11 +700,11 @@ describe("Validation refusals, slot mode rules, collisions, byte-identity, and d
     assert.ok(mixed.ok);
     assert.deepEqual(mixed.spec.slots, [{ name: "s", mode: "batch" }]);
 
-    // Target-typed parameter works directly (without inject) and encodes cleanly.
+    // Target-typed parameter works directly (without inject) and allows a field sharing key.role (kind checked at run time).
     const tgtParam = encodeProgram({
       parameters: [{ name: "t", kind: "value", type: T.target }],
-      records: [{ name: "r", from: "s", head: "h", key: { role: "k", target: { param: "t" } }, fields: {} }],
-      outputs: [{ name: "out", type: T.set(T.record({ ref: T.ref })), relation: rel("r", "rows") }],
+      records: [{ name: "r", from: "s", head: "h", key: { role: "k", target: { param: "t" } }, fields: { k: ["k", "text"] } }],
+      outputs: [{ name: "out", type: T.set(T.record({ k: T.text, ref: T.ref })), relation: rel("r", "rows") }],
     });
     assert.equal(tgtParam.ok, true, tgtParam.ok ? "" : tgtParam.reason);
 
@@ -667,5 +726,6 @@ describe("Validation refusals, slot mode rules, collisions, byte-identity, and d
     const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
     assert.match(alg2, /"key": \{ "role": "<role>", "target": <target> \}/);
     assert.match(alg2, /proves absence only for the queried `\(role, target\)` keys/);
+    assert.match(alg2, /spec\/alg2\/04-coverage\.md` §4/);
   });
 });

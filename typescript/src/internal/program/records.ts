@@ -57,7 +57,7 @@ const sameAuthorRule = (src: string, tgt: string): RuleSpec => ({
 });
 
 type ParsedKey =
-  | { readonly role: string; readonly mode: "expr"; readonly target: Expr }
+  | { readonly role: string; readonly mode: "expr"; readonly target: Expr; readonly kind: ScalarKind | null }
   | { readonly role: string; readonly mode: "from"; readonly source: string; readonly field: string; readonly kind: ScalarKind; readonly optional: boolean };
 interface ExpandCtx {
   readonly params: ReadonlyMap<string, { readonly kind: unknown; readonly type: unknown }>;
@@ -75,7 +75,7 @@ function parseKey(raw: unknown, rp: string, name: string, ctx: ExpandCtx, b: Bud
     if (typeof to.kind !== "string" || !(KINDS as readonly string[]).includes(to.kind)) bad(`${tp}.kind`, `unknown scalar kind ${showAtom(to.kind)}`);
     const parsed = parseTargetJson(to, tp, b);
     if (!parsed.ok) throw new RecordError(parsed.reason);
-    return { role, mode: "expr", target: ["literal", { kind: "target" }, to as JsonValue] };
+    return { role, mode: "expr", target: ["literal", { kind: "target" }, to as JsonValue], kind: to.kind as ScalarKind };
   }
   if (Object.hasOwn(to, "param")) {
     obj(to, tp, ["param"]);
@@ -88,7 +88,7 @@ function parseKey(raw: unknown, rp: string, name: string, ctx: ExpandCtx, b: Bud
     const pk = (pt as Record<string, unknown>).kind as string;
     if (pk !== "target" && !(KINDS as readonly string[]).includes(pk))
       bad(`${tp}.param`, `parameter ${safeName(pn)} must have a scalar or "target" type, got ${showAtom(pk)}`);
-    return { role, mode: "expr", target: pk === "target" ? ["param", pn] : ["inject", pk as ScalarKind, ["param", pn]] };
+    return { role, mode: "expr", target: pk === "target" ? ["param", pn] : ["inject", pk as ScalarKind, ["param", pn]], kind: pk === "target" ? null : pk as ScalarKind };
   }
   if (Object.hasOwn(to, "from") || Object.hasOwn(to, "field")) {
     obj(to, tp, ["from", "field"]);
@@ -130,9 +130,11 @@ function expandOne(r: Record<string, unknown>, rp: string, ctx: ExpandCtx, b: Bu
   }
   fields.sort((a, x) => compareText(a[0], x[0], b));
   const byRole = new Map<string, string>();
-  for (const [fk, role] of fields) {
+  for (const [fk, role, kind] of fields) {
     const prev = byRole.get(role);
     if (prev !== undefined) bad(`${rp}.fields`, `role ${safeName(role)} is used by both ${safeName(prev)} and ${safeName(fk)}`);
+    if (key !== undefined && key.kind !== null && role === key.role && kind !== key.kind)
+      bad(`${rp}.fields.${safeText(fk)}`, `field ${safeName(fk)} uses key role ${safeName(role)} with kind ${safeName(kind)}, which differs from key target kind ${safeName(key.kind)}`);
     byRole.set(role, fk);
   }
   const header: RecordHeaderField[] = [];

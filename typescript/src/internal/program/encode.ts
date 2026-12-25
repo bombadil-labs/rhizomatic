@@ -14,7 +14,7 @@ import { checkProgramBytes, CORRECT_PORTS, DOMAIN, GENERATION, PROFILE } from ".
 import { programInterface, programPin, type ProgramInterface } from "./plan-fields.ts";
 import { expandProgramSpec, MAX_RECORD_FIELDS, MAX_RECORDS, RECORD_HEADER_FIELDS, type RecordSpec } from "./records.ts";
 import type { DiscoverMode, Operation, Site } from "./state.ts";
-import { refusalWhy, withWhy } from "../why.ts";
+import { refusalWhy, safeName, safeText, withWhy } from "../why.ts";
 
 export type RelationOperand = readonly [name: string] | readonly [name: string, label: string];
 export type JsonInt = number | string;
@@ -67,7 +67,7 @@ function asObj(raw: unknown, path: string, allowed?: readonly string[], kind?: s
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) fail(path, "must be an object");
   const o = raw as Record<string, unknown>;
   if (allowed !== undefined) for (const k of Object.keys(o)) if (!allowed.includes(k))
-    fail(`${path}.${k}`, kind ? `unknown field "${k}" for "${kind}" (allowed: ${allowed.join(", ")})` : `unknown field "${k}"`);
+    fail(`${path}.${safeText(k)}`, kind ? `unknown field ${safeName(k)} for "${kind}" (allowed: ${allowed.join(", ")})` : `unknown field ${safeName(k)}`);
   return o;
 }
 function asArr(raw: unknown, path: string, b: Budget, exact?: number): readonly unknown[] {
@@ -362,7 +362,9 @@ export const authorReference = () => {
         "By default a record lists every body in the slot whose position-0 pointer has role `head`, signed or not. With `key: { role, target }`, the record",
         "reads only bodies holding a pointer with that role to that target through the `incoming` index (at position 0 only when key.role equals head, at",
         "any position otherwise, still requiring `head` at position 0) and applies the same withdrawal, signed, field, optional and missing rules; when a",
-        "field uses key.role (for key.role != head), it extracts only values matching the requested key target(s). A keyed record's coverage proves absence",
+        "field uses key.role (for key.role != head), it extracts only values matching the requested key target(s), and its scalar kind must match the key",
+        "target's kind when statically known (a `target`-typed parameter checks kind only at run time, where a mismatched runtime target yields no extracted",
+        "value for that field). A keyed record's coverage proves absence",
         "only for the queried (role, target) keys in the bound containers, not container-wide. The `author` header field is the claimed",
         'author. With "signed": true, the record keeps only assertions that carry a valid proof by their claimed author (another key\'s proof alone does not',
         'count); when "missing": true is also set, each standing assertion without such a proof emits { field: "unsigned", ref } in <name>_missing.',
