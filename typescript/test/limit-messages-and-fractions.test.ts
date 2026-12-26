@@ -1,8 +1,7 @@
 // Tests for limit refusal diagnostics, usage warnings, fraction reduction, and draft error messages.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -16,15 +15,12 @@ import { Writer } from "../src/internal/restricted.ts";
 import { PortableSizer } from "../src/internal/value/bytes.ts";
 import { scalarOrder } from "../src/internal/value/order.ts";
 import { inspectValue } from "../src/value.ts";
+import { withDir as withTempDir, writeJson } from "./helpers/cli.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
-function withDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhiz-limfrac-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-const writeJson = (p: string, data: unknown): string => { writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`); return p; };
+const withDir = <T>(fn: (dir: string) => T): T => withTempDir(fn, "rhiz-limfrac-");
 
 function captureCli(argv: readonly string[], limits?: Limits): { readonly status: number; readonly stdout: string; readonly stderr: string } {
   let stdout = "", stderr = "";

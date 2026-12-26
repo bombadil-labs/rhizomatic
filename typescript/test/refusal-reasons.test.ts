@@ -1,9 +1,7 @@
 // Tests for diagnostic refusal reasons (author, publish, run, verify, compare), compare diagnostics and explain paths.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,25 +10,12 @@ import { encodeFile, inspectFile, readFile } from "../src/file.ts";
 import { checkProgram, refusalWhy, resolveProgram, runProgramObserved } from "../src/program.ts";
 import { sha256 } from "../src/assertion.ts";
 import { ar, rec, tx, unhex } from "./hand.ts";
+import { createCliHelper } from "./helpers/cli.ts";
 import { decl, I_, opd, program } from "./policy-fixture.ts";
 
-const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const PROGRAMS = fileURLToPath(new URL("../programs/", import.meta.url));
 
-function cli(args: readonly string[], cwd: string) {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 60_000 });
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
-}
-function cliJson(args: readonly string[], cwd: string) {
-  const r = cli(args, cwd);
-  assert.equal(r.status, 0, `expected exit 0 for ${args.join(" ")}, got ${r.status}\nstderr: ${r.stderr}\nstdout: ${r.stdout}`);
-  return { json: JSON.parse(r.stdout) as Record<string, unknown>, stderr: r.stderr };
-}
-function withDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhizomatic-reasons-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-const writeJson = (p: string, data: unknown): string => { writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`); return p; };
+const { cli, cliJson, withDir, writeJson } = createCliHelper({ dirPrefix: "rhizomatic-reasons-" });
 
 const UNIT_T = T.record();
 const REF_REC = T.record({ ref: T.ref });

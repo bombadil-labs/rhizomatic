@@ -2,10 +2,9 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { encodeAssertion, GENERATION, localSigner, PROFILE, sha256, signAssertion, type KeySigner } from "../src/assertion.ts";
 import { rel, T } from "../src/author.ts";
@@ -13,32 +12,13 @@ import { hexOf, short } from "../src/cli/offline.ts";
 import { planSync, type PreparedDraft } from "../src/cli/sync.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { localStore, storeStanding, type ContainerId } from "../src/store.ts";
+import { createCliHelper } from "./helpers/cli.ts";
 import { makeKey } from "./helpers/store.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const utf8 = (s: string) => new TextEncoder().encode(s);
-const createdTmpDirs = new Set<string>();
-after(() => {
-  for (const d of createdTmpDirs) rmSync(d, { recursive: true, force: true });
-  createdTmpDirs.clear();
-});
 
-function withDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhizomatic-sync-"));
-  createdTmpDirs.add(dir);
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); createdTmpDirs.delete(dir); }
-}
-function cli(args: readonly string[], cwd: string) {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 60_000 });
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
-}
-function cliJson(args: readonly string[], cwd: string) {
-  const r = cli(args, cwd);
-  assert.equal(r.status, 0, `expected exit 0 for ${args.join(" ")}, got ${r.status}\nstderr: ${r.stderr}\nstdout: ${r.stdout}`);
-  return { json: JSON.parse(r.stdout) as Record<string, unknown>, stderr: r.stderr };
-}
-const writeJson = (p: string, data: unknown): string => { writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`); return p; };
+const { cli, cliJson, withDir, writeJson } = createCliHelper({ dirPrefix: "rhizomatic-sync-" });
 const fileHash = (p: string): string => hexOf(sha256(readFileSync(p)));
 
 function setupLab(dir: string) {

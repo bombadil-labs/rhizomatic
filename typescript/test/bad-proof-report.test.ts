@@ -1,10 +1,8 @@
 // Tests for reporting stored proofs skipped by the proof index when signature verification fails.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
@@ -15,9 +13,9 @@ import { makeRequest } from "../src/coverage.ts";
 import { encodeFile } from "../src/file.ts";
 import { localSigner, localStore, skippedProofs } from "../src/store.ts";
 import { makeValue } from "../src/value.ts";
+import { CLI, createCliHelper } from "./helpers/cli.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const hex = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 const sha256Hex = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -26,20 +24,10 @@ const WARN_TAIL =
   "An assertion with no other valid proof by its author is treated as unsigned. "
   + "A withdrawal that rests on such a proof does not count, so what it withdrew stands.";
 
-function withDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhiz-bad-proof-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-function cli(args: readonly string[], cwd: string) {
-  const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, ...args], { cwd, encoding: "utf8", timeout: 60_000 });
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
-}
-function cliJson(args: readonly string[], cwd: string) {
-  const r = cli(args, cwd);
-  assert.equal(r.status, 0, `expected exit 0 for ${args.join(" ")}, got ${r.status}\nstderr: ${r.stderr}\nstdout: ${r.stdout}`);
-  return { json: JSON.parse(r.stdout) as Record<string, unknown>, stdout: r.stdout, stderr: r.stderr };
-}
-const writeJson = (p: string, data: unknown): string => { writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`); return p; };
+const { cli, cliJson, withDir, writeJson } = createCliHelper({
+  dirPrefix: "rhiz-bad-proof-",
+  disableExperimentalWarning: true,
+});
 
 function makeFixedWorkspace(dir: string, extraContainers: Record<string, { source: string; boundary: string }> = {}) {
   const mk = (b: number) => {

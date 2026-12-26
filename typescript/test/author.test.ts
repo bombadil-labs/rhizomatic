@@ -2,8 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -16,18 +15,15 @@ import {
 import { ExecutionLimit } from "../src/limits.ts";
 import { checkProgram, programInstruction, programInterface, resolveProgram } from "../src/program.ts";
 import type { ValueType } from "../src/value.ts";
+import { CLI, withDir as withTempDir } from "./helpers/cli.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PROGRAMS = fileURLToPath(new URL("../programs/", import.meta.url));
-const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const readProg = (name: string) => new Uint8Array(readFileSync(join(PROGRAMS, `${name}.cbor`)));
 const readSpec = (name: string) => JSON.parse(readFileSync(join(PROGRAMS, `${name}.json`), "utf8")) as ProgramSpec;
 
-function withDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhizomatic-author-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
+const withDir = <T>(fn: (dir: string) => T): T => withTempDir(fn, "rhizomatic-author-");
 
 /** Builds census using helpers (unsorted record fields to verify canonical sorting). */
 function buildCensusWithHelpers(): ProgramSpec {

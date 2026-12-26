@@ -2,9 +2,7 @@
 // equivalence with batch scan, absence coverage, usage reduction, and validation refusals.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -16,26 +14,16 @@ import { selectPublications } from "../src/program.ts";
 import { basisRequest, basisRequests, runReplay } from "../src/replay.ts";
 import { localSigner, localStore, storeColumn } from "../src/store.ts";
 import { encodeValue, makeValue, setSize } from "../src/value.ts";
+import { createCliHelper } from "./helpers/cli.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const hex = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 
-function withDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhiz-keyed-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-function cli(args: readonly string[], cwd: string) {
-  const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, ...args], { cwd, encoding: "utf8", timeout: 60_000 });
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
-}
-function cliJson(args: readonly string[], cwd: string) {
-  const r = cli(args, cwd);
-  assert.equal(r.status, 0, `expected exit 0 for ${args.join(" ")}, got ${r.status}\nstderr: ${r.stderr}\nstdout: ${r.stdout}`);
-  return { json: JSON.parse(r.stdout) as Record<string, unknown>, stderr: r.stderr };
-}
-const writeJson = (p: string, data: unknown): string => { writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`); return p; };
+const { cli, cliJson, withDir, writeJson } = createCliHelper({
+  dirPrefix: "rhiz-keyed-",
+  disableExperimentalWarning: true,
+});
 const sortJson = <T>(rows: readonly T[]): T[] => [...rows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
 function mkKey(byte: number) {

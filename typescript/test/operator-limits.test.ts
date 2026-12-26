@@ -1,8 +1,7 @@
 // Operator config limits: validation, ceilings, local-store scope, stderr notice, byte-identical export, and isolation of outside-reading commands.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,17 +10,13 @@ import { E, encodeProgram, Op, rel, T } from "../src/author.ts";
 import { runCli } from "../src/cli.ts";
 import { encodeFile } from "../src/file.ts";
 import { DEFAULT_LIMITS, ExecutionLimit, type Limits } from "../src/limits.ts";
+import { withDir as withTempDir, writeJson } from "./helpers/cli.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 type LimitKey = keyof Limits;
 const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as LimitKey[];
 
-function withDir<TRes>(fn: (dir: string) => TRes): TRes {
-  const dir = mkdtempSync(join(tmpdir(), "rhizomatic-oplim-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-
-const writeJson = (p: string, data: unknown): string => { writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`); return p; };
+const withDir = <TRes>(fn: (dir: string) => TRes): TRes => withTempDir(fn, "rhizomatic-oplim-");
 
 function captureCli(argv: readonly string[], limits?: Limits): { readonly status: number; readonly stdout: string; readonly stderr: string } {
   let stdout = "", stderr = "";

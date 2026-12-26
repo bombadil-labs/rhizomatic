@@ -1,9 +1,7 @@
 // End-to-end child-process tests for src/cli.ts from clean temp directories outside the checkout.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -17,29 +15,15 @@ import { twoProgram } from "./at-handoff-trial.ts";
 import { CENSUS } from "./census-fixture.ts";
 import { CONNECT_BYTES } from "./connect-fixture.ts";
 import { ar, rec, unhex } from "./hand.ts";
+import { createCliHelper } from "./helpers/cli.ts";
 import { runFirstSession } from "./helpers/first-session.ts";
 import { LOOSE } from "./loose-fixture.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { ONE, POLICY } from "./publication-fixture.ts";
 
-const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const PROGRAMS = fileURLToPath(new URL("../programs/", import.meta.url));
 
-interface RunOut { readonly status: number | null; readonly stdout: string; readonly stderr: string }
-function cli(args: readonly string[], cwd: string): RunOut {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 60_000 });
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
-}
-function cliJson(args: readonly string[], cwd: string): { readonly json: Record<string, unknown>; readonly stderr: string } {
-  const r = cli(args, cwd);
-  assert.equal(r.status, 0, `expected exit 0 for ${args.join(" ")}, got ${r.status}\nstderr: ${r.stderr}\nstdout: ${r.stdout}`);
-  return { json: JSON.parse(r.stdout) as Record<string, unknown>, stderr: r.stderr };
-}
-function withDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhizomatic-cli-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-const writeJson = (p: string, data: unknown): string => { writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`); return p; };
+const { cli, cliJson, withDir, writeJson } = createCliHelper({ dirPrefix: "rhizomatic-cli-" });
 
 /** Builds a verdict + support program over one indexed slot `u` reading `incoming` by (role, target). */
 function ruleProgram(verdictValue: boolean): Uint8Array {
