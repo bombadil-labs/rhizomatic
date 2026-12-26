@@ -59,6 +59,25 @@ export {
 } from "./program/run-fields.ts";
 export { runCandidate, runObserved } from "./program/context-fields.ts";
 
+/** Count the root and every declared call, including idle sites. Saturate one over the limit. */
+export function checkCallInstances(bodies: readonly Body[], budget: Budget): void {
+  const ceiling = budget.limits.callInstances;
+  const sizes = new Int32Array(bodies.length).fill(-1);
+  const size = (b: number): number => {
+    const known = sizes[b]!;
+    if (known >= 0) return known;
+    const body = bodies[b]!;
+    let n = 1;
+    for (const ins of body.state.instructions) {
+      if (ins.call === null) continue;
+      n = Math.min(ceiling + 1, n + size(body.targets[ins.call.import]!));
+    }
+    sizes[b] = n;
+    return n;
+  };
+  budget.checkCallInstances(size(0));
+}
+
 export type ObservedResult =
   | { readonly ok: true; readonly run: ProgramRun; readonly observation: Observation }
   | {
@@ -291,20 +310,6 @@ function execute(
     return null;
   };
   const rootArgs = bound as Value[];
-  const ceiling = budget.limits.callInstances;
-  const sizes = new Int32Array(bodies.length).fill(-1);
-  const size = (b: number): number => {
-    const known = sizes[b]!;
-    if (known >= 0) return known;
-    const body = bodies[b]!;
-    let n = 1;
-    for (const ins of body.state.instructions) {
-      if (ins.call === null) continue;
-      n = Math.min(ceiling + 1, n + size(body.targets[ins.call.import]!));
-    }
-    sizes[b] = n;
-    return n;
-  };
 
   const requestedRoot: number[] = [];
   for (let o = 0; o < s.outputs.length; o += 1) if (selected[o] === 1) requestedRoot.push(o);
@@ -417,8 +422,7 @@ function execute(
 
   function bindContext(): Site | null {
     budget.place = "root";
-    const declaredCount = size(0);
-    budget.checkCallInstances(declaredCount);
+    checkCallInstances(bodies, budget);
     const build = (b: number, parent: number, call: number, path: readonly number[]): number => {
       const id = records.length;
       const st = bodies[b]!.state;

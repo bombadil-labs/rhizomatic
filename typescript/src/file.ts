@@ -7,10 +7,8 @@ import type { ReplayRecord } from "./internal/retain.ts";
 export {
   encodeFile,
   exportClaim,
-  FILE_DOMAIN,
   inspectFile,
   inspectMember,
-  MEMBER_DOMAINS,
   readFile,
   receiveClaim,
   type ExportResult,

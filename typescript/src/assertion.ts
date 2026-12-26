@@ -1,7 +1,6 @@
 // Unsigned assertions and detached proofs: spec/alg2/01-values.md, 02-assertion-bytes.md and 03-proofs.md.
 
 export {
-  ASSERTION_DOMAIN,
   decodeAssertion,
   encodeAssertion,
   GENERATION,
@@ -18,7 +17,6 @@ export {
 
 export { localSigner, type KeySigner } from "./internal/ed25519.ts";
 export {
-  SIGNATURE_DOMAIN,
   signAssertion,
   verifyProof,
   type SignMode,
