@@ -417,17 +417,17 @@ describe("F, G, I, J: docs, compare options/shapes/additions, and command help",
     });
   });
 
-  test("F & I: ALG2.md ordering, Keys section, compare-ready record program script runs verbatim and reports additions", () => {
-    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+  test("F & I: typescript/README.md ordering, Keys section, compare-ready record program script runs verbatim and reports additions", () => {
+    const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
     const keysIdx = alg2.indexOf("## Keys");
     const recIdx = alg2.indexOf("## Records");
     const writeIdx = alg2.indexOf("## Write a program");
-    assert.ok(keysIdx > 0, "ALG2.md must have ## Keys");
-    assert.ok(recIdx > 0 && writeIdx > 0 && recIdx < writeIdx, "ALG2.md must place ## Records before ## Write a program");
+    assert.ok(keysIdx > 0, "typescript/README.md must have ## Keys");
+    assert.ok(recIdx > 0 && writeIdx > 0 && recIdx < writeIdx, "typescript/README.md must place ## Records before ## Write a program");
     assert.match(alg2, /Results go to stdout as JSON only; messages and warnings go to stderr/);
 
     const m = alg2.match(/### Compare a record program\n[\s\S]*?```sh\n([\s\S]*?)\n```/);
-    assert.notEqual(m, null, "ALG2.md must contain ### Compare a record program sh block");
+    assert.notEqual(m, null, "typescript/README.md must contain ### Compare a record program sh block");
     withDir((dir) => {
       const script = m![1]!.replace(/WORK=\$\(mktemp -d\)/, `WORK=${JSON.stringify(dir)}`);
       const run = spawnSync("bash", ["-euo", "pipefail", "-c", script], { cwd: ROOT, encoding: "utf8", timeout: 120_000 });

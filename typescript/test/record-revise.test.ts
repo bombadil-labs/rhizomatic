@@ -1,4 +1,4 @@
-// Proof tests for records expansion, completed author --reference, target spelling, revise (--against), and ALG2.md sections.
+// Proof tests for records expansion, completed author --reference, target spelling, revise (--against), and typescript/README.md sections.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -668,12 +668,12 @@ describe("Proof 3: revise (--against) with rational ordering, minimal drafts, an
   });
 });
 
-describe("Proof 4: ALG2.md Records and Revise sections execute verbatim", () => {
+describe("Proof 4: typescript/README.md Records and Revise sections execute verbatim", () => {
   for (const heading of ["Records", "Revise a published program"] as const) {
-    test(`ALG2.md "${heading}" runs every command line verbatim`, () => {
-      const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+    test(`typescript/README.md "${heading}" runs every command line verbatim`, () => {
+      const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
       const m = alg2.match(new RegExp(`## ${heading}\\n[\\s\\S]*?(?=\\n## )`));
-      assert.notEqual(m, null, `ALG2.md must contain ## ${heading}`);
+      assert.notEqual(m, null, `typescript/README.md must contain ## ${heading}`);
       const fence = m![0].match(/```sh\n([\s\S]*?)\n```/);
       assert.notEqual(fence, null, `## ${heading} must contain a \`\`\`sh code block`);
       withDir((dir) => {

@@ -56,7 +56,7 @@ test("packed tarball installs cleanly outside checkout and runs CLI, exports and
       assert.equal(existsSync(join(installed, mustNotExist)), false, `unexpected ${mustNotExist} in installed package`);
     }
 
-    // Run the installed binary directly and execute the full First session from ALG2.md with no ExperimentalWarning.
+    // Run the installed binary directly and execute the full First session from typescript/README.md with no ExperimentalWarning.
     const binPath = join(projDir, "node_modules", ".bin", "rhizomatic");
     const help = runCmd(binPath, ["--help"], projDir);
     assert.equal(help.status, 0, `installed bin --help failed:\n${help.stderr}`);

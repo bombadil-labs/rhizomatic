@@ -1,4 +1,4 @@
-// Proof tests for withdrawn-match warnings, declarative draft sync, list --count/--dump, 200-step randomized sync, and ALG2.md.
+// Proof tests for withdrawn-match warnings, declarative draft sync, list --count/--dump, 200-step randomized sync, and typescript/README.md.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -444,25 +444,25 @@ describe("Randomized 200-step sync proof (fixed seed, 12 assertions)", () => {
   });
 });
 
-describe("ALG2.md sync section", () => {
-  test('ALG2.md "Keep a container in step with your files" covers all 10 targets, repairs, result.answer and runs verbatim', () => {
-    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+describe("typescript/README.md sync section", () => {
+  test('typescript/README.md "Keep a container in step with your files" covers all 10 targets, repairs, result.answer and runs verbatim', () => {
+    const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
     const m = alg2.match(/## Keep a container in step with your files\n[\s\S]*?(?=\n## )/);
-    assert.notEqual(m, null, "ALG2.md must contain ## Keep a container in step with your files");
+    assert.notEqual(m, null, "typescript/README.md must contain ## Keep a container in step with your files");
     const section = m![0];
     assert.match(section, /withdraw the withdrawal/);
     assert.match(section, /authored/);
     assert.match(section, /microseconds/);
     assert.match(section, /result\.answer/);
     for (const kind of ["bool", "number", "text", "bytes", "time", "entity", "ref", "key", "external", "occurrence"]) {
-      assert.match(section, new RegExp(`kind: "${kind}"`), `ALG2.md section must show target kind ${kind}`);
+      assert.match(section, new RegExp(`kind: "${kind}"`), `typescript/README.md section must show target kind ${kind}`);
     }
     const fence = section.match(/```sh\n([\s\S]*?)\n```/);
     assert.notEqual(fence, null, "section must contain a ```sh block");
     withDir((dir) => {
       const script = fence![1]!.replace(/WORK=\$\(mktemp -d\)/, `WORK=${JSON.stringify(dir)}`);
       const run = spawnSync("bash", ["-euo", "pipefail", "-c", script], { cwd: ROOT, encoding: "utf8", timeout: 120_000 });
-      assert.equal(run.status, 0, `ALG2.md sync section failed:\nstderr:\n${run.stderr}\nstdout:\n${run.stdout}`);
+      assert.equal(run.status, 0, `typescript/README.md sync section failed:\nstderr:\n${run.stderr}\nstdout:\n${run.stdout}`);
       const dry = JSON.parse(readFileSync(join(dir, "dry.json"), "utf8")) as { dryRun: boolean; additions: string[] };
       const sync = JSON.parse(readFileSync(join(dir, "sync.json"), "utf8")) as { created: boolean; additions: string[] };
       const count = JSON.parse(readFileSync(join(dir, "count.json"), "utf8")) as { standing: number; withdrawn: number };

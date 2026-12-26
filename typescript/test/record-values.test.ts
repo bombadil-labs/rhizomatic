@@ -219,14 +219,14 @@ describe("Item 1: typed scalar JSON output and input round-trip", () => {
         witness: { kind: "ref", address: (i1.json.refs as string[])[0] },
       });
 
-      // Documentation check: --help, author --reference, and ALG2.md state the breaking rule, output-type rule, and before/after table.
+      // Documentation check: --help, author --reference, and typescript/README.md state the breaking rule, output-type rule, and before/after table.
       const help = cli(["--help"], dir);
       assert.equal(help.status, 0);
       assert.match(help.stdout, /breaking for readers of answer JSON/);
       assert.match(help.stdout, /parses back as an argument in --input/);
       assert.match(authorReference().notes.values, /safe integers stay plain JSON/);
       assert.match(authorReference().notes.values, /only the output type tells them apart/);
-      const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+      const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
       assert.match(alg2, /### Answer JSON \(breaking for readers of bare strings\)/);
       assert.match(alg2, /only the output type tells them apart/);
       assert.match(alg2, /\| `ref` \|.*\| `entity` .*\| `number`/s);
@@ -808,7 +808,7 @@ describe('Item 4: record "signed": true', () => {
     });
   });
 
-  test("validation, reserved field unsigned, instruction collisions, byte-identical without flag, and reference/ALG2.md docs", () => {
+  test("validation, reserved field unsigned, instruction collisions, byte-identical without flag, and reference/typescript/README.md docs", () => {
     for (const [label, spec, pat] of [
       ["non-boolean signed string", { records: [{ name: "r", from: "res", head: "h", signed: "yes", fields: {} }], outputs: [] },
         /^records\[0\]\.signed: must be a boolean/],
@@ -860,7 +860,7 @@ describe('Item 4: record "signed": true', () => {
     assert.equal(hex(eBase.pin), "965a0de4e80a1964a524d1c3bfff4b73512c559dcf4e05a10a8f0e502ffb7b83");
     assert.notEqual(Buffer.compare(eBase.bytes, eTrue.bytes), 0);
 
-    // Reference and ALG2.md documentation checks.
+    // Reference and typescript/README.md documentation checks.
     const ref = authorReference();
     assert.ok("signed" in ref.records.entry);
     assert.match(ref.records.entry.fields, /unsigned/);
@@ -872,7 +872,7 @@ describe('Item 4: record "signed": true', () => {
     assert.match(ref.records.reservedNames, /<name>_signed/);
     assert.match(ref.records.reservedNames, /<name>_unsigned/);
 
-    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+    const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
     assert.match(alg2, /a signature shows which key wrote an assertion\. It does not show that two keys belong to two independent parties\. One holder can have many keys\./);
     assert.match(alg2, /an unsigned withdrawal of a signed body has no effect/);
     assert.match(alg2, /"signed": true/);

@@ -1,4 +1,4 @@
-// Tests for ./author, internal/program/encode.ts, CLI author command and ALG2.md "Write a program".
+// Tests for ./author, internal/program/encode.ts, CLI author command and typescript/README.md "Write a program".
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -397,7 +397,7 @@ describe("Proof 2: refusals, set repeats, reviewer mutants and resource limits",
   });
 });
 
-describe("Requirement 4, Reference & Proof 4: CLI author command, --reference and ALG2.md Write a program", () => {
+describe("Requirement 4, Reference & Proof 4: CLI author command, --reference and typescript/README.md Write a program", () => {
   test("rhizomatic author --reference lists all 15 operations and 7 indexes, and a program built only from it encodes", () => {
     withDir((dir) => {
       const r = spawnSync(process.execPath, [CLI, "author", "--reference"], { cwd: dir, encoding: "utf8" });
@@ -483,11 +483,11 @@ describe("Requirement 4, Reference & Proof 4: CLI author command, --reference an
     });
   });
 
-  test("ALG2.md Write a program section mentions --reference and runs verbatim", () => {
+  test("typescript/README.md Write a program section mentions --reference and runs verbatim", () => {
     withDir((dir) => {
-      const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+      const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
       const m = alg2.match(/## Write a program\n[\s\S]*?(?=\n## )/);
-      assert.notEqual(m, null, "ALG2.md must contain a ## Write a program section");
+      assert.notEqual(m, null, "typescript/README.md must contain a ## Write a program section");
       assert.match(m![0], /author --reference/);
       const fence = m![0].match(/```sh\n([\s\S]*?)\n```/);
       assert.notEqual(fence, null, "Write a program must contain a ```sh code block");

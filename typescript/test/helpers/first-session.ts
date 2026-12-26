@@ -1,4 +1,4 @@
-// Shared runner and assertions for the ALG2.md First session script.
+// Shared runner and assertions for the typescript/README.md First session script.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -27,9 +27,9 @@ export interface FirstSessionResult {
 }
 
 export function runFirstSession(opts: FirstSessionOptions): FirstSessionResult {
-  const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+  const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
   const m = alg2.match(/## First session\n[\s\S]*?(?=\n## )/);
-  assert.notEqual(m, null, "ALG2.md must contain a ## First session section");
+  assert.notEqual(m, null, "typescript/README.md must contain a ## First session section");
   const sectionLines = m![0].trimEnd().split("\n").length;
   assert.ok(sectionLines <= 45, `First session section has ${sectionLines} lines, max 45`);
   const fence = m![0].match(/```sh\n([\s\S]*?)\n```/);

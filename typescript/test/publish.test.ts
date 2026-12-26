@@ -1,4 +1,4 @@
-// End-to-end tests for CLI publish, run --pin --from, bounded import walk, published.cbor lookup, repair, messages, and ALG2.md.
+// End-to-end tests for CLI publish, run --pin --from, bounded import walk, published.cbor lookup, repair, messages, and typescript/README.md.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -651,11 +651,11 @@ describe("Bounded walk (diamond & depth-24 doubling chain), withdrawals, repair,
   });
 });
 
-describe('ALG2.md "Publish and run a program"', () => {
+describe('typescript/README.md "Publish and run a program"', () => {
   test("section uses separate key files, has <= 30 command lines, and executes verbatim end-to-end", () => {
-    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+    const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
     const m = alg2.match(/## Publish and run a program\n[\s\S]*?(?=\n## )/);
-    assert.notEqual(m, null, 'ALG2.md must contain a "## Publish and run a program" section');
+    assert.notEqual(m, null, 'typescript/README.md must contain a "## Publish and run a program" section');
     assert.match(m![0], /director-keys\.json/);
     assert.match(m![0], /lab-keys\.json/);
     const fence = m![0].match(/```sh\n([\s\S]*?)\n```/);
@@ -666,7 +666,7 @@ describe('ALG2.md "Publish and run a program"', () => {
     withDir((workDir) => {
       const script = fence![1]!.replace(/WORK=\$\(mktemp -d\)/, `WORK=${JSON.stringify(workDir)}`);
       const run = spawnSync("bash", ["-euo", "pipefail", "-c", script], { cwd: ROOT, encoding: "utf8", timeout: 120_000 });
-      assert.equal(run.status, 0, `ALG2.md Publish and run failed (status ${run.status})\nstderr:\n${run.stderr}\nstdout:\n${run.stdout}`);
+      assert.equal(run.status, 0, `typescript/README.md Publish and run failed (status ${run.status})\nstderr:\n${run.stderr}\nstdout:\n${run.stdout}`);
       const pubPol = JSON.parse(readFileSync(join(workDir, "pub-pol.json"), "utf8")) as { pin: string; publicationRef: string };
       const pubOne = JSON.parse(readFileSync(join(workDir, "pub-one.json"), "utf8")) as { pin: string; rev: number; publisher: string; publicationRef: string };
       const ran = JSON.parse(readFileSync(join(workDir, "run.json"), "utf8")) as { programPin: string; from: { container: string; rev: number }; publications: { path: number[]; pin: string; ref: string }[]; result: { answer: { verdicts: { verdict: boolean }[] } } };

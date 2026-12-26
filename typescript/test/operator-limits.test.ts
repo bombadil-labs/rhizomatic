@@ -910,7 +910,7 @@ describe("verifyLimits: separate checker limits for verify, compare, and explain
 });
 
 describe("docs and ceilings table", () => {
-  test("ExecutionLimit.ceilings matches DEFAULT_LIMITS keys and appears in run --help, verify --help, and ALG2.md with scope rules", () => {
+  test("ExecutionLimit.ceilings matches DEFAULT_LIMITS keys and appears in run --help, verify --help, and typescript/README.md with scope rules", () => {
     assert.ok(Object.isFrozen(ExecutionLimit.ceilings));
     assert.deepEqual(Object.keys(ExecutionLimit.ceilings), LIMIT_KEYS);
     for (const k of LIMIT_KEYS) {
@@ -941,7 +941,7 @@ describe("docs and ceilings table", () => {
       assert.match(ch.stdout, /Config "limits" is ignored here/i);
     }
 
-    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+    const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
     assert.match(alg2, /hostile or oversized input/i);
     assert.match(alg2, /values below the default are also accepted/i);
     assert.match(alg2, /ceilings bound a typing error; they do not bound memory/i);
@@ -955,7 +955,7 @@ describe("docs and ceilings table", () => {
     assert.match(alg2, /person who verifies decides how much work they will spend on a file from elsewhere/i);
     for (const k of LIMIT_KEYS) {
       assert.ok(help.stdout.includes(String(ExecutionLimit.ceilings[k])), `run --help missing ceiling for ${k}`);
-      assert.ok(alg2.includes(`\`${ExecutionLimit.ceilings[k]}\``), `ALG2.md missing ceiling for ${k}`);
+      assert.ok(alg2.includes(`\`${ExecutionLimit.ceilings[k]}\``), `typescript/README.md missing ceiling for ${k}`);
     }
   });
 });

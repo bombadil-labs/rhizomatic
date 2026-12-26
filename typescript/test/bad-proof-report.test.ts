@@ -493,14 +493,14 @@ describe("bad stored proof reporting", () => {
       const cliSrc = readFileSync(CLI, "utf8");
       assert.equal((cliSrc.match(/\blocalStore\(/g) ?? []).length, 1);
 
-      // Docs check: run --help and ALG2.md.
+      // Docs check: run --help and typescript/README.md.
       const help = cli(["run", "--help"], dir);
       assert.equal(help.status, 0);
       assert.match(help.stdout, /stored proof whose signature does not verify is ignored by the proof index/);
       assert.match(help.stdout, /withdrawal resting on such a proof does not count/);
       assert.match(help.stdout, /<name>_missing, which today cannot tell no proof from a proof that did not verify/);
 
-      const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+      const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
       assert.match(alg2, /stored proof whose signature does not verify is ignored by the `proof` index/);
       assert.match(alg2, /withdrawal resting on such a proof does not count, so what it withdrew stands/);
       assert.match(alg2, /<name>_missing`, which today cannot tell no proof from a proof that did not verify/);

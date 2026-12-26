@@ -711,7 +711,7 @@ describe("Validation refusals, slot mode rules, collisions, byte-identity, and d
     assert.match(ref.records.semantics, /incoming/);
     assert.match(ref.records.semantics, /proves absence only for the queried/);
     assert.match(ref.records.reservedNames, /<name>_keys/);
-    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+    const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
     assert.match(alg2, /"key": \{ "role": "<role>", "target": <target> \}/);
     assert.match(alg2, /proves absence only for the queried `\(role, target\)` keys/);
     assert.match(alg2, /spec\/alg2\/04-coverage\.md` §4/);

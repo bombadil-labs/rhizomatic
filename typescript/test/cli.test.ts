@@ -592,7 +592,7 @@ describe("CLI fixes (B1–B9) and refusals", () => {
   });
 });
 
-describe("Shipped programs (C10) and ALG2.md First session (C14)", () => {
+describe("Shipped programs (C10) and typescript/README.md First session (C14)", () => {
   test("C10: typescript/programs/*.cbor are byte-identical to fixture builders", () => {
     const expected: readonly [string, Uint8Array][] = [
       ["one.cbor", ONE],
@@ -610,7 +610,7 @@ describe("Shipped programs (C10) and ALG2.md First session (C14)", () => {
     }
   });
 
-  test("C14 & Round 2 #1, #6: ALG2.md First session and --help Run input example produce non-empty verdicts and expected changes", () => {
+  test("C14 & Round 2 #1, #6: typescript/README.md First session and --help Run input example produce non-empty verdicts and expected changes", () => {
     withDir((dir) => {
       const { o1, e, readOut } = runFirstSession({ workDir: dir });
 
