@@ -1,0 +1,193 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { Limits } from "../src/limits.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { compareSupport, SupportReport } from "../src/result.ts";
+import { verifySupport, type ExpectedSide } from "../src/result.ts";
+import { answerItem, candidatesItem } from "./result-fixture.ts";
+import { rec } from "./hand.ts";
+import { measure } from "./support-fixture.ts";
+import {
+  ar, CH3, expectation, hex, int, ITEM, JK, K, outcome, P1, received, report, REPORT3, reportOf, SETS3, sha, side3, sixSets, success, table,
+  tripleRow, tx, unhex, verdictRow, verify, type Intent, type Part,
+} from "./verify-fixture.ts";
+
+const withLimits = (limits: Limits, r: SupportReport, b: Intent, a: Intent, lookup: (d: Uint8Array) => unknown) =>
+  verifySupport(r, expectation(b), expectation(a), lookup as never, limits);
+
+const OTHER_PROFILE = ITEM.K.replace(Buffer.from("preview.1").toString("hex"), Buffer.from("preview.2").toString("hex"));
+
+describe("retrieval: unusable matches, absence and the order of uses", () => {
+  test("a refusal or another profile at one digest while the other is absent: unverified, no decode, no ExecutionLimit", () => {
+    for (const [what, bytes] of [["refusal", ITEM.inspect], ["profile", OTHER_PROFILE]] as const) {
+      const named = side3(success("candidates", bytes));
+      for (const [b, a] of [[named, K], [JK, named]] as const) {
+        const r = report(reportOf(b, a, outcome.incompatible()));
+        assert.equal(verify(r, b, a, table([bytes])), "unverified", what);
+      }
+    }
+  });
+  test("one digest named at both levels: one request, each use's level checked", () => {
+    const asCand = side3(success("candidates", ITEM.JK));
+    const asAns = side3(success("answer", ITEM.JK));
+    for (const [b, a] of [[asCand, asAns], [asAns, asCand]] as const) {
+      const tab = table([ITEM.JK]);
+      assert.equal(verify(report(reportOf(b, a, outcome.insufficient())), b, a, tab), "failed");
+      assert.deepEqual(tab.log, [sha(ITEM.JK)]);
+    }
+    // At the same level on both sides it verifies: JK against JK.
+    const same = report(reportOf(asCand, asCand, CH3(sixSets([], [], [], []).map(() => "80"))));
+    assert.equal(verify(same, asCand, asCand, table([ITEM.JK])), "verified");
+  });
+  test("both items in one reply, in either order, among unrelated and equal copies", () => {
+    for (const order of [[ITEM.JK, ITEM.K], [ITEM.K, ITEM.JK], [ITEM.V, ITEM.K, ITEM.zero, ITEM.JK, ITEM.K, ITEM.inspect]]) {
+      for (const at of [sha(ITEM.JK), sha(ITEM.K)]) {
+        assert.equal(verify(report(REPORT3), JK, K, table([], { [at]: order })), "verified");
+      }
+    }
+  });
+});
+
+describe("host inputs", () => {
+  const exp = () => [expectation(JK), expectation(K)] as const;
+  const r = () => report(REPORT3);
+  const views = () => table([ITEM.JK, ITEM.K]).lookup;
+  test("forged reports and refusal handles, a non-function lookup and a sealed success throw TypeError", () => {
+    const [b, a] = exp();
+    assert.throws(() => verifySupport(Object.create(SupportReport.prototype), b, a, views()), TypeError);
+    assert.throws(() => verifySupport(r(), b, a, {} as never), TypeError);
+    assert.throws(() => verifySupport(r(), { ...b, observation: received(ITEM.JK) }, a, views()), TypeError);
+    assert.throws(() => verifySupport(r(), b, { ...a, observation: { level: "refusal", digest: unhex(sha(ITEM.inspect)) } as never }, views()), TypeError);
+    assert.throws(() => verifySupport(r(), b, { ...a, observation: "status" as never }, views()), TypeError);
+    assert.throws(() => verifySupport(r(), b, { ...a, actualPin: undefined as never }, views()), TypeError, "no implicit null");
+    assert.throws(() => verifySupport(r(), b, { ...a, expectedPin: new Uint8Array(31) }, views()), TypeError);
+    assert.throws(() => verifySupport(r(), b, { ...a, unit: "\ud800" }, views()), TypeError);
+  });
+  test("host exceptions escape unchanged from the lookup", () => {
+    const boom = new Error("host");
+    const [b, a] = exp();
+    assert.throws(() => verifySupport(r(), b, a, () => { throw boom; }), (e) => e === boom);
+  });
+  test("holes, non-arrays and non-views throw TypeError", () => {
+    const [b, a] = exp();
+    const jk = unhex(ITEM.JK);
+    for (const reply of [[, jk], new Array(1), { length: 1, 0: jk }, [jk.buffer], [Buffer.from(jk).toString("hex")], [new DataView(jk.buffer)]]) {
+      assert.throws(() => verifySupport(r(), b, a, () => reply as never), TypeError);
+    }
+  });
+  test("offset views are copied; mutating the digest argument changes nothing", () => {
+    const [b, a] = exp();
+    const big = new Uint8Array(400);
+    big.set(unhex(ITEM.K), 100);
+    const offset = big.subarray(100, 231);
+    let calls = 0;
+    const lookup = (d: Uint8Array) => {
+      calls += 1;
+      const want = hex(d);
+      d.fill(0);
+      if (want === sha(ITEM.JK)) return [unhex(ITEM.JK)];
+      return [offset];
+    };
+    assert.equal(verifySupport(r(), b, a, lookup), "verified");
+    assert.equal(calls, 2);
+  });
+  test("nested calls: neither check sees the other's allowance", () => {
+    const [b, a] = exp();
+    let inner: string | null = null;
+    const lookup = (d: Uint8Array) => {
+      if (inner === null) inner = verifySupport(r(), expectation(JK), expectation(K), views());
+      return views()(d);
+    };
+    assert.equal(verifySupport(r(), b, a, lookup, { candidates: 2 }), "verified");
+    assert.equal(inner, "verified");
+  });
+});
+
+describe("the limits", () => {
+  test("candidates: the count is checked before any entry, across both replies", () => {
+    const tab = table([ITEM.JK, ITEM.K]);
+    assert.equal(withLimits({ candidates: 2 }, report(REPORT3), JK, K, tab.lookup), "verified");
+    const untouchable = (d: Uint8Array) => {
+      const reply = tab.lookup(d);
+      return new Proxy(reply, { get: (o, k) => { if (k !== "length") throw new Error("an entry was read"); return Reflect.get(o, k); } });
+    };
+    assert.throws(() => withLimits({ candidates: 0 }, report(REPORT3), JK, K, untouchable), ExecutionLimit);
+    let second = false;
+    const lookup = (d: Uint8Array) => {
+      const reply = tab.lookup(d);
+      if (!second) { second = true; return reply; }
+      return new Proxy(reply, { getOwnPropertyDescriptor: () => { throw new Error("an entry was read"); } });
+    };
+    assert.throws(() => withLimits({ candidates: 1 }, report(REPORT3), JK, K, lookup), ExecutionLimit);
+  });
+  test("one view: default verifies, itemOctets 136 crosses; suppliedOctets 282 verifies, 150 crosses", () => {
+    assert.equal(withLimits({}, report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
+    assert.throws(() => withLimits({ itemOctets: 136 }, report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
+    assert.equal(withLimits({ suppliedOctets: 282 }, report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
+    assert.throws(() => withLimits({ suppliedOctets: 150 }, report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
+  });
+  test("an expected refusal's steps: lowered steps stops", () => {
+    const after = side3({ reason: "incomplete", site: [["instructions", 0], ["instructions", 2]] });
+    const h = report(reportOf(JK, after, outcome.status()));
+    assert.equal(withLimits({}, h, JK, after, table([ITEM.JK]).lookup), "verified");
+    assert.throws(() => withLimits({ steps: 1 }, h, JK, after, table([ITEM.JK]).lookup), ExecutionLimit);
+  });
+  test("a large unrelated table and repeated equal views still verify", () => {
+    assert.equal(verify(report(REPORT3), JK, K, table([ITEM.JK, ITEM.K])), "verified");
+    const unrelated = Array.from({ length: 2_000 }, (_, i) => ar(tx("unrelated"), int(i)));
+    assert.equal(verify(report(REPORT3), JK, K, table([ITEM.JK, ITEM.K, ...unrelated])), "verified");
+    for (let k = 1; k <= 8; k += 1) {
+      assert.equal(verify(report(REPORT3), JK, K, table([ITEM.JK, ...Array.from({ length: k }, () => ITEM.K)])), "verified");
+    }
+  });
+});
+
+const NUM_T = { v: ar("0d", rec(["question", "01"], ["verdict", "00"])), s: ar("0d", rec(["question", "01"], ["verdict", "00"], ["witness", "02"])) };
+const WIT_T = { v: ar("0d", rec(["question", "02"], ["verdict", "00"])), s: ar("0d", rec(["question", "02"], ["verdict", "00"], ["witness", "01"])) };
+const num = (n: bigint, d: bigint) => ar(int(n), int(d));
+const E8184 = 1n << 8184n;
+const Q = { before: { key: "lo", hex: num(1n, E8184) }, after: { key: "hi", hex: num(1n << 8192n, 1n) } };
+const TRUE = { key: "1", hex: "f5" };
+const W = { key: "w", hex: num(E8184, E8184 + 1n) };
+const QA: Part = { key: "a", hex: tx("a") };
+const QB: Part = { key: "b", hex: tx("b") };
+const ITEM15 = {
+  qBefore: candidatesItem([["v", NUM_T.v, ar(verdictRow(Q.before, TRUE).hex)]], [["s", NUM_T.s, ar()]]),
+  qAfter: candidatesItem([["v", NUM_T.v, ar(verdictRow(Q.after, TRUE).hex)]], [["s", NUM_T.s, ar()]]),
+  wBefore: candidatesItem([["v", WIT_T.v, ar(verdictRow(QA, TRUE).hex)]], [["s", WIT_T.s, ar(tripleRow(QA, TRUE, W).hex)]]),
+  wAfter: candidatesItem([["v", WIT_T.v, ar(verdictRow(QB, TRUE).hex)]], [["s", WIT_T.s, ar(tripleRow(QB, TRUE, W).hex)]]),
+};
+const S15 = {
+  qb: side3(success("candidates", ITEM15.qBefore)), qa: side3(success("candidates", ITEM15.qAfter)),
+  wb: side3(success("candidates", ITEM15.wBefore)), wa: side3(success("candidates", ITEM15.wAfter)),
+};
+const REPORT15 = {
+  q: reportOf(S15.qb, S15.qa, outcome.changes("01", "00", "02", [ar(verdictRow(Q.after, TRUE).hex), ar(verdictRow(Q.before, TRUE).hex), "80", "80", "80", "80"])),
+  w: reportOf(S15.wb, S15.wa, outcome.changes("02", "00", "01", [ar(verdictRow(QB, TRUE).hex), ar(verdictRow(QA, TRUE).hex), "80", "80", "80", "80"])),
+};
+
+describe("result bytes §15 by hand", () => {
+  test("the six items: octets and SHA-256", () => {
+    assert.deepEqual(measure(ITEM15.qBefore), [1_153, "f0dda4ea9adc95f7ae4cc9291e184d357618e2ee4a05582d2993e562948865ea"]);
+    assert.deepEqual(measure(ITEM15.qAfter), [1_154, "9f68d480c9101bbf7f0b5d3dab496913cc4bc92704800c42a33cd505003ac137"]);
+    assert.deepEqual(measure(REPORT15.q), [2_364, "9ba7958483035c63c7b3ba61a1d5a00156af5a0c513250bb8aa5f99295312856"]);
+    assert.deepEqual(measure(ITEM15.wBefore), [2_186, "edcbd0be7ca6f85bb088f461aac8b16fc6cd2b13c8ee6ec67f57fdfd6071c836"]);
+    assert.deepEqual(measure(ITEM15.wAfter), [2_186, "f3d54bf1712a5aa2af5ec0f419805632ea65be3bd8d5a9fe4fa9a38bcf5d1d51"]);
+    assert.deepEqual(measure(REPORT15.w), [307, "9d6fc7645ef262c3a1bfbed7ee69c13d79885d570d75103593b83e08de781719"]);
+  });
+});
+
+describe("result bytes §15: the work behind two digests", () => {
+  test("two expensive inputs, each filling its own fresh reader's fraction allowance: verified; the heavy rows disappear", () => {
+    assert.equal(verify(report(REPORT15.w), S15.wb, S15.wa, table([ITEM15.wBefore, ITEM15.wAfter])), "verified");
+    // The local report from the same two results is the same 307 octets and verifies too.
+    const local = compareSupport({ ...expectation(S15.wb), observation: received(ITEM15.wBefore) }, { ...expectation(S15.wa), observation: received(ITEM15.wAfter) });
+    assert.equal(verify(local, S15.wb, S15.wa, table([ITEM15.wBefore, ITEM15.wAfter])), "verified");
+  });
+  test("a verdict at 1/2^8184 against one at 2^8192: the report decodes; verification stops under lowered arithmetic", () => {
+    const r = report(REPORT15.q);
+    assert.throws(() => withLimits({ arithmetic: 1_048_576 }, r, S15.qb, S15.qa, table([ITEM15.qBefore, ITEM15.qAfter]).lookup), ExecutionLimit);
+    assert.equal(verify(r, S15.qb, S15.qa, table([ITEM15.qBefore])), "unverified");
+    assert.equal(verify(r, S15.qa, S15.qb, table([ITEM15.qBefore, ITEM15.qAfter])), "failed", "mismatched sides fail before lookup");
+  });
+});

@@ -1,0 +1,197 @@
+// Key sets, reached Refs and pointer unions for discovery: spec/alg2/08-discovery.md §2.
+
+import { width } from "../assertion.ts";
+import { Budget } from "../budget.ts";
+import {
+  isChecked, type Num, type Occ, open, type P, payloadNodes, RECORD, SET, type Tgt, type Ty,
+  typeNodes, type Value,
+} from "./rep.ts";
+import { element, typeEqual } from "./order.ts";
+import {
+  INCOMING_REF_KEY_TY, KEYS_TY, OCCURRENCE_VARIANT, POINTER_TY, REF, REF_VARIANT, ROLE_TY,
+  SEED_TY,
+} from "./types.ts";
+import { mergeSort, resultSet } from "./group.ts";
+import { receivedRows } from "./union.ts";
+
+function setOf(value: { readonly type: Ty }, of: Ty): boolean {
+  return value.type.k === SET && typeEqual((value.type as { of: Ty }).of, of);
+}
+
+export function requireAddress(x: unknown): asserts x is Uint8Array {
+  if (!(x instanceof Uint8Array) || x.length !== 32) throw new TypeError("a Ref address is 32 octets");
+}
+
+/** Fresh copies of the Refs of a checked Set({ref Ref}), in Set order. Anything else throws TypeError. */
+export function seedRefs(seeds: Value): Uint8Array[] {
+  const s = open(seeds);
+  if (!setOf(s, SEED_TY)) throw new TypeError("the seeds must be a Set({ref Ref})");
+  return (s.payload as readonly (readonly P[])[]).map((row) => new Uint8Array(row[0] as Uint8Array));
+}
+
+/** Target is fixed, so role order is already key order; no sort needed. */
+export function incomingRefKeys(roles: Value, address: Uint8Array, budget: Budget = new Budget()): Value {
+  return incomingTargetKeys(roles, address, null, budget);
+}
+
+/** Target is fixed, so role order is already key order; no sort needed. */
+export function incomingTargetKeys(roles: Value, address: Uint8Array, position: number | bigint | null, budget: Budget = new Budget()): Value {
+  const s = open(roles);
+  if (!setOf(s, ROLE_TY)) throw new TypeError("the roles must be a Set({role Text})");
+  requireAddress(address);
+  if (typeof position === "bigint" ? position < 0n
+    : position !== null && (typeof position !== "number" || !Number.isSafeInteger(position) || position < 0)) {
+    throw new TypeError("a position is a nonnegative safe integer or bigint");
+  }
+  const input = s.payload as readonly (readonly P[])[];
+  const total = typeNodes(KEYS_TY) + 1 + 3 * input.length;
+  budget.checkValueNodes(total, "result set");
+  let target: Tgt;
+  if (position === null) {
+    target = { v: REF_VARIANT, p: new Uint8Array(address) };
+  } else {
+    const z = BigInt(position);
+    const w = width(z);
+    const occ: Occ = { address: new Uint8Array(address), position: { z, w } };
+    target = { v: OCCURRENCE_VARIANT, p: occ };
+  }
+  const rows = input.map((row) => [row[0]!, target] as P[]);
+  return resultSet(KEYS_TY, rows, total).result;
+}
+
+/** Exact integer position as bigint, or null for negative/fractional Numbers (which cannot form an Occurrence, spec/alg2/01-values.md §3). */
+export function pointerPositions(response: Value): Iterable<bigint | null> {
+  const s = open(response);
+  if (!isResponse(s.type, SEED_TY)) throw new TypeError("expected a Set of {key {ref Ref}, value Pointer}");
+  // Let calculation stop at the first impossible position without touching subsequent rows.
+  function* positions() {
+    for (const row of s.payload as readonly (readonly P[])[]) {
+      const n = (row[1] as readonly P[])[1] as Num;
+      yield n.d === 1n && n.n >= 0n ? n.n : null;
+    }
+  }
+  return positions();
+}
+
+/** Whether a type is Set({key K, value Pointer}), the shape of a pointers or an incoming response. */
+function isResponse(ty: Ty, key: Ty): boolean {
+  if (ty.k !== SET) return false;
+  const row = (ty as { of: Ty }).of;
+  if (row.k !== RECORD) return false;
+  const r = row as { readonly names: readonly string[]; readonly types: readonly Ty[] };
+  return r.names.length === 2 && r.names[0] === "key" && r.names[1] === "value"
+    && typeEqual(r.types[0]!, key) && typeEqual(r.types[1]!, POINTER_TY);
+}
+
+/** The single key {ref = Ref(address)} of a pointers request, as a checked Set({ref Ref}). */
+export function pointersKeys(address: Uint8Array): Value {
+  requireAddress(address);
+  const ty: Ty = { k: SET, of: SEED_TY };
+  const rows = [[new Uint8Array(address)] as P[]];
+  return resultSet(ty, rows, reachedNodes(1)).result;
+}
+
+export function citingRefs(response: Value): Uint8Array[] {
+  const s = open(response);
+  if (!isIncomingResponse(s.type)) throw new TypeError("expected a Set of {key, value Pointer}");
+  return (s.payload as readonly (readonly P[])[]).map((row) => new Uint8Array((row[1] as readonly P[])[2] as Uint8Array));
+}
+
+export function isIncomingResponse(ty: Ty): boolean {
+  return isResponse(ty, INCOMING_REF_KEY_TY);
+}
+
+/** The expanded nodes of Set({ref Ref}) with n elements: three type nodes, the Set and two per element. */
+export const reachedNodes = (n: number): number => 4 + 2 * n;
+
+export function reachedRefs(seeds: Value, found: readonly Uint8Array[], budget: Budget = new Budget()): Value {
+  const s = open(seeds);
+  if (!setOf(s, SEED_TY)) throw new TypeError("the seeds must be a Set({ref Ref})");
+  if (!Array.isArray(found)) throw new TypeError("the further Refs must be an array");
+  const n = found.length;
+  const old = s.payload as readonly (readonly P[])[];
+  budget.checkValueNodes(reachedNodes(old.length + n), "reached set");
+  if (n === 0) return seeds;
+  const refs: Uint8Array[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const x: unknown = found[i];
+    requireAddress(x);
+    refs.push(new Uint8Array(x));
+  }
+  const compare = (a: Uint8Array, b: Uint8Array) => element(REF, a, b);
+  const order = mergeSort(refs.map((_, i) => i), (x, y) => compare(refs[x]!, refs[y]!));
+  const rows: P[] = [];
+  let i = 0;
+  let last: Uint8Array | null = null;
+  const push = (r: readonly P[]) => {
+    const ref = r[0] as Uint8Array;
+    if (last !== null && compare(last, ref) >= 0) throw new TypeError("the reached Refs must be distinct");
+    last = ref;
+    rows.push(r);
+  };
+  for (const t of order) {
+    const ref = refs[t]!;
+    while (i < old.length && compare(old[i]![0] as Uint8Array, ref) < 0) push(old[i++]!);
+    push([ref] as P[]);
+  }
+  while (i < old.length) push(old[i++]!);
+  return resultSet(s.type, rows, reachedNodes(rows.length)).result;
+}
+
+/** The checked union of the incoming responses of one discovery and its links. Fresh arrays. */
+export interface BuiltPointers {
+  readonly value: Value;
+  /** starts[r]..starts[r + 1] are the contributor pairs of result row r; length u + 1. */
+  readonly starts: Uint32Array;
+  /** The response position of each contributor pair, ascending within each group; length s. */
+  readonly demands: Uint32Array;
+  /** The row position within that response; length s. */
+  readonly rows: Uint32Array;
+  /** The number of rows of each response; length of the responses. */
+  readonly sizes: Uint32Array;
+  /** Expanded type and payload nodes of the result. */
+  readonly nodes: number;
+}
+
+export function buildPointerUnion(empty: Value, responses: readonly Value[], budget: Budget = new Budget()): BuiltPointers {
+  const es = open(empty);
+  if (es.type.k !== SET || (es.payload as readonly P[]).length !== 0) throw new TypeError("the result type must be an empty checked Set");
+  const ty = es.type;
+  if (!typeEqual((ty as { of: Ty }).of, POINTER_TY)) throw new TypeError("the result type must be Set(Pointer)");
+  const ptr = (ty as { of: Ty }).of;
+  if (!Array.isArray(responses)) throw new TypeError("the responses must be an array");
+  const count = responses.length;
+  budget.checkKeyColumns(count);
+  const sets: (readonly (readonly P[])[])[] = new Array(count);
+  const sizes = new Uint32Array(count);
+  for (let d = 0; d < count; d += 1) {
+    const x: unknown = responses[d];
+    if (typeof x !== "object" || x === null || !isChecked(x)) throw new TypeError("each response must be a checked Value");
+    const r = open(x);
+    if (!isIncomingResponse(r.type)) throw new TypeError("each response is a Set of {key, value Pointer}");
+    const keyTy = ((r.type as { of: Ty }).of as { types: readonly Ty[] }).types[0]!;
+    const rows = r.payload as readonly (readonly P[])[];
+    for (let t = 1; t < rows.length; t += 1) {
+      if (element(keyTy, rows[0]![0]!, rows[t]![0]!, budget) !== 0) throw new TypeError("a response holds one key");
+    }
+    sets[d] = rows;
+    sizes[d] = rows.length;
+    budget.step(rows.length);
+  }
+
+  const received = receivedRows(sizes, (d, r) => sets[d]![r]![1]!, (a, b) => element(ptr, a, b, budget));
+  const groups = received.merged(0, count);
+
+  let total = typeNodes(ty) + 1;
+  budget.checkValueNodes(total, "result set");
+  const output: P[] = [];
+  for (const g of groups) {
+    const payload = received.at(g);
+    total += payloadNodes(ptr, payload);
+    budget.checkValueNodes(total, "result set");
+    output.push(payload);
+  }
+  const links = received.links(groups);
+  const { result } = resultSet(ty, output, total);
+  return { value: result, ...links, sizes, nodes: total };
+}

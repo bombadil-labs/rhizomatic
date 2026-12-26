@@ -1,0 +1,36 @@
+{
+  "parameters": [
+    { "name": "ask", "kind": "relation", "type": { "kind": "set", "of": { "kind": "record", "fields": [] } } }
+  ],
+  "slots": [
+    { "name": "u", "mode": "batch" }
+  ],
+  "instructions": [
+    { "name": "check", "op": "probe", "slot": "u", "index": "all", "keys": ["ask"] },
+    { "name": "fetch", "op": "read", "slot": "u", "index": "all", "keys": ["ask"] },
+    {
+      "name": "refs",
+      "op": "project",
+      "input": ["fetch", "rows"],
+      "expr": ["record", [["ref", ["field", ["field", ["row"], "value"], "ref"]]]]
+    }
+  ],
+  "outputs": [
+    { "name": "catalog", "type": { "kind": "set", "of": { "kind": "record", "fields": [["ref", { "kind": "ref" }]] } }, "relation": ["refs", "rows"] },
+    { "name": "reports", "type": { "kind": "set", "of": { "kind": "record", "fields": [["component", { "kind": "text" }], ["disposition", { "kind": "text" }], ["key", { "kind": "record", "fields": [] }], ["qualification", { "kind": "text" }]] } }, "relation": ["check", "rows"] },
+    {
+      "name": "headers",
+      "type": {
+        "kind": "set",
+        "of": {
+          "kind": "record",
+          "fields": [
+            ["key", { "kind": "record", "fields": [] }],
+            ["value", { "kind": "record", "fields": [["author", { "kind": "key" }], ["authored", { "kind": "option", "of": { "kind": "time" } }], ["generation", { "kind": "number" }], ["lower", { "kind": "option", "of": { "kind": "time" } }], ["profile", { "kind": "text" }], ["ref", { "kind": "ref" }], ["upper", { "kind": "option", "of": { "kind": "time" } }]] }]
+          ]
+        }
+      },
+      "relation": ["fetch", "rows"]
+    }
+  ]
+}

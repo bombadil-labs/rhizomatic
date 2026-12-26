@@ -1,0 +1,649 @@
+import assert from "node:assert/strict";
+import { describe, test, type TestContext } from "node:test";
+import { ExecutionLimit } from "../src/limits.ts";
+import { type Target } from "../src/assertion.ts";
+import { encodeValue, inspectValue, OperationRun } from "../src/value.ts";
+import { CheckedOperation, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
+
+import { hex } from "./hand.ts";
+import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
+import {
+  checkedOp, contributors, idRow, ids, invalidOperation, invalidOperationBinding, MAPS, opRan, project, ROWS, ticketRow, toolInput, tools,
+} from "./helpers/operations.ts";
+import {
+  B, bool, entity, list, N, none, num, option, record, ref, set, some, T, text, Tm, tuple, typeLevelCount, typeNodeCount, type Ty,
+} from "./helpers/types.ts";
+import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
+import { checkExpression, checkOperation, operationType, runExpression, runOperation } from "./helpers/value-runners.ts";
+
+const pairOf = (r: Ty, s: Ty): Ty => set(record(["left", r], ["right", s]));
+
+const R = (octet: number): Target => ({ kind: "ref", address: new Uint8Array(32).fill(octet) });
+const En = (octet: number): Target => ({ kind: "entity", name: Uint8Array.of(octet) });
+
+const joinOf = (a: string, b: string, e: unknown, f: unknown): X => ["join", [a], [b], e, f];
+const matchOf = (a: string, b: string, e: unknown, f: unknown, mode: unknown): X => ["match", [a], [b], e, f, mode];
+
+function report(t: TestContext, name: string, r?: OperationRun) {
+  const sizes = r === undefined
+    ? ""
+    : ` left ${r.inputSize} right ${r.rightSize} pairs ${r.resultSize} result nodes ${r.resultNodes} storage ${json(r.storage())}`;
+}
+type JoinLinks = { groups: (number | null)[]; pairs: [number, number][] };
+function links(r: OperationRun): JoinLinks {
+  const l = r.links();
+  assert.ok(l.kind === "join");
+  return l;
+}
+/** The right positions behind each left position: [] for a miss. */
+function groupsOf(r: OperationRun): number[][] {
+  return links(r).groups.map((g) => (g === null ? [] : r.group(g)));
+}
+
+const mappingKey = record(["context", option(text)], ["filing", text], ["role", text]);
+// id precedes mapping.
+const mappingRow = record(["id", text], ["mapping", mappingKey]);
+const mappings = set(mappingRow);
+const DECLS: ParameterDeclaration[] = [["tools", "relation", tools], ["mappings", "relation", mappings]];
+const JOINED = pairOf(ticketRow, mappingRow);
+
+const toolRow = (label: string) => make(ticketRow, toolInput(label));
+const toolSet = (labels: readonly string[]) => make(tools, labels.map(toolInput));
+// relations.md §11: r, e, e2, s, t, u, b.
+const TOOL_ORDER = ["r", "e", "e2", "s", "t", "u", "b"] as const;
+
+const mapInput = (label: string, id = label) => {
+  const [context, filing, role] = MAPS[label]!;
+  return [["mapping", [["role", T(role)], ["filing", T(filing)], ["context", context]]], ["id", T(id)]];
+};
+const mapRow = (label: string, id = label) => make(mappingRow, mapInput(label, id));
+const mapSet = (labels: readonly string[]) => make(mappings, labels.map((l) => mapInput(l)));
+const keyValue = (context: unknown, filing: string, role: string) =>
+  make(mappingKey, [["context", context], ["filing", T(filing)], ["role", T(role)]]);
+const pairInput = (tool: string, map: string, id = map) => [["left", toolInput(tool)], ["right", mapInput(map, id)]];
+const pairSet = (pairs: readonly [string, string, (string | undefined)?][]) => make(JOINED, pairs.map(([t, m, id]) => pairInput(t, m, id)));
+
+const F = field(row, "mapping");
+const JOIN = checkedOp(joinOf("tools", "mappings", KEY, F), DECLS);
+
+const DIGEST = {
+  mappings: "ed593eaad3faa5ee377e8cb3cbc45d8b51c13dc79a6400a8aeec40c1d8dd665d",
+  hits: "3c780b0b685430ba5d200d0b7828213f284af5b80ace67e49a8e2bceb9f786ea",
+  st: "65d176946a8dc8e09ae4f755b329ad91114b9ad4cd4fc56a2f2c7ca941f950e8",
+  mnpq: "cc4f9e6fcb2113e9a8cf4f98af386801ad91bd9723096d1cbba448110b84e813",
+  npq: "2cd3978543aa3aaa70191aa428a908cfb7b558ea9a9ddf1c31c16f4650683e21",
+  np: "f555e29410f9a28ace00e6e7b5a06993cc9ed2d6bb9b9d9665d33d26d8e94018",
+  m2npq: "a0d340464762ec2ec09d41088462c0e2520fd6345af12c6f15e7cf14f9c84ea9",
+  none: "5d980b9faf868c23e04eaa3133f39d15d4fb3912ffdfe847fa421e6ba4371913",
+};
+const SEVEN = toolSet(["e", "s", "b", "t", "r", "u", "e2"]);
+const NO_TOOLS = toolSet([]);
+const MNPQ = mapSet(["m", "n", "p", "q"]);
+const NO_MAPS = mapSet([]);
+const MAP_ORDER = ["m", "n", "p", "q"];
+
+/** The relations.md §13 table: tool, mapping id and (left) positions per output position. */
+const INITIAL_PAIRS: [string, string, number, number][] = [
+  ["e", "m", 1, 0],
+  ["e", "q", 1, 3],
+  ["e2", "m", 2, 0],
+  ["e2", "q", 2, 3],
+  ["s", "n", 3, 1],
+  ["t", "p", 4, 2],
+];
+
+/**
+ * Check every pair, its positions, its row and its two source rows; every request with its
+ * key and group; and the result against an independently built set.
+ */
+function expectJoin(
+  r: OperationRun,
+  mapOrder: readonly string[],
+  pairs: readonly [string, string, number, number][],
+  ids: Readonly<Record<string, string>> = {},
+) {
+  const l = links(r);
+  assert.equal(r.kind, "join");
+  assert.equal(r.mode, undefined);
+  assert.equal(r.inputSize, 7);
+  assert.equal(r.rightSize, mapOrder.length);
+  assert.equal(r.resultSize, pairs.length);
+  assert.deepEqual(l.pairs, pairs.map(([, , i, j]) => [i, j]));
+  pairs.forEach(([tool, map, i, j], k) => {
+    assert.deepEqual(r.pairSources(k), [i, j], `pair ${k}`);
+    same(r.inputRow(i), toolRow(tool), `pair ${k} left`);
+    same(r.rightRow(j), mapRow(map, ids[map] ?? map), `pair ${k} right`);
+    same(r.resultRow(k), make(record(["left", ticketRow], ["right", mappingRow]), pairInput(tool, map, ids[map])), `pair ${k} row`);
+  });
+  // Every left row requests its group, hit or miss, and keeps its key.
+  const groups = groupsOf(r);
+  TOOL_ORDER.forEach((label, i) => {
+    const [area, kind, role] = ROWS[label]!;
+    same(r.leftKey(i), keyValue(area, kind, role), `the key of ${label}`);
+    const expected = pairs.filter(([, , li]) => li === i).map(([, , , j]) => j);
+    assert.deepEqual(groups[i], expected, `the group of ${label}`);
+    if (expected.length > 0) same(r.groupKey(l.groups[i]!), r.leftKey(i));
+  });
+  same(r.result, pairSet(pairs.map(([t, m]) => [t, m, ids[m]])));
+  assert.deepEqual(inspectValue(r.result).type, JOINED, "the schema survives");
+}
+
+describe("relations.md §13: which pairs produced the same answer", () => {
+  test("the join checks 12 occurrences and infers Set({left tools row, right mappings row})", (t) => {
+    const op = checkedOp(joinOf("tools", "mappings", KEY, F), DECLS);
+    // tools 9 and mappings 8, each declaration once.
+    // The final key comparison: record, Option, Text, Text, Text.
+    assert.deepEqual(operationType(op), JOINED);
+    // Set and record, then the tools row (8) and the mappings row (7).
+    assert.equal(typeNodeCount(operationType(op)), 17);
+    assert.equal(op.kind, "join");
+    assert.equal(op.mode, undefined);
+    assert.equal(op.operand, "tools");
+    assert.equal(op.rightOperand, "mappings");
+    report(t, "check join");
+  });
+
+  test("initially: six pairs, 78 occurrences, 17 type and 95 payload nodes, three misses", (t) => {
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
+    expectJoin(r, MAP_ORDER, INITIAL_PAIRS);
+    // 7 × 10 + 4 × 2 = 78.
+    // The comparisons of the §12 match: sort 5, group 3, look up 12.
+    // Payload: the Set node, then 1 + left + right per pair. A tool row with a Some area has
+    // record, tuple, Text, Target, record, Some, Text, Text = 8; t has None: 7. A mapping row
+    // with a Some context has record, Text, record, Some, Text, Text, Text = 7; p: 6.
+    // Five pairs of 16 and (t,p) of 14: 1 + 80 + 14 = 95.
+    assert.equal(r.resultNodes, 17 + 95);
+    // The misses r, u and b keep their distinct keys and contribute no pair.
+    assert.deepEqual(links(r).groups, [null, 1, 1, 2, 0, null, null]);
+    assert.deepEqual(r.storage(), { requests: 7, references: 4, groups: 3, positions: 4 });
+    expectDigest(r.result, 483, DIGEST.mnpq);
+    same(r.input, SEVEN);
+    assert.equal(r.input, SEVEN);
+    assert.equal(r.rightInput, MNPQ);
+    report(t, "join, initial", r);
+  });
+
+  test("reuse an individual pair with its own expanded size", () => {
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const wrap = checkExpression(someOf(param("pair")), undefined, [["pair", "value",
+      record(["left", ticketRow], ["right", mappingRow])]]);
+    assert.ok(wrap.ok);
+    // Pair type 16, pair payload 16 for (e) or 14 for (t,p), plus two Option nodes.
+    for (const [position, nodes] of [[0, 34], [5, 32]] as const) {
+      assert.ok(runExpression(wrap.expression, undefined, [["pair", r.resultRow(position)]]).ok);
+    }
+  });
+
+  test("project the join to left and to right: contributors trace both mappings", () => {
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const J: ParameterDeclaration[] = [["J", "relation", JOINED]];
+    const toLeft = opRan(checkedOp(project("J", field(row, "left")), J), [["J", r.result]]);
+    // e, e2, s and t.
+    assert.deepEqual(contributors(toLeft), [[0, 1], [2, 3], [4], [5]]);
+    expectDigest(toLeft.result, 194, DIGEST.hits, "the initial present match of §12");
+    same(toLeft.result, toolSet(["e", "e2", "s", "t"]));
+    const toRight = opRan(checkedOp(project("J", field(row, "right")), J), [["J", r.result]]);
+    // m, n, p and q.
+    assert.deepEqual(contributors(toRight), [[0, 2], [4], [5], [1, 3]]);
+    same(toRight.result, MNPQ);
+    expectDigest(toRight.result, 179, DIGEST.mappings);
+    // Follow e2: projected position 1, pairs 2 and 3, tool 2 and mappings 0 and 3.
+    same(toLeft.resultRow(1), toolRow("e2"));
+    const traced = contributors(toLeft)[1]!.map((k) => r.pairSources(k));
+    assert.deepEqual(traced, [[2, 0], [2, 3]]);
+    same(r.rightRow(0), mapRow("m"));
+    same(r.rightRow(3), mapRow("q"));
+  });
+
+  test("remove m: four pairs; e2 traces to q alone", () => {
+    const maps = mapSet(["n", "p", "q"]);
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", maps]]);
+    expectJoin(r, ["n", "p", "q"], [["e", "q", 1, 2], ["e2", "q", 2, 2], ["s", "n", 3, 0], ["t", "p", 4, 1]]);
+    // 7 × 10 + 3 × 2 = 76.
+    expectDigest(r.result, 361, DIGEST.npq);
+    const left = opRan(checkedOp(project("J", field(row, "left")), [["J", "relation", JOINED]]), [["J", r.result]]);
+    expectDigest(left.result, 194, DIGEST.hits, "projecting left still gives the same four rows");
+    assert.deepEqual(contributors(left), [[0], [1], [2], [3]]);
+    const [k] = contributors(left)[1]!;
+    assert.deepEqual(r.pairSources(k!), [2, 2]);
+    same(r.inputRow(2), toolRow("e2"));
+    same(r.rightRow(2), mapRow("q"));
+  });
+
+  test("remove m and q: (s,n) and (t,p); projecting left gives the 126 octets of §12", () => {
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", mapSet(["n", "p"])]]);
+    expectJoin(r, ["n", "p"], [["s", "n", 3, 0], ["t", "p", 4, 1]]);
+    expectDigest(r.result, 239, DIGEST.np);
+    const left = opRan(checkedOp(project("J", field(row, "left")), [["J", "relation", JOINED]]), [["J", r.result]]);
+    expectDigest(left.result, 126, DIGEST.st);
+    // e2 now requests nothing, and its key survives.
+    assert.equal(links(r).groups[2], null);
+    same(r.leftKey(2), keyValue(some(T("build")), "subject", "status"));
+  });
+
+  test("replace m by m2: every position stays; pairs 0 and 2 contain m2", () => {
+    const maps = make(mappings, [mapInput("m", "m2"), mapInput("n"), mapInput("p"), mapInput("q")]);
+    const before = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const after = opRan(JOIN, [["tools", SEVEN], ["mappings", maps]]);
+    expectJoin(after, MAP_ORDER, INITIAL_PAIRS, { m: "m2" });
+    assert.deepEqual(after.links(), before.links());
+    expectDigest(after.result, 485, DIGEST.m2npq);
+    for (const k of [0, 2]) same(after.rightRow(after.pairSources(k)[1]), mapRow("m", "m2"));
+  });
+
+  test("an empty input on either side gives the same typed empty join", (t) => {
+    const noMaps = opRan(JOIN, [["tools", SEVEN], ["mappings", NO_MAPS]]);
+    // E still runs on every tool: 70.
+    expectDigest(noMaps.result, 139, DIGEST.none);
+    assert.deepEqual(noMaps.links(), { kind: "join", groups: [null, null, null, null, null, null, null], pairs: [] });
+    same(noMaps.rightInput!, NO_MAPS);
+    const noTools = opRan(JOIN, [["tools", NO_TOOLS], ["mappings", MNPQ]]);
+    // F still runs on every mapping and groups them: 8.
+    expectDigest(noTools.result, 139, DIGEST.none);
+    assert.deepEqual(noTools.storage(), { requests: 0, references: 0, groups: 3, positions: 4 });
+    assert.deepEqual(noTools.group(1), [0, 3]);
+    same(noTools.input, NO_TOOLS);
+    // The empty result is the Set node over 17 type nodes.
+    assert.equal(noTools.resultNodes, 18);
+    report(t, "join with no tools", noTools);
+    for (const op of [JOIN]) {
+      invalidOperationBinding(op, [["tools", NO_TOOLS]], "omitted mappings, empty tools");
+      invalidOperationBinding(op, [["mappings", NO_MAPS]], "omitted tools, empty mappings");
+      invalidOperationBinding(op, [["tools", NO_TOOLS], ["mappings", make(set(record(["id", text])), [])]], "wrong schema, empty");
+    }
+  });
+
+  test("reversed deliveries with e, m and q repeated return the same six pairs and links", () => {
+    const tl = toolSet(["e2", "u", "e", "t", "b", "s", "e", "r", "e"]);
+    const maps = mapSet(["q", "p", "m", "n", "m", "q"]);
+    const x = opRan(JOIN, [["mappings", maps], ["tools", tl]]);
+    const y = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
+    expectJoin(x, MAP_ORDER, INITIAL_PAIRS);
+    assert.deepEqual(x.links(), y.links());
+    assert.equal(hex(encodeValue(x.result).digest), DIGEST.mnpq);
+  });
+
+  test("one pair and its two source rows are inspectable alone; copies do not reach the run", () => {
+    const item = joinOf("tools", "mappings", KEY, F);
+    const decls: ParameterDeclaration[] = [["tools", "relation", tools], ["mappings", "relation", mappings]];
+    const op = checkedOp(item, decls);
+    const bindings: Binding[] = [["tools", SEVEN], ["mappings", MNPQ]];
+    const r = opRan(op, bindings);
+    const before = r.links();
+    // Mutate everything the caller holds or was handed.
+    item[0] = "match";
+    item.push("present");
+    (item[2] as unknown[])[0] = "tools";
+    (decls[1] as unknown as unknown[])[2] = { kind: "bool" };
+    decls.pop();
+    (bindings[1] as unknown as unknown[])[1] = NO_MAPS;
+    bindings.pop();
+    const l = links(r);
+    l.pairs[0]![0] = 6;
+    l.pairs[1] = [0, 0];
+    l.pairs.pop();
+    l.groups[1] = null;
+    const sources = r.pairSources(3);
+    sources[0] = 0;
+    sources.pop();
+    r.group(1).push(7);
+    const listed = r.bindings();
+    listed[0]![1] = NO_MAPS;
+    (inspectValue(r.resultRow(0)).value as unknown[]).pop();
+    (inspectValue(r.result).value as unknown[]).pop();
+    assert.deepEqual(r.links(), before);
+    assert.deepEqual(r.pairSources(3), [2, 3]);
+    assert.deepEqual(r.group(1), [0, 3]);
+    expectJoin(r, MAP_ORDER, INITIAL_PAIRS);
+    assert.equal(op.kind, "join");
+    assert.deepEqual(operationType(op), JOINED);
+    const again = opRan(op, [["tools", SEVEN], ["mappings", MNPQ]]);
+    assert.deepEqual(again.links(), before);
+    // Range checks: six pairs only.
+    assert.throws(() => r.pairSources(6), RangeError);
+    assert.throws(() => r.pairSources(-1), RangeError);
+    assert.throws(() => r.pairSources(1.5), RangeError);
+    const match = opRan(checkedOp(matchOf("tools", "mappings", KEY, F, "present"), DECLS), [["tools", SEVEN], ["mappings", MNPQ]]);
+    assert.throws(() => match.pairSources(0), TypeError);
+  });
+});
+
+describe("relations.md §13: two tools on supplied rows", () => {
+  // Fields in name order: result, source, ticket.
+  const twoRow = record(["result", tuple(text, text)], ["source", text], ["ticket", record(["area", option(text)], ["kind", text])]);
+  const TWO: Record<string, [unknown, string, string, string]> = {
+    e: [some(T("build")), "subject", "status", "ship"],
+    s: [some(T("desk")), "subject", "verdict", "block"],
+    b: [some(T("build")), "subject", "verdict", "ship"],
+  };
+  const twoInput = (label: string) => {
+    const [area, kind, role, answer] = TWO[label]!;
+    return [["source", T(label)], ["result", [T(role), T(answer)]], ["ticket", [["kind", T(kind)], ["area", area]]]];
+  };
+  const decls: ParameterDeclaration[] = [["tools", "relation", set(twoRow)], ["mappings", "relation", mappings]];
+  const op = checkedOp(joinOf("tools", "mappings", KEY, F), decls);
+  const absentOp = checkedOp(matchOf("tools", "mappings", KEY, F, "absent"), decls);
+  const triple = record(["mapping", text], ["source", text], ["value", text]);
+  const toTriple = rec(
+    ["mapping", field(field(row, "right"), "id")],
+    ["source", field(field(row, "left"), "source")],
+    ["value", field(field(field(row, "left"), "result"), 1)],
+  );
+  const tripleOp = checkedOp(project("J", toTriple), [["J", "relation", pairOf(twoRow, mappingRow)]]);
+  const valueOp = checkedOp(project("T", rec(["value", field(row, "value")])), [["T", "relation", set(triple)]]);
+  const triples = (rows: [string, string, string][]) =>
+    make(set(triple), rows.map(([mp, src, v]) => [["mapping", T(mp)], ["source", T(src)], ["value", T(v)]]));
+  // In whole-row order the tools are e (status), s (verdict, block), b (verdict, ship).
+  const ORDER = ["e", "s", "b"];
+
+  for (const [labels, pairs, expected, unmatched, octets, digest, display] of [
+    [["m", "n"], [[0, 0], [1, 1]], [["m", "e", "ship"], ["n", "s", "block"]], ["b"], 83,
+      "b48616359558b11b542b302c94387b4de3e2dea7ed1ebd5f476642da808ceb54", [["block", [1]], ["ship", [0]]]],
+    [["m"], [[0, 0]], [["m", "e", "ship"]], ["s", "b"], 72,
+      "3f793ae8bfb36222ffc7a1e66d2d159fa1a0f5ba6e558d32df7817cbd64b692e", [["ship", [0]]]],
+  ] as [string[], [number, number][], [string, string, string][], string[], number, string, [string, number[]][]][]) {
+    test(`mappings ${labels.join(", ")}: exact triples, unmatched ${unmatched.join(", ")}`, () => {
+      const r = opRan(op, [["tools", make(set(twoRow), ["b", "s", "e"].map(twoInput))], ["mappings", mapSet(labels)]]);
+      assert.deepEqual(links(r).pairs, pairs);
+      const missed = ORDER.filter((_, i) => links(r).groups[i] === null);
+      assert.deepEqual(missed, unmatched);
+      // The absent match on the same keys returns exactly the unmatched sources.
+      const absent = opRan(absentOp, [["tools", r.input], ["mappings", r.rightInput!]]);
+      same(absent.result, make(set(twoRow), unmatched.map(twoInput)));
+      const t = opRan(tripleOp, [["J", r.result]]);
+      same(t.result, triples(expected));
+      expectDigest(t.result, octets, digest);
+      assert.deepEqual(contributors(t), expected.map((_, k) => [k]));
+      const v = opRan(valueOp, [["T", t.result]]);
+      same(v.result, make(set(record(["value", text])), display.map(([x]) => [["value", T(x)]])));
+      assert.deepEqual(contributors(v), display.map(([, c]) => c));
+      // Only e supplies "ship": trace the ship display row through the triple to tool e.
+      const ship = display.findIndex(([x]) => x === "ship");
+      const [k] = contributors(v)[ship]!;
+      const [li] = r.pairSources(contributors(t)[k!]![0]!);
+      assert.equal(ORDER[li], "e");
+    });
+  }
+});
+
+describe("relations.md §§3 and 4: pairs, projections and constant keys", () => {
+  test("§3: join on (filing, context, role) gives (e), (s,n), (t,p); b keeps an empty group", () => {
+    const candidate = record(["id", ref], ["filing", text], ["context", option(text)], ["role", text]);
+    const mapping = record(["id", ref], ["filing", text], ["context", option(text)], ["role", text], ["field", entity]);
+    const cand = (id: number, context: unknown, role: string) =>
+      [["id", R(id)], ["filing", T("subject")], ["context", context], ["role", T(role)]];
+    const candidates = make(set(candidate), [
+      cand(1, some(T("build")), "status"), cand(2, some(T("desk")), "verdict"),
+      cand(3, some(T("build")), "verdict"), cand(4, none, "verdict"),
+    ]);
+    const maps = make(set(mapping), [
+      [["id", R(11)], ["filing", T("subject")], ["context", some(T("build"))], ["role", T("status")], ["field", En(1)]],
+      [["id", R(12)], ["filing", T("subject")], ["context", some(T("desk"))], ["role", T("verdict")], ["field", En(1)]],
+      [["id", R(13)], ["filing", T("subject")], ["context", none], ["role", T("verdict")], ["field", En(2)]],
+    ]);
+    const decls: ParameterDeclaration[] = [["A", "relation", set(candidate)], ["B", "relation", set(mapping)]];
+    const k = rec(["context", field(row, "context")], ["filing", field(row, "filing")], ["role", field(row, "role")]);
+    const j = opRan(checkedOp(joinOf("A", "B", k, k), decls), [["A", candidates], ["B", maps]]);
+    // Rows by id: e, s, b, t on the left, m, n, p on the right.
+    assert.deepEqual(links(j).pairs, [[0, 0], [1, 1], [3, 2]]);
+    assert.deepEqual(groupsOf(j), [[0], [1], [], [2]]);
+    same(j.leftKey(2), keyValue(some(T("build")), "subject", "verdict"));
+    const idsOp = checkedOp(project("J", rec(["c", field(field(row, "left"), "id")], ["m", field(field(row, "right"), "id")])),
+      [["J", "relation", pairOf(candidate, mapping)]]);
+    const ids = opRan(idsOp, [["J", j.result]]);
+    same(ids.result, make(set(record(["c", ref], ["m", ref])), [[["c", R(1)], ["m", R(11)]], [["c", R(2)], ["m", R(12)]], [["c", R(4)], ["m", R(13)]]]));
+  });
+
+  const aRow = record(["review", ref], ["run", entity]);
+  const bRow = record(["run", entity], ["use", ref]);
+  const [U, V, W] = [En(0x75), En(0x76), En(0x77)];
+  const A = make(set(aRow), [[["review", R(0xa)], ["run", U]], [["review", R(0xb)], ["run", U]], [["review", R(0xc)], ["run", V]]]);
+  const bInputs = [
+    [["use", R(0xd)], ["run", U]], [["use", R(0xe)], ["run", U]], [["use", R(0xf)], ["run", U]],
+    [["use", R(0x10)], ["run", W]], [["use", R(0x11)], ["run", W]],
+  ];
+  const Bset = make(set(bRow), bInputs);
+  const decls: ParameterDeclaration[] = [["A", "relation", set(aRow)], ["B", "relation", set(bRow)]];
+  const run = field(row, "run");
+
+  test("§4: six pairs on run, 8 type and 43 payload nodes; three projection groups on use", (t) => {
+    const j = opRan(checkedOp(joinOf("A", "B", run, run), decls), [["A", A], ["B", Bset]]);
+    // A by review: a, b, c. B by run, then use: d, e, f, g, h.
+    assert.deepEqual(links(j).pairs, [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]]);
+    assert.deepEqual(groupsOf(j), [[0, 1, 2], [0, 1, 2], []]);
+    // Set, record and two rows of three type nodes: 8. Payload: 1 + 6 × (1 + 3 + 3) = 43.
+    assert.equal(typeNodeCount(operationType(checkedOp(joinOf("A", "B", run, run), decls))), 8);
+    assert.equal(j.resultNodes, 8 + 43);
+    // The group on w adds no output nodes: the same join without g and h has the same size.
+    const without = opRan(checkedOp(joinOf("A", "B", run, run), decls), [["A", A], ["B", make(set(bRow), bInputs.slice(0, 3))]]);
+    assert.equal(without.resultNodes, 51);
+    same(without.result, j.result);
+    const use = opRan(checkedOp(project("J", rec(["use", field(field(row, "right"), "use")])), [["J", "relation", pairOf(aRow, bRow)]]),
+      [["J", j.result]]);
+    // d, e and f, two contributors each.
+    assert.deepEqual(contributors(use), [[0, 3], [1, 4], [2, 5]]);
+    report(t, "§4 join", j);
+  });
+
+  test("§4: the empty record as both keys pairs every row with every row: 15 pairs", () => {
+    const j = opRan(checkedOp(joinOf("A", "B", rec(), rec()), decls), [["A", A], ["B", Bset]]);
+    const all: [number, number][] = [];
+    for (let i = 0; i < 3; i += 1) for (let k = 0; k < 5; k += 1) all.push([i, k]);
+    assert.deepEqual(links(j).pairs, all);
+    // 8 + 1 + 15 × 7.
+    assert.equal(j.resultNodes, 114);
+  });
+});
+
+describe("static refusals, bindings and key shapes", () => {
+  const numRow = record(["v", num]);
+  const AB: ParameterDeclaration[] = [["A", "relation", set(numRow)], ["B", "relation", set(numRow)]];
+  const v = field(row, "v");
+
+  test("malformed arity, a value operand, incompatible keys and crossed row scopes are invalid-program", () => {
+    invalidOperation(["join", ["A"], ["B"], v], AB, "four items");
+    invalidOperation(["join", ["A"], ["B"], v, v, "present"], AB, "a match mode");
+    invalidOperation(["join", ["A"], ["B"]], AB, "no keys");
+    invalidOperation(["join", "A", ["B"], v, v], AB, "a bare operand");
+    invalidOperation(joinOf("A", "C", v, v), AB, "an unknown operand");
+    invalidOperation(joinOf("A", "B", v, v), [["A", "relation", set(numRow)], ["B", "value", set(numRow)]], "a value operand");
+    invalidOperation(joinOf("A", "B", v, v), [["A", "value", set(numRow)], ["B", "relation", set(numRow)]], "a value left operand");
+    const refs: ParameterDeclaration[] = [["A", "relation", set(record(["r", ref]))], ["B", "relation", set(record(["r", option(ref)]))]];
+    invalidOperation(joinOf("A", "B", field(row, "r"), field(row, "r")), refs, "Ref against Option(Ref)");
+    invalidOperation(joinOf("A", "B", v, bin("eq", v, v)), AB, "Number against Bool");
+    // The left key cannot see a field that only the right row has, and the reverse.
+    const crossed: ParameterDeclaration[] = [["A", "relation", set(record(["a", num]))], ["B", "relation", set(record(["b", num]))]];
+    assert.ok(checkOperation(joinOf("A", "B", field(row, "a"), field(row, "b")), crossed).ok);
+    invalidOperation(joinOf("A", "B", field(row, "b"), field(row, "b")), crossed, "the right field on the left");
+    invalidOperation(joinOf("A", "B", field(row, "a"), field(row, "a")), crossed, "the left field on the right");
+  });
+
+  test("a wrong or missing argument with the other input empty is invalid-binding before execution", () => {
+    const op = checkedOp(joinOf("A", "B", v, v), [...AB, ["unused", "value", bool]]);
+    const empty = make(set(numRow), []);
+    const one = make(set(numRow), [[["v", N(1)]]]);
+    for (const [bindings, label] of [
+      [[["A", empty], ["unused", TRUE]], "missing right, empty left"],
+      [[["B", empty], ["unused", TRUE]], "missing left, empty right"],
+      [[["A", one], ["B", make(set(record(["w", num])), [])], ["unused", TRUE]], "wrong right schema, empty"],
+      [[["A", make(set(record(["w", num])), [])], ["B", one], ["unused", TRUE]], "wrong left schema, empty"],
+      [[["A", empty], ["B", empty], ["unused", make(text, T("x"))]], "a wrong unused binding"],
+      [[["A", empty], ["B", empty]], "a missing unused binding"],
+    ] as [Binding[], string][]) {
+      invalidOperationBinding(op, bindings, label);
+    }
+  });
+
+  test("a self join on different fields keeps its two roles apart", () => {
+    const edge = record(["from", text], ["to", text]);
+    const decls: ParameterDeclaration[] = [["G", "relation", set(edge)]];
+    const G = make(set(edge), [["a", "b"], ["b", "c"], ["b", "d"], ["c", "a"]].map(([f, t]) => [["from", T(f!)], ["to", T(t!)]]));
+    const op = checkedOp(joinOf("G", "G", field(row, "to"), field(row, "from")), decls);
+    // One declaration of 4 nodes; the result holds the row type twice: 1 + 1 + 3 + 3.
+    assert.equal(typeNodeCount(operationType(op)), 8);
+    const r = opRan(op, [["G", G]]);
+    // Left keys by edge (a,b), (b,c), (b,d), (c,a): b, c, d, a. Right keys: a, b, b, c.
+    assert.deepEqual(links(r).pairs, [[0, 1], [0, 2], [1, 3], [3, 0]]);
+    assert.deepEqual(groupsOf(r), [[1, 2], [3], [], [0]]);
+    assert.equal(r.input, G);
+    assert.equal(r.rightInput, G);
+    assert.equal(op.operand, "G");
+    assert.equal(op.rightOperand, "G");
+    same(r.leftKey(2), make(text, T("d")));
+  });
+
+  test("whole tuple rows as keys, and exact rational keys that collide as floating point", () => {
+    const pair = tuple(text, num);
+    const tdecls: ParameterDeclaration[] = [["A", "relation", set(pair)], ["B", "relation", set(pair)]];
+    const A = make(set(pair), [[T("x"), N(1)], [T("y"), N(2)]]);
+    const Bs = make(set(pair), [[T("z"), N(3)], [T("x"), N(1)]]);
+    const r = opRan(checkedOp(joinOf("A", "B", row, row), tdecls), [["A", A], ["B", Bs]]);
+    // A: (x,1), (y,2). B: (x,1), (z,3).
+    assert.deepEqual(links(r).pairs, [[0, 0]]);
+    same(r.result, make(pairOf(pair, pair), [[["left", [T("x"), N(1)]], ["right", [T("x"), N(1)]]]]));
+    const two53 = 2n ** 53n;
+    const near = N(6004799503160661n, 18014398509481984n);
+    assert.equal(1 / 3, 6004799503160661 / 18014398509481984);
+    const nA = make(set(numRow), [[["v", N(1, 3)]], [["v", N(two53)]], [["v", N(1, 2)]]]);
+    const nB = make(set(numRow), [[["v", near]], [["v", N(two53 + 1n)]], [["v", N(1, 2)]]]);
+    const j = opRan(checkedOp(joinOf("A", "B", v, v), AB), [["A", nA], ["B", nB]]);
+    // A: 1/3, 1/2, 2^53. B: the double below 1/3, 1/2, 2^53 + 1. Only 1/2 pairs.
+    assert.deepEqual(links(j).pairs, [[1, 1]]);
+    assert.deepEqual(groupsOf(j), [[], [1], []]);
+  });
+});
+
+const flagRow = record(["flags", list(bool)]);
+const flagList = (n: number) => Array.from({ length: n }, () => B(true));
+const flagRows = (...counts: number[]) => make(set(flagRow), counts.map((n) => [["flags", flagList(n)]]));
+
+describe("the size bound", () => {
+  // Constant keys. The result type: Set, record, {flags List(Bool)} = 3, {id Time} = 2: 7.
+  // A flags row with f flags has f + 2 payload nodes; an id row has 2.
+  const FI: ParameterDeclaration[] = [["A", "relation", set(flagRow)], ["B", "relation", set(idRow)]];
+  const IF: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(flagRow)]];
+  const flagsLeft = checkedOp(joinOf("A", "B", lit(TRUE), lit(TRUE)), FI);
+  const flagsRight = checkedOp(joinOf("A", "B", lit(TRUE), lit(TRUE)), IF);
+
+  const NODE_CAP = { valueNodes: 65_536 };
+
+  test("one flags row and one id row: 65,523 flags fit; one more stops under lowered valueNodes", (t) => {
+    for (const [op, args] of [
+      [flagsLeft, (f: number, n: number): Binding[] => [["A", flagRows(f)], ["B", ids(n)]]],
+      [flagsRight, (f: number, n: number): Binding[] => [["A", ids(n)], ["B", flagRows(f)]]],
+    ] as [CheckedOperation, (f: number, n: number) => Binding[]][]) {
+      assert.equal(typeNodeCount(operationType(op)), 7);
+      const r = opRan(op, args(65_523, 1));
+      assert.equal(r.resultNodes, 65_536);
+      report(t, "65,523 flags", r);
+      assert.throws(() => runOperation(op, args(65_524, 1), NODE_CAP), ExecutionLimit);
+      const r2 = opRan(op, args(32_759, 2));
+      assert.equal(r2.resultNodes, 65_536);
+      assert.throws(() => runOperation(op, args(32_760, 2), NODE_CAP), ExecutionLimit);
+    }
+  });
+
+  test("a group of unequal rows: one id row, flags rows of 0 and 65,518 fit; 65,519 stops under lowered valueNodes", () => {
+    const r = opRan(flagsRight, [["A", ids(1)], ["B", flagRows(0, 65_518)]]);
+    assert.equal(r.resultNodes, 65_536);
+    assert.deepEqual(links(r).pairs, [[0, 0], [0, 1]]);
+    assert.throws(() => runOperation(flagsRight, [["A", ids(1)], ["B", flagRows(0, 65_519)]], NODE_CAP), ExecutionLimit);
+  });
+
+  test("a reused join result wrapped in some: the full result stops under lowered valueNodes, a smaller one fits", () => {
+    const resultTy = pairOf(flagRow, idRow);
+    const wrap = checkExpression(someOf(param("s")), undefined, [["s", "value", resultTy]]);
+    assert.ok(wrap.ok);
+    const full = opRan(flagsLeft, [["A", flagRows(65_523)], ["B", ids(1)]]);
+    assert.throws(() => runExpression(wrap.expression, undefined, [["s", full.result]], NODE_CAP), ExecutionLimit);
+    const small = opRan(flagsLeft, [["A", flagRows(65_521)], ["B", ids(1)]]);
+    const rebuilt = make(resultTy, [[["left", [["flags", flagList(65_521)]]], ["right", [["id", Tm(0)]]]]]);
+    same(small.result, rebuilt);
+    assert.ok(runExpression(wrap.expression, undefined, [["s", small.result]]).ok);
+    assert.ok(runExpression(wrap.expression, undefined, [["s", rebuilt]]).ok);
+    const asLeft = opRan(checkedOp(project("J", field(row, "left")), [["J", "relation", resultTy]]), [["J", small.result]]);
+    same(asLeft.result, flagRows(65_521));
+  });
+
+  test("4,096 distinct ids per side: 4,096 links, 20,487 nodes; a constant key stops with no pair", (t) => {
+    const II: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(idRow)]];
+    const r = opRan(checkedOp(joinOf("A", "B", field(row, "id"), field(row, "id")), II), [["A", ids(4096)], ["B", ids(4096)]]);
+    const l = links(r);
+    assert.equal(l.pairs.length, 4096);
+    for (let i = 0; i < 4096; i += 1) assert.deepEqual(l.pairs[i], [i, i], `pair ${i}`);
+    // Type: Set, record, two rows of 2 = 6. Payload: 1 + 4,096 × (1 + 2 + 2).
+    assert.equal(r.resultNodes, 6 + 1 + 4096 * 5);
+    assert.equal(r.resultNodes, 20_487);
+    report(t, "4,096 ids joined on id", r);
+    // 16,777,216 pairs implied. Each left row adds 4,096 × 3 + 4,096 × 2 = 20,480: the
+    // fourth exceeds the bound.
+    assert.throws(() => runOperation(checkedOp(joinOf("A", "B", lit(TRUE), lit(TRUE)), II), [["A", ids(4096)], ["B", ids(4096)]]),
+      ExecutionLimit);
+    report(t, "4,096 × 4,096 constant key, stopped");
+  });
+
+  test("row types of depth 126 fit and 127 stop at check time", () => {
+    // A record chain around Bool: depth d has d levels.
+    const nested = (d: number): Ty => (d === 2 ? record(["v", bool]) : record(["v", nested(d - 1)]));
+    const decls = (d: number): ParameterDeclaration[] => [["A", "relation", set(nested(d))], ["B", "relation", set(nested(d))]];
+    const op = checkedOp(joinOf("A", "B", lit(TRUE), lit(TRUE)), decls(126));
+    assert.equal(typeLevelCount(operationType(op)), 128);
+    const empty = make(set(nested(126)), []);
+    assert.equal(opRan(op, [["A", empty], ["B", empty]]).resultSize, 0);
+    assert.throws(() => checkOperation(joinOf("A", "B", lit(TRUE), lit(TRUE)), decls(127)), ExecutionLimit);
+  });
+
+  test("a self join of tuples of 32,766 Bools: the type fits at 65,536; the Set node stops under lowered valueNodes", () => {
+    const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));
+    const decls: ParameterDeclaration[] = [["A", "relation", set(bools(32_766))]];
+    const op = checkedOp(joinOf("A", "A", lit(TRUE), lit(TRUE)), decls);
+    assert.equal(typeNodeCount(operationType(op)), 65_536);
+    invalidOperationBinding(op, [], "omitted binding");
+    assert.throws(() => runOperation(op, [["A", make(set(bools(32_766)), [])]], NODE_CAP), ExecutionLimit);
+    assert.throws(() => checkOperation(joinOf("A", "A", lit(TRUE), lit(TRUE)), [["A", "relation", set(bools(32_767))]], NODE_CAP), ExecutionLimit);
+  });
+});
+
+describe("evaluation order and shared allowances", () => {
+  const AB: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(idRow)]];
+  const y = 1n << 8192n;
+  const E2 = bin("eq", lit(make(num, N(y))), lit(make(num, N(1n, y))));
+  const F2 = ["not", E2];
+  const ops = [
+    ["join", checkedOp(joinOf("A", "B", E2, F2), AB)],
+    ["match present", checkedOp(matchOf("A", "B", E2, F2, "present"), AB)],
+    ["match absent", checkedOp(matchOf("A", "B", E2, F2, "absent"), AB)],
+  ] as const;
+
+  for (const [name, op] of ops) {
+    test(`${name}: every left key runs before any right key`, () => {
+      assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)]], { arithmetic: 1_048_576 }), ExecutionLimit);
+      assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(1)]], { arithmetic: 1_048_576 }), ExecutionLimit);
+      invalidOperationBinding(op, [["A", ids(1)]], "missing right");
+      invalidOperationBinding(op, [["A", ids(1)], ["B", make(set(record(["id", num])), [])]], "wrong right");
+    });
+  }
+
+  test("512 rows per side fit; one more row stops under lowered steps", () => {
+    const tree = doubled(lit(TRUE), 8);
+    const k = ["tuple", [row, tree, tree]];
+    const op = checkedOp(joinOf("A", "B", k, k), AB);
+    const args: Binding[] = [["A", ids(512)], ["B", ids(512)]];
+    assert.equal(opRan(op, args).resultSize, 512);
+    for (const [left, right] of [[512, 513], [513, 512]] as const) {
+      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]], { steps: 1_048_576 }), ExecutionLimit);
+    }
+    assert.equal(opRan(op, args).resultSize, 512);
+  });
+
+  test("key evaluation, sorting and grouping share the step allowance with no left rows", () => {
+    const flags = (n: number) => make(list(bool), flagList(n));
+    const decls: ParameterDeclaration[] = [...AB, ["k", "value", list(bool)]];
+    const op = checkedOp(joinOf("A", "B", param("k"), param("k")), decls);
+    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(16)], ["k", flags(32_767)]], { steps: 1_048_576 }), ExecutionLimit);
+    const eqDecls: ParameterDeclaration[] = [...AB, ["p", "value", list(bool)], ["q", "value", list(bool)]];
+    const eqKey = doubled(bin("eq", param("p"), param("q")), 9);
+    const eqOp = checkedOp(joinOf("A", "B", eqKey, eqKey), eqDecls);
+    assert.throws(() => runOperation(eqOp, [["A", ids(1)], ["B", ids(1)], ["p", flags(1023)], ["q", flags(1023)]], { steps: 1_048_576 }), ExecutionLimit);
+  });
+});

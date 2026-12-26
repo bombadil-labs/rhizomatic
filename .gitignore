@@ -1,37 +1,11 @@
-# TypeScript / Node
 node_modules/
-implementations/ts/node_modules/
-implementations/ts/dist/
-implementations/ts/packages/*/dist/
-implementations/ts/coverage/
-implementations/ts/demo/playground/bundle.js
+typescript/dist/
+coverage/
 *.tsbuildinfo
 .eslintcache
-
-# Lockfiles ARE committed for reproducible builds:
-#   implementations/ts/package-lock.json
-#   implementations/rust/Cargo.lock
-
-# Rust
-implementations/rust/target/
-**/*.rs.bk
-
-# Elixir / BEAM
-implementations/elixir/_build/
-implementations/elixir/deps/
-implementations/elixir/cover/
-*.beam
-
-# Editor / OS
 .DS_Store
 *.log
-
-# Private working docs — candid strategy, never publish (repo is public via Pages)
 *.private.md
-.adlc/*
-!.adlc/tickets.json
-!.adlc/specs/
+.adlc/
 .claude/settings.local.json
-
-# Reproducible local/CI execution artifacts; uploaded by the M1 composition gate.
 artifacts/

@@ -1,0 +1,159 @@
+// Individually valid response and sealed rows: spec/alg2/04-coverage.md §4 and 06-receipts.md §4.
+
+import { isRequest, type Request } from "../request.ts";
+import type { Value } from "../../value.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
+import { type Answer, implied } from "../implied.ts";
+import {
+  check, decodeCandidates, type Outcome as ResponseOutcome, snapshotResponse,
+  type State as ResponseState,
+} from "../response.ts";
+import { type Coverage, inspectCoverage, isCoverage } from "./coverage.ts";
+
+/** Fresh copies of an individually valid response. Handles are immutable. */
+export interface ResponseFields {
+  readonly coverage: Coverage;
+  readonly request: Request;
+  /** The checked typed Set, usable by relational operations as it is. */
+  readonly value: Value;
+  /** The exact standalone response octets. */
+  readonly bytes: Uint8Array;
+  /** Their SHA-256, equal to the agreed commitment. */
+  readonly digest: Uint8Array;
+  /** The number of result rows. */
+  readonly rows: number;
+  /** The distinct supporting bodies, in order of first use by a row. */
+  readonly bodies: { readonly ref: Uint8Array; readonly bytes: Uint8Array }[];
+}
+
+/** The evidence behind one row: its supporting body and, by row kind, its position or proof. */
+export interface RowEvidence {
+  readonly ref: Uint8Array;
+  readonly body: Uint8Array;
+  /** The pointer position within the body for a Pointer row, otherwise null. */
+  readonly position: number | null;
+  /** The exact verified proof contents for a Proof row, otherwise null. */
+  readonly proof: Uint8Array | null;
+}
+
+export type ResponseResult =
+  | { readonly ok: true; readonly response: IndividualResponse }
+  | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
+
+const sealedResponse = Symbol("individually valid response");
+export let constructResponse: (state: ResponseState) => IndividualResponse;
+export let openResponse: (response: unknown) => ResponseState;
+
+/** One individually valid response. Its evidence is private; inspection returns fresh copies. */
+export class IndividualResponse {
+  readonly #state: ResponseState;
+  private constructor(token: typeof sealedResponse, state: ResponseState) {
+    if (token !== sealedResponse) throw new TypeError("expected an individually checked response");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    constructResponse = (state) => new IndividualResponse(sealedResponse, state);
+    openResponse = (response) => {
+      if (typeof response !== "object" || response === null || !(#state in response)) {
+        throw new TypeError("expected an IndividualResponse from checkResponse");
+      }
+      return (response as IndividualResponse).#state;
+    };
+  }
+}
+
+export function isIndividualResponse(x: unknown): x is IndividualResponse {
+  try {
+    openResponse(x);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function checkResponse(
+  request: Request,
+  coverage: Coverage,
+  response: Uint8Array | null,
+  candidates: readonly Uint8Array[],
+  limits?: Limits,
+): ResponseResult {
+  const outcome = runResponse(request, coverage, response, candidates, null, freshBudget(limits));
+  if (outcome.kind !== "checked") return { ok: false, reason: outcome.kind };
+  return { ok: true, response: constructResponse(outcome.state) };
+}
+
+/** Fresh copies of every field. No returned array changes the result or a later inspection. */
+export function inspectResponse(response: IndividualResponse): ResponseFields {
+  const s = openResponse(response);
+  return {
+    coverage: s.coverage,
+    request: s.request,
+    value: s.value,
+    bytes: new Uint8Array(s.bytes),
+    digest: new Uint8Array(s.digest),
+    rows: s.rows.length,
+    bodies: s.bodies.map((b) => ({ ref: new Uint8Array(b.ref), bytes: new Uint8Array(b.bytes) })),
+  };
+}
+
+export function rowEvidence(response: IndividualResponse, position: number): RowEvidence {
+  const s = openResponse(response);
+  if (typeof position !== "number" || !Number.isInteger(position) || position < 0 || position >= s.rows.length) {
+    throw new RangeError("a row position must be an integer within the result");
+  }
+  const row = s.rows[position]!;
+  const body = s.bodies[row.body]!;
+  return {
+    ref: new Uint8Array(body.ref),
+    body: new Uint8Array(body.bytes),
+    position: row.position,
+    proof: row.proof === null ? null : new Uint8Array(row.proof),
+  };
+}
+
+export function responseBodies(response: unknown): {
+  readonly bodies: readonly { readonly bytes: Uint8Array }[];
+  readonly rows: readonly { readonly body: number }[];
+} {
+  const { bodies, rows } = openResponse(response);
+  return { bodies, rows };
+}
+
+export function responseValue(response: IndividualResponse): { readonly request: Request; readonly value: Value } {
+  const s = openResponse(response);
+  return { request: s.request, value: s.value };
+}
+
+/** Internal check. Only the collision tests supply a label function. */
+export function runResponse(
+  request: Request,
+  coverage: Coverage,
+  response: Uint8Array | null,
+  candidates: readonly Uint8Array[],
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+  budget: Budget = new Budget(),
+): ResponseOutcome {
+  if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
+  if (!isCoverage(coverage)) throw new TypeError("the coverage must be a Coverage from decideCoverage");
+  const { input, copies } = snapshotResponse(response, candidates, budget);
+  const accepted = decodeCandidates(copies, budget);
+  return check(request, coverage, inspectCoverage(coverage), input, accepted, label, budget);
+}
+
+export function runImplied(
+  positions: readonly { readonly request: Request; readonly response: IndividualResponse | null }[],
+  budget?: Budget,
+): boolean {
+  // Keep opened states in our own array. An input array can override map or choose
+  // its result constructor and thereby retain the callback results.
+  const answers: Answer[] = [];
+  for (const { request, response } of positions) {
+    if (!isRequest(request)) throw new TypeError("expected a checked Request");
+    const state = response === null ? null : openResponse(response);
+    if (state !== null && state.request !== request) throw new TypeError("a response belongs to another request");
+    answers.push({ request, state });
+  }
+  return implied(answers, budget);
+}

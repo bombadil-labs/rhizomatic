@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { freshBudget } from "../src/internal/budget.ts";
+import { bindRootIn, graphProgram, programPin } from "../src/internal/program.ts";
+import { selectionChoices } from "../src/internal/publication.ts";
+import { makePrefixIn, prefixItems } from "../src/internal/request.ts";
+import { sizeArgumentPairs } from "../src/internal/value/bytes.ts";
+import { R_ARG } from "./invocation-fixture.ts";
+import { choiceOf, col, FILTER, FILTER_PIN, hex, K_FILTER, K_FILTER_REF, pairValue, selectionOf } from "./root-fixture.ts";
+
+const select = () => selectionOf(FILTER, [], [choiceOf([], K_FILTER, FILTER_PIN)]);
+
+test("a publication Ref used in a root cannot rewrite the selection", () => {
+  const s = select();
+  selectionChoices(s).links[0]!.ref.fill(0);
+  assert.equal(hex(selectionChoices(s).links[0]!.ref), K_FILTER_REF);
+});
+
+test("the snapshot passed to the root writer cannot rewrite the program pin", () => {
+  const { graph } = selectionChoices(select());
+  const r = bindRootIn(graph, [["r", pairValue(R_ARG)]], ["keep"], [], "answer", null,
+    [col({ name: "A", source: "53" })], [["s", [0]]], [], () => true,
+    { batch: false, publications: [], emit: (b) => b.pin.fill(0) });
+  assert.ok(r.ok);
+  assert.equal(hex(programPin(graphProgram(graph, 0))), FILTER_PIN);
+});
+
+test("the source and scope items cannot rewrite the prefix or expose its revision", () => {
+  const p = makePrefixIn({ source: Uint8Array.of(83), revision: Uint8Array.of(17), boundary: Uint8Array.of(1), cutoffs: [] },
+    null, freshBudget());
+  const { source, scope } = prefixItems(p);
+  source.fill(0);
+  scope.fill(0);
+  assert.equal(hex(prefixItems(p).source), "4153");
+  assert.equal(hex(prefixItems(p).scope), "410180");
+  assert.equal(source.buffer.byteLength, source.byteLength);
+  assert.equal(scope.buffer.byteLength, scope.byteLength);
+});
+
+test("measuring and writing pairs writes the encoded pair at the requested offset", () => {
+  const values = [pairValue("82054153")]; // Entity S
+  const measured = sizeArgumentPairs(values, 0, freshBudget({ depth: 1, valueNodes: 2, runNodes: 2, itemOctets: 4 }));
+  const dest = new Uint8Array(6);
+  assert.equal(measured.write(dest, 1), 5);
+  assert.equal(hex(dest), "008205415300");
+});

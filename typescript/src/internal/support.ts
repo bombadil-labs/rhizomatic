@@ -1,0 +1,461 @@
+// Portable comparisons of declared support: spec/alg2/10-observations.md §4 and 12-result-bytes.md §§3–4.
+
+import { sha256 } from "./assertion.ts";
+import { equal, Reader } from "./restricted.ts";
+import type { Value, ValueType } from "../value.ts";
+import { Budget } from "./budget.ts";
+import { labelOrder } from "./value/bytes.ts";
+import {
+  computeSupportDelta, readSupportChanges, supportDeltaSet, supportDeltaTypes, type SupportComputed, type SupportDelta,
+} from "./value/support.ts";
+import {
+  readRefusal, siteFits, isPortableResult, resultDigest, resultField, resultFields, resultForm, resultRefusal, type PortableResult, type ResultReason,
+  type ResultSite,
+} from "./result.ts";
+import { headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
+import { requireBytes, sameOctets } from "./octets.ts";
+import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
+
+/** The six change relations in wire order. */
+export const SUPPORT_CHANGES = Object.freeze([
+  "addedVerdicts", "removedVerdicts", "addedSupport", "removedSupport", "unmatchedBefore", "unmatchedAfter",
+] as const);
+export type SupportChange = (typeof SUPPORT_CHANGES)[number];
+
+export type SideStatus = "missing" | "withheld" | "interrupted";
+const STATUSES: readonly SideStatus[] = ["missing", "withheld", "interrupted"];
+
+/** What a caller supplies for one side. Each property is read once. */
+export interface SupportSideInput {
+  /** The 32-octet program pin of the proposed alignment. */
+  readonly expectedPin: Uint8Array;
+  readonly verdictLabel: string;
+  readonly supportLabel: string;
+  /** The declared witness unit. */
+  readonly unit: string;
+  /** The 32-octet root pin that accompanies the observation, or null if unavailable. Never inferred. */
+  readonly actualPin: Uint8Array | null;
+  readonly observation: PortableResult | SideStatus;
+}
+
+/** How a side's observation travels in the report (12 §3). */
+export type SideObservation =
+  | { readonly form: "answer" | "candidates"; readonly digest: Uint8Array }
+  | { readonly form: "refusal"; readonly reason: ResultReason; readonly site: ResultSite }
+  | { readonly form: SideStatus };
+
+/** One side record of a report. Inspection gives fresh copies of the octet strings and site. */
+export interface SupportSide {
+  readonly expectedPin: Uint8Array;
+  readonly verdictLabel: string;
+  readonly supportLabel: string;
+  readonly unit: string;
+  readonly actualPin: Uint8Array | null;
+  readonly observation: SideObservation;
+}
+
+export type SupportOutcome = "status" | "insufficient-observation" | "incompatible-comparison" | "changes";
+export type SupportDecodeRefusal = "invalid-encoding" | "unsupported" | "invalid-comparison" | "address-mismatch";
+export type DecodeSupport =
+  | { readonly ok: true; readonly report: SupportReport }
+  | { readonly ok: false; readonly reason: SupportDecodeRefusal };
+
+interface ReportState {
+  readonly bytes: Uint8Array;
+  readonly digest: Uint8Array;
+  readonly before: SupportSide;
+  readonly after: SupportSide;
+  readonly outcome: SupportOutcome;
+  readonly delta: SupportDelta | null;
+}
+
+const sealedReport = Symbol("support report");
+let constructReport: (state: ReportState) => SupportReport;
+let openReport: (x: unknown) => ReportState | null;
+
+export class SupportReport {
+  readonly #state: ReportState;
+  private constructor(token: typeof sealedReport, state: ReportState) {
+    if (token !== sealedReport) throw new TypeError("only a calculation or decoding produces a SupportReport");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    constructReport = (state) => new SupportReport(sealedReport, state);
+    openReport = (x) => (typeof x === "object" && x !== null && #state in x ? (x as SupportReport).#state : null);
+  }
+}
+
+function stateOf(x: unknown): ReportState {
+  const s = openReport(x);
+  if (s === null) throw new TypeError("expected a SupportReport");
+  return s;
+}
+
+export function isSupportReport(x: unknown): x is SupportReport {
+  return openReport(x) !== null;
+}
+
+/** A fresh copy of the exact item. */
+export function supportBytes(report: SupportReport): Uint8Array {
+  return new Uint8Array(stateOf(report).bytes);
+}
+
+/** The item's length in octets. */
+export function supportLength(report: SupportReport): number {
+  return stateOf(report).bytes.length;
+}
+
+/** A fresh copy of the 32 raw SHA-256 octets of the whole item (12 §3). */
+export function supportDigest(report: SupportReport): Uint8Array {
+  return new Uint8Array(stateOf(report).digest);
+}
+
+export function supportOutcome(report: SupportReport): SupportOutcome {
+  return stateOf(report).outcome;
+}
+
+/** One side record with fresh copies of its pins, digest and site. */
+export function supportSide(report: SupportReport, side: "before" | "after"): SupportSide {
+  const s = stateOf(report);
+  if (side !== "before" && side !== "after") throw new TypeError("a side is \"before\" or \"after\"");
+  const r = side === "before" ? s.before : s.after;
+  const o = r.observation;
+  const observation: SideObservation = o.form === "answer" || o.form === "candidates"
+    ? { form: o.form, digest: new Uint8Array(o.digest) }
+    : o.form === "refusal"
+      ? { form: "refusal", reason: o.reason, site: o.site.map(([section, ordinal]) => [section, ordinal] as const) }
+      : { form: o.form };
+  return {
+    expectedPin: new Uint8Array(r.expectedPin), verdictLabel: r.verdictLabel, supportLabel: r.supportLabel, unit: r.unit,
+    actualPin: r.actualPin === null ? null : new Uint8Array(r.actualPin), observation,
+  };
+}
+
+function deltaOf(report: SupportReport): SupportDelta {
+  const s = stateOf(report);
+  if (s.delta === null) throw new TypeError("only a changes outcome has change relations");
+  return s.delta;
+}
+
+/** Fresh copies of the exact question, verdict and witness types of a changes outcome. */
+export function supportTypes(report: SupportReport): { readonly question: ValueType; readonly verdict: ValueType; readonly witness: ValueType } {
+  return supportDeltaTypes(deltaOf(report));
+}
+
+/** One of the six checked relations of a changes outcome, immutable. */
+export function supportChange(report: SupportReport, name: SupportChange): Value {
+  const delta = deltaOf(report);
+  const i = SUPPORT_CHANGES.indexOf(name);
+  if (i < 0) throw new TypeError("not a change relation");
+  return supportDeltaSet(delta, i);
+}
+
+const DOMAIN = "rhizomatic.support";
+const PROFILE = "preview.1";
+
+/** An owned copy of a 32-octet pin, taken when read. */
+function pinOf(x: unknown, what: string): Uint8Array {
+  const e = requireBytes(x, what);
+  if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
+  return new Uint8Array(e);
+}
+
+/** Well-formed host Text: its UTF-8 length, bounded by its UTF-16 length before it is measured. */
+function textOf(x: unknown, what: string, budget: Budget): number {
+  if (typeof x !== "string") throw new TypeError(`${what} must be a string`);
+  // UTF-8 never takes fewer octets than UTF-16 code units.
+  budget.checkItemOctets(x.length, "support report");
+  if (!x.isWellFormed()) throw new TypeError(`${what} is not well-formed Unicode`);
+  return Buffer.byteLength(x, "utf8");
+}
+
+/** An owned side, with the result it names kept only for the calculation. */
+interface Side {
+  readonly record: SupportSide;
+  readonly result: PortableResult | null;
+  /** UTF-8 lengths of the three Text fields, measured once. */
+  readonly octets: readonly [number, number, number];
+}
+
+function sideOf(input: unknown, what: string, budget: Budget): Side {
+  if (typeof input !== "object" || input === null) throw new TypeError(`${what} must be an object`);
+  const x = input as Record<string, unknown>;
+  // Each property is read once, in this order; each pin's octets are taken when read.
+  const expectedPin = pinOf(x.expectedPin, `${what}'s expected pin`);
+  const verdictLabel: unknown = x.verdictLabel;
+  const nv = textOf(verdictLabel, `${what}'s verdict label`, budget);
+  const supportLabel: unknown = x.supportLabel;
+  const ns = textOf(supportLabel, `${what}'s support label`, budget);
+  const unit: unknown = x.unit;
+  const nu = textOf(unit, `${what}'s unit`, budget);
+  const actual: unknown = x.actualPin;
+  const actualPin = actual === null ? null : pinOf(actual, `${what}'s actual pin`);
+  const o: unknown = x.observation;
+  let observation: SideObservation;
+  let result: PortableResult | null = null;
+  if (typeof o === "string") {
+    if (!(STATUSES as readonly string[]).includes(o)) throw new TypeError(`${what}'s observation is a PortableResult or a status`);
+    observation = { form: o as SideStatus };
+  } else if (isPortableResult(o)) {
+    const form = resultForm(o);
+    if (form === "refusal") {
+      const { reason, site } = resultRefusal(o);
+      budget.step(site.length);
+      const frozen: ResultSite = site.map((step) => step);
+      if (!siteFits(reason, frozen)) throw new Error("a portable refusal has a site outside 12 §1");
+      observation = { form, reason, site: frozen };
+    } else {
+      observation = { form, digest: resultDigest(o) };
+      result = o;
+    }
+  } else {
+    throw new TypeError(`${what}'s observation is a PortableResult or a status`);
+  }
+  const record: SupportSide = {
+    expectedPin, verdictLabel: verdictLabel as string, supportLabel: supportLabel as string, unit: unit as string, actualPin, observation,
+  };
+  return { record, result, octets: [nv, ns, nu] };
+}
+
+/** Field label of one result, searched by Text order in the outputs record and, at Candidates, the candidates. */
+function lookup(result: PortableResult, label: string): Value | null {
+  const records: readonly ("answer" | "candidates")[] = resultForm(result) === "candidates" ? ["answer", "candidates"] : ["answer"];
+  for (const record of records) {
+    let lo = 0;
+    let hi = resultFields(result, record);
+    while (lo < hi) {
+      const mid = lo + ((hi - lo) >> 1);
+      const f = resultField(result, record, mid);
+      const c = labelOrder(label, f.label);
+      if (c === 0) return f.value;
+      if (c < 0) hi = mid;
+      else lo = mid + 1;
+    }
+  }
+  return null;
+}
+
+export function compareSupportIn(before: unknown, after: unknown, budget: Budget = new Budget()): SupportReport {
+  const b = sideOf(before, "before", budget);
+  const a = sideOf(after, "after", budget);
+  let outcome: SupportOutcome;
+  let computed: SupportComputed | null = null;
+  if (b.result === null || a.result === null) {
+    outcome = "status";
+  } else if (b.record.actualPin === null || a.record.actualPin === null) {
+    outcome = "insufficient-observation";
+  } else {
+    const fields = [
+      lookup(b.result, b.record.verdictLabel), lookup(b.result, b.record.supportLabel),
+      lookup(a.result, a.record.verdictLabel), lookup(a.result, a.record.supportLabel),
+    ];
+    if (fields.includes(null)) {
+      outcome = "insufficient-observation";
+    } else if (b.record.verdictLabel === b.record.supportLabel || a.record.verdictLabel === a.record.supportLabel ||
+      !equal(b.record.actualPin, b.record.expectedPin) || !equal(a.record.actualPin, a.record.expectedPin) ||
+      b.record.unit === "" || b.record.unit !== a.record.unit) {
+      outcome = "incompatible-comparison";
+    } else {
+      computed = computeSupportDelta(fields[0]!, fields[1]!, fields[2]!, fields[3]!, budget);
+      outcome = computed === null ? "incompatible-comparison" : "changes";
+    }
+  }
+  // Size the envelope and both sides, then the outcome, before any output is allocated.
+  const sideSize = (s: Side): number => {
+    const r = s.record;
+    let n = 1 + 34 + stringSize(s.octets[0]) + stringSize(s.octets[1]) + stringSize(s.octets[2]) + (r.actualPin === null ? 1 : 34);
+    const o = r.observation;
+    if (o.form === "answer" || o.form === "candidates") n += 1 + stringSize(o.form.length) + 34;
+    else if (o.form === "refusal") {
+      n += 1 + stringSize(7) + stringSize(o.reason.length) + headSize(o.site.length);
+      for (const [section, ordinal] of o.site) n += 1 + stringSize(section.length) + integerSize(ordinal);
+    } else n += 1 + stringSize(o.form.length);
+    return n;
+  };
+  let size = 1 + stringSize(DOMAIN.length) + 1 + stringSize(PROFILE.length);
+  for (const s of [b, a]) {
+    size += sideSize(s);
+    budget.checkItemOctets(size, "support report");
+  }
+  if (outcome !== "changes") size += 1 + stringSize(outcome.length);
+  budget.checkItemOctets(size, "support report");
+  const bytes = computed === null ? new Uint8Array(size) : computed.write(size, budget);
+  const out = new ItemWriter(bytes);
+  out.head(4, 6);
+  out.text(DOMAIN, DOMAIN.length);
+  out.head(0, 2);
+  out.text(PROFILE, PROFILE.length);
+  for (const s of [b, a]) {
+    const r = s.record;
+    out.head(4, 6);
+    out.bstr(r.expectedPin);
+    out.text(r.verdictLabel, s.octets[0]);
+    out.text(r.supportLabel, s.octets[1]);
+    out.text(r.unit, s.octets[2]);
+    if (r.actualPin === null) out.head(7, 22);
+    else out.bstr(r.actualPin);
+    const o = r.observation;
+    if (o.form === "answer" || o.form === "candidates") {
+      out.head(4, 2);
+      out.text(o.form, o.form.length);
+      out.bstr(o.digest);
+    } else if (o.form === "refusal") {
+      out.head(4, 3);
+      out.text("refusal", 7);
+      out.text(o.reason, o.reason.length);
+      out.head(4, o.site.length);
+      for (const [section, ordinal] of o.site) {
+        out.head(4, 2);
+        out.text(section, section.length);
+        out.integer(ordinal);
+      }
+    } else {
+      out.head(4, 1);
+      out.text(o.form, o.form.length);
+    }
+  }
+  if (computed === null) {
+    out.head(4, 1);
+    out.text(outcome, outcome.length);
+  }
+  if (out.at !== size) throw new Error("a support report's prefix disagrees with its size");
+  return seal(bytes, b.record, a.record, outcome, computed?.delta ?? null);
+}
+
+/** Seal a report over owned bytes, hashing them once. */
+function seal(bytes: Uint8Array, before: SupportSide, after: SupportSide, outcome: SupportOutcome, delta: SupportDelta | null): SupportReport {
+  return constructReport({ bytes, digest: sha256(bytes), before, after, outcome, delta });
+}
+
+export function decodeSupportIn(
+  bytes: unknown,
+  expected: unknown,
+  budget: Budget = new Budget(),
+): DecodeSupport {
+  const input = itemInput(bytes, expected);
+  budget.checkItemOctets(input.item.length, "support report");
+  const owned = snapshotItem(input);
+  const item = owned.item;
+  const read = readReport(item, budget);
+  if (read.ok === false) return read;
+  const digest = checkedDigest(owned);
+  if (digest === null) return { ok: false, reason: "address-mismatch" };
+  return { ok: true, report: constructReport({ bytes: item, digest, before: read.before, after: read.after, outcome: read.outcome, delta: read.delta }) };
+}
+
+type Read =
+  | { readonly ok: true; readonly before: SupportSide; readonly after: SupportSide; readonly outcome: SupportOutcome; readonly delta: SupportDelta | null }
+  | { readonly ok: false; readonly reason: Exclude<SupportDecodeRefusal, "address-mismatch"> };
+
+const REFUSED = refusals("invalid-comparison");
+const INVALID = REFUSED.invalid;
+
+/** One side record, or null on any violation of 12 §3. Each pin and digest read is a 32-octet copy. */
+function readSide(r: Reader, budget: Budget): SupportSide | null {
+  if (r.arrayHead() !== 6) return null;
+  const expectedPin = r.fixed();
+  if (expectedPin === null) return null;
+  const verdictLabel = r.textOrNull();
+  if (verdictLabel === null) return null;
+  const supportLabel = r.textOrNull();
+  if (supportLabel === null) return null;
+  const unit = r.textOrNull();
+  if (unit === null) return null;
+  let actualPin: Uint8Array | null = null;
+  if (!r.peekNull()) {
+    actualPin = r.fixed();
+    if (actualPin === null) return null;
+  }
+  const arity = r.arrayHead();
+  if (arity === null || arity === 0) return null;
+  const form = r.textOrNull();
+  let observation: SideObservation;
+  if (form === "answer" || form === "candidates") {
+    if (arity !== 2) return null;
+    const digest = r.fixed();
+    if (digest === null) return null;
+    observation = { form, digest };
+  } else if (form === "refusal") {
+    if (arity !== 3) return null;
+    const refusal = readRefusal(r, budget);
+    if (refusal === null) return null;
+    observation = { form, ...refusal };
+  } else if (form !== null && (STATUSES as readonly string[]).includes(form)) {
+    if (arity !== 1) return null;
+    observation = { form: form as SideStatus };
+  } else {
+    return null;
+  }
+  return { expectedPin, verdictLabel, supportLabel, unit, actualPin, observation };
+}
+
+const success = (s: SupportSide) => s.observation.form === "answer" || s.observation.form === "candidates";
+
+function readReport(item: Uint8Array, budget: Budget): Read {
+  const opened = openDomain(item, DOMAIN, REFUSED);
+  if (!opened.ok) return opened;
+  const { count, reader: r } = opened;
+  if (count !== 6) return INVALID;
+  const before = readSide(r, budget);
+  if (before === null) return INVALID;
+  const after = readSide(r, budget);
+  if (after === null) return INVALID;
+  // The outcome form against the two side records, before any set payload.
+  const at = r.position;
+  const arity = r.arrayHead();
+  if (arity === null || arity === 0) return INVALID;
+  const tag = r.textOrNull();
+  const successes = success(before) && success(after);
+  const pins = before.actualPin !== null && after.actualPin !== null;
+  let outcome: SupportOutcome;
+  if (tag === "status" && arity === 1 && !successes) outcome = "status";
+  else if (tag === "insufficient-observation" && arity === 1 && successes) outcome = "insufficient-observation";
+  else if (tag === "incompatible-comparison" && arity === 1 && successes && pins) outcome = "incompatible-comparison";
+  else if (tag === "changes" && arity === 10 && successes && pins) outcome = "changes";
+  else return INVALID;
+  let delta: SupportDelta | null = null;
+  if (outcome === "changes") {
+    const changes = readSupportChanges(item, at, budget);
+    if (changes === null) return INVALID;
+    if (changes.end !== item.length) throw new Error("a framed report was not fully consumed");
+    delta = changes.delta;
+  } else if (r.position !== item.length) {
+    throw new Error("a framed report was not fully consumed");
+  }
+  return { ok: true, before, after, outcome, delta };
+}
+
+export function sideEquals(report: unknown, which: "before" | "after", expected: SupportSide): boolean {
+  const s = stateOf(report);
+  const r = which === "before" ? s.before : s.after;
+  if (!equal(r.expectedPin, expected.expectedPin)) return false;
+  if (r.verdictLabel !== expected.verdictLabel) return false;
+  if (r.supportLabel !== expected.supportLabel) return false;
+  if (r.unit !== expected.unit) return false;
+  if (r.actualPin === null || expected.actualPin === null) {
+    if (r.actualPin !== expected.actualPin) return false;
+  } else if (!equal(r.actualPin, expected.actualPin)) {
+    return false;
+  }
+  const o = r.observation;
+  const e = expected.observation;
+  if (o.form !== e.form) return false;
+  if (o.form === "answer" || o.form === "candidates") return equal(o.digest, (e as { readonly digest: Uint8Array }).digest);
+  if (o.form === "refusal") {
+    const f = e as { readonly reason: ResultReason; readonly site: ResultSite };
+    if (o.reason !== f.reason || o.site.length !== f.site.length) return false;
+    for (let i = 0; i < o.site.length; i += 1) {
+      const [section, ordinal] = o.site[i]!;
+      const [fs, fo] = f.site[i]!;
+      if (section !== fs || ordinal !== fo) return false;
+    }
+  }
+  return true;
+}
+
+export function sameReportBytes(a: unknown, b: unknown): boolean {
+  const x = stateOf(a).bytes;
+  const y = stateOf(b).bytes;
+  return sameOctets(x, y);
+}

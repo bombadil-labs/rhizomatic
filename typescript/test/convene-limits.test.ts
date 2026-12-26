@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { Limits } from "../src/limits.ts";
+
+import { setElement, type ItemInspection } from "../src/value.ts";
+import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
+import { graphOf, value } from "./restrictions-helpers.ts";
+import { itemsOf } from "./prefer-fixture.ts";
+import { decl, opd, OK_T, program, standalone, X } from "./policy-fixture.ts";
+import { arg, call, iface, imp, port } from "./calls-fixture.ts";
+import { ar, argsOf, CARD, CONVENE, conveneRun, DESK, EXAMPLE, sha, tx } from "./convene-fixture.ts";
+import { calculationSide, runSide, type Side } from "./convene-sides.ts";
+import { fits, stops } from "./helpers/programs.ts";
+import { runArgumentItems, runProgramContext, type RunProgramResult } from "./helpers/program-run.ts";
+
+const GRAPH = graphOf(CONVENE, [DESK, CARD]);
+const run = (limits?: Limits): RunProgramResult =>
+  runProgramContext(GRAPH, argsOf(EXAMPLE), ["board"], null, [], [], [], () => true, limits);
+/** Value argument positions of each call, in written order. */
+const ARGS: { path: number[]; positions: number[] }[] = [
+  { path: [0], positions: [0, 2, 3, 4, 5] },
+  { path: [2], positions: [0, 2, 3, 4, 5] },
+  { path: [0, 0], positions: [0, 2, 3] },
+  { path: [2, 0], positions: [0, 2, 3] },
+];
+
+describe("§32's full example: defaults pass and lowered limits stop on both paths", () => {
+  test("run and calculation pass defaults and stop under lowered steps and runNodes", () => {
+    const r = run();
+    fits(r);
+    stops(() => run({ steps: 100 }));
+    stops(() => run({ runNodes: 150 }));
+    assert.ok(r.ok);
+    const s = runSide(r.run);
+    assert.deepEqual([s.operation(0, 3).resultNodes, s.summary(0, 5).resultNodes], [172, 28]);
+    const inputs = inputsOf(itemsOf(conveneRun()).basis, GRAPH);
+    assert.ok(calculateLowered(inputs, {}).ok);
+    stops(() => calculateLowered(inputs, { steps: 100 }));
+    stops(() => calculateLowered(inputs, { runNodes: 150 }));
+  });
+});
+
+function visit(s: Side): void {
+  for (const { path, positions } of ARGS) {
+    const x = path.length === 1 ? 0 : s.instance([path[0]!]);
+    const k = path.at(-1)!;
+    for (const j of positions) assert.ok(s.items(x, k, j) !== null);
+  }
+}
+
+describe("the inspection of every value argument", () => {
+  test("every argument opens on execution and on the Basis; skipped calls return null", () => {
+    const p = conveneRun();
+    assert.ok(p.r.outcome.ok);
+    const calc = calculated(itemsOf(p).basis, GRAPH);
+    for (const s of [runSide(p.r.outcome.run), calculationSide(calc)]) {
+      visit(s);
+      for (const j of [0, 2, 3, 4, 5]) assert.equal(s.items(0, 1, j), null);
+    }
+  });
+
+  test("argument item inspection across alternating parents agrees on both paths", () => {
+    const p = conveneRun();
+    assert.ok(p.r.outcome.ok);
+    const sides: Side[] = [runSide(p.r.outcome.run), calculationSide(calculated(itemsOf(p).basis, GRAPH))];
+    for (const s of sides) {
+      visit(s);
+      const [da, db] = [s.instance([0]), s.instance([2])];
+      for (let i = 0; i < 4; i += 1) {
+        const x = i % 2 === 0 ? da : db;
+        const trail = s.items(x, 0, 2)!;
+        assert.deepEqual([trail.site(0).reached, trail.site(1).reached], x === da ? [false, true] : [true, false], `${s.name} ${i}`);
+        assert.equal(s.items(x, 0, 0)!.count, 0);
+      }
+    }
+  });
+});
+
+const BOOLS_T = ar("0c", "00");
+const CHILD_RELATION = decl.param("r", "relation", OK_T);
+const child = (type: string) => program({
+  params: [decl.param("s", "value", type), CHILD_RELATION],
+  outputs: [decl.out("keep", OK_T, opd("r"))],
+});
+const parent = (type: string, values: readonly string[], expression: string) => {
+  const c = child(type);
+  return {
+    child: c,
+    parent: program({
+      params: [...values, CHILD_RELATION],
+      imports: [imp("c", sha(c), iface([decl.param("s", "value", type), CHILD_RELATION], [], [port("keep", OK_T)]))],
+      instructions: [decl.ins("call", call("c", [arg("s", "value", expression), arg("r", "relation", opd("r"))], [], ["keep"]))],
+      outputs: [decl.out("keep", OK_T, opd("call", "keep"))],
+    }),
+  };
+};
+const bools = (n: number) => value(standalone(BOOLS_T, ar(...Array<string>(n).fill("f4"))));
+const EMPTY = value(standalone(OK_T, ar()));
+const runProbe = (pc: { child: string; parent: string }, args: [string, ReturnType<typeof value>][], limits?: Limits): RunProgramResult =>
+  runProgramContext(graphOf(pc.parent, [pc.child]), [...args, ["r", EMPTY]], ["keep"], null, [], [], [], () => true, limits);
+const setOf = (type: string, items: readonly string[]) => ar(tx("set"), type, ar(...items));
+
+describe("comparison controls", () => {
+  test("equalities of supplied Lists then Set(Bool, [true, false]) produce the right elements", () => {
+    let tree: string[] = Array.from({ length: 8 }, () => X.bin("eq", X.param("p"), X.param("q")));
+    while (tree.length > 1) {
+      const next: string[] = [];
+      for (let i = 0; i < tree.length; i += 2) next.push(X.bin("and", tree[i]!, tree[i + 1]!));
+      tree = next;
+    }
+    const BSET = ar("0d", "00");
+    const expression = X.if(tree[0]!, setOf("00", [X.literal("00", "f5"), X.literal("00", "f4")]), setOf("00", []));
+    const pc = parent(BSET, [decl.param("p", "value", BOOLS_T), decl.param("q", "value", BOOLS_T)], expression);
+    const r = runProbe(pc, [["p", bools(200)], ["q", bools(200)]]);
+    fits(r);
+    assert.ok(r.ok);
+    const ins = runArgumentItems(r.run, 0, 0, 0)!;
+    assert.deepEqual([ins.count, ins.site(0).reached, ins.site(0).elements, ins.site(1).reached], [2, true, 2, false]);
+    assert.deepEqual(ins.elements(0), [1, 0]);
+  });
+
+  test("a Set of many List copies passes under defaults and stops under lowered steps", () => {
+    const SET_T = ar("0d", BOOLS_T);
+    const copies = (n: number) => setOf(BOOLS_T, Array<string>(n).fill(X.param("p")));
+    const ok = runProbe(parent(SET_T, [decl.param("p", "value", BOOLS_T)], copies(20)), [["p", bools(200)]]);
+    fits(ok);
+    assert.ok(ok.ok);
+    for (let i = 1; i <= 3; i += 1) {
+      const ins: ItemInspection<"call"> = runArgumentItems(ok.run, 0, 0, 0)!;
+      assert.equal(ins.items(0, 0).length, 20);
+    }
+    stops(() => runProbe(parent(SET_T, [decl.param("p", "value", BOOLS_T)], copies(20)), [["p", bools(200)]], { steps: 1_000 }));
+  });
+
+  test("one record argument with two Sets keeps both site paths and stops under lowered steps", () => {
+    const SET_T = ar("0d", BOOLS_T);
+    const REC_T = ar("0e", ar(ar(tx("a"), SET_T), ar(tx("b"), SET_T)));
+    const copies = (n: number) => setOf(BOOLS_T, Array<string>(n).fill(X.param("p")));
+    const both = (a: number, b: number) => parent(REC_T, [decl.param("p", "value", BOOLS_T)], X.record(["a", copies(a)], ["b", copies(b)]));
+    const ok = runProbe(both(10, 10), [["p", bools(200)]]);
+    fits(ok);
+    assert.ok(ok.ok);
+    const ins = runArgumentItems(ok.run, 0, 0, 0)!;
+    assert.deepEqual([ins.count, ins.site(0).path, ins.site(1).path], [2, [1, 0, 1], [1, 1, 1]]);
+    stops(() => runProbe(both(10, 10), [["p", bools(200)]], { steps: 1_000 }));
+  });
+});

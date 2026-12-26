@@ -1,0 +1,1013 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, test } from "node:test";
+import { decodeAssertion } from "../src/assertion.ts";
+import { Coverage, decideCoverage, type RosterEntry } from "../src/coverage.ts";
+import { runResponse as check } from "../src/internal/decisions/response.ts";
+import { type Request, responseType } from "../src/coverage.ts";
+import { checkResponse, IndividualResponse, inspectResponse, isIndividualResponse, rowEvidence } from "../src/coverage.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { inspectValue } from "../src/value.ts";
+
+import {
+  A, ALL_KEY, ALL_KEY_T, AUTHOR_KEY_T, A_HEX, A_SPEC, B, B_HEX, B_SPEC, C, C1, C2, CBOR, COVERAGE, E, HEADER_T,
+  INCOMING_T, J, K, L, LOCATION_KEY_T, M, MA, MA_SPEC, MB, MB_SPEC, N, NULL, N_SPEC, O1, O1_PROOF, O1_SPEC,
+  OBSERVATION, P, P2, POINTER_T, PROOF_T, Q, REF_KEY_T, SEED_J, VECTORS, a, ar, author, authorKey, b, bodyHex, bs,
+  clean, e, file, header, hex, incomingKey, int, lab, locationKey, m, ma, mb, n, o1, observation, pointer,
+  proofRow, qHex, receipt, refKey, request, response, row, sha, signBy, tg, tx, type BodySpec, unhex, wrap,
+} from "./hand.ts";
+import { members } from "./helpers/cbor.ts";
+import { checkOperation, runOperation } from "./helpers/value-runners.ts";
+
+const entry = (issuer: string, observer: string, observation: Uint8Array): RosterEntry =>
+  ({ issuer: unhex(issuer), pin: { observer: unhex(observer), observation: unhex(sha(observation)) } });
+
+/** Decide coverage over exactly these bodies, each with its own author proof. */
+function decided(q: string, roster: RosterEntry[], bodies: Uint8Array[]): Coverage {
+  const held = new Map(bodies.map((b) => [sha(b), b] as const));
+  const r = decideCoverage(request(q), roster, (ref) => {
+    const b = held.get(hex(ref));
+    return b === undefined ? null : { bodies: [b], proofs: [author(b)] };
+  });
+  assert.ok(r.ok, "fixture coverage");
+  return r.coverage;
+}
+let tokens = 0;
+/** K's receipt committing to answer (null: unavailable), observed by J under a fresh token and pin. */
+function cover(q: string, answer: string | null, qual = "01"): Coverage {
+  const z = wrap(K, COVERAGE, receipt(q, qual, answer));
+  const p = wrap(J, OBSERVATION, observation(q, K, (++tokens).toString(16).padStart(4, "0"), [sha(z)]));
+  return decided(q, [entry(K, J, p)], [z, p]);
+}
+/** Fresh complete coverage for exactly these response octets. */
+const covering = (q: string, resp: string) => cover(q, sha(resp));
+
+type Outcome = "ok" | "incomplete" | "identity-conflict";
+function outcome(q: string, cov: Coverage, resp: string | null, candidates: (Uint8Array | string)[]): Outcome {
+  const r = checkResponse(request(q), cov, resp === null ? null : unhex(resp),
+    candidates.map((c) => (typeof c === "string" ? unhex(c) : c)));
+  return r.ok ? "ok" : r.reason;
+}
+function passed(q: string, cov: Coverage, resp: string, candidates: (Uint8Array | string)[]): IndividualResponse {
+  const r = checkResponse(request(q), cov, unhex(resp), candidates.map((c) => (typeof c === "string" ? unhex(c) : c)));
+  assert.ok(r.ok, `expected an individually valid response, got ${r.ok ? "" : r.reason}`);
+  return r.response;
+}
+/** Fresh coverage for these exact bytes, then the check. */
+const fresh = (q: string, resp: string, candidates: (Uint8Array | string)[]) =>
+  outcome(q, covering(q, resp), resp, candidates);
+
+function symbolic(q: string, cov: Coverage, resp: string | null, candidates: Uint8Array[], label: (ref: string) => string): Outcome {
+  const out = check(request(q), cov, resp === null ? null : unhex(resp), candidates, (ref) => unhex(label(hex(ref))));
+  return out.kind === "checked" ? "ok" : out.kind;
+}
+
+describe("hand bytes agree with the published fixtures", () => {
+  test("A, B, O1, E, a, b, n and m: octets and Refs as published", () => {
+    assert.equal(hex(A), clean(A_HEX));
+    assert.equal(hex(B), clean(B_HEX));
+    assert.deepEqual([A.length, a], [78, "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655"]);
+    assert.deepEqual([B.length, b], [89, "66c21fbb9063a8a18a406f9f546d392ebf10a2904658a5c0f19eab82b7cbbc36"]);
+    assert.deepEqual([O1.length, o1], [218, "74bff5089cd6d08b85a44b033f031ecbc91aba072f0cb5ad15b854c1290d8827"]);
+    assert.equal(sha(O1_PROOF), "b8e2e50434277e7076c9e40a2446d4e0d79278597995c9ec7f7166bd8bd30b64");
+    assert.equal(e, "e8a4e771cf5e92e5e825b8f85b22a120097713320e198f559994fcda8403bb49");
+    assert.equal(ma, "d321507d0977592640756d1ce30c53a963910091d44aa014ad64e31d00d89c86");
+    assert.equal(mb, "b6e17c100e1af5b21bd4d78130d3f9e81b5ecd109ef6ef5720522fb1b5fac576");
+    assert.equal(n, "edbdbe4e118c6f503a56dec796c7c5928df3d1d7fa90d86142e0f7aaf1cbcb7a");
+    assert.equal(m, "0dcd1b9c3d5d9b908f57f7f9d2cb52a8da91c67804bf5304b317a3f6d14d4631");
+    // The handoff files hold the same octets.
+    for (const [name, body] of [["budget.cbor", E], ["a.cbor", MA], ["b.cbor", MB], ["n.cbor", N], ["m.cbor", M]] as const) {
+      assert.equal(hex(file(name)), hex(body), name);
+    }
+    for (const [name, body] of [["a-proof.cbor", MA], ["b-proof.cbor", MB], ["n-proof.cbor", N], ["m-proof.cbor", M]] as const) {
+      assert.equal(hex(file(name)), hex(author(body)), name);
+    }
+  });
+
+  test("P, Q, C and P2: 167 octets each; P and Q are the deterministic author proofs", () => {
+    for (const p of [P, Q, C, P2, O1_PROOF]) assert.equal(unhex(p).length, 167);
+    assert.equal(P, hex(author(A)));
+    assert.equal(Q, hex(author(B)));
+    assert.equal(C, signBy(SEED_J, A));
+    assert.equal(O1_PROOF, hex(author(O1)));
+  });
+});
+
+describe("coverage §6: what backs each response at Withdraw", () => {
+  const withdrawal = readFileSync(new URL("handoff/withdrawal.cbor", VECTORS));
+  const prefix = (who: string, role: string) =>
+    clean(ar(tx("rhizomatic.assertion"), "02", tx("preview.1"), bs(who), NULL, NULL, NULL, "81") + "83" + tx(role) + "83" + "03" + tx(CBOR));
+  const all = members(withdrawal);
+  const observations = new Map<string, Uint8Array>(); // by q hex
+  const receipts = new Map<string, Uint8Array>(); // by Ref
+  for (const x of all) {
+    const h = hex(x);
+    if (h.startsWith(prefix(J, OBSERVATION))) {
+      const inner = h.slice(prefix(J, OBSERVATION).length + 4, -2);
+      observations.set(inner.slice(2, -2 * 71), x);
+    } else if (h.startsWith(prefix(K, COVERAGE))) receipts.set(sha(x), x);
+  }
+  // The evidence bodies of the export are in the file too.
+  const bodies = new Set(all.map((x) => sha(x)));
+  for (const r of [o1, e, ma, mb, n]) assert.ok(bodies.has(r), r);
+
+  // The 21 questions in receipts §4 table order, built by hand: source ASCII, revision 02 for M.
+  const src = { R: "52", E: "45", M: "4d", A: "41" } as const;
+  type Comp = keyof typeof src;
+  const q = (c: Comp, index: string, keyT: string, key: string) => qHex(src[c], c === "M" ? "02" : "01", "01", null, index, keyT, key);
+  const inMeasure = (t: string) => incomingKey({ context: null, role: "measurement", target: tg.ref(t) });
+  const inBudget = (t: string) => incomingKey({ context: null, role: "budget", target: tg.ref(t) });
+  const negates = (t: string) => incomingKey({ role: "negates", target: tg.ref(t) });
+  const headerRow = (r: string, s: BodySpec) => row(refKey(r), header(r, s));
+  const ptr = (k: string, ctx: string | null, pos: number, r: string, role: string, target: string) => row(k, pointer(ctx, pos, r, role, target));
+  const proof = (r: string, p: string, signer: string) => row(refKey(r), proofRow(p, r, signer));
+  const H_EMPTY = response(REF_KEY_T, HEADER_T, []);
+  const NEG_EMPTY = response(INCOMING_T.rt, POINTER_T, []);
+  const PROOF_EMPTY = response(REF_KEY_T, PROOF_T, []);
+  const [pa, pb, pn] = [author(MA), author(MB), author(N)].map(hex) as [string, string, string];
+
+  interface Question {
+    readonly q: string;
+    readonly resp: string;
+    readonly octets: number;
+    readonly witnesses: Uint8Array[];
+  }
+  const QS: Question[] = [
+    { q: q("R", "body", REF_KEY_T, refKey(o1)), resp: response(REF_KEY_T, HEADER_T, [headerRow(o1, O1_SPEC)]), octets: 251, witnesses: [O1] },
+    { q: q("R", "proof", REF_KEY_T, refKey(o1)), resp: response(REF_KEY_T, PROOF_T, [proof(o1, O1_PROOF, K)]), octets: 374, witnesses: [O1] },
+    {
+      q: q("R", "pointers", REF_KEY_T, refKey(o1)),
+      resp: response(REF_KEY_T, POINTER_T, [
+        ptr(refKey(o1), null, 0, o1, "observed", tg.ext("at", L, C1)),
+        ptr(refKey(o1), null, 1, o1, "elapsedMs", tg.num(1000, 1)),
+      ]),
+      octets: 397,
+      witnesses: [O1],
+    },
+    { q: q("E", "pointers", REF_KEY_T, refKey(e)), resp: response(REF_KEY_T, POINTER_T, [ptr(refKey(e), null, 0, e, "limitSeconds", tg.num(4, 5))]), octets: 196, witnesses: [E] },
+    // b precedes a by Ref (b6… < d3…), whatever the delivery order.
+    {
+      q: q("M", "incoming", INCOMING_T.crt, inMeasure(o1)),
+      resp: response(INCOMING_T.crt, POINTER_T, [
+        ptr(inMeasure(o1), null, 0, mb, "measurement", tg.ref(o1)),
+        ptr(inMeasure(o1), null, 0, ma, "measurement", tg.ref(o1)),
+      ]),
+      octets: 402,
+      witnesses: [MA, MB],
+    },
+    {
+      q: q("M", "incoming", INCOMING_T.crt, inBudget(e)),
+      resp: response(INCOMING_T.crt, POINTER_T, [
+        ptr(inBudget(e), null, 1, mb, "budget", tg.ref(e)),
+        ptr(inBudget(e), null, 1, ma, "budget", tg.ref(e)),
+      ]),
+      octets: 382,
+      witnesses: [MA, MB],
+    },
+    { q: q("M", "body", REF_KEY_T, refKey(ma)), resp: response(REF_KEY_T, HEADER_T, [headerRow(ma, MA_SPEC)]), octets: 251, witnesses: [MA] },
+    { q: q("M", "proof", REF_KEY_T, refKey(ma)), resp: response(REF_KEY_T, PROOF_T, [proof(ma, pa, J)]), octets: 374, witnesses: [MA] },
+    { q: q("M", "body", REF_KEY_T, refKey(mb)), resp: response(REF_KEY_T, HEADER_T, [headerRow(mb, MB_SPEC)]), octets: 251, witnesses: [MB] },
+    { q: q("M", "proof", REF_KEY_T, refKey(mb)), resp: response(REF_KEY_T, PROOF_T, [proof(mb, pb, J)]), octets: 374, witnesses: [MB] },
+    { q: q("M", "body", REF_KEY_T, refKey(n)), resp: response(REF_KEY_T, HEADER_T, [headerRow(n, N_SPEC)]), octets: 251, witnesses: [N] },
+    { q: q("M", "proof", REF_KEY_T, refKey(n)), resp: response(REF_KEY_T, PROOF_T, [proof(n, pn, J)]), octets: 374, witnesses: [N] },
+    { q: q("M", "incoming", INCOMING_T.rt, negates(ma)), resp: NEG_EMPTY, octets: 114, witnesses: [] },
+    {
+      q: q("M", "incoming", INCOMING_T.rt, negates(mb)),
+      resp: response(INCOMING_T.rt, POINTER_T, [ptr(negates(mb), null, 0, n, "negates", tg.ref(mb))]),
+      octets: 243,
+      witnesses: [N],
+    },
+    { q: q("M", "incoming", INCOMING_T.rt, negates(n)), resp: NEG_EMPTY, octets: 114, witnesses: [] },
+    { q: q("A", "incoming", INCOMING_T.rt, negates(ma)), resp: NEG_EMPTY, octets: 114, witnesses: [] },
+    { q: q("A", "incoming", INCOMING_T.rt, negates(mb)), resp: NEG_EMPTY, octets: 114, witnesses: [] },
+    { q: q("A", "incoming", INCOMING_T.rt, negates(n)), resp: NEG_EMPTY, octets: 114, witnesses: [] },
+    { q: q("A", "body", REF_KEY_T, refKey(mb)), resp: H_EMPTY, octets: 130, witnesses: [] },
+    { q: q("A", "body", REF_KEY_T, refKey(n)), resp: H_EMPTY, octets: 130, witnesses: [] },
+    { q: q("A", "proof", REF_KEY_T, refKey(n)), resp: PROOF_EMPTY, octets: 82, witnesses: [] },
+  ];
+  // receipts §4, first table: the SHA-256 of each q, in order.
+  const Q_DIGESTS = [
+    "eda0adf7b8bf5b7e7e425cc8dac18a7f6c7b2328fafe9345650f6b3b13d570c6", "08c373d1b767878fda3c944b2f4fe57d338d17f55ec683ba9a6ecc91a00dea21",
+    "b2e03e122a59c15ffdae6a6a83ebd3af0749e9148dd5adeae1050344619da17d", "66b84b048f886cea7aaddfc318c90ddf9d0d0fdc58aadc54ff72a5297b789679",
+    "5bd8351c7e47bdfcc303f74b70ceab39d53e3ede4f58322316a1f9f0bbe70ff8", "b5f7656590094f85aa49df2995769d627fcf046720fe687ca6ca359c4b076c39",
+    "e6fddfae351146bab3be378fb3c1cd63801ba821aa09db0b885e0e12640cc55b", "e5cff2b8d0f7b15db035ff4cddb18625da7658aec2746dd4722e0c21887fd6f0",
+    "5b978ccfd84f051d187f7cdb57509ada8f1a37152d8c4bedb8e33ba15684fcbf", "5a338cf72faf9a4c615ab66554fef437bb78362c998bd2efeaa3a93b0dfb1a78",
+    "2ec909e5389645f7730708b287a6aa2f562eb45edf9cf891a9cb79c87772f4a0", "c0fc5b2243d318124f16379cc14e53184a0097609775238b96ba7d6a82f195f6",
+    "4d343e34df76144764a50378c006e486d3dbc2a0b96d037d80294fa8526caeaa", "05224f762ed32b64fa52d89a76b261f35ae3fbebcf5cd99a65a77143a8bf9658",
+    "ed2677def4d356ba80a19c885b119378646d3e39d4cab5a135dec7056221c023", "73254cbd30da58078be6569c1ee561a1435f8ca796df917d023dbe83341e63f1",
+    "c9527e62ade66d969aa50faedcd6858ad20d4e50988e174aea67d52de3ad1607", "0843eb4cb005c8dd3955d9481e63bf3871ba6d76a4c7f9499886ef265695e052",
+    "37729d2f277622810623e422c0c5a2f2dc134f05336c87f9ed81fc9f417fe3f0", "75bedcb0d33b869ea11169448ca93ddb81ac9c793ee532e3a2f34c7b52204706",
+    "0501deb296865adc6985d6e0a4e7badb2f755f17676a0cd08fb8d46636e0d8e3",
+  ];
+  // The evaluation carries the 42 coverage proofs (handoff §4).
+  const evaluation = all.find((x) => sha(x) === "983c7d2c339083616bbf5cca0985ceec2ca83e5697f81313bf1911ac7218e492")!;
+  const tail = evaluation.subarray(evaluation.length - (2 + 42 * 169));
+  const proofs = new Map<string, Uint8Array>();
+  for (let i = 0; i < 42; i += 1) {
+    const p = tail.subarray(2 + i * 169 + 2, 2 + (i + 1) * 169);
+    proofs.set(hex(p.subarray(69, 101)), p);
+  }
+  /** The real coverage of question i: the file's pinned observation, its receipt and both proofs. */
+  function coverageOf(x: Question): { cov: Coverage; answer: string } {
+    const o = observations.get(x.q)!;
+    assert.ok(o, "the file holds an observation for q");
+    const rc = receipts.get(hex(o.subarray(o.length - 33, o.length - 1)))!;
+    const held = new Map([[sha(o), o], [sha(rc), rc]]);
+    const r = decideCoverage(request(x.q), [{ issuer: unhex(K), pin: { observer: unhex(J), observation: unhex(sha(o)) } }],
+      (ref) => {
+        const body = held.get(hex(ref));
+        return body === undefined ? null : { bodies: [body], proofs: [proofs.get(hex(ref))!] };
+      });
+    assert.ok(r.ok);
+    return { cov: r.coverage, answer: hex(rc.subarray(rc.length - 33, rc.length - 1)) };
+  }
+  const COV = QS.map(coverageOf);
+
+  test("transcription: 21 hand questions, response octets and digests equal each receipt's commitment", () => {
+    assert.deepEqual(QS.map((x) => sha(x.q)), Q_DIGESTS);
+    // receipts §6: the 21 pinned observation Refs in this order.
+    const pins = QS.map((x) => sha(observations.get(x.q)!)).join("");
+    assert.deepEqual([unhex(pins).length, sha(pins)], [672, "dc40ac056310fb3baee6956cbb9f7b1cbdb5785fed0ba13e8d7eaee8c237b164"]);
+    assert.deepEqual(QS.map((x) => unhex(x.resp).length), QS.map((x) => x.octets));
+    assert.deepEqual(QS.map((x) => sha(x.resp)), COV.map((c) => c.answer));
+    const all = unhex(QS.map((x) => x.resp).join(""));
+    assert.deepEqual([all.length, sha(all)], [5_032, "d2708b6a292bab794997763f47d9c9ab57765616a2539fe94d895a33dd9c7eee"]);
+    assert.equal(sha(QS[13]!.resp), "984097a433563a670343d3af7ca6464cb57f799a11dfd603603cbd82bba4bd07");
+    assert.equal(sha(NEG_EMPTY), "a102b480c0a226f29e03a4350af35a8be3ff1ed988e098a9b9ea3b3f3082b768");
+    assert.equal(sha(H_EMPTY), "aef49b8e9abead844a3a0d56130c2a92154724c3bfd865b05cb1bb20f3cb1948");
+    assert.equal(sha(PROOF_EMPTY), "76e5969c58effe6ab6a323d5c8e138e04d7fe508bcc111eb8e7575ff0eada416");
+  });
+
+  test("all 21 pass individually: 16 rows, four of them Proof rows, each against its own receipt", () => {
+    let rows = 0;
+    let proofRows = 0;
+    QS.forEach((x, i) => {
+      const r = passed(x.q, COV[i]!.cov, x.resp, x.witnesses);
+      const f = inspectResponse(r);
+      assert.equal(hex(f.digest), COV[i]!.answer);
+      assert.equal(hex(f.bytes), clean(x.resp));
+      rows += f.rows;
+      for (let j = 0; j < f.rows; j += 1) if (rowEvidence(r, j).proof !== null) proofRows += 1;
+      assert.deepEqual(f.bodies.map((y) => hex(y.ref)).sort(), x.witnesses.map((w) => sha(w)).sort(), `question ${i}`);
+    });
+    assert.deepEqual([rows, proofRows], [16, 4]);
+  });
+
+  test("4 and 5: both positions of a and b lead back to the same two mapping acts", () => {
+    for (const [i, position] of [[4, 0], [5, 1]] as const) {
+      // Deliver a first: the result is still in Ref order, b then a.
+      const r = passed(QS[i]!.q, COV[i]!.cov, QS[i]!.resp, [MA, MB]);
+      const rows = [0, 1].map((j) => rowEvidence(r, j));
+      assert.deepEqual(rows.map((x) => [hex(x.ref), x.position, x.proof]), [[mb, position, null], [ma, position, null]]);
+      assert.deepEqual(rows.map((x) => hex(x.body)), [hex(MB), hex(MA)]);
+      // Neither needs O1 or E, and without b the answer is not established.
+      assert.equal(outcome(QS[i]!.q, COV[i]!.cov, QS[i]!.resp, [MA, O1, E]), "incomplete");
+    }
+  });
+
+  test("13: one occurrence of n; a missing b body does not block it; withholding n is incomplete", () => {
+    const x = QS[13]!;
+    const r = passed(x.q, COV[13]!.cov, x.resp, [N]);
+    assert.deepEqual([hex(rowEvidence(r, 0).ref), rowEvidence(r, 0).position], [n, 0]);
+    assert.equal(outcome(x.q, COV[13]!.cov, x.resp, []), "incomplete");
+    assert.equal(outcome(x.q, COV[13]!.cov, x.resp, [MB, MA]), "incomplete");
+  });
+
+  test("17: zero rows pass; removing the response is incomplete; 14's bytes work, 14's coverage does not", () => {
+    const x = QS[17]!;
+    const r = passed(x.q, COV[17]!.cov, x.resp, []);
+    assert.deepEqual([inspectResponse(r).rows, inspectResponse(r).bodies.length], [0, 0]);
+    assert.equal(outcome(x.q, COV[17]!.cov, null, []), "incomplete");
+    assert.equal(outcome(x.q, COV[17]!.cov, QS[14]!.resp, []), "ok");
+    assert.equal(outcome(x.q, COV[14]!.cov, x.resp, []), "incomplete");
+    assert.throws(() => rowEvidence(r, 0), RangeError);
+  });
+
+  test("17 at Restore: one row needs m; old and new decisions cannot be exchanged", () => {
+    const q17 = q("A", "incoming", INCOMING_T.rt, negates(n));
+    const restore = qHex("41", "02", "01", null, "incoming", INCOMING_T.rt, negates(n));
+    const resp = response(INCOMING_T.rt, POINTER_T, [row(negates(n), pointer(null, 0, m, "negates", tg.ref(n)))]);
+    assert.deepEqual([unhex(resp).length, sha(resp)], [243, "6dcf9a3d34fb7030f4743c15e9eedfe623c62f64cece4f64bb87f79242d50cb2"]);
+    const cov = covering(restore, resp);
+    const r = passed(restore, cov, resp, [M]);
+    assert.deepEqual([hex(rowEvidence(r, 0).ref), rowEvidence(r, 0).position], [m, 0]);
+    assert.equal(outcome(restore, cov, resp, [N]), "incomplete"); // without m, n cannot back it
+    assert.equal(outcome(q17, COV[17]!.cov, resp, [M]), "incomplete"); // old decision, new rows
+    assert.equal(outcome(restore, cov, NEG_EMPTY, [M]), "incomplete"); // new decision, old rows
+  });
+
+  test("m beside the explicit empty answer for 17: still passes; m supports no row", () => {
+    const r = passed(QS[17]!.q, COV[17]!.cov, NEG_EMPTY, [M]);
+    assert.deepEqual([inspectResponse(r).rows, inspectResponse(r).bodies.length], [0, 0]);
+  });
+
+  test("a checked answer feeds a landed relational operation without being rebuilt", () => {
+    const x = QS[4]!;
+    const r = passed(x.q, COV[4]!.cov, x.resp, [MB, MA]);
+    const { value } = inspectResponse(r);
+    const op = checkOperation(["project", ["R"], ["record", [["ref", ["field", ["field", ["row"], "value"], "ref"]]]]],
+      [["R", "relation", responseType(request(x.q))]]);
+    assert.ok(op.ok);
+    const ran = runOperation(op.operation, [["R", value]]);
+    assert.ok(ran.ok);
+    const refs = inspectValue(ran.run.result).value as unknown as [string, { address: Uint8Array }][][];
+    assert.deepEqual(refs.map((rr) => hex(rr[0]![1].address)), [mb, ma]);
+  });
+
+  test("every component holding delivered, reversed and repeated: same answers", () => {
+    const holdings: Record<string, Uint8Array[]> = { R: [O1], E: [E], M: [MA, MB, N], A: [] };
+    const comps: Comp[] = ["R", "R", "R", "E", "M", "M", "M", "M", "M", "M", "M", "M", "M", "M", "M", "A", "A", "A", "A", "A", "A"];
+    QS.forEach((x, i) => {
+      const h = holdings[comps[i]!]!;
+      const delivered = [...h].reverse().concat(h);
+      const r = passed(x.q, COV[i]!.cov, x.resp, delivered);
+      assert.equal(inspectResponse(r).bodies.length, x.witnesses.length, `question ${i}`);
+    });
+  });
+});
+
+const PTR_B0 = row(refKey(b), pointer(null, 0, b, "x", tg.num(-3, 5)));
+const PTR_B1 = row(refKey(b), pointer("c", 1, b, "to", tg.entity("41")));
+const Q_PTR_B = lab("pointers", REF_KEY_T, refKey(b));
+const Q_BODY_A = lab("body", REF_KEY_T, refKey(a));
+const Q_BODY_B = lab("body", REF_KEY_T, refKey(b));
+const Q_PROOF_A = lab("proof", REF_KEY_T, refKey(a));
+const Q_PROOF_B = lab("proof", REF_KEY_T, refKey(b));
+const Q_AUTHOR_K = lab("author", AUTHOR_KEY_T, authorKey(K));
+const Q_ALL = lab("all", ALL_KEY_T, ALL_KEY);
+const Q_LOCATION = lab("location", LOCATION_KEY_T, locationKey(L, "at"));
+const ENTITY_KEY = incomingKey({ target: tg.entity("41") });
+const Q_INCOMING = lab("incoming", INCOMING_T.t, ENTITY_KEY);
+const H_A = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);
+const H_B = response(REF_KEY_T, HEADER_T, [row(refKey(b), header(b, B_SPEC))]);
+const E_HEADER = response(REF_KEY_T, HEADER_T, []);
+const proofsOfA = (...ps: [string, string][]) => response(REF_KEY_T, PROOF_T, ps.map(([p, s]) => row(refKey(a), proofRow(p, a, s))));
+
+describe("coverage §6: the digest can agree with a bad row", () => {
+  const table: [string, string, string, number, string, Uint8Array[]][] = [
+    ["pointers B", Q_PTR_B, response(REF_KEY_T, POINTER_T, [PTR_B0, PTR_B1]), 269,
+      "c775e24701e8b63c830c7298dc497ee47c43aeb11df5297ff029dcbc0201a3e2", [B]],
+    ["pointers B, partial", Q_PTR_B, response(REF_KEY_T, POINTER_T, [PTR_B0]), 185,
+      "8126dca48eed490ec0825aba68320f99c94e81aff1db6eeb7bcf2fc27182e7ff", [B]],
+    ["incoming Entity(41)", Q_INCOMING, response(INCOMING_T.t, POINTER_T, [row(ENTITY_KEY, pointer("c", 1, b, "to", tg.entity("41")))]), 161,
+      "c87b463bd2f8f006108f32ba773e23df5b055ad21c069214e74c447266668fe6", [B]],
+    ["author K", Q_AUTHOR_K, response(AUTHOR_KEY_T, HEADER_T, [row(authorKey(K), header(a, A_SPEC)), row(authorKey(K), header(b, B_SPEC))]), 378,
+      "421c9caf6598d076225412e0c8fd67de322535b92d4239b7f12e8ffb314c0f65", [A, B]],
+    ["all, batch authorized", Q_ALL, response(ALL_KEY_T, HEADER_T, [row(ALL_KEY, header(a, A_SPEC)), row(ALL_KEY, header(b, B_SPEC))]), 301,
+      "f159afd560a5cbaedeca6654e9b6b6ea1d1cacc95769c2f0f0dea50a0dfa94cb", [A, B]],
+    ["location (at, L)", Q_LOCATION, response(LOCATION_KEY_T, POINTER_T, [row(locationKey(L, "at"), pointer(null, 0, o1, "observed", tg.ext("at", L, C1)))]), 340,
+      "bf22f1086b2d44fed392b9c72602abac5b21a81cbf56f932e60a2392294a4af5", [O1]],
+    ["proof A: P", Q_PROOF_A, proofsOfA([P, K]), 374, "e554e4435c5769968028771ef50777f30bc8d94cb3a7c76c046967d013ab9b18", [A]],
+    ["proof A: P, P2", Q_PROOF_A, proofsOfA([P, K], [P2, K]), 666, "214cdf183ba2c8b7b34946b913297c8c3871c509308cd7d81d56086d8ddecba2", [A]],
+    ["proof A: C, P, P2", Q_PROOF_A, proofsOfA([C, J], [P, K], [P2, K]), 958, "d72109e5d850b807aa05b45b629fc5d8ed612a4cea35a4215ccd1930747259fc", [A]],
+  ];
+  for (const [name, q, resp, octets, digest, witnesses] of table) {
+    test(`${name}: ${octets} octets as published; passes individually`, () => {
+      assert.deepEqual([unhex(resp).length, sha(resp)], [octets, digest]);
+      assert.equal(fresh(q, resp, witnesses), "ok");
+    });
+  }
+
+  test("the partial pointers response passes here; position 1 is left to the consistency check", () => {
+    const resp = response(REF_KEY_T, POINTER_T, [PTR_B0]);
+    const r = passed(Q_PTR_B, covering(Q_PTR_B, resp), resp, [B]);
+    assert.deepEqual([inspectResponse(r).rows, rowEvidence(r, 0).position], [1, 0]);
+  });
+
+  test("1: B's key on A's Header, A's Header for B, and B's authored time erased in the batch", () => {
+    assert.equal(fresh(Q_BODY_A, response(REF_KEY_T, HEADER_T, [row(refKey(b), header(a, A_SPEC))]), [A, B]), "incomplete");
+    assert.equal(fresh(Q_BODY_B, response(REF_KEY_T, HEADER_T, [row(refKey(b), header(a, A_SPEC))]), [A, B]), "incomplete");
+    const erased = response(ALL_KEY_T, HEADER_T, [row(ALL_KEY, header(a, A_SPEC)), row(ALL_KEY, header(b, { ...B_SPEC, authored: null }))]);
+    assert.equal(fresh(Q_ALL, erased, [A, B]), "incomplete");
+  });
+
+  test("a wrong attached key on the second supported pointer refuses the entire answer", () => {
+    // b sorts before a. Both positions and values are from B, so only the second key is wrong.
+    const resp = response(REF_KEY_T, POINTER_T, [PTR_B0, row(refKey(a), pointer("c", 1, b, "to", tg.entity("41")))]);
+    assert.deepEqual(checkResponse(request(Q_PTR_B), covering(Q_PTR_B, resp), unhex(resp), [B]),
+      { ok: false, reason: "incomplete" });
+  });
+
+  test("2: position 0 with position 1's values; role x at an occurrence whose role is to", () => {
+    assert.equal(fresh(Q_PTR_B, response(REF_KEY_T, POINTER_T, [row(refKey(b), pointer("c", 0, b, "to", tg.entity("41")))]), [B]), "incomplete");
+    const key = incomingKey({ context: "c", role: "x", target: tg.entity("41") });
+    const q = lab("incoming", INCOMING_T.crt, key);
+    assert.equal(fresh(q, response(INCOMING_T.crt, POINTER_T, [row(key, pointer("c", 1, b, "to", tg.entity("41")))]), [B]), "incomplete");
+    assert.equal(fresh(q, response(INCOMING_T.crt, POINTER_T, [row(key, pointer("c", 1, b, "x", tg.entity("41")))]), [B]), "incomplete");
+    assert.equal(fresh(q, response(INCOMING_T.crt, POINTER_T, []), [B]), "ok"); // the miss is a valid answer
+  });
+
+  test("3: O1 at L with version C2 in the row", () => {
+    const resp = response(LOCATION_KEY_T, POINTER_T, [row(locationKey(L, "at"), pointer(null, 0, o1, "observed", tg.ext("at", L, C2)))]);
+    assert.equal(fresh(Q_LOCATION, resp, [O1]), "incomplete");
+  });
+
+  test("4: K as C's signer, another media for P, and P with its last octet 07 as a verified row", () => {
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([C, K], [P, K], [P2, K]), [A]), "incomplete");
+    assert.equal(fresh(Q_PROOF_A, response(REF_KEY_T, PROOF_T, [row(refKey(a), proofRow(P, a, K, "application/octet-stream"))]), [A]), "incomplete");
+    const bad = P.slice(0, -2) + "07";
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([bad, K]), [A]), "incomplete");
+  });
+
+  test("5: asked for A, B's key with B's Header and both bodies: 254 octets, incomplete", () => {
+    const resp = response(REF_KEY_T, HEADER_T, [row(refKey(b), header(b, B_SPEC))]);
+    assert.deepEqual([unhex(resp).length, sha(resp)], [254, "26ea770389e96e010224a0d58483d5d711e50fd05e86dd38fcdcdcb5a6dc71c5"]);
+    assert.equal(fresh(Q_BODY_A, resp, [A, B]), "incomplete");
+  });
+
+  test("6: P's row for A without A in the component, alone or beside B", () => {
+    const resp = proofsOfA([P, K]);
+    assert.equal(fresh(Q_PROOF_A, resp, []), "incomplete");
+    assert.equal(fresh(Q_PROOF_A, resp, [B]), "incomplete");
+    assert.equal(fresh(Q_PROOF_A, resp, [A]), "ok");
+  });
+
+  // Case 7: K's observation S′ of J's silence is both coverage evidence and the only row's body.
+  const q7 = Q_AUTHOR_K;
+  const S7 = wrap(K, OBSERVATION, observation(q7, J, "11", []));
+  const S7_SPEC: BodySpec = { pointers: [[OBSERVATION, tg.bytes(CBOR, observation(q7, J, "11", [])), null]] };
+  const D7 = response(AUTHOR_KEY_T, HEADER_T, [row(authorKey(K), header(sha(S7), S7_SPEC))]);
+  const Z7 = wrap(K, COVERAGE, receipt(q7, "02", sha(D7)));
+  const P7 = wrap(J, OBSERVATION, observation(q7, K, "12", [sha(Z7)]));
+  const cov7 = () => decided(q7, [entry(K, J, P7), entry(J, K, S7)], [P7, Z7, S7]);
+
+  test("7: the table of case 7 as published", () => {
+    assert.deepEqual([unhex(q7).length, sha(q7)], [94, "f79507f848ea62fa7a9509d86c5eee7b35258990d1567064b654ea5c85bc619f"]);
+    assert.deepEqual([S7.length, sha(S7)], [249, "2d8619a073fae7a9d66645182e63e9af1ae5647f9fd7a49d53a0a2819ffe3cbd"]);
+    assert.deepEqual([unhex(D7).length, sha(D7)], [254, "4e800dd129fa3a7c8a018f44d86a44b8a1b062c6f7ed50ca28c532585626717d"]);
+    assert.deepEqual([Z7.length, sha(Z7)], [244, "b7b031534eff8b73918839db08451066a0db590cbaeb56e2708bea49d46e0a0b"]);
+    assert.deepEqual([P7.length, sha(P7)], [283, "3fe97630138ec4f6c85d96816249fbad7abce3b4f3c50ebd3fce7f4e2b2b9256"]);
+    assert.equal(hex(S7), bodyHex(S7_SPEC));
+  });
+
+  test("7: complete with J silent; without S′ among the candidates incomplete, with it individually valid", () => {
+    const cov = cov7();
+    assert.equal(outcome(q7, cov, D7, []), "incomplete");
+    assert.equal(outcome(q7, cov, D7, [Z7, P7]), "incomplete");
+    const r = passed(q7, cov, D7, [S7]);
+    assert.equal(hex(rowEvidence(r, 0).body), hex(S7));
+  });
+});
+
+describe("each Header field, each position and each Target variant", () => {
+  test("wrong authored, lower and upper (absent, present or changed), generation, profile and author", () => {
+    const edits: [string, string][] = [
+      ["authored −2", header(b, { ...B_SPEC, authored: -2n })],
+      ["authored absent", header(b, { ...B_SPEC, authored: null })],
+      ["lower absent", header(b, { ...B_SPEC, lower: null })],
+      ["lower 1", header(b, { ...B_SPEC, lower: 1n })],
+      ["upper absent", header(b, { ...B_SPEC, upper: null })],
+      ["upper 11", header(b, { ...B_SPEC, upper: 11n })],
+      ["generation 3", header(b, B_SPEC, { generation: ar("03", "01") })],
+      ["generation 4/2 cannot even decode", header(b, B_SPEC, { generation: ar("04", "02") })],
+      ["profile preview.2", header(b, B_SPEC, { profile: "preview.2" })],
+      ["author J", header(b, B_SPEC, { author: J })],
+    ];
+    assert.equal(fresh(Q_BODY_B, H_B, [B]), "ok");
+    for (const [name, value] of edits) assert.equal(fresh(Q_BODY_B, response(REF_KEY_T, HEADER_T, [row(refKey(b), value)]), [B]), "incomplete", name);
+    // An A that claims an authored time fails against the real A as well.
+    assert.equal(fresh(Q_BODY_A, response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, { ...A_SPEC, authored: 0n }))]), [A]), "incomplete");
+  });
+
+  test("a matching Header and digest cannot establish a body with a contextual Bool", () => {
+    // Chapter 01 §2 permits context only on Entity, Ref and Occurrence targets.
+    const spec: BodySpec = { pointers: [["x", tg.bool(true), "c"]] };
+    const body = unhex(bodyHex(spec));
+    const ref = sha(body);
+    const q = lab("body", REF_KEY_T, refKey(ref));
+    const resp = response(REF_KEY_T, HEADER_T, [row(refKey(ref), header(ref, spec))]);
+    assert.equal(fresh(q, resp, [body]), "incomplete");
+    assert.equal(fresh(Q_BODY_A, H_A, [body, A]), "ok");
+  });
+
+  test("negative, fractional, huge and past-end positions", () => {
+    const at = (position: string) => response(REF_KEY_T, POINTER_T, [row(refKey(b), pointer(null, position, b, "x", tg.num(-3, 5)))]);
+    assert.equal(fresh(Q_PTR_B, at(ar(int(0), "01")), [B]), "ok");
+    for (const [name, position] of [["−1", ar(int(-1), "01")], ["1/2", ar("01", "02")], ["2^64", ar(int(1n << 64n), "01")], ["2", ar(int(2), "01")]]) {
+      assert.equal(fresh(Q_PTR_B, at(position!), [B]), "incomplete", name);
+    }
+  });
+
+  test("Ref and Entity tags swapped on the same 32 octets, in both directions", () => {
+    const R1_SPEC: BodySpec = { pointers: [["to", tg.ref(a), null]] };
+    const E1_SPEC: BodySpec = { pointers: [["to", tg.entity(a), null]] };
+    for (const [spec, right, wrong] of [[R1_SPEC, tg.ref(a), tg.entity(a)], [E1_SPEC, tg.entity(a), tg.ref(a)]] as const) {
+      const body = unhex(bodyHex(spec));
+      const r = sha(body);
+      const q = lab("pointers", REF_KEY_T, refKey(r));
+      const at = (target: string) => response(REF_KEY_T, POINTER_T, [row(refKey(r), pointer(null, 0, r, "to", target))]);
+      assert.equal(fresh(q, at(right), [body]), "ok");
+      assert.equal(fresh(q, at(wrong), [body]), "incomplete");
+    }
+  });
+
+  test("one External field changed at a time: scheme, locator or version", () => {
+    const q = lab("pointers", REF_KEY_T, refKey(o1));
+    const rows = (target: string) => response(REF_KEY_T, POINTER_T, [
+      row(refKey(o1), pointer(null, 0, o1, "observed", target)),
+      row(refKey(o1), pointer(null, 1, o1, "elapsedMs", tg.num(1000, 1))),
+    ]);
+    assert.equal(fresh(q, rows(tg.ext("at", L, C1)), [O1]), "ok");
+    for (const target of [tg.ext("AT", L, C1), tg.ext("at", `${L}x`, C1), tg.ext("at", L, C2)]) {
+      assert.equal(fresh(q, rows(target), [O1]), "incomplete");
+    }
+  });
+
+  test("all ten Target variants: each row passes, and a changed value of each variant fails", () => {
+    const right = [tg.bool(true), tg.num(7, 2), tg.text("t"), tg.bytes("a/b", "01"), tg.time(5), tg.entity("41"), tg.ref(a), tg.key(K), tg.ext("s", "l", "v"), tg.occ(a, 0)];
+    const wrong = [tg.bool(false), tg.num(7, 3), tg.text("u"), tg.bytes("a/b", "02"), tg.time(6), tg.entity("42"), tg.ref(b), tg.key(J), tg.ext("s", "l", "w"), tg.occ(a, 1)];
+    const spec: BodySpec = { pointers: right.map((t) => ["v", t, null] as const) };
+    const body = unhex(bodyHex(spec));
+    const r = sha(body);
+    const q = lab("pointers", REF_KEY_T, refKey(r));
+    const rows = (targets: string[]) => response(REF_KEY_T, POINTER_T, targets.map((t, i) => row(refKey(r), pointer(null, i, r, "v", t))));
+    const ok = passed(q, covering(q, rows(right)), rows(right), [body]);
+    assert.deepEqual(inspectResponse(ok).rows, 10);
+    for (let i = 0; i < 10; i += 1) {
+      const targets = [...right];
+      targets[i] = wrong[i]!;
+      assert.equal(fresh(q, rows(targets), [body]), "incomplete", `variant ${i}`);
+    }
+  });
+
+  test("both equal pointers of a repeated pair: each by its own position", () => {
+    const spec: BodySpec = { pointers: [["x", tg.bool(true), null], ["x", tg.bool(true), null]] };
+    const body = unhex(bodyHex(spec));
+    const r = sha(body);
+    const q = lab("pointers", REF_KEY_T, refKey(r));
+    const rows = (...ps: number[]) => response(REF_KEY_T, POINTER_T, ps.map((p) => row(refKey(r), pointer(null, p, r, "x", tg.bool(true)))));
+    const both = passed(q, covering(q, rows(0, 1)), rows(0, 1), [body]);
+    assert.deepEqual([0, 1].map((j) => rowEvidence(both, j).position), [0, 1]);
+    assert.equal(fresh(q, rows(1), [body]), "ok");
+    assert.equal(fresh(q, rows(0, 2), [body]), "incomplete");
+    const key = incomingKey({ role: "x", target: tg.bool(true) });
+    const qi = lab("incoming", INCOMING_T.rt, key);
+    const incoming = response(INCOMING_T.rt, POINTER_T, [0, 1].map((p) => row(key, pointer(null, p, r, "x", tg.bool(true)))));
+    assert.equal(fresh(qi, incoming, [body]), "ok");
+  });
+
+  test("all four incoming key shapes at B's second occurrence; omitted context differs from explicit None", () => {
+    const occurrence = pointer("c", 1, b, "to", tg.entity("41"));
+    const shapes: [string, string, { context?: string | null; role?: string; target: string }, Outcome][] = [
+      ["target", INCOMING_T.t, { target: tg.entity("41") }, "ok"],
+      ["role, target", INCOMING_T.rt, { role: "to", target: tg.entity("41") }, "ok"],
+      ["role x, target", INCOMING_T.rt, { role: "x", target: tg.entity("41") }, "incomplete"],
+      ["context c, target", INCOMING_T.ct, { context: "c", target: tg.entity("41") }, "ok"],
+      ["context None, target", INCOMING_T.ct, { context: null, target: tg.entity("41") }, "incomplete"],
+      ["context d, target", INCOMING_T.ct, { context: "d", target: tg.entity("41") }, "incomplete"],
+      ["context c, role to, target", INCOMING_T.crt, { context: "c", role: "to", target: tg.entity("41") }, "ok"],
+      ["another target", INCOMING_T.t, { target: tg.entity("42") }, "incomplete"],
+    ];
+    for (const [name, keyT, k, expected] of shapes) {
+      const key = incomingKey(k);
+      const q = lab("incoming", keyT, key);
+      assert.equal(fresh(q, response(keyT, POINTER_T, [row(key, occurrence)]), [B]), expected, name);
+    }
+  });
+
+  test("an incoming row needs only its containing body: the target absent or excluded by time", () => {
+    // B is valid on [0,10). At 10 it is excluded; the negating body has no bounds.
+    const NB = unhex(bodyHex({ pointers: [["negates", tg.ref(b), null]] }));
+    const key = incomingKey({ role: "negates", target: tg.ref(b) });
+    const q = lab("incoming", INCOMING_T.rt, key, 10n);
+    const resp = response(INCOMING_T.rt, POINTER_T, [row(key, pointer(null, 0, sha(NB), "negates", tg.ref(b)))]);
+    const cov = covering(q, resp);
+    assert.equal(outcome(q, cov, resp, [NB]), "ok");
+    assert.equal(outcome(q, cov, resp, [NB, B]), "ok");
+    // The containing body's own bounds decide.
+    const NB2 = unhex(bodyHex({ upper: 10n, pointers: [["negates", tg.ref(b), null]] }));
+    const resp2 = response(INCOMING_T.rt, POINTER_T, [row(key, pointer(null, 0, sha(NB2), "negates", tg.ref(b)))]);
+    assert.equal(fresh(q, resp2, [NB2, B]), "incomplete");
+  });
+
+  test("proofs: bad signer, wrong body, invalid signature; a co-signature alone passes", () => {
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([C, K]), [A]), "incomplete");
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([Q, K]), [A, B]), "incomplete");
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([P.slice(0, -2) + "07", K]), [A]), "incomplete");
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([C, J]), [A]), "ok");
+  });
+
+  test("C, P and P2: three verifications, one decode of A and one retained body", () => {
+    const resp = proofsOfA([C, J], [P, K], [P2, K]);
+    const r = passed(Q_PROOF_A, covering(Q_PROOF_A, resp), resp, [A]);
+    rowEvidence(r, 1).proof!.fill(0);
+    rowEvidence(r, 1).ref.fill(0);
+    assert.equal(hex(rowEvidence(r, 1).ref), a);
+    assert.deepEqual([0, 1, 2].map((j) => hex(rowEvidence(r, j).proof!)), [C, P, P2]);
+    assert.deepEqual(inspectResponse(r).bodies.map((x) => hex(x.bytes)), [hex(A)]);
+  });
+});
+
+describe("coverage §1: the strict-read column for one request", () => {
+  const H = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);
+  test("published H and E", () => {
+    assert.deepEqual([unhex(H).length, sha(H)], [251, "0582d3b9e6092bc8e7bb1fc696af8e6170e3367b36306db54fc4722bafbd7c7d"]);
+    assert.deepEqual([unhex(E_HEADER).length, sha(E_HEADER)], [130, "aef49b8e9abead844a3a0d56130c2a92154724c3bfd865b05cb1bb20f3cb1948"]);
+  });
+  test("hit, miss and retry: H, E and H", () => {
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, sha(H)), H, [A]), "ok");
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, sha(E_HEADER)), E_HEADER, []), "ok");
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, sha(H)), H, [A, A]), "ok");
+  });
+  test("omitted-empty, lost-body, lost-row, extra-row, outage and wrong digest: incomplete", () => {
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, sha(E_HEADER)), null, []), "incomplete");
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, sha(H)), H, []), "incomplete");
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, sha(H)), E_HEADER, [A]), "incomplete");
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, sha(E_HEADER)), H, [A]), "incomplete");
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, null), null, [A]), "incomplete");
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, null), H, [A]), "incomplete");
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, "00".repeat(32)), H, [A]), "incomplete");
+  });
+  test("corroboration: two issuers committing to H give the same answer", () => {
+    const zk = wrap(K, COVERAGE, receipt(Q_BODY_A, "01", sha(H)));
+    const zj = wrap(J, COVERAGE, receipt(Q_BODY_A, "01", sha(H)));
+    const pk = wrap(J, OBSERVATION, observation(Q_BODY_A, K, "31", [sha(zk)]));
+    const pj = wrap(K, OBSERVATION, observation(Q_BODY_A, J, "32", [sha(zj)]));
+    const cov = decided(Q_BODY_A, [entry(K, J, pk), entry(J, K, pj)], [zk, zj, pk, pj]);
+    assert.equal(outcome(Q_BODY_A, cov, H, [A]), "ok");
+  });
+  test("a wrong type, even when empty, and a duplicate or descending wire set, each with its own commitment", () => {
+    const wrongType = response(REF_KEY_T, POINTER_T, []);
+    assert.equal(fresh(Q_BODY_A, wrongType, []), "incomplete");
+    assert.equal(fresh(Q_PTR_B, response(REF_KEY_T, POINTER_T, [PTR_B0, PTR_B0]), [B]), "incomplete");
+    assert.equal(fresh(Q_PTR_B, response(REF_KEY_T, POINTER_T, [PTR_B1, PTR_B0]), [B]), "incomplete");
+    assert.equal(fresh(Q_PTR_B, "00", [B]), "incomplete");
+  });
+});
+
+describe("coverage §3: exact keys and time in component Run", () => {
+  const PTRS = response(REF_KEY_T, POINTER_T, [PTR_B0, PTR_B1]);
+  const PTRS_EMPTY = response(REF_KEY_T, POINTER_T, []);
+  test("batch, unconstrained, lower and history pass with rows; misses pass empty", () => {
+    assert.equal(fresh(Q_ALL, response(ALL_KEY_T, HEADER_T, [row(ALL_KEY, header(b, B_SPEC))]), [B]), "ok");
+    assert.equal(fresh(Q_INCOMING, response(INCOMING_T.t, POINTER_T, [row(ENTITY_KEY, pointer("c", 1, b, "to", tg.entity("41")))]), [B]), "ok");
+    assert.equal(fresh(lab("pointers", REF_KEY_T, refKey(b), 0n), PTRS, [B]), "ok");
+    assert.equal(fresh(Q_PTR_B, PTRS, [B]), "ok");
+    const none = incomingKey({ context: null, target: tg.entity("41") });
+    assert.equal(fresh(lab("incoming", INCOMING_T.ct, none), response(INCOMING_T.ct, POINTER_T, []), [B]), "ok");
+    const same = incomingKey({ context: "c", role: "x", target: tg.entity("41") });
+    assert.equal(fresh(lab("incoming", INCOMING_T.crt, same), response(INCOMING_T.crt, POINTER_T, []), [B]), "ok");
+  });
+  test("upper, inbound and authored: the empty answer passes and B's rows are refused", () => {
+    const upper = lab("pointers", REF_KEY_T, refKey(b), 10n);
+    assert.equal(fresh(upper, PTRS_EMPTY, [B]), "ok");
+    assert.equal(fresh(upper, PTRS, [B]), "incomplete");
+    const inbound = lab("incoming", INCOMING_T.t, ENTITY_KEY, 10n);
+    assert.equal(fresh(inbound, response(INCOMING_T.t, POINTER_T, []), [B]), "ok");
+    assert.equal(fresh(inbound, response(INCOMING_T.t, POINTER_T, [row(ENTITY_KEY, pointer("c", 1, b, "to", tg.entity("41")))]), [B]), "incomplete");
+    const authored = lab("body", REF_KEY_T, refKey(b), null, [[3, 0, false]]);
+    assert.equal(fresh(authored, E_HEADER, [B]), "ok");
+    assert.equal(fresh(authored, H_B, [B]), "incomplete");
+  });
+  test("different-request: the unconstrained coverage cannot answer explicit None", () => {
+    const resp = response(INCOMING_T.t, POINTER_T, [row(ENTITY_KEY, pointer("c", 1, b, "to", tg.entity("41")))]);
+    const none = lab("incoming", INCOMING_T.ct, incomingKey({ context: null, target: tg.entity("41") }));
+    assert.equal(outcome(none, covering(Q_INCOMING, resp), resp, [B]), "incomplete");
+  });
+});
+
+describe("cutoffs, validity and proof exclusion", () => {
+  test("all five ops at, below and above B's authored time −1", () => {
+    const holds = [(t: bigint) => -1n < t, (t: bigint) => -1n <= t, (t: bigint) => -1n === t, (t: bigint) => -1n >= t, (t: bigint) => -1n > t];
+    for (let op = 0; op < 5; op += 1) {
+      for (const t of [-2n, -1n, 0n]) {
+        const q = lab("body", REF_KEY_T, refKey(b), null, [[op, t, false]]);
+        assert.equal(fresh(q, H_B, [B]), holds[op]!(t) ? "ok" : "incomplete", `op ${op} at ${t}`);
+      }
+    }
+  });
+  test("untimed A: includeUntimed true passes, false fails, and both together fail", () => {
+    const q = (cs: [number, number, boolean][]) => lab("body", REF_KEY_T, refKey(a), null, cs);
+    assert.equal(fresh(q([[3, 0, true]]), H_A, [A]), "ok");
+    assert.equal(fresh(q([[3, 0, false]]), H_A, [A]), "incomplete");
+    assert.equal(fresh(q([[1, 5, true], [3, 0, false]]), H_A, [A]), "incomplete");
+    assert.equal(fresh(q([[1, 5, true], [3, 0, true]]), H_A, [A]), "ok");
+  });
+  test("conflicting and tightest bounds", () => {
+    const q = (cs: [number, number, boolean][]) => lab("body", REF_KEY_T, refKey(b), null, cs);
+    assert.equal(fresh(q([[1, -2, false], [3, 0, false]]), H_B, [B]), "incomplete");
+    assert.equal(fresh(q([[1, -1, false], [1, 5, false], [3, -3, false], [3, -1, false]]), H_B, [B]), "ok");
+    assert.equal(fresh(q([[1, -1, false], [3, -1, false], [4, -1, false]]), H_B, [B]), "incomplete");
+    assert.equal(fresh(q([[0, 0, false], [2, -1, false]]), H_B, [B]), "ok");
+  });
+  test("both validity boundaries of B's [0,10), and history", () => {
+    for (const [at, expected] of [[-1n, "incomplete"], [0n, "ok"], [9n, "ok"], [10n, "incomplete"]] as const) {
+      assert.equal(fresh(lab("body", REF_KEY_T, refKey(b), at), H_B, [B]), expected, `at ${at}`);
+    }
+    assert.equal(fresh(Q_BODY_B, H_B, [B]), "ok");
+  });
+  test("a Proof row is excluded with its body", () => {
+    const resp = response(REF_KEY_T, PROOF_T, [row(refKey(b), proofRow(Q, b, K))]);
+    assert.equal(fresh(lab("proof", REF_KEY_T, refKey(b), 9n), resp, [B]), "ok");
+    assert.equal(fresh(lab("proof", REF_KEY_T, refKey(b), 10n), resp, [B]), "incomplete");
+    assert.equal(fresh(lab("proof", REF_KEY_T, refKey(b), null, [[3, 0, false]]), resp, [B]), "incomplete");
+    assert.equal(fresh(Q_PROOF_B, resp, [B]), "ok");
+  });
+});
+
+describe("coverage §5: proofs and receipt changes", () => {
+  test("P, then P and P2, then C, P and P2; dropping P2 under the three-row receipt; an invalid proof row", () => {
+    const three = proofsOfA([C, J], [P, K], [P2, K]);
+    const cov = covering(Q_PROOF_A, three);
+    assert.equal(outcome(Q_PROOF_A, cov, three, [A]), "ok");
+    assert.equal(outcome(Q_PROOF_A, cov, proofsOfA([C, J], [P, K]), [A]), "incomplete");
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([P, K], [P.slice(0, -2) + "07", K]), [A]), "incomplete");
+  });
+  test("A alone and P alone in separate components: both empty answers pass; P cannot back a row without A", () => {
+    const empty = response(REF_KEY_T, PROOF_T, []);
+    assert.equal(fresh(Q_PROOF_A, empty, [A]), "ok");
+    assert.equal(fresh(Q_PROOF_A, empty, []), "ok");
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([P, K]), []), "incomplete");
+  });
+});
+
+describe("order, repetition, ownership and handles", () => {
+  const AUTH = response(AUTHOR_KEY_T, HEADER_T, [row(authorKey(K), header(a, A_SPEC)), row(authorKey(K), header(b, B_SPEC))]);
+
+  test("reversed and repeated deliveries: the same result; repeats compared, never filed twice", () => {
+    const cov = covering(Q_AUTHOR_K, AUTH);
+    const r = passed(Q_AUTHOR_K, cov, AUTH, [B, A, B, A]);
+    assert.deepEqual([0, 1].map((j) => hex(rowEvidence(r, j).ref)), [a, b]);
+    assert.deepEqual(inspectResponse(r).bodies.map((x) => hex(x.ref)), [a, b]);
+  });
+
+  test("mutating inputs, returned copies and inspections changes nothing later", () => {
+    const resp = unhex(AUTH);
+    const cands = [new Uint8Array(A), new Uint8Array(B)];
+    const r = checkResponse(request(Q_AUTHOR_K), covering(Q_AUTHOR_K, AUTH), resp, cands);
+    assert.ok(r.ok);
+    resp.fill(0);
+    for (const c of cands) c.fill(0);
+    const f = inspectResponse(r.response);
+    f.bytes.fill(0);
+    f.digest.fill(0);
+    f.bodies[0]!.bytes.fill(0);
+    rowEvidence(r.response, 0).body.fill(0);
+    assert.equal(hex(inspectResponse(r.response).bytes), clean(AUTH));
+    assert.equal(hex(inspectResponse(r.response).digest), sha(AUTH));
+    assert.equal(hex(rowEvidence(r.response, 0).body), hex(A));
+    assert.equal(hex(rowEvidence(r.response, 1).body), hex(B));
+  });
+
+  test("offset views use the subarray extent", () => {
+    const cov = covering(Q_AUTHOR_K, AUTH);
+    const backing = new Uint8Array(A.length + B.length + 6);
+    backing.set(A, 3);
+    backing.set(B, 3 + A.length + 1);
+    const offA = backing.subarray(3, 3 + A.length);
+    const offB = new Uint8Array(backing.buffer, 3 + A.length + 1, B.length);
+    assert.ok(checkResponse(request(Q_AUTHOR_K), cov, unhex(AUTH), [offA, offB]).ok);
+  });
+
+  test("forged handles and malformed host inputs throw TypeError; bad positions throw RangeError", () => {
+    const cov = covering(Q_AUTHOR_K, AUTH);
+    const q = request(Q_AUTHOR_K);
+    const resp = unhex(AUTH);
+    assert.throws(() => checkResponse({} as Request, cov, resp, [A]), TypeError);
+    assert.throws(() => checkResponse(q, {} as Coverage, resp, [A]), TypeError);
+    assert.throws(() => checkResponse(q, Object.create(Coverage.prototype), resp, [A]), TypeError);
+    assert.throws(() => checkResponse(q, cov, hex(resp) as unknown as Uint8Array, [A]), TypeError);
+    assert.throws(() => checkResponse(q, cov, undefined as unknown as null, [A]), TypeError);
+    assert.throws(() => checkResponse(q, cov, resp, A as unknown as Uint8Array[]), TypeError);
+    assert.throws(() => checkResponse(q, cov, resp, [hex(A)] as unknown as Uint8Array[]), TypeError);
+    assert.throws(() => checkResponse(q, cov, resp, [A.buffer] as unknown as Uint8Array[]), TypeError);
+    assert.throws(() => inspectResponse(Object.create(IndividualResponse.prototype)), TypeError);
+    assert.throws(() => rowEvidence({} as IndividualResponse, 0), TypeError);
+    assert.equal(isIndividualResponse({}), false);
+    const r = passed(Q_AUTHOR_K, cov, AUTH, [A, B]);
+    assert.ok(isIndividualResponse(r));
+    for (const bad of [-1, 2, 0.5, Number.NaN, Infinity, "0", 1n, null]) {
+      assert.throws(() => rowEvidence(r, bad as number), RangeError, String(bad));
+    }
+  });
+
+  test("each call's ceilings start afresh", () => {
+    const cov = covering(Q_AUTHOR_K, AUTH);
+    const empties = Array.from({ length: 4_094 }, () => new Uint8Array(0));
+    for (let i = 0; i < 3; i += 1) passed(Q_AUTHOR_K, cov, AUTH, [A, B, ...empties]);
+  });
+});
+
+describe("symbolic collisions", () => {
+  // X is an unrelated accepted body. The label files it at another body's address.
+  const X = unhex(bodyHex({ pointers: [["y", tg.bool(false), null]] }));
+  const Y = unhex(bodyHex({ pointers: [["y", tg.bool(true), null]] }));
+  const at = (from: string, to: string) => (ref: string) => (ref === from ? to : ref);
+  const H = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);
+  const cov = covering(Q_BODY_A, H);
+
+  test("both arrival orders at a supporting body", () => {
+    assert.equal(symbolic(Q_BODY_A, cov, H, [A, X], at(sha(X), a)), "identity-conflict");
+    assert.equal(symbolic(Q_BODY_A, cov, H, [X, A], at(sha(X), a)), "identity-conflict");
+  });
+  test("an unused body beside a committed empty answer", () => {
+    const ce = covering(Q_BODY_A, E_HEADER);
+    assert.equal(symbolic(Q_BODY_A, ce, E_HEADER, [X, Y], at(sha(Y), sha(X))), "identity-conflict");
+    assert.equal(symbolic(Q_BODY_A, ce, E_HEADER, [X, Y], (r) => r), "ok");
+  });
+  test("a coverage body: the pinned observation or its receipt", () => {
+    // Recover the coverage bodies' Refs from the decision itself.
+    const z = wrap(K, COVERAGE, receipt(Q_BODY_A, "01", sha(H)));
+    const p = wrap(J, OBSERVATION, observation(Q_BODY_A, K, "7777", [sha(z)]));
+    const c = decided(Q_BODY_A, [entry(K, J, p)], [z, p]);
+    assert.equal(symbolic(Q_BODY_A, c, H, [A, X], at(sha(X), sha(z))), "identity-conflict");
+    assert.equal(symbolic(Q_BODY_A, c, H, [A, X], at(sha(X), sha(p))), "identity-conflict");
+    // Equal bytes at a coverage address are no conflict.
+    assert.equal(symbolic(Q_BODY_A, c, H, [A, z, p], (r) => r), "ok");
+  });
+  test("a missing response or a bad digest: the conflict still wins", () => {
+    assert.equal(symbolic(Q_BODY_A, cov, null, [A, X], at(sha(X), a)), "identity-conflict");
+    assert.equal(symbolic(Q_BODY_A, cov, E_HEADER, [A, X], at(sha(X), a)), "identity-conflict");
+    assert.equal(symbolic(Q_BODY_A, cover(Q_BODY_A, null), H, [X, A], at(sha(X), a)), "identity-conflict");
+  });
+  test("a label alone cannot supply a body: X labeled as A backs no row", () => {
+    assert.equal(symbolic(Q_BODY_A, cov, H, [X], at(sha(X), a)), "incomplete");
+    assert.equal(symbolic(Q_BODY_A, cov, H, [X, X], at(sha(X), a)), "incomplete");
+  });
+});
+
+describe("local ceilings", () => {
+  const H = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);
+  test("4,096 candidates fit; one more stops under lowered candidates before any entry is read", () => {
+    const cov = covering(Q_BODY_A, H);
+    const fits = [A, ...Array.from({ length: 4_095 }, () => new Uint8Array(0))];
+    passed(Q_BODY_A, cov, H, fits);
+    const over = [A, ...Array.from({ length: 4_096 }, () => new Uint8Array(0))];
+    Object.defineProperty(over, 0, { get: () => assert.fail("read after the count") });
+    assert.throws(() => checkResponse(request(Q_BODY_A), cov, unhex(H), over, { candidates: 4_096 }), ExecutionLimit);
+  });
+
+  test("a response above 16,777,216 octets stops before any candidate is read", () => {
+    const cov = covering(Q_BODY_A, H);
+    const cands = [A];
+    Object.defineProperty(cands, 0, { get: () => assert.fail("read a candidate") });
+    assert.throws(() => checkResponse(request(Q_BODY_A), cov, new Uint8Array(16_777_217), cands), ExecutionLimit);
+    assert.equal(outcome(Q_BODY_A, cov, "00".repeat(16), [A]), "incomplete");
+  });
+
+  test("16,777,216 candidate octets fit with A and 16,777,138 zeros; one more octet stops under lowered suppliedOctets", () => {
+    const cov = covering(Q_BODY_A, H);
+    passed(Q_BODY_A, cov, H, [A, new Uint8Array(16_777_216 - 78)]);
+    const tail = [A, new Uint8Array(16_777_216 - 77)];
+    assert.throws(() => checkResponse(request(Q_BODY_A), cov, unhex(H), tail, { suppliedOctets: 16_777_216 }), ExecutionLimit);
+  });
+
+  // X(w) = 256^(w−1) has w magnitude octets. The pair is reduced: a power of two over an odd number.
+  const X = (w: number) => 1n << BigInt(8 * (w - 1));
+  const wide = (wn: number, wd: number) => {
+    const spec: BodySpec = { pointers: [["x", tg.num(X(wn), X(wd) + 1n), null]] };
+    return { spec, body: unhex(bodyHex(spec)) };
+  };
+
+  test("fraction budget: a body of 1,048,575 units and its Header's 1 fit; at 1,024 × 1,024 the Header stops under lowered arithmetic", () => {
+    const fits = wide(1_023, 1_025);
+    const r = sha(fits.body);
+    const q = lab("body", REF_KEY_T, refKey(r));
+    const resp = response(REF_KEY_T, HEADER_T, [row(refKey(r), header(r, fits.spec))]);
+    passed(q, covering(q, resp), resp, [fits.body]);
+
+    const stops = wide(1_024, 1_024);
+    const s = sha(stops.body);
+    const qs = lab("body", REF_KEY_T, refKey(s));
+    const rs = response(REF_KEY_T, HEADER_T, [row(refKey(s), header(s, stops.spec))]);
+    assert.ok(decodeAssertion(stops.body, undefined, { arithmetic: 1_048_576 }).ok);
+    assert.throws(() => checkResponse(request(qs), covering(qs, rs), unhex(rs), [stops.body], { arithmetic: 1_048_576 }), ExecutionLimit);
+  });
+
+  test("a body that fits on its own stops a pointers response that copies its Number under lowered arithmetic", () => {
+    const fits = wide(1_023, 1_025);
+    const r = sha(fits.body);
+    const q = lab("pointers", REF_KEY_T, refKey(r));
+    const resp = response(REF_KEY_T, POINTER_T, [row(refKey(r), pointer(null, 0, r, "x", tg.num(X(1_023), X(1_025) + 1n)))]);
+    assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [fits.body], { arithmetic: 1_048_576 }), ExecutionLimit);
+    const half = wide(512, 512);
+    const h = sha(half.body);
+    const qh = lab("pointers", REF_KEY_T, refKey(h));
+    const rh = response(REF_KEY_T, POINTER_T, [row(refKey(h), pointer(null, 0, h, "x", tg.num(X(512), X(512) + 1n)))]);
+    passed(qh, covering(qh, rh), rh, [half.body]);
+  });
+});
+
+describe("work", () => {
+  test("4,096 copies of A's pointer: one decode, one retained body and 4,096 direct position checks", () => {
+    const spec: BodySpec = { pointers: Array.from({ length: 4_096 }, () => ["x", tg.bool(true), null] as const) };
+    const body = unhex(bodyHex(spec));
+    const r = sha(body);
+    const q = lab("pointers", REF_KEY_T, refKey(r));
+    const resp = response(REF_KEY_T, POINTER_T, Array.from({ length: 4_096 }, (_, i) => row(refKey(r), pointer(null, i, r, "x", tg.bool(true)))));
+    assert.deepEqual([body.length, unhex(resp).length], [28_745, 335_698]);
+    const ok = passed(q, covering(q, resp), resp, [body]);
+// hashes: the body's Ref and the response digest
+    for (const j of [0, 1, 23, 24, 255, 256, 4_095]) assert.equal(rowEvidence(ok, j).position, j);
+  });
+
+  test("256 distinct inclusive lower cutoffs and 256 unsigned Headers: each cutoff reduced once, each body checked once", () => {
+    const cutoffs = Array.from({ length: 256 }, (_, i) => [3, i, false] as const);
+    const q = lab("author", AUTHOR_KEY_T, authorKey(K), null, cutoffs);
+    const specs: BodySpec[] = Array.from({ length: 256 }, (_, i) => ({ authored: 1_000n + BigInt(i), pointers: [["x", tg.bool(true), null]] }));
+    const bodies = specs.map((s) => unhex(bodyHex(s)));
+    // Headers sort by authored time: every other field but ref is equal and authored comes first.
+    const resp = response(AUTHOR_KEY_T, HEADER_T, specs.map((s, i) => row(authorKey(K), header(sha(bodies[i]!), s))));
+    passed(q, covering(q, resp), resp, bodies);
+  });
+
+  test("on paper: the node limit bounds Proof verifications per response at 9,361", () => {
+    for (const rows of [
+      [],
+      [row(refKey(a), proofRow(P, a, K))],
+      [row(refKey(a), proofRow(P, a, K)), row(refKey(a), proofRow(P2, a, K))],
+    ]) {
+      const resp = response(REF_KEY_T, PROOF_T, rows);
+      assert.ok(passed(Q_PROOF_A, covering(Q_PROOF_A, resp), resp, [A]));
+    }
+    const step = 7;
+    const fixedInDecode = 9;
+    // Each row is a record of key {ref} and value {proof, ref, signer}: 7 nodes. The decode holds
+    // the 8 type nodes and the Set: 9. So at most ⌊(65,536 − 9) / 7⌋ = 9,361 rows, one verification
+    // each. The octet ceiling allows more: each Proof row takes 292 octets, ⌊16,777,216 / 292⌋ ≫ 9,361.
+    assert.equal(Math.floor((65_536 - fixedInDecode) / step), 9_361);
+    assert.equal(unhex(row(refKey(a), proofRow(P, a, K))).length, 292);
+  });
+});
+
+describe("named faults", () => {
+  const H = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);
+
+  test("fault: accepting missing as empty", () => {
+    assert.equal(outcome(Q_BODY_A, cover(Q_BODY_A, sha(E_HEADER)), null, []), "incomplete");
+  });
+
+  test("fault: ignoring q on an empty answer", () => {
+    const qa = lab("incoming", INCOMING_T.rt, incomingKey({ role: "negates", target: tg.ref(a) }));
+    const qb = lab("incoming", INCOMING_T.rt, incomingKey({ role: "negates", target: tg.ref(b) }));
+    const empty = response(INCOMING_T.rt, POINTER_T, []);
+    assert.equal(outcome(qb, covering(qa, empty), empty, []), "incomplete");
+  });
+
+  test("fault: relying on the digest without checking the attached key", () => {
+    assert.equal(fresh(Q_BODY_A, response(REF_KEY_T, HEADER_T, [row(refKey(b), header(a, A_SPEC))]), [A, B]), "incomplete");
+  });
+
+  test("fault: checking a row only against its own attached key", () => {
+    assert.equal(fresh(Q_BODY_A, response(REF_KEY_T, HEADER_T, [row(refKey(b), header(b, B_SPEC))]), [A, B]), "incomplete");
+  });
+
+  test("fault: taking a coverage body as a row witness", () => {
+    const q7 = Q_AUTHOR_K;
+    const s = wrap(K, OBSERVATION, observation(q7, J, "11", []));
+    const d = response(AUTHOR_KEY_T, HEADER_T, [row(authorKey(K), header(sha(s), { pointers: [[OBSERVATION, tg.bytes(CBOR, observation(q7, J, "11", [])), null]] }))]);
+    const z = wrap(K, COVERAGE, receipt(q7, "02", sha(d)));
+    const p = wrap(J, OBSERVATION, observation(q7, K, "12", [sha(z)]));
+    assert.equal(outcome(q7, decided(q7, [entry(K, J, p), entry(J, K, s)], [p, z, s]), d, []), "incomplete");
+  });
+
+  test("fault: accepting a verified proof without its body in the component", () => {
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([P, K]), [B]), "incomplete");
+  });
+
+  test("fault: taking any matching position", () => {
+    assert.equal(fresh(Q_PTR_B, response(REF_KEY_T, POINTER_T, [row(refKey(b), pointer("c", 0, b, "to", tg.entity("41")))]), [B]), "incomplete");
+  });
+
+  test("fault: ignoring an omitted versus explicit context", () => {
+    const key = incomingKey({ context: null, target: tg.entity("41") });
+    const q = lab("incoming", INCOMING_T.ct, key);
+    assert.equal(fresh(q, response(INCOMING_T.ct, POINTER_T, [row(key, pointer("c", 1, b, "to", tg.entity("41")))]), [B]), "incomplete");
+  });
+
+  test("fault: losing the External version", () => {
+    const resp = response(LOCATION_KEY_T, POINTER_T, [row(locationKey(L, "at"), pointer(null, 0, o1, "observed", tg.ext("at", L, C2)))]);
+    assert.equal(fresh(Q_LOCATION, resp, [O1]), "incomplete");
+  });
+
+  test("fault: checking validity on the target", () => {
+    const NB = unhex(bodyHex({ pointers: [["negates", tg.ref(b), null]] }));
+    const key = incomingKey({ role: "negates", target: tg.ref(b) });
+    const q = lab("incoming", INCOMING_T.rt, key, 10n);
+    const resp = response(INCOMING_T.rt, POINTER_T, [row(key, pointer(null, 0, sha(NB), "negates", tg.ref(b)))]);
+    assert.equal(fresh(q, resp, [NB, B]), "ok");
+  });
+
+  test("fault: accepting a bad signature", () => {
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([P.slice(0, -2) + "07", K]), [A]), "incomplete");
+  });
+
+  test("fault: requiring the author as proof signer", () => {
+    assert.equal(fresh(Q_PROOF_A, proofsOfA([C, J]), [A]), "ok");
+  });
+
+  test("fault: ignoring a conflict after a failed response", () => {
+    const X = unhex(bodyHex({ pointers: [["y", tg.bool(false), null]] }));
+    const label = (r: string) => (r === sha(X) ? a : r);
+    assert.equal(symbolic(Q_BODY_A, covering(Q_BODY_A, H), null, [A, X], label), "identity-conflict");
+  });
+
+  test("fault: resetting fraction work before the response", () => {
+    const spec: BodySpec = { pointers: [["x", tg.num(1n << 8184n, (1n << 8184n) + 1n), null]] };
+    const body = unhex(bodyHex(spec));
+    const r = sha(body);
+    const q = lab("body", REF_KEY_T, refKey(r));
+    const resp = response(REF_KEY_T, HEADER_T, [row(refKey(r), header(r, spec))]);
+    assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [body], { arithmetic: 1_048_576 }), ExecutionLimit);
+  });
+});

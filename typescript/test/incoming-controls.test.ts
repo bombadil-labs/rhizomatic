@@ -1,0 +1,374 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { calculateBasis, type BasisCalculation } from "../src/replay.ts";
+import { inputsComponent, inputsMember } from "../src/replay.ts";
+import { encodeValue, makeValue, setSize, type Value } from "../src/value.ts";
+import { checkRule } from "../src/internal/value/rule.ts";
+
+import { ar, bs, hex, INCOMING_T, K, sha, tg, tx } from "./hand.ts";
+import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
+import { graphOf, lazyValue } from "./restrictions-helpers.ts";
+import { pair, type Component4, type Entry } from "./basis-fixture.ts";
+import { item, record } from "./inputs-fixture.ts";
+import { decl, I_, opd, program, X } from "./policy-fixture.ts";
+import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
+import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "./handoff-fixture.ts";
+import { BOTH, bothClaim, KEYS_T } from "./incoming-fixture.ts";
+import {
+  A, AA, B, C, cmp, gridCase, gridPointers, hText, incomingEntry, keyHex, model, ports, REVIEW, REVIEW_RULE, reviewClaim, reviewDecide,
+  reviewModel, RESP_T, roleTest, tableOrder, Z, type Ptr, type ReviewCase,
+} from "./incoming-fixture.ts";
+import { enc } from "./helpers/values.ts";
+import { bindRule, judgeRule } from "./helpers/value-runners.ts";
+import { useOf } from "./helpers/calculations.ts";
+
+const GRAPH = lazyValue(() => graphOf(REVIEW, []));
+const p = (source: string, target: string, role: string, over: Partial<Ptr> = {}): Ptr => ({ source, target, role, n: 0n, d: 1n, context: null, ...over });
+
+const letter = (c: string) => "00".repeat(31) + c.charCodeAt(0).toString(16);
+const [d, e, f, k, n, q, w, x, y] = ["d", "e", "f", "k", "n", "q", "w", "x", "y"].map(letter) as [string, string, string, string, string, string, string, string, string];
+const FORK_GROUPS: [string, string[], string[], string[]][] = [
+  [d, [x, y], [k, n], [q]], [e, [n], [w], []], [f, [w], [], [n]], [n, [], [k], []], [w, [x], [], []],
+];
+const forkPointers = (changed: boolean) => FORK_GROUPS.flatMap(([t, sup, dis, ign]) => [
+  ...sup.map((s) => p(s, t, changed && s === y && t === d ? "i" : "s")), ...dis.map((s) => p(s, t, "d")), ...ign.map((s) => p(s, t, "i")),
+]);
+const forkCase = (changed: boolean): ReviewCase => ({ act: true, D: [d, e, f], roles: ["d", "i", "s"], components: [forkPointers(changed)] });
+const standaloneDigest = (v: Value) => [encodeValue(v).bytes.length, sha(enc(v))];
+
+describe("discovery §10 Fork and Changed, through supplied rows", () => {
+  test("the published standalone results, decisions by causes row and source rows by decision", () => {
+    const published = {
+      false: [[76, "b37829beaf084ddfc4c7389d2827a6924b6133efc583f6bdc3b9fc650c4cac0a"], [607, "8a136e005f3fb7bb18d37dd92cf2d439190e7febeb81d87b555c262457a39406"],
+        [940, "bc1c2ec27218264cdfa407852535ce49c502369ef16f28e15bfdab4df378743b"]],
+      true: [[76, "b37829beaf084ddfc4c7389d2827a6924b6133efc583f6bdc3b9fc650c4cac0a"], [536, "17f721f5cef4df0c11787700a2f3604efd63b53b11d067a8be2db2ccb0cb10ab"],
+        [938, "fb9a346effbe43a8c3f86142e3c4e491c7bb9f88ca192d1f7ea70f3e972378f8"]],
+    };
+    const byRow = {
+      false: { decisions: [[4, 6], [], [], [], [0, 7], [9], [2], [1, 3, 5, 8, 10]], sources: [5, 1, 1, 6, 6, null, 5, 6, 2, 2, 3] },
+      true: { decisions: [[4, 7], [], [], [0, 8], [10], [2], [1, 3, 5, 6, 9]], sources: [4, 1, 1, 5, 5, null, null, 4, 5, 2, 2] },
+    };
+    for (const changed of [false, true]) {
+      const c = calculated(reviewClaim(forkCase(changed)), GRAPH());
+      const kx = c.corrections[0]!;
+      assert.deepEqual(kx.ports.map(standaloneDigest), published[String(changed) as "true" | "false"], `changed ${changed}`);
+      const rows = byRow[String(changed) as "true" | "false"];
+      assert.deepEqual(rows.decisions.map((_, r) => c.corrections[0]!.causes[r]!.decisions), rows.decisions);
+      // The source's causes row of each decision, null when never reached (q, and y in Changed).
+      const sources = rows.sources.map((_, r) => {
+        const pr = c.corrections[0]!.pairs[c.corrections[0]!.decisions[r]!]!;
+        return pr.sourceVertex === null ? null : c.corrections[0]!.vertices[pr.sourceVertex]!.cause;
+      });
+      assert.deepEqual(sources, rows.sources);
+      // n → f is ignored even though n is reached elsewhere; w → e is admitted and ineffective.
+      for (let r = 0; r < kx.pairs.length; r += 1) {
+        const pr = c.corrections[0]!.pairs[r]!;
+        if (hex(pr.source) === n && hex(pr.target) === f) assert.deepEqual([pr.disposition, pr.sourceVertex !== null], ["ignore", true]);
+        if (hex(pr.source) === w && hex(pr.target) === e) assert.deepEqual([pr.disposition, pr.effective], ["dispute", false]);
+      }
+    }
+  });
+
+  test("withholding y's question at d fails Fork at that use; Changed asks the same question of the i role", () => {
+    const c = forkCase(false);
+    const m = reviewModel(c);
+    // y's s Pointer at d lives in the entry (s, d); remove it.
+    const entries = tableOrder(m.visited.flatMap((t) => c.roles.map((r) => incomingEntry("z", r, t, c.components[0]!))));
+    const without = entries.filter((x) => x.key !== pair(INCOMING_T.rt, keyHex("s", d)));
+    assert.equal(calculateBasis(inputsOf(reviewClaim({ ...c, entries: without }), GRAPH())).ok, false);
+  });
+});
+
+describe("grouping, roles and contexts", () => {
+  test("a missed role is never asked: its Pointer is not seen and asks no question", () => {
+    const c: ReviewCase = { act: true, D: [A], roles: ["d"], components: [gridPointers("2020")] };
+    const calc = calculated(reviewClaim(c), GRAPH());
+    const kx = calc.corrections[0]!;
+    assert.deepEqual([kx.vertices.length, kx.pairs.length, kx.uses], [1, 0, 1]);
+  });
+
+  test("context alone distinguishes members; several matches at one site are all kept", () => {
+    const c: ReviewCase = {
+      act: true, D: [A], roles: ["d", "s"],
+      components: [[p(B, A, "s"), p(B, A, "s", { context: "c" }), p(B, A, "s", { n: 3n }), p(B, A, "d", { context: "" })]],
+    };
+    const m = reviewModel(c);
+    assert.equal(m.pairs[0]!.members.length, 4);
+    const calc = calculated(reviewClaim(c), GRAPH());
+    const pr = calc.corrections[0]!.pairs[0]!;
+    assert.equal(pr.members.length, 4);
+    // Pointer order: context None first (s at 0, s at 3), then Some("") d, then Some("c") s.
+    const roles = [0, 1, 2, 3].map((i) => calc.corrections[0]!.pairs[0]!.members[i]!.pointer);
+    const want = m.pairs[0]!.members.map((x) => x.role);
+    assert.deepEqual(want, ["s", "s", "d", "s"]);
+    assert.equal(roles.length, 4);
+    assert.deepEqual(calc.corrections[0]!.pairs[0]!.sites[0]![0]!.hits, [0, 1, 3]);
+    assert.deepEqual(calc.corrections[0]!.pairs[0]!.sites[1]![0]!.hits, [2]);
+  });
+
+  test("a repeated seed reached as a source joins no queue twice; two suppressors both act", () => {
+    const c: ReviewCase = { act: true, D: [A, B], roles: ["s"], components: [[p(B, A, "s"), p(C, A, "s")]] };
+    const m = reviewModel(c);
+    assert.deepEqual(m.reached, [A, B, C]);
+    const calc = calculated(reviewClaim(c), GRAPH());
+    const kx = calc.corrections[0]!;
+    assert.deepEqual([kx.vertices.length, kx.seedCount, kx.pairs.length], [3, 2, 2]);
+    assert.deepEqual([calc.corrections[0]!.pairs[0]!.reaches, calc.corrections[0]!.pairs[1]!.reaches], [false, true]);
+    const causeA = calc.corrections[0]!.causes[calc.corrections[0]!.vertices[0]!.cause]!;
+    assert.equal(causeA.suppressors.length, 2);
+  });
+
+  test("a target lists all decisions in result order even when the pairs arrive in reverse order", () => {
+    // At A, position zero gives C before B. B also disputes a second
+    // target. Disputes precede suppressions in the decisions record.
+    const c: ReviewCase = { act: true, D: [A, C], roles: ["d", "s"], components: [[
+      p(C, A, "s"), p(B, A, "s", { n: 1n }), p(B, C, "d"),
+    ]] };
+    const calc = calculated(reviewClaim(c), GRAPH());
+    const at = (v: number) => calc.corrections[0]!.causes[calc.corrections[0]!.vertices[v]!.cause]!;
+    assert.deepEqual([0, 1, 2].map((i) => calc.corrections[0]!.pairs[i]!.decision), [2, 1, 0]);
+    assert.deepEqual([at(0).decisions, at(1).decisions, at(2).decisions], [[1, 2], [0], []]);
+  });
+
+  test("a matching site in an untaken arm, with a parameter used only there: evaluated on every member and bound", () => {
+    // Test 0: if act then matching(role = "s") else matching(role = alt); suppress. Fallback ignore.
+    const arm = RX.matching(RX.bin("eq", RX.field(RX.field(RX.row, "p"), "role"), RX.param("alt")));
+    const rule = ruleOf([[ar(tx("if"), RX.param("act"), roleTest("s"), arm), "suppress"]], "ignore");
+    const prog = program({
+      params: [decl.param("D", "relation", SEEDS_T), decl.param("act", "value", "00"), decl.param("alt", "value", "02"), decl.param("roles", "relation", ROLES_T)],
+      slots: [decl.slot("u")],
+      instructions: [decl.ins("fix", correctOp(opd("D"), "u", opd("roles"), "u", "u", rule))],
+      outputs: [decl.out("survivors", SEEDS_T, opd("fix", "survivors"))],
+    });
+    const graph = graphOf(prog, []);
+    const ptrs = [p(B, A, "d"), p(B, A, "s", { n: 1n })];
+    const c: ReviewCase = { act: true, D: [A], roles: ["d", "s"], components: [ptrs] };
+    const m = reviewModel(c);
+    const claim = item({
+      pin: sha(prog), publications: [], at: 5,
+      args: [[0, pair(SEEDS_T, ar(ar(bs(A))))], [1, pair("00", "f5")], [2, pair("02", tx("d"))], [3, pair(ROLES_T, ar(ar(tx("d")), ar(tx("s"))))]],
+      slots: [[Z]], restrictions: [], requests: tableOrder(m.visited.flatMap((t) => c.roles.map((r) => incomingEntry("z", r, t, ptrs)))),
+      outputs: record([["survivors", SEEDS_T, "80"]]), candidates: record([]),
+    });
+    const calc = calculated(claim, graph);
+    const kx = calc.corrections[0]!;
+    assert.deepEqual(kx.parameters.map(([nm]) => nm), ["act", "alt"]);
+    // Two sites in tree order: the taken arm hits s (member 1), the untaken arm hits d (member 0).
+    assert.deepEqual([calc.corrections[0]!.pairs[0]!.sites[0]![0]!.hits, calc.corrections[0]!.pairs[0]!.sites[0]![1]!.hits], [[1], [0]]);
+  });
+
+  test("ordinary rule and judgment entries still reject incomplete bindings and invalid groups", () => {
+    const bool = { kind: "bool" } as const;
+    const ref = { kind: "ref" } as const;
+    const text = { kind: "text" } as const;
+    const pointerTy = { kind: "record", fields: [["context", { kind: "option", of: text }], ["position", { kind: "number" }], ["ref", ref], ["role", text], ["target", { kind: "target" }]] } as const;
+    const make = (t: unknown, input: unknown): Value => {
+      const r = makeValue(t, input);
+      assert.ok(r.ok, "a hand input");
+      return r.value;
+    };
+    const R = (h: string) => ({ kind: "ref", address: Uint8Array.from(Buffer.from(h, "hex")) });
+    const checked = checkRule([[[["param", "act"], "suppress"]], "ignore"], [["act", "value", bool], ["other", "value", bool]]);
+    assert.ok(checked.ok);
+    const t = make(bool, { kind: "bool", value: true });
+    assert.deepEqual(bindRule(checked.plan, [["act", t]]), { ok: false, reason: "invalid-binding" }, "a missing binding refuses");
+    const bound = bindRule(checked.plan, [["act", t], ["other", t]]);
+    assert.ok(bound.ok);
+    const ptr = (role: string, num: bigint, den: bigint) => make(pointerTy, [
+      ["context", { kind: "none" }], ["position", { kind: "number", numerator: num, denominator: den }], ["ref", R(B)], ["role", { kind: "text", value: role }],
+      ["target", R(A)],
+    ]);
+    const pairV = make({ kind: "record", fields: [["source", ref], ["target", ref]] }, [["source", R(B)], ["target", R(A)]]);
+    assert.ok(judgeRule(bound.rule, pairV, [ptr("s", 0n, 1n)]));
+    // A negative fractional position, an empty role and two entries at one position all refuse.
+    assert.throws(() => judgeRule(bound.rule, pairV, [ptr("s", -1n, 2n)]), TypeError);
+    assert.throws(() => judgeRule(bound.rule, pairV, [ptr("", 0n, 1n)]), TypeError);
+    assert.throws(() => judgeRule(bound.rule, pairV, [ptr("d", 0n, 1n), ptr("s", 0n, 1n)]), TypeError);
+  });
+});
+
+describe("two corrections share one answer; ordinary reads of the same key before and after", () => {
+  test("every use of the shared entry in execution order; separate judgments; the idle sibling never runs", () => {
+    const graph = graphOf(BOTH, []);
+    const claim = bothClaim();
+    const c = calculated(claim, graph);
+    assert.equal(c.instances[0]!.instructions[4]!.executed, false, "the idle sibling");
+    assert.deepEqual([c.reads.length, c.corrections.length, c.uses.length], [2, 2, 10]);
+    assert.deepEqual(Array.from({ length: 10 }, (_, u) => c.uses[u]!.kind),
+      ["read", "incoming", "incoming", "incoming", "incoming", "incoming", "incoming", "incoming", "incoming", "read"]);
+    // (d, A) is table position 0: asked by r0, each correction's first use, then r1.
+    assert.deepEqual(c.entries[0]!.uses, [0, 1, 5, 9]);
+    // Global uses include r0 and r1. Pair and member numbers start over in each correction.
+    for (const [correction, first] of [[0, 1], [1, 5]] as const) {
+      const fix = c.corrections[correction]!;
+      assert.deepEqual([fix.first, fix.uses], [first, 4]);
+      const ranges = [0, 1].map((v) => {
+        const vertex = c.corrections[correction]!.vertices[v]!;
+        return [vertex.first, vertex.uses, vertex.pairsStart, vertex.pairsEnd];
+      });
+      assert.deepEqual(ranges, [[first, 2, 0, 1], [first + 2, 2, 1, 1]]);
+      const member = c.corrections[correction]!.pairs[0]!.members[0]!;
+      assert.deepEqual(member.contributors, [{ use: first, row: 0 }]);
+      const { use, row } = member.contributors[0]!;
+      assert.deepEqual({ correction: useOf(c.uses[use], "incoming").correction, ...useOf(c.uses[use], "incoming").rows[row]! }, { correction, pair: 0, member: 0 });
+      for (let i = 0; i < 4; i++) {
+        const u = useOf(c.uses[first + i], "incoming");
+        assert.deepEqual([u.correction, u.visit, u.role, u.rows.length], [correction, i >> 1, i % 2, i === 0 ? 1 : 0]);
+        assert.equal(u.rows[u.rows.length], undefined);
+      }
+    }
+    for (const u of [0, 9]) assert.equal(c.uses[u]!.kind, "read");
+    assert.deepEqual([c.reads[0]!.instruction, c.reads[1]!.instruction, c.reads[1]!.first], [0, 3, 9]);
+    assert.equal(c.uses[1]!.kind, "incoming");
+    assert.equal(c.uses[0]!.kind, "read");
+    assert.deepEqual([c.corrections[0]!.pairs[0]!.disposition, c.corrections[1]!.pairs[0]!.disposition], ["dispute", "suppress"]);
+  });
+});
+
+const KID_PARAMS = [decl.param("D", "relation", SEEDS_T), decl.param("act", "value", "00"), decl.param("roles", "relation", ROLES_T)];
+const KID_PORTS = [port("survivors", SEEDS_T), port("causes", CAUSES_T), port("decisions", DECISIONS_T)];
+const kidOf = (rule: string) => program({
+  params: KID_PARAMS, slots: [decl.slot("u")],
+  instructions: [decl.ins("fix", correctOp(opd("D"), "u", opd("roles"), "u", "u", rule))],
+  outputs: [
+    decl.out("survivors", SEEDS_T, opd("fix", "survivors")), decl.out("causes", CAUSES_T, opd("fix", "causes")),
+    decl.out("decisions", DECISIONS_T, opd("fix", "decisions")),
+  ],
+});
+const KID = kidOf(REVIEW_RULE());
+const hostOf = (kid: string, before: string[] = []) => program({
+  params: [decl.param("D0", "relation", SEEDS_T), decl.param("act", "value", "00"), decl.param("roles0", "relation", ROLES_T), decl.param("keys", "relation", KEYS_T)],
+  slots: [decl.slot("u")],
+  imports: [imp("kid", sha(kid), iface(KID_PARAMS, [decl.slot("u")], KID_PORTS))],
+  instructions: [
+    ...before,
+    decl.ins("ds", I_.where(opd("D0"), X.literal("00", "f5"))),
+    decl.ins("rs", I_.where(opd("roles0"), X.literal("00", "f5"))),
+    decl.ins("c", call("kid", [arg("D", "relation", opd("ds", "rows")), arg("act", "value", X.param("act")), arg("roles", "relation", opd("rs", "rows"))],
+      [src("u", "u")], ["survivors", "causes", "decisions"])),
+    decl.ins("down", I_.where(opd("c", "survivors"), X.literal("00", "f5"))),
+  ],
+  outputs: [
+    decl.out("down", SEEDS_T, opd("down", "rows")), decl.out("cs", CAUSES_T, opd("c", "causes")), decl.out("dd", DECISIONS_T, opd("c", "decisions")),
+    ...(before.length === 0 ? [] : [decl.out("r", RESP_T, opd("r", "rows"))]),
+  ],
+});
+
+describe("a correction in a child", () => {
+  test("the restricted child shares aa with its ancestor at a different slot position", () => {
+    const host = hostOf(KID);
+    const graph = graphOf(host, [KID]);
+    const ptrs = gridPointers("2020");
+    const c: ReviewCase = { act: true, D: [A], roles: ["d", "s"], components: [ptrs] };
+    const m = reviewModel(c);
+    const [s, cs, ds] = ports(m);
+    const claim = item({
+      pin: sha(host), publications: [], at: 5,
+      args: [[0, pair(SEEDS_T, ar(ar(bs(A))))], [1, pair("00", "f5")], [2, pair(ROLES_T, ar(ar(tx("d")), ar(tx("s"))))]],
+      slots: [[Z, AA]], restrictions: [[[2], 0, [[1]]]],
+      requests: tableOrder(m.visited.flatMap((t) => c.roles.map((r) => incomingEntry("aa", r, t, ptrs)))),
+      outputs: record([["cs", CAUSES_T, cs], ["dd", DECISIONS_T, ds], ["down", SEEDS_T, s]]), candidates: record([]),
+    });
+    const calc = calculated(claim, graph);
+    const kx = calc.corrections[0]!;
+    const inputs = calc.inputs;
+    const member = inputsMember(inputs, 1, 0, 0);
+    assert.deepEqual(member, { component: 1, parent: 1 });
+    assert.equal(member.component, inputsMember(inputs, 0, 0, member.parent).component);
+    assert.equal(inputsComponent(inputs, member.component).name, "aa");
+    assert.deepEqual([kx.instance, kx.components.S, kx.parameters.map(([nm]) => nm)], [1, [1], ["act"]]);
+    for (let u = 0; u < kx.uses; u += 1) assert.deepEqual([calc.uses[u]!.member, calc.uses[u]!.component], [0, 1]);
+    const ins = calc.instances[0]!.instructions[2]!;
+    assert.ok(ins.executed && ins.operation === "call");
+    assert.deepEqual(ins.ports.map(enc), kx.ports.map(enc));
+  });
+
+  test("a child after an earlier read, under a constant winning test: an endpoint rule (4.14) and a pointer rule (4.15) both run", () => {
+    const endpointRule = ruleOf([[RX.bool(true), "suppress"], [ar(tx("eq"), RX.field(RX.row, "sourceHeader"), RX.field(RX.row, "targetHeader")), "dispute"]], "ignore");
+    const pointerRule = ruleOf([[RX.bool(true), "suppress"], [RX.pointer(RX.bool(true)), "dispute"]], "ignore");
+    for (const rule of [endpointRule, pointerRule]) {
+      const kid = kidOf(rule);
+      const host = hostOf(kid, [decl.ins("r", I_.read("u", "incoming", opd("keys")))]);
+      const graph = graphOf(host, [kid]);
+      const claim = item({
+        pin: sha(host), publications: [], at: 5,
+        args: [[0, pair(SEEDS_T, "80")], [1, pair("00", "f5")], [2, pair(ROLES_T, "80")], [3, pair(KEYS_T, ar(keyHex("d", A)))]],
+        slots: [[Z]], restrictions: [], requests: [incomingEntry("z", "d", A, [])],
+        outputs: record([["cs", CAUSES_T, "80"], ["dd", DECISIONS_T, "80"], ["down", SEEDS_T, "80"], ["r", RESP_T, "80"]]), candidates: record([]),
+      });
+      const inputs = inputsOf(claim, graph);
+      // The earlier read takes its one use, the child's correction has no seeds: no pair, no field, no source read.
+      assert.ok(calculateBasis(inputs).ok);
+    }
+  });
+});
+
+describe("positions and plain copies", () => {
+  test("out-of-range positions are undefined; mutating plain fields never changes a fresh calculation", () => {
+    const c = calculated(reviewClaim(gridCase(true, "2020")), GRAPH());
+    assert.equal(c.corrections[1], undefined);
+    assert.equal(c.corrections[0]!.pairs[2], undefined);
+    assert.equal(c.corrections[0]!.vertices[3], undefined);
+    assert.equal(c.corrections[0]!.pairs[0]!.members[1], undefined);
+    assert.equal(c.corrections[0]!.pairs[0]!.sites[2], undefined);
+    assert.equal(c.corrections[0]!.pairs[0]!.sites[0]![1], undefined);
+    assert.equal(useOf(c.uses[1], "incoming").rows[1], undefined);
+    assert.equal(c.corrections[0]!.causes[3], undefined);
+    assert.equal(c.corrections[0]!.decisions[2], undefined);
+    const v = c.corrections[0]!.vertices[0]!;
+    assert.equal(hex(v.ref), A);
+    const pr = c.corrections[0]!.pairs[0]!;
+    assert.deepEqual([hex(pr.source), pr.tests], [B, [true, false]]);
+    const kx = c.corrections[0]!;
+    assert.deepEqual([kx.ports.length, kx.parameters.length, kx.components.S], [3, 1, [0]]);
+    assert.deepEqual(kx.operands[0], { kind: "parameter", parameter: 1 });
+    assert.deepEqual(pr.members[0]!.contributors, [{ use: 1, row: 0 }]);
+    v.ref.fill(0);
+    pr.source.fill(0);
+    assert.equal(hex(calculated(c.inputs, null).corrections[0]!.vertices[0]!.ref), A);
+    assert.equal(setSize(kx.ports[0]!), 1);
+    void K;
+    void cmp;
+    void hText;
+    void C;
+  });
+});
+
+void ([] as Entry[]);
+void ([] as Component4[]);
+
+describe("an idle correction needing endpoints does not stop", () => {
+  test("Review beside an unmarked correction whose rule reads sourceHeader: the calculation passes and the site stays idle", () => {
+    const endpointRule = ruleOf([[ar(tx("eq"), RX.field(RX.row, "sourceHeader"), RX.field(RX.row, "targetHeader")), "dispute"]], "ignore");
+    const prog = program({
+      params: [decl.param("idle", "value", "00"), decl.param("D", "relation", SEEDS_T), decl.param("act", "value", "00"), decl.param("roles", "relation", ROLES_T)],
+      slots: [decl.slot("u")],
+      instructions: [
+        decl.ins("fix", correctOp(opd("D"), "u", opd("roles"), "u", "u", REVIEW_RULE())),
+        decl.ins("ends", correctOp(opd("D"), "u", opd("roles"), "u", "u", endpointRule)),
+      ],
+      outputs: [
+        decl.out("survivors", SEEDS_T, opd("fix", "survivors")), decl.out("causes", CAUSES_T, opd("fix", "causes")),
+        decl.out("decisions", DECISIONS_T, opd("fix", "decisions")), decl.out("other", SEEDS_T, opd("ends", "survivors")),
+      ],
+    });
+    const calc = calculated(reviewClaim({ ...gridCase(true, "2020"), program: prog }), graphOf(prog, []));
+    assert.equal(calc.instances[0]!.instructions[1]!.executed, false);
+    assert.equal(calc.corrections.length, 1);
+  });
+});
+
+describe("4.12 regressions on an incoming question", () => {
+  test("time 5 and every field of the incoming response schema, beside the body schema of 212021", () => {
+    const c = calculated(reviewClaim(gridCase(true, "2020")), GRAPH());
+    const q = c.entries[0]!.question;
+    assert.deepEqual([q.at, q.index, q.name, q.component, hex(q.source), hex(q.boundary)], [5n, "incoming", "z", 0, "4d", "01"]);
+    const text = { kind: "text" } as const;
+    assert.deepEqual(q.schema, {
+      kind: "set", of: { kind: "record", fields: [["key", { kind: "record", fields: [["role", text], ["target", { kind: "target" }]] }], ["value", {
+        kind: "record", fields: [["context", { kind: "option", of: text }], ["position", { kind: "number" }], ["ref", { kind: "ref" }], ["role", text],
+          ["target", { kind: "target" }]],
+      }]] },
+    });
+  });
+});

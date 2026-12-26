@@ -1,0 +1,2064 @@
+{
+  "parameters": [
+    {
+      "name": "entity",
+      "kind": "value",
+      "type": {
+        "kind": "entity"
+      }
+    },
+    {
+      "name": "dest",
+      "kind": "value",
+      "type": {
+        "kind": "entity"
+      }
+    },
+    {
+      "name": "curator",
+      "kind": "value",
+      "type": {
+        "kind": "key"
+      }
+    }
+  ],
+  "slots": [
+    {
+      "name": "catalog",
+      "mode": "indexed"
+    },
+    {
+      "name": "tools",
+      "mode": "indexed"
+    }
+  ],
+  "instructions": [
+    {
+      "name": "wanted",
+      "op": "values",
+      "type": {
+        "kind": "record",
+        "fields": [
+          [
+            "key",
+            {
+              "kind": "record",
+              "fields": [
+                [
+                  "destination",
+                  {
+                    "kind": "entity"
+                  }
+                ],
+                [
+                  "root",
+                  {
+                    "kind": "entity"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      },
+      "rows": [
+        [
+          "record",
+          [
+            [
+              "key",
+              [
+                "record",
+                [
+                  [
+                    "destination",
+                    [
+                      "param",
+                      "dest"
+                    ]
+                  ],
+                  [
+                    "root",
+                    [
+                      "param",
+                      "entity"
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "roles",
+      "op": "values",
+      "type": {
+        "kind": "record",
+        "fields": [
+          [
+            "role",
+            {
+              "kind": "text"
+            }
+          ]
+        ]
+      },
+      "rows": [
+        [
+          "record",
+          [
+            [
+              "role",
+              [
+                "literal",
+                {
+                  "kind": "text"
+                },
+                "negates"
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "findMaps",
+      "op": "values",
+      "type": {
+        "kind": "record",
+        "fields": [
+          [
+            "role",
+            {
+              "kind": "text"
+            }
+          ],
+          [
+            "target",
+            {
+              "kind": "target"
+            }
+          ]
+        ]
+      },
+      "rows": [
+        [
+          "record",
+          [
+            [
+              "role",
+              [
+                "literal",
+                {
+                  "kind": "text"
+                },
+                "destination"
+              ]
+            ],
+            [
+              "target",
+              [
+                "inject",
+                "entity",
+                [
+                  "param",
+                  "dest"
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "published",
+      "op": "read",
+      "slot": "catalog",
+      "index": "incoming",
+      "keys": [
+        "findMaps",
+        "rows"
+      ]
+    },
+    {
+      "name": "ids",
+      "op": "project",
+      "input": [
+        "published",
+        "rows"
+      ],
+      "expr": [
+        "record",
+        [
+          [
+            "ref",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "value"
+              ],
+              "ref"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "headers",
+      "op": "read",
+      "slot": "catalog",
+      "index": "body",
+      "keys": [
+        "ids",
+        "rows"
+      ]
+    },
+    {
+      "name": "signatures",
+      "op": "read",
+      "slot": "catalog",
+      "index": "proof",
+      "keys": [
+        "ids",
+        "rows"
+      ]
+    },
+    {
+      "name": "authors",
+      "op": "where",
+      "input": [
+        "headers",
+        "rows"
+      ],
+      "expr": [
+        "eq",
+        [
+          "field",
+          [
+            "field",
+            [
+              "row"
+            ],
+            "value"
+          ],
+          "author"
+        ],
+        [
+          "param",
+          "curator"
+        ]
+      ]
+    },
+    {
+      "name": "proofs",
+      "op": "where",
+      "input": [
+        "signatures",
+        "rows"
+      ],
+      "expr": [
+        "eq",
+        [
+          "field",
+          [
+            "field",
+            [
+              "row"
+            ],
+            "value"
+          ],
+          "signer"
+        ],
+        [
+          "param",
+          "curator"
+        ]
+      ]
+    },
+    {
+      "name": "verified",
+      "op": "match",
+      "left": [
+        "authors",
+        "rows"
+      ],
+      "right": [
+        "proofs",
+        "rows"
+      ],
+      "leftKey": [
+        "field",
+        [
+          "field",
+          [
+            "row"
+          ],
+          "value"
+        ],
+        "ref"
+      ],
+      "rightKey": [
+        "field",
+        [
+          "field",
+          [
+            "row"
+          ],
+          "value"
+        ],
+        "ref"
+      ],
+      "mode": "present"
+    },
+    {
+      "name": "candidates",
+      "op": "project",
+      "input": [
+        "verified",
+        "rows"
+      ],
+      "expr": [
+        "record",
+        [
+          [
+            "ref",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "value"
+              ],
+              "ref"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "maps",
+      "op": "correct",
+      "seeds": [
+        "candidates",
+        "rows"
+      ],
+      "slot": "catalog",
+      "roles": [
+        "roles",
+        "rows"
+      ],
+      "headers": "catalog",
+      "proofs": "catalog",
+      "rule": {
+        "tests": [
+          [
+            [
+              "case",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "sourceHeader"
+              ],
+              [
+                "literal",
+                {
+                  "kind": "bool"
+                },
+                false
+              ],
+              "src",
+              [
+                "case",
+                [
+                  "field",
+                  [
+                    "row"
+                  ],
+                  "targetHeader"
+                ],
+                [
+                  "literal",
+                  {
+                    "kind": "bool"
+                  },
+                  false
+                ],
+                "tgt",
+                [
+                  "and",
+                  [
+                    "member",
+                    [
+                      "field",
+                      [
+                        "local",
+                        "src"
+                      ],
+                      "author"
+                    ],
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "sourceSigners"
+                    ]
+                  ],
+                  [
+                    "and",
+                    [
+                      "member",
+                      [
+                        "field",
+                        [
+                          "local",
+                          "tgt"
+                        ],
+                        "author"
+                      ],
+                      [
+                        "field",
+                        [
+                          "row"
+                        ],
+                        "targetSigners"
+                      ]
+                    ],
+                    [
+                      "eq",
+                      [
+                        "field",
+                        [
+                          "local",
+                          "src"
+                        ],
+                        "author"
+                      ],
+                      [
+                        "field",
+                        [
+                          "local",
+                          "tgt"
+                        ],
+                        "author"
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            "suppress"
+          ],
+          [
+            [
+              "case",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "sourceHeader"
+              ],
+              [
+                "literal",
+                {
+                  "kind": "bool"
+                },
+                false
+              ],
+              "src",
+              [
+                "case",
+                [
+                  "field",
+                  [
+                    "row"
+                  ],
+                  "targetHeader"
+                ],
+                [
+                  "literal",
+                  {
+                    "kind": "bool"
+                  },
+                  false
+                ],
+                "tgt",
+                [
+                  "and",
+                  [
+                    "member",
+                    [
+                      "field",
+                      [
+                        "local",
+                        "src"
+                      ],
+                      "author"
+                    ],
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "sourceSigners"
+                    ]
+                  ],
+                  [
+                    "and",
+                    [
+                      "member",
+                      [
+                        "field",
+                        [
+                          "local",
+                          "tgt"
+                        ],
+                        "author"
+                      ],
+                      [
+                        "field",
+                        [
+                          "row"
+                        ],
+                        "targetSigners"
+                      ]
+                    ],
+                    [
+                      "literal",
+                      {
+                        "kind": "bool"
+                      },
+                      true
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            "dispute"
+          ]
+        ],
+        "fallback": "ignore"
+      }
+    },
+    {
+      "name": "parts",
+      "op": "read",
+      "slot": "catalog",
+      "index": "pointers",
+      "keys": [
+        "maps",
+        "survivors"
+      ]
+    },
+    {
+      "name": "keys",
+      "op": "project",
+      "input": [
+        "parts",
+        "rows"
+      ],
+      "expr": [
+        "record",
+        [
+          [
+            "key",
+            [
+              "record",
+              [
+                [
+                  "ref",
+                  [
+                    "field",
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "value"
+                    ],
+                    "ref"
+                  ]
+                ],
+                [
+                  "role",
+                  [
+                    "field",
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "value"
+                    ],
+                    "role"
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "sizes",
+      "op": "summarize",
+      "keys": [
+        "keys",
+        "rows"
+      ],
+      "input": [
+        "parts",
+        "rows"
+      ],
+      "group": [
+        "record",
+        [
+          [
+            "ref",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "value"
+              ],
+              "ref"
+            ]
+          ],
+          [
+            "role",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "value"
+              ],
+              "role"
+            ]
+          ]
+        ]
+      ],
+      "reducers": [
+        [
+          "n",
+          [
+            "count"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "unique",
+      "op": "where",
+      "input": [
+        "sizes",
+        "rows"
+      ],
+      "expr": [
+        "eq",
+        [
+          "field",
+          [
+            "row"
+          ],
+          "n"
+        ],
+        [
+          "literal",
+          {
+            "kind": "number"
+          },
+          1
+        ]
+      ]
+    },
+    {
+      "name": "single",
+      "op": "match",
+      "left": [
+        "parts",
+        "rows"
+      ],
+      "right": [
+        "unique",
+        "rows"
+      ],
+      "leftKey": [
+        "record",
+        [
+          [
+            "ref",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "value"
+              ],
+              "ref"
+            ]
+          ],
+          [
+            "role",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "value"
+              ],
+              "role"
+            ]
+          ]
+        ]
+      ],
+      "rightKey": [
+        "field",
+        [
+          "row"
+        ],
+        "key"
+      ],
+      "mode": "present"
+    },
+    {
+      "name": "rightDest",
+      "op": "where",
+      "input": [
+        "single",
+        "rows"
+      ],
+      "expr": [
+        "and",
+        [
+          "eq",
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "value"
+            ],
+            "role"
+          ],
+          [
+            "literal",
+            {
+              "kind": "text"
+            },
+            "destination"
+          ]
+        ],
+        [
+          "eq",
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "value"
+            ],
+            "target"
+          ],
+          [
+            "inject",
+            "entity",
+            [
+              "param",
+              "dest"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "texts",
+      "op": "expand",
+      "input": [
+        "single",
+        "rows"
+      ],
+      "expr": [
+        "extract",
+        "text",
+        [
+          "field",
+          [
+            "field",
+            [
+              "row"
+            ],
+            "value"
+          ],
+          "target"
+        ]
+      ]
+    },
+    {
+      "name": "filingRole",
+      "op": "where",
+      "input": [
+        "texts",
+        "rows"
+      ],
+      "expr": [
+        "eq",
+        [
+          "field",
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "left"
+            ],
+            "value"
+          ],
+          "role"
+        ],
+        [
+          "literal",
+          {
+            "kind": "text"
+          },
+          "filingRole"
+        ]
+      ]
+    },
+    {
+      "name": "context",
+      "op": "where",
+      "input": [
+        "texts",
+        "rows"
+      ],
+      "expr": [
+        "eq",
+        [
+          "field",
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "left"
+            ],
+            "value"
+          ],
+          "role"
+        ],
+        [
+          "literal",
+          {
+            "kind": "text"
+          },
+          "context"
+        ]
+      ]
+    },
+    {
+      "name": "valueRole",
+      "op": "where",
+      "input": [
+        "texts",
+        "rows"
+      ],
+      "expr": [
+        "eq",
+        [
+          "field",
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "left"
+            ],
+            "value"
+          ],
+          "role"
+        ],
+        [
+          "literal",
+          {
+            "kind": "text"
+          },
+          "valueRole"
+        ]
+      ]
+    },
+    {
+      "name": "filing",
+      "op": "join",
+      "left": [
+        "rightDest",
+        "rows"
+      ],
+      "right": [
+        "filingRole",
+        "rows"
+      ],
+      "leftKey": [
+        "field",
+        [
+          "field",
+          [
+            "row"
+          ],
+          "value"
+        ],
+        "ref"
+      ],
+      "rightKey": [
+        "field",
+        [
+          "field",
+          [
+            "field",
+            [
+              "row"
+            ],
+            "left"
+          ],
+          "value"
+        ],
+        "ref"
+      ]
+    },
+    {
+      "name": "scopes",
+      "op": "join",
+      "left": [
+        "filing",
+        "rows"
+      ],
+      "right": [
+        "context",
+        "rows"
+      ],
+      "leftKey": [
+        "field",
+        [
+          "field",
+          [
+            "field",
+            [
+              "row"
+            ],
+            "left"
+          ],
+          "value"
+        ],
+        "ref"
+      ],
+      "rightKey": [
+        "field",
+        [
+          "field",
+          [
+            "field",
+            [
+              "row"
+            ],
+            "left"
+          ],
+          "value"
+        ],
+        "ref"
+      ]
+    },
+    {
+      "name": "complete",
+      "op": "join",
+      "left": [
+        "scopes",
+        "rows"
+      ],
+      "right": [
+        "valueRole",
+        "rows"
+      ],
+      "leftKey": [
+        "field",
+        [
+          "field",
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "left"
+            ],
+            "left"
+          ],
+          "value"
+        ],
+        "ref"
+      ],
+      "rightKey": [
+        "field",
+        [
+          "field",
+          [
+            "field",
+            [
+              "row"
+            ],
+            "left"
+          ],
+          "value"
+        ],
+        "ref"
+      ]
+    },
+    {
+      "name": "dictionary",
+      "op": "project",
+      "input": [
+        "complete",
+        "rows"
+      ],
+      "expr": [
+        "record",
+        [
+          [
+            "context",
+            [
+              "some",
+              [
+                "field",
+                [
+                  "field",
+                  [
+                    "field",
+                    [
+                      "row"
+                    ],
+                    "left"
+                  ],
+                  "right"
+                ],
+                "value"
+              ]
+            ]
+          ],
+          [
+            "field",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "right"
+              ],
+              "value"
+            ]
+          ],
+          [
+            "mapping",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "field",
+                  [
+                    "field",
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "left"
+                    ],
+                    "left"
+                  ],
+                  "left"
+                ],
+                "value"
+              ],
+              "ref"
+            ]
+          ],
+          [
+            "role",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "field",
+                  [
+                    "field",
+                    [
+                      "row"
+                    ],
+                    "left"
+                  ],
+                  "left"
+                ],
+                "right"
+              ],
+              "value"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "findData",
+      "op": "values",
+      "type": {
+        "kind": "record",
+        "fields": [
+          [
+            "target",
+            {
+              "kind": "target"
+            }
+          ]
+        ]
+      },
+      "rows": [
+        [
+          "record",
+          [
+            [
+              "target",
+              [
+                "inject",
+                "entity",
+                [
+                  "param",
+                  "entity"
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "incoming",
+      "op": "read",
+      "slot": "tools",
+      "index": "incoming",
+      "keys": [
+        "findData",
+        "rows"
+      ]
+    },
+    {
+      "name": "filings",
+      "op": "match",
+      "left": [
+        "incoming",
+        "rows"
+      ],
+      "right": [
+        "dictionary",
+        "rows"
+      ],
+      "leftKey": [
+        "record",
+        [
+          [
+            "context",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "value"
+              ],
+              "context"
+            ]
+          ],
+          [
+            "role",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "value"
+              ],
+              "role"
+            ]
+          ]
+        ]
+      ],
+      "rightKey": [
+        "record",
+        [
+          [
+            "context",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "context"
+            ]
+          ],
+          [
+            "role",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "role"
+            ]
+          ]
+        ]
+      ],
+      "mode": "present"
+    },
+    {
+      "name": "records",
+      "op": "project",
+      "input": [
+        "filings",
+        "rows"
+      ],
+      "expr": [
+        "record",
+        [
+          [
+            "ref",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "value"
+              ],
+              "ref"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "pointers",
+      "op": "read",
+      "slot": "tools",
+      "index": "pointers",
+      "keys": [
+        "records",
+        "rows"
+      ]
+    },
+    {
+      "name": "local",
+      "op": "join",
+      "left": [
+        "filings",
+        "rows"
+      ],
+      "right": [
+        "pointers",
+        "rows"
+      ],
+      "leftKey": [
+        "field",
+        [
+          "field",
+          [
+            "row"
+          ],
+          "value"
+        ],
+        "ref"
+      ],
+      "rightKey": [
+        "field",
+        [
+          "field",
+          [
+            "row"
+          ],
+          "value"
+        ],
+        "ref"
+      ]
+    },
+    {
+      "name": "others",
+      "op": "where",
+      "input": [
+        "local",
+        "rows"
+      ],
+      "expr": [
+        "ne",
+        [
+          "field",
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "left"
+            ],
+            "value"
+          ],
+          "position"
+        ],
+        [
+          "field",
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "right"
+            ],
+            "value"
+          ],
+          "position"
+        ]
+      ]
+    },
+    {
+      "name": "associated",
+      "op": "join",
+      "left": [
+        "others",
+        "rows"
+      ],
+      "right": [
+        "dictionary",
+        "rows"
+      ],
+      "leftKey": [
+        "record",
+        [
+          [
+            "context",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "field",
+                  [
+                    "row"
+                  ],
+                  "left"
+                ],
+                "value"
+              ],
+              "context"
+            ]
+          ],
+          [
+            "field",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "field",
+                  [
+                    "row"
+                  ],
+                  "right"
+                ],
+                "value"
+              ],
+              "role"
+            ]
+          ],
+          [
+            "role",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "field",
+                  [
+                    "row"
+                  ],
+                  "left"
+                ],
+                "value"
+              ],
+              "role"
+            ]
+          ]
+        ]
+      ],
+      "rightKey": [
+        "record",
+        [
+          [
+            "context",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "context"
+            ]
+          ],
+          [
+            "field",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "field"
+            ]
+          ],
+          [
+            "role",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "role"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "strings",
+      "op": "expand",
+      "input": [
+        "associated",
+        "rows"
+      ],
+      "expr": [
+        "extract",
+        "text",
+        [
+          "field",
+          [
+            "field",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "left"
+              ],
+              "right"
+            ],
+            "value"
+          ],
+          "target"
+        ]
+      ]
+    },
+    {
+      "name": "links",
+      "op": "project",
+      "input": [
+        "strings",
+        "rows"
+      ],
+      "expr": [
+        "record",
+        [
+          [
+            "destination",
+            [
+              "param",
+              "dest"
+            ]
+          ],
+          [
+            "filingPosition",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "field",
+                  [
+                    "field",
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "left"
+                    ],
+                    "left"
+                  ],
+                  "left"
+                ],
+                "value"
+              ],
+              "position"
+            ]
+          ],
+          [
+            "mapping",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "field",
+                  [
+                    "row"
+                  ],
+                  "left"
+                ],
+                "right"
+              ],
+              "mapping"
+            ]
+          ],
+          [
+            "root",
+            [
+              "param",
+              "entity"
+            ]
+          ],
+          [
+            "source",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "field",
+                  [
+                    "field",
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "left"
+                    ],
+                    "left"
+                  ],
+                  "left"
+                ],
+                "value"
+              ],
+              "ref"
+            ]
+          ],
+          [
+            "value",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "value"
+            ]
+          ],
+          [
+            "valuePosition",
+            [
+              "field",
+              [
+                "field",
+                [
+                  "field",
+                  [
+                    "field",
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "left"
+                    ],
+                    "left"
+                  ],
+                  "right"
+                ],
+                "value"
+              ],
+              "position"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "matched",
+      "op": "project",
+      "input": [
+        "links",
+        "rows"
+      ],
+      "expr": [
+        "record",
+        [
+          [
+            "ref",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "source"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "data",
+      "op": "correct",
+      "seeds": [
+        "matched",
+        "rows"
+      ],
+      "slot": "tools",
+      "roles": [
+        "roles",
+        "rows"
+      ],
+      "headers": "tools",
+      "proofs": "tools",
+      "rule": {
+        "tests": [
+          [
+            [
+              "case",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "sourceHeader"
+              ],
+              [
+                "literal",
+                {
+                  "kind": "bool"
+                },
+                false
+              ],
+              "src",
+              [
+                "case",
+                [
+                  "field",
+                  [
+                    "row"
+                  ],
+                  "targetHeader"
+                ],
+                [
+                  "literal",
+                  {
+                    "kind": "bool"
+                  },
+                  false
+                ],
+                "tgt",
+                [
+                  "and",
+                  [
+                    "member",
+                    [
+                      "field",
+                      [
+                        "local",
+                        "src"
+                      ],
+                      "author"
+                    ],
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "sourceSigners"
+                    ]
+                  ],
+                  [
+                    "and",
+                    [
+                      "member",
+                      [
+                        "field",
+                        [
+                          "local",
+                          "tgt"
+                        ],
+                        "author"
+                      ],
+                      [
+                        "field",
+                        [
+                          "row"
+                        ],
+                        "targetSigners"
+                      ]
+                    ],
+                    [
+                      "eq",
+                      [
+                        "field",
+                        [
+                          "local",
+                          "src"
+                        ],
+                        "author"
+                      ],
+                      [
+                        "field",
+                        [
+                          "local",
+                          "tgt"
+                        ],
+                        "author"
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            "suppress"
+          ],
+          [
+            [
+              "case",
+              [
+                "field",
+                [
+                  "row"
+                ],
+                "sourceHeader"
+              ],
+              [
+                "literal",
+                {
+                  "kind": "bool"
+                },
+                false
+              ],
+              "src",
+              [
+                "case",
+                [
+                  "field",
+                  [
+                    "row"
+                  ],
+                  "targetHeader"
+                ],
+                [
+                  "literal",
+                  {
+                    "kind": "bool"
+                  },
+                  false
+                ],
+                "tgt",
+                [
+                  "and",
+                  [
+                    "member",
+                    [
+                      "field",
+                      [
+                        "local",
+                        "src"
+                      ],
+                      "author"
+                    ],
+                    [
+                      "field",
+                      [
+                        "row"
+                      ],
+                      "sourceSigners"
+                    ]
+                  ],
+                  [
+                    "and",
+                    [
+                      "member",
+                      [
+                        "field",
+                        [
+                          "local",
+                          "tgt"
+                        ],
+                        "author"
+                      ],
+                      [
+                        "field",
+                        [
+                          "row"
+                        ],
+                        "targetSigners"
+                      ]
+                    ],
+                    [
+                      "literal",
+                      {
+                        "kind": "bool"
+                      },
+                      true
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            "dispute"
+          ]
+        ],
+        "fallback": "ignore"
+      }
+    },
+    {
+      "name": "kept",
+      "op": "match",
+      "left": [
+        "links",
+        "rows"
+      ],
+      "right": [
+        "data",
+        "survivors"
+      ],
+      "leftKey": [
+        "field",
+        [
+          "row"
+        ],
+        "source"
+      ],
+      "rightKey": [
+        "field",
+        [
+          "row"
+        ],
+        "ref"
+      ],
+      "mode": "present"
+    },
+    {
+      "name": "answer",
+      "op": "summarize",
+      "keys": [
+        "wanted",
+        "rows"
+      ],
+      "input": [
+        "kept",
+        "rows"
+      ],
+      "group": [
+        "record",
+        [
+          [
+            "destination",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "destination"
+            ]
+          ],
+          [
+            "root",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "root"
+            ]
+          ]
+        ]
+      ],
+      "reducers": [
+        [
+          "values",
+          [
+            "collect",
+            [
+              "field",
+              [
+                "row"
+              ],
+              "value"
+            ]
+          ]
+        ],
+        [
+          "count",
+          [
+            "count"
+          ]
+        ]
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "answer",
+      "type": {
+        "kind": "set",
+        "of": {
+          "kind": "record",
+          "fields": [
+            [
+              "count",
+              {
+                "kind": "number"
+              }
+            ],
+            [
+              "key",
+              {
+                "kind": "record",
+                "fields": [
+                  [
+                    "destination",
+                    {
+                      "kind": "entity"
+                    }
+                  ],
+                  [
+                    "root",
+                    {
+                      "kind": "entity"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "values",
+              {
+                "kind": "set",
+                "of": {
+                  "kind": "text"
+                }
+              }
+            ]
+          ]
+        }
+      },
+      "relation": [
+        "answer",
+        "rows"
+      ]
+    },
+    {
+      "name": "contributors",
+      "type": {
+        "kind": "set",
+        "of": {
+          "kind": "record",
+          "fields": [
+            [
+              "destination",
+              {
+                "kind": "entity"
+              }
+            ],
+            [
+              "filingPosition",
+              {
+                "kind": "number"
+              }
+            ],
+            [
+              "mapping",
+              {
+                "kind": "ref"
+              }
+            ],
+            [
+              "root",
+              {
+                "kind": "entity"
+              }
+            ],
+            [
+              "source",
+              {
+                "kind": "ref"
+              }
+            ],
+            [
+              "value",
+              {
+                "kind": "text"
+              }
+            ],
+            [
+              "valuePosition",
+              {
+                "kind": "number"
+              }
+            ]
+          ]
+        }
+      },
+      "relation": [
+        "kept",
+        "rows"
+      ]
+    }
+  ]
+}

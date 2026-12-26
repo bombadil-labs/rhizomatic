@@ -1,0 +1,604 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { ExecutionLimit } from "../src/limits.ts";
+import { type Target } from "../src/assertion.ts";
+import { inspectValue, makeValue, sameType, Value } from "../src/value.ts";
+import { type CheckedExpression, type Binding, type ParameterDeclaration } from "../src/internal/value/plan.ts";
+
+import {
+  bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, not, param, PREFIX, rec, row, run, type X,
+} from "./helpers/expressions.ts";
+import { unhex } from "./hand.ts";
+import { B, bool, key, list, N, none, num, option, record, set, some, T, target, text, time, tuple, type Ty } from "./helpers/types.ts";
+import { same } from "./helpers/values.ts";
+import { checkExpression, expressionType, runExpression } from "./helpers/value-runners.ts";
+
+const bytes: Ty = { kind: "bytes" };
+
+const Time = (microseconds: bigint | number): Target => ({ kind: "time", microseconds: BigInt(microseconds) });
+const K = (fill: number): Target => ({ kind: "key", key: new Uint8Array(32).fill(fill) });
+
+function make(type: Ty, input: unknown): Value {
+  const r = makeValue(type, input);
+  assert.ok(r.ok, `makeValue refused ${JSON.stringify(type)}`);
+  return r.value;
+}
+
+const tup = (...items: unknown[]): X => ["tuple", items];
+const iff = (c: unknown, t: unknown, f: unknown): X => ["if", c, t, f];
+
+const TRUE = make(bool, B(true));
+const FALSE = make(bool, B(false));
+
+function checked(syntax: unknown, rowType: Ty | undefined, params: readonly ParameterDeclaration[]): CheckedExpression {
+  const r = checkExpression(syntax, rowType, params);
+  assert.ok(r.ok, "expected the expression to check");
+  return r.expression;
+}
+const invalidBinding = { ok: false, reason: "invalid-binding" } as const;
+const shown = (v: Value) => inspectValue(v).value;
+
+const EMPTY = unhex(`${PREFIX} ${MAPPING_SCHEMA} 80`);
+
+const ticketRow = record(["ticket", record(["area", option(text)], ["kind", text])], ["result", tuple(text, text)]);
+
+/** One tool row, with its two named fields supplied in the given order. */
+function toolRow(area: unknown, kind: string, result: [string, string], reversed = false): Value {
+  const ticket: [string, unknown][] = [["area", area], ["kind", T(kind)]];
+  const fields: [string, unknown][] = [["ticket", reversed ? ticket.reverse() : ticket], ["result", [T(result[0]), T(result[1])]]];
+  return make(ticketRow, reversed ? fields.reverse() : fields);
+}
+
+const ROWS = {
+  e: [some(T("build")), "subject", ["status", "ship"], "ship"],
+  s: [some(T("desk")), "subject", ["verdict", "block"], "block"],
+  b: [some(T("build")), "subject", ["verdict", "ship"], "unmapped"],
+  t: [none, "subject", ["verdict", "review"], "review"],
+  r: [some(T("build")), "reviewer", ["status", "ship"], "unmapped"],
+  u: [some(T("")), "subject", ["verdict", "review"], "unmapped"],
+} as const;
+
+const MEMBERSHIP = bin("member", KEY, param("keys"));
+const DECISION = iff(MEMBERSHIP, field(field(row, "result"), 1), lit(make(text, T("unmapped"))));
+
+describe("relations.md §9: build a mapping key from a different schema", () => {
+  const keys = decoded(FULL);
+  const empty = decoded(EMPTY);
+  const decls: ParameterDeclaration[] = [["keys", "value", set(mapping)]];
+
+  test("one checked decision gives the six decisions on the 127-octet keys", (t) => {
+    const decision = checked(DECISION, ticketRow, decls);
+    assert.deepEqual(expressionType(decision), text);
+    for (const [label, [area, kind, result, expected]] of Object.entries(ROWS)) {
+      const out = run(decision, toolRow(area, kind, [...result]), [["keys", keys]]);
+      assert.deepEqual(shown(out), T(expected), label);
+    }
+  });
+
+  test("the membership test checks 12 occurrences, has type Bool and runs all 12", () => {
+    const membership = checked(MEMBERSHIP, ticketRow, decls);
+    assert.deepEqual(expressionType(membership), bool);
+    const expected = { e: true, s: true, b: false, t: true, r: false, u: false };
+    for (const [label, [area, kind, result]] of Object.entries(ROWS)) {
+      const out = run(membership, toolRow(area, kind, [...result]), [["keys", keys]]);
+      assert.deepEqual(shown(out), B(expected[label as keyof typeof expected]), label);
+    }
+  });
+
+  test("the extracted key is m for e, n for s and p for t, with the mapping type", () => {
+    const extract = checked(KEY, ticketRow, decls);
+    assert.deepEqual(expressionType(extract), {
+      kind: "record",
+      fields: [["context", option(text)], ["filing", text], ["role", text]],
+    });
+    const m = make(mapping, [["context", some(T("build"))], ["filing", T("subject")], ["role", T("status")]]);
+    const n = make(mapping, [["role", T("verdict")], ["filing", T("subject")], ["context", some(T("desk"))]]);
+    const p = make(mapping, [["filing", T("subject")], ["context", none], ["role", T("verdict")]]);
+    const at = (label: keyof typeof ROWS) => {
+      const [area, kind, result] = ROWS[label];
+      return run(extract, toolRow(area, kind, [...result]), [["keys", keys]]);
+    };
+    same(at("e"), m);
+    same(at("s"), n);
+    same(at("t"), p);
+    assert.ok(sameType(at("b"), m));
+  });
+
+  test("the same expression with {m} alone and with the typed empty set", () => {
+    const decision = checked(DECISION, ticketRow, decls);
+    const onlyM = make(set(mapping), [[["context", some(T("build"))], ["filing", T("subject")], ["role", T("status")]]]);
+    for (const [label, [area, kind, result, expected]] of Object.entries(ROWS)) {
+      const row = toolRow(area, kind, [...result]);
+      assert.deepEqual(shown(run(decision, row, [["keys", onlyM]])), T(label === "e" ? expected : "unmapped"), label);
+      assert.deepEqual(shown(run(decision, row, [["keys", empty]])), T("unmapped"), label);
+    }
+  });
+
+  test("reversing the visits and permuting fields and declarations changes no decision", () => {
+    const permutedRowType = record(["result", tuple(text, text)], ["ticket", record(["kind", text], ["area", option(text)])]);
+    const permutedDecls: ParameterDeclaration[] = [
+      ["unused", "value", bool],
+      ["keys", "value", set(record(["role", text], ["context", option(text)], ["filing", text]))],
+      ["Keys", "value", text],
+    ];
+    const a = checked(DECISION, ticketRow, decls);
+    const b = checked(DECISION, permutedRowType, permutedDecls);
+    const labels = Object.keys(ROWS) as (keyof typeof ROWS)[];
+    for (const label of [...labels].reverse()) {
+      const [area, kind, result, expected] = ROWS[label];
+      const x = run(a, toolRow(area, kind, [...result], true), [["keys", keys]]);
+      const y = run(b, toolRow(area, kind, [...result]), [
+        ["Keys", make(text, T("k"))],
+        ["keys", keys],
+        ["unused", FALSE],
+      ]);
+      assert.deepEqual(shown(x), T(expected), label);
+      same(x, y, label);
+    }
+  });
+
+  test("with no rows both expressions still have types, Bool and Text", () => {
+    assert.deepEqual(expressionType(checked(MEMBERSHIP, ticketRow, decls)), bool);
+    assert.deepEqual(expressionType(checked(DECISION, ticketRow, decls)), text);
+  });
+
+  test("each independent edit is invalid-program with no rows", () => {
+    invalidExpression(DECISION, ticketRow, [["keys", "relation", set(mapping)]], "keys as a relation");
+    invalidExpression(
+      DECISION,
+      ticketRow,
+      [["keys", "value", set(record(["context", text], ["filing", text], ["role", text]))]],
+      "context of type Text",
+    );
+    const wholeTicket = iff(
+      bin(
+        "member",
+        rec(
+          ["context", field(field(row, "ticket"), "area")],
+          ["filing", field(row, "ticket")],
+          ["role", field(field(row, "result"), 0)],
+        ),
+        param("keys"),
+      ),
+      field(field(row, "result"), 1),
+      lit(make(text, T("unmapped"))),
+    );
+    invalidExpression(wholeTicket, ticketRow, decls, "the whole ticket as filing");
+    const textZero = iff(
+      bin(
+        "member",
+        rec(
+          ["context", field(field(row, "ticket"), "area")],
+          ["filing", field(field(row, "ticket"), "kind")],
+          ["role", field(field(row, "result"), "0")],
+        ),
+        param("keys"),
+      ),
+      field(field(row, "result"), 1),
+      lit(make(text, T("unmapped"))),
+    );
+    invalidExpression(textZero, ticketRow, decls, 'the Text name "0"');
+    invalidExpression(iff(lit(TRUE), field(field(row, "result"), 1), field(field(row, "result"), 2)), ticketRow, decls, "result[2]");
+    invalidExpression(iff(lit(TRUE), field(field(row, "result"), 1), field(field(row, "ticket"), "area")), ticketRow, decls, "area arm");
+    invalidExpression(iff(KEY, field(field(row, "result"), 1), lit(make(text, T("unmapped")))), ticketRow, decls, "key as condition");
+    invalidExpression(field(row, "ticket"), undefined, decls, "ticket without a current row");
+  });
+});
+
+describe("relations.md §8: roster as a value and as a relation", () => {
+  const signer = record(["signer", key]);
+  const roster = make(set(signer), [[["signer", K(0x4b)]]]);
+  const authorRow = record(["author", key]);
+  const filter = bin("member", rec(["signer", field(row, "author")]), param("roster"));
+
+  test("declared as a value, membership keeps only K", () => {
+    const e = checked(filter, authorRow, [["roster", "value", set(signer)]]);
+    const kept = [K(0x4b), K(0x4a)].filter((author) => {
+      const out = run(e, make(authorRow, [["author", author]]), [["roster", roster]]);
+      return (shown(out) as { value: boolean }).value;
+    });
+    assert.deepEqual(kept, [K(0x4b)]);
+  });
+
+  test("declared as a relation, membership is invalid-program", () => {
+    invalidExpression(filter, authorRow, [["roster", "relation", set(signer)]]);
+  });
+});
+
+describe("forms", () => {
+  const two: ParameterDeclaration[] = [["a", "value", num], ["b", "value", num]];
+
+  test("six comparisons for less, equal and greater", () => {
+    const expected: Record<string, [boolean, boolean, boolean]> = {
+      eq: [false, true, false],
+      ne: [true, false, true],
+      lt: [true, false, false],
+      le: [true, true, false],
+      gt: [false, false, true],
+      ge: [false, true, true],
+    };
+    const pairs: [Target, Target][] = [[N(1, 3), N(1, 2)], [N(3, 10), N(3, 10)], [N(-3), N(-7, 2)]];
+    for (const [tag, outcomes] of Object.entries(expected)) {
+      const e = checked(bin(tag, param("a"), param("b")), undefined, two);
+      pairs.forEach(([a, b], i) => {
+        const out = run(e, undefined, [["a", make(num, a)], ["b", make(num, b)]]);
+        assert.deepEqual(shown(out), B(outcomes[i]!), `${tag} case ${i}`);
+      });
+    }
+  });
+
+  test("comparison needs one whole type: Target versus Text, scalar kinds, empty sets", () => {
+    const targetX = make(target, T("x"));
+    const textX = make(text, T("x"));
+    invalidExpression(bin("eq", lit(targetX), lit(textX)), undefined, []);
+    invalidExpression(bin("eq", lit(make(time, Time(1))), lit(make(num, N(1)))), undefined, []);
+    invalidExpression(bin("eq", lit(make(set(text), [])), lit(make(set(num), []))), undefined, []);
+    const e = checked(bin("eq", lit(make(set(text), [])), lit(make(set(text), []))), undefined, []);
+    assert.deepEqual(shown(run(e, undefined, [])), B(true));
+    const tg = checked(bin("lt", lit(make(target, N(5))), lit(targetX)), undefined, []);
+    assert.deepEqual(shown(run(tg, undefined, [])), B(true), "variant number precedes text");
+  });
+
+  test("membership of nested sets and of exact rationals", () => {
+    const inner = set(num);
+    const outer = make(set(inner), [[N(1)], [N(1, 3), N(2)], []]);
+    const e = checked(bin("member", param("x"), lit(outer)), undefined, [["x", "value", inner]]);
+    assert.deepEqual(shown(run(e, undefined, [["x", make(inner, [N(2), N(1, 3)])]])), B(true));
+    assert.deepEqual(shown(run(e, undefined, [["x", make(inner, [])]])), B(true));
+    assert.deepEqual(shown(run(e, undefined, [["x", make(inner, [N(1, 3)])]])), B(false));
+    invalidExpression(bin("member", param("x"), lit(outer)), undefined, [["x", "value", num]]);
+    invalidExpression(bin("member", param("x"), param("x")), undefined, [["x", "value", inner]]);
+  });
+
+  test('records with "" and __proto__ names, the empty record and field access', () => {
+    const e = rec(["", lit(TRUE)], ["__proto__", lit(make(text, T("p")))]);
+    const r = checked(e, undefined, []);
+    assert.deepEqual(expressionType(r), record(["", bool], ["__proto__", text]));
+    assert.deepEqual(shown(run(r, undefined, [])), [["", B(true)], ["__proto__", T("p")]]);
+    assert.deepEqual(shown(run(checked(field(e, "__proto__"), undefined, []), undefined, [])), T("p"));
+    assert.deepEqual(shown(run(checked(field(e, ""), undefined, []), undefined, [])), B(true));
+    const emptyRec = checked(rec(), undefined, []);
+    assert.deepEqual(expressionType(emptyRec), record());
+    assert.deepEqual(shown(run(emptyRec, undefined, [])), []);
+    invalidExpression(field(rec(), ""), undefined, [], "a field of the empty record");
+    invalidExpression(field(e, "missing"), undefined, [], "a missing field");
+    invalidExpression(rec(["b", lit(TRUE)], ["a", lit(TRUE)]), undefined, [], "descending fields");
+    invalidExpression(rec(["a", lit(TRUE)], ["a", lit(TRUE)]), undefined, [], "duplicate fields");
+    invalidExpression(rec(["\ud800", lit(TRUE)]), undefined, [], "an unpaired surrogate");
+    invalidExpression(rec(["é", lit(TRUE)], ["z", lit(TRUE)]), undefined, [], "UTF-8 order puts é after z");
+    checked(rec(["z", lit(TRUE)], ["é", lit(TRUE)]), undefined, []);
+  });
+
+  test("tuple positions 2 and 10, zero distinct from \"0\", and positional order", () => {
+    const items = (two: number, ten: number) => Array.from({ length: 11 }, (_, i) => lit(make(num, N(i === 2 ? two : i === 10 ? ten : 0))));
+    const left = tup(...items(1, 9));
+    const right = tup(...items(2, 0));
+    assert.deepEqual(shown(run(checked(field(left, 2), undefined, []), undefined, [])), N(1));
+    assert.deepEqual(shown(run(checked(field(left, 10), undefined, []), undefined, [])), N(9));
+    assert.deepEqual(shown(run(checked(bin("lt", left, right), undefined, []), undefined, [])), B(true), "position 2 decides");
+    invalidExpression(field(left, 11), undefined, []);
+    invalidExpression(field(left, "2"), undefined, []);
+    invalidExpression(field(left, -1), undefined, []);
+    invalidExpression(field(left, -0), undefined, []);
+    invalidExpression(field(left, 1.5), undefined, []);
+    invalidExpression(["field", left, 2n], undefined, []);
+    invalidExpression(tup(), undefined, [], "an empty tuple constructor");
+    invalidExpression(field(rec(["0", lit(TRUE)]), 0), undefined, [], "position 0 on a record");
+    assert.deepEqual(shown(run(checked(field(rec(["0", lit(TRUE)]), "0"), undefined, []), undefined, [])), B(true));
+  });
+
+  test("no access through Option or Target; Bytes gives media and octets (3.58); External gives Text (3.56); Occurrence gives ref and position (3.57)", () => {
+    invalidExpression(field(lit(make(option(record(["a", bool])), some([["a", B(true)]]))), "a"), undefined, []);
+    invalidExpression(field(lit(make(target, T("x"))), "value"), undefined, []);
+    invalidExpression(field(lit(make(text, T("x"))), "value"), undefined, []);
+    const media = make(bytes, { kind: "bytes", media: "text/plain", contents: new Uint8Array() });
+    assert.deepEqual(shown(run(checked(field(lit(media), "media"), undefined, []), undefined, [])), T("text/plain"));
+    const octets = checked(field(lit(media), "octets"), undefined, []);
+    assert.deepEqual(expressionType(octets), list(num));
+    assert.deepEqual(shown(run(octets, undefined, [])), []);
+    for (const bad of ["contents", "Media", "kind", "", 0, 1]) invalidExpression(field(lit(media), bad), undefined, [], String(bad));
+    const ext = make({ kind: "external" }, { kind: "external", scheme: "s", locator: "l", version: "v" });
+    for (const [name, want] of [["scheme", "s"], ["locator", "l"], ["version", "v"]] as const) {
+      assert.deepEqual(shown(run(checked(field(lit(ext), name), undefined, []), undefined, [])), T(want), name);
+    }
+    for (const bad of ["Version", "media", "position", "", 2]) invalidExpression(field(lit(ext), bad), undefined, [], String(bad));
+    const occ = make({ kind: "occurrence" }, { kind: "occurrence", address: new Uint8Array(32), position: 0n });
+    assert.deepEqual(shown(run(checked(field(lit(occ), "position"), undefined, []), undefined, [])), N(0));
+    assert.deepEqual(shown(run(checked(field(lit(occ), "ref"), undefined, []), undefined, [])), { kind: "ref", address: new Uint8Array(32) });
+    for (const bad of ["address", "kind", "Ref", "index", 0, 1]) invalidExpression(field(lit(occ), bad), undefined, [], String(bad));
+  });
+
+  test("not, and, or and if need Bool and identical arm types", () => {
+    const ev = (e: unknown) => shown(run(checked(e, undefined, []), undefined, []));
+    assert.deepEqual(ev(not(lit(FALSE))), B(true));
+    assert.deepEqual(ev(bin("and", lit(TRUE), lit(FALSE))), B(false));
+    assert.deepEqual(ev(bin("and", lit(TRUE), lit(TRUE))), B(true));
+    assert.deepEqual(ev(bin("or", lit(FALSE), lit(TRUE))), B(true));
+    assert.deepEqual(ev(bin("or", lit(FALSE), lit(FALSE))), B(false));
+    assert.deepEqual(ev(iff(lit(FALSE), lit(make(num, N(1))), lit(make(num, N(2))))), N(2));
+    const t = make(text, T("t"));
+    invalidExpression(not(lit(t)), undefined, []);
+    invalidExpression(bin("and", lit(TRUE), lit(t)), undefined, [], "a bad last operand");
+    invalidExpression(bin("or", lit(t), lit(TRUE)), undefined, []);
+    invalidExpression(iff(lit(t), lit(TRUE), lit(TRUE)), undefined, []);
+    invalidExpression(iff(lit(TRUE), lit(TRUE), lit(t)), undefined, [], "unlike arms");
+    invalidExpression(iff(lit(TRUE), lit(make(set(text), [])), lit(make(set(num), []))), undefined, [], "unlike empty sets");
+    invalidExpression(bin("eq", lit(TRUE), ["nope"]), undefined, [], "a bad last operand");
+  });
+
+  test("malformed trees, unknown and correction-only tags, and the formerly deferred Bytes selections", () => {
+    invalidExpression([], undefined, []);
+    invalidExpression("row", undefined, []);
+    invalidExpression(["row", 1], ticketRow, []);
+    invalidExpression(["not", lit(TRUE), lit(TRUE)], undefined, []);
+    invalidExpression(["literal"], undefined, []);
+    invalidExpression(["literal", [bool, true]], undefined, [], "a literal pair, not a checked Value");
+    invalidExpression(["literal", () => TRUE], undefined, [], "a callback is never an expression");
+    invalidExpression(() => lit(TRUE), undefined, []);
+    invalidExpression(["param", 1], undefined, [["1", "value", bool]]);
+    invalidExpression(["param", "absent"], undefined, [["present", "value", bool]]);
+    invalidExpression(["record", [["a"]]], undefined, []);
+    invalidExpression(["record", [[1, lit(TRUE)]]], undefined, []);
+    invalidExpression(["read", "slot", "body", row], ticketRow, [], "an attempted read");
+    invalidExpression(["values", record(), []], undefined, [], "an instruction tag");
+    invalidExpression(["local", "x"], undefined, [["x", "value", bool]], "no enclosing option case");
+    for (const tag of ["matching", "pointer"]) invalidExpression([tag, lit(TRUE)], ticketRow, [], tag);
+    for (const tag of ["exists", "correlate"]) invalidExpression([tag, "a", row, row, lit(TRUE)], ticketRow, [], tag);
+    assert.ok(checkExpression(["list", bool, []], undefined, []).ok);
+    assert.ok(checkExpression(["set", bool, []], undefined, []).ok);
+    invalidExpression(["occurrence", lit(TRUE), lit(TRUE)], undefined, [], "occurrence of Bool operands");
+    const formed = checked(["occurrence", lit(make({ kind: "ref" }, { kind: "ref", address: new Uint8Array(32) })), lit(make(num, N(2)))], undefined, []);
+    assert.deepEqual(expressionType(formed), option({ kind: "occurrence" }));
+    const media = lit(make(bytes, { kind: "bytes", media: "text/plain", contents: new Uint8Array() }));
+    assert.deepEqual(shown(run(checked(["prefix", lit(make(text, T("ab"))), lit(make(text, T("a")))], undefined, []), undefined, [])), B(true));
+    invalidExpression(["prefix", lit(TRUE), lit(TRUE)], undefined, [], "prefix of Bool operands");
+    for (const tag of ["mul", "add", "sub", "div"]) invalidExpression([tag, lit(TRUE), lit(TRUE)], undefined, [], `${tag} of Bool operands`);
+    assert.deepEqual(shown(run(checked(not(bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, []), undefined, [])), B(true), "nested");
+    invalidExpression(bin("and", ["nope"], bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, [], "the first fault decides");
+    invalidExpression(bin("eq", field(media, "octets"), lit(TRUE)), undefined, [], "List(Number) against Bool");
+    invalidExpression(bin("eq", field(media, "media"), field(media, "nope")), undefined, [], "a later bad selector");
+  });
+
+  test("shared subexpressions are legal; cycles are invalid-program", () => {
+    const shared = not(lit(TRUE));
+    assert.deepEqual(shown(run(checked(bin("or", shared, shared), undefined, []), undefined, [])), B(false));
+    const cycle: unknown[] = ["not"];
+    cycle.push(cycle);
+    invalidExpression(cycle, undefined, []);
+    const fields: unknown[] = [];
+    const viaRecord: unknown[] = ["record", fields];
+    fields.push(["a", viaRecord]);
+    invalidExpression(viaRecord, undefined, []);
+    const loop: Record<string, unknown> = { kind: "option" };
+    loop.of = loop;
+    invalidExpression(lit(TRUE), loop as Ty, [], "a cyclic row type");
+    invalidExpression(lit(TRUE), undefined, [["x", "value", loop as Ty]], "a cyclic parameter type");
+  });
+});
+
+describe("declarations and bindings", () => {
+  test("declarations: distinct nonempty names, kinds, relation types and the row type", () => {
+    invalidExpression(lit(TRUE), undefined, [["", "value", bool]], "an empty name");
+    invalidExpression(lit(TRUE), undefined, [["a", "value", bool], ["a", "value", num]], "a repeated name");
+    invalidExpression(lit(TRUE), undefined, [["a", "constant" as "value", bool]], "an unknown kind");
+    invalidExpression(lit(TRUE), undefined, [["a", "value", { kind: "nope" } as unknown as Ty]], "an invalid type");
+    invalidExpression(lit(TRUE), undefined, [["a", "value"] as unknown as ParameterDeclaration], "a short declaration");
+    invalidExpression(lit(TRUE), undefined, "a" as unknown as ParameterDeclaration[], "not a sequence");
+    invalidExpression(lit(TRUE), undefined, [["\udc00", "value", bool]], "an unpaired surrogate");
+    invalidExpression(lit(TRUE), undefined, [["r", "relation", set(text)]], "a relation of scalars");
+    invalidExpression(lit(TRUE), undefined, [["r", "relation", record(["a", bool])]], "a relation that is not a set");
+    checked(lit(TRUE), undefined, [["r", "relation", set(tuple(text, text))]]);
+    checked(lit(TRUE), undefined, [["r", "relation", set(record())]]);
+    checked(lit(TRUE), tuple(text, text), []);
+    invalidExpression(lit(TRUE), text, [], "a scalar row type");
+    invalidExpression(lit(TRUE), set(record(["a", bool])), [], "a set row type");
+    invalidExpression(param("r"), undefined, [["r", "relation", set(record(["a", bool]))]], "a relation in an expression");
+  });
+
+  test("a relation of tuples is bound as a whole Set", () => {
+    const rel = set(tuple(text, text));
+    const e = checked(lit(TRUE), undefined, [["r", "relation", rel]]);
+    assert.deepEqual(shown(run(e, undefined, [["r", make(rel, [[T("a"), T("b")]])]])), B(true));
+    assert.deepEqual(runExpression(e, undefined, []), invalidBinding, "a missing set never means empty");
+    assert.deepEqual(runExpression(e, undefined, [["r", make(set(record(["a", text])), [])]]), invalidBinding);
+  });
+
+  test("missing, duplicate, extra, malformed and mistyped bindings, used or not", () => {
+    const decls: ParameterDeclaration[] = [["x", "value", num], ["unused", "value", set(text)]];
+    const e = checked(param("x"), undefined, decls);
+    const x = make(num, N(1));
+    const u = make(set(text), []);
+    assert.deepEqual(shown(run(e, undefined, [["unused", u], ["x", x]])), N(1));
+    const cases: [string, unknown[]][] = [
+      ["missing used", [["unused", u]]],
+      ["missing unused", [["x", x]]],
+      ["duplicate", [["x", x], ["x", x]]],
+      ["extra", [["x", x], ["unused", u], ["y", x]]],
+      ["extra in place of one", [["x", x], ["y", u]]],
+      ["mistyped used", [["x", make(text, T("1"))], ["unused", u]]],
+      ["mistyped unused", [["x", x], ["unused", make(set(num), [])]]],
+      ["malformed entry", [["x", x], ["unused"]]],
+      ["name not Text", [["x", x], [7, u]]],
+    ];
+    for (const [label, bindings] of cases) {
+      assert.deepEqual(runExpression(e, undefined, bindings as Binding[]), invalidBinding, label);
+    }
+  });
+
+  test("missing, mistyped and extra current rows", () => {
+    const r = record(["a", bool]);
+    const e = checked(field(row, "a"), r, []);
+    assert.deepEqual(shown(run(e, make(r, [["a", B(true)]]), [])), B(true));
+    assert.deepEqual(runExpression(e, undefined, []), invalidBinding, "missing");
+    assert.deepEqual(runExpression(e, make(record(["a", num]), [["a", N(1)]]), []), invalidBinding, "mistyped");
+    assert.deepEqual(runExpression(e, make(record(["a", bool], ["b", bool]), [["a", B(true)], ["b", B(true)]]), []), invalidBinding);
+    const noRow = checked(lit(TRUE), undefined, []);
+    assert.deepEqual(runExpression(noRow, make(r, [["a", B(true)]]), []), invalidBinding, "extra");
+  });
+
+  test("forged handles are TypeError", () => {
+    const e = checked(lit(TRUE), undefined, [["x", "value", bool]]);
+    const forgedValue = Object.create(Value.prototype) as Value;
+    assert.throws(() => checkExpression(lit(forgedValue), undefined, []), TypeError);
+    assert.throws(() => runExpression(e, undefined, [["x", forgedValue]]), TypeError);
+    assert.throws(() => runExpression(e, undefined, [["x", { kind: "bool", value: true } as unknown as Value]]), TypeError);
+    assert.throws(() => runExpression(e, forgedValue, [["x", TRUE]]), TypeError);
+    assert.throws(() => runExpression(e, undefined, "x" as unknown as Binding[]), TypeError);
+  });
+
+  test("mutation after checking and after running changes nothing", () => {
+    const fields: [string, Ty][] = [["a", num], ["b", text]];
+    const rowType: Ty = { kind: "record", fields };
+    const declType: Ty = { kind: "set", of: num };
+    const decls: ParameterDeclaration[] = [["s", "value", declType]];
+    const syntax = bin("member", field(row, "a"), param("s"));
+    const e = checked(syntax, rowType, decls);
+    // Mutate the syntax, the declarations and the declared types after checking.
+    (syntax[1] as unknown[])[2] = "b";
+    syntax[0] = "eq";
+    fields[0] = ["a", text];
+    (declType as { of: Ty }).of = text;
+    (decls[0] as unknown as unknown[])[0] = "t";
+    const inspected = expressionType(e) as { kind: string };
+    inspected.kind = "text";
+    assert.deepEqual(expressionType(e), bool);
+    const r = make(record(["a", num], ["b", text]), [["a", N(2)], ["b", T("x")]]);
+    const s = make(set(num), [N(1), N(2)]);
+    const bindings: [string, Value][] = [["s", s]];
+    const first = run(e, r, bindings);
+    assert.deepEqual(shown(first), B(true));
+    bindings[0] = ["s", make(set(num), [])];
+    bindings.push(["t", TRUE]);
+    assert.deepEqual(shown(first), B(true));
+    assert.deepEqual(shown(run(e, r, [["s", s]])), B(true));
+    const result = run(checked(tup(row, row), record(["a", num], ["b", text]), []), r, []);
+    const copy = inspectValue(result).value as unknown[];
+    copy.length = 0;
+    assert.equal((inspectValue(result).value as unknown[]).length, 2);
+  });
+});
+
+describe("evaluation order, stops and bounded work", () => {
+  const y = 1n << 8192n;
+  const E = bin("eq", lit(make(num, N(y))), lit(make(num, N(1n, y))));
+  const decls: ParameterDeclaration[] = [["p", "value", bool]];
+  const bound: Binding[] = [["p", TRUE]];
+
+  test("running E stops under lowered arithmetic; a bad binding wins over that stop", () => {
+    const e = checked(E, undefined, decls);
+    assert.throws(() => runExpression(e, undefined, bound, { arithmetic: 1_048_576 }), ExecutionLimit);
+    assert.deepEqual(runExpression(e, undefined, [], { arithmetic: 1_048_576 }), invalidBinding);
+    assert.deepEqual(runExpression(e, undefined, [["p", make(num, N(1))]], { arithmetic: 1_048_576 }), invalidBinding);
+  });
+
+  test("only the chosen arm and the needed operand run", () => {
+    const value = (syntax: unknown) => shown(run(checked(syntax, undefined, decls), undefined, bound));
+    assert.deepEqual(value(iff(lit(TRUE), lit(FALSE), E)), B(false));
+    assert.deepEqual(value(bin("and", lit(FALSE), E)), B(false));
+    assert.deepEqual(value(bin("or", lit(TRUE), E)), B(true));
+    const stops = (syntax: unknown) => assert.throws(() => runExpression(checked(syntax, undefined, decls), undefined, bound, { arithmetic: 1_048_576 }), ExecutionLimit);
+    stops(iff(lit(FALSE), lit(FALSE), E));
+    stops(bin("and", lit(TRUE), E));
+    stops(bin("or", lit(FALSE), E));
+    stops(bin("and", E, lit(FALSE)));
+    stops(bin("or", E, lit(TRUE)));
+    stops(iff(E, lit(TRUE), lit(TRUE)));
+  });
+
+  test("4,096 ordered Times: at most 14 comparisons, no set traversal, no new checking", (t) => {
+    const times = make(set(time), Array.from({ length: 4096 }, (_, i) => Time(4095 - i)));
+    const e = checked(bin("member", param("x"), param("s")), undefined, [["s", "value", set(time)], ["x", "value", time]]);
+    for (const probe of [0, 2048, 4095, 5000]) {
+      const out = run(e, undefined, [["x", make(time, Time(probe))], ["s", times]]);
+      assert.deepEqual(shown(out), B(probe < 4096), `probe ${probe}`);
+    }
+  });
+});
+
+describe("local limits", () => {
+  const nots = (n: number) => {
+    let e: unknown = lit(TRUE);
+    for (let i = 0; i < n; i += 1) e = not(e);
+    return e;
+  };
+
+  test("127 nested negations fit and 128 stop", () => {
+    assert.deepEqual(shown(run(checked(nots(127), undefined, []), undefined, [])), B(false));
+    assert.throws(() => checkExpression(nots(128), undefined, []), ExecutionLimit);
+  });
+
+  test("a shallow expression can infer a type over 128 levels even in a skipped arm", () => {
+    let deep: Ty = bool;
+    for (let i = 0; i < 126; i++) deep = option(deep);
+    const value = lit(make(option(deep), none));
+    const tooDeep = tup(value);
+    // Selecting the field would yield the same type as value, but building its tuple exceeds the limit.
+    assert.throws(() => checkExpression(iff(lit(TRUE), value, field(tooDeep, 0)), undefined, []), ExecutionLimit);
+    const fits = tup(lit(make(deep, none)));
+    assert.deepEqual(shown(run(checked(fits, undefined, []), undefined, [])), [none]);
+  });
+
+  test("decoded and computed containers count every appearance in a new tuple", () => {
+    const keys = decoded(FULL);
+    const inner = run(checked(tup(lit(keys)), undefined, []), undefined, []);
+    const pair = checked(tup(lit(inner), lit(inner)), undefined, []);
+    const result = run(pair, undefined, []);
+    // Each set has six type nodes, and 1 + 4 + 5 + 5 payload nodes.
+    // Each inner tuple adds one type and one payload node, as does the outer tuple.
+    assert.deepEqual(shown(result), [[shown(keys)], [shown(keys)]]);
+  });
+
+  test("and(E,E) fifteen times has 65,535 occurrences: one outer negation fits, two stop under lowered steps", () => {
+    let e: unknown = lit(TRUE);
+    for (let i = 0; i < 15; i += 1) e = bin("and", e, e);
+    const one = checkExpression(not(e), undefined, [], { steps: 65_536 });
+    assert.ok(one.ok);
+    assert.deepEqual(shown(run(one.expression, undefined, [])), B(false));
+    assert.throws(() => checkExpression(not(not(e)), undefined, [], { steps: 65_536 }), ExecutionLimit);
+  });
+
+  test("(row,row) of List(Bool): 32,762 flags fit with 7 type and 65,529 payload nodes, one more stops under lowered valueNodes", () => {
+    const flagsRow = record(["flags", list(bool)]);
+    const e = checked(tup(row, row), flagsRow, []);
+    assert.deepEqual(expressionType(e), tuple(flagsRow, flagsRow));
+    const flags = (n: number) => make(flagsRow, [["flags", Array.from({ length: n }, () => B(true))]]);
+    const out = runExpression(e, flags(32_762), [], { valueNodes: 65_536 });
+    assert.ok(out.ok);
+    const items = inspectValue(out.value).value as unknown[][];
+    assert.equal(items.length, 2);
+    assert.throws(() => runExpression(e, flags(32_763), [], { valueNodes: 65_536 }), ExecutionLimit);
+  });
+
+  test("a tuple of 256 references to a 256-field row needs 65,793 type nodes and stops while checking under lowered valueNodes", () => {
+    const fields: [string, Ty][] = Array.from({ length: 256 }, (_, i) => [`f${String(i).padStart(3, "0")}`, bool]);
+    const wide = record(...fields);
+    assert.throws(() => checkExpression(tup(...Array.from({ length: 256 }, () => row)), wide, [], { valueNodes: 65_536 }), ExecutionLimit);
+    assert.ok(checkExpression(tup(...Array.from({ length: 254 }, () => row)), wide, [], { valueNodes: 65_536 }).ok);
+  });
+
+  test("256 value parameters sharing a 255-field tuple type use exactly 65,536 declaration nodes under lowered limits", () => {
+    const shared = tuple(...Array.from({ length: 255 }, () => bool));
+    const decls: ParameterDeclaration[] = Array.from({ length: 256 }, (_, i) => [`p${String(i).padStart(3, "0")}`, "value", shared]);
+    const cap = { valueNodes: 65_536, runNodes: 65_536 };
+    const e = checkExpression(lit(TRUE), undefined, decls, cap);
+    assert.ok(e.ok);
+    assert.deepEqual(expressionType(e.expression), bool);
+    assert.throws(() => checkExpression(lit(TRUE), undefined, [...decls, ["extra", "value", bool]], cap), ExecutionLimit);
+    assert.throws(() => checkExpression(lit(TRUE), record(), decls, cap), ExecutionLimit);
+  });
+
+  test("a checked set counts its canonical contents in a new result", () => {
+    const s = makeValue(set(bool), Array.from({ length: 65_533 }, () => B(true)), { valueNodes: 65_536 });
+    assert.ok(s.ok);
+    assert.throws(() => makeValue(set(bool), Array.from({ length: 65_534 }, () => B(true)), { valueNodes: 65_536 }), ExecutionLimit);
+    const e = checked(tup(param("s")), undefined, [["s", "value", set(bool)]]);
+    const out = run(e, undefined, [["s", s.value]]);
+    assert.deepEqual(shown(out), [[B(true)]]);
+  });
+
+  test("a stop leaves a supplied shared meter usable and reports no value", () => {
+    const e = checked(tup(row, row), record(["flags", list(bool)]), []);
+    const big = make(record(["flags", list(bool)]), [["flags", Array.from({ length: 32_763 }, () => B(true))]]);
+    assert.throws(() => runExpression(e, big, [], { valueNodes: 65_536 }), ExecutionLimit);
+  });
+});

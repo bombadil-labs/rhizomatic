@@ -1,0 +1,228 @@
+// Support changes and their encoding: spec/alg2/10-observations.md §4 and 12-result-bytes.md §3.
+
+import { itemEnd } from "../restricted.ts";
+import { Budget } from "../budget.ts";
+import {
+  construct, open, type P, RECORD, SET, type Ty, type Value, type ValueType,
+} from "./rep.ts";
+import { compareText, order, typeEqual } from "./order.ts";
+import { Build, Invalid } from "./construct.ts";
+import { showType } from "./inspect.ts";
+import { Cursor, Out, PortableSizer, readPayload, readType, snapshot, TypedItem } from "./bytes.ts";
+
+const SUPPORT_CHANGES = "changes";
+const VERDICT_NAMES: readonly string[] = Object.freeze(["question", "verdict"]);
+const SUPPORT_NAMES: readonly string[] = Object.freeze(["question", "verdict", "witness"]);
+
+/** The checked Q, V and W and the six relations of one changes outcome. Immutable. */
+export interface SupportDelta {
+  readonly q: Ty;
+  readonly v: Ty;
+  readonly w: Ty;
+  /** Set(Record{question Q, verdict V}) and Set(Record{question Q, verdict V, witness W}). */
+  readonly verdictTy: Ty;
+  readonly supportTy: Ty;
+  /** addedVerdicts, removedVerdicts, addedSupport, removedSupport, unmatchedBefore, unmatchedAfter. */
+  readonly sets: readonly Value[];
+}
+
+/** Set i of the six, in wire order: a checked relation, immutable. Bad positions throw RangeError. */
+export function supportDeltaSet(delta: SupportDelta, i: number): Value {
+  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i > 5) throw new RangeError("a change set position is 0 to 5");
+  return delta.sets[i]!;
+}
+
+/** Fresh copies of the question, verdict and witness types. */
+export function supportDeltaTypes(delta: SupportDelta): { readonly question: ValueType; readonly verdict: ValueType; readonly witness: ValueType } {
+  return { question: showType(delta.q), verdict: showType(delta.v), witness: showType(delta.w) };
+}
+
+/** Set(Record) with exactly these field names, in order: the field types, or null. */
+function relationOf(ty: Ty, names: readonly string[]): readonly Ty[] | null {
+  if (ty.k !== SET) return null;
+  const of = (ty as { of: Ty }).of;
+  if (of.k !== RECORD) return null;
+  const r = of as Extract<Ty, { k: typeof RECORD }>;
+  if (r.names.length !== names.length) return null;
+  for (let i = 0; i < names.length; i += 1) if (compareText(r.names[i]!, names[i]!) !== 0) return null;
+  return r.types;
+}
+
+function supportRelation(q: Ty, v: Ty, w?: Ty): Ty {
+  const names = w === undefined ? VERDICT_NAMES : SUPPORT_NAMES;
+  const types = w === undefined ? [q, v] : [q, v, w];
+  return { k: SET, of: { k: RECORD, names, types } };
+}
+
+export interface SupportComputed {
+  /** Allocate the measured report and fill its outcome. The caller fills the reserved prefix. */
+  readonly write: (prefixOctets: number, budget: Budget) => Uint8Array;
+  readonly delta: SupportDelta;
+}
+
+export function computeSupportDelta(
+  beforeVerdicts: Value, beforeSupport: Value, afterVerdicts: Value, afterSupport: Value, budget: Budget = new Budget(),
+): SupportComputed | null {
+  const bv = open(beforeVerdicts);
+  const bs = open(beforeSupport);
+  const av = open(afterVerdicts);
+  const as = open(afterSupport);
+  const bvT = relationOf(bv.type, VERDICT_NAMES);
+  const bsT = relationOf(bs.type, SUPPORT_NAMES);
+  const avT = relationOf(av.type, VERDICT_NAMES);
+  const asT = relationOf(as.type, SUPPORT_NAMES);
+  if (bvT === null || bsT === null || avT === null || asT === null) return null;
+  const [q, v] = bvT as [Ty, Ty];
+  const w = bsT[2]!;
+  if (!typeEqual(q, bsT[0]!) || !typeEqual(v, bsT[1]!)) return null;
+  if (!typeEqual(avT[0]!, asT[0]!) || !typeEqual(avT[1]!, asT[1]!)) return null;
+  if (!typeEqual(q, avT[0]!) || !typeEqual(v, avT[1]!) || !typeEqual(w, asT[2]!)) return null;
+
+  const A = bv.payload as readonly (readonly P[])[];
+  const S = bs.payload as readonly (readonly P[])[];
+  const B = av.payload as readonly (readonly P[])[];
+  const T = as.payload as readonly (readonly P[])[];
+  const pair = (x: readonly P[], y: readonly P[]): number =>
+    order(q, x[0]!, y[0]!, budget) || order(v, x[1]!, y[1]!, budget);
+  // Pass 1, per side: the retained triples grouped by their verdict's position, and the rest.
+  const split = (verdicts: readonly (readonly P[])[], support: readonly (readonly P[])[]) => {
+    const counts = new Array<number>(verdicts.length).fill(0);
+    const retained: (readonly P[])[] = [];
+    const unmatched: (readonly P[])[] = [];
+    let i = 0;
+    for (const t of support) {
+      let c = 1;
+      while (i < verdicts.length) {
+        c = pair(verdicts[i]!, t);
+        if (c < 0) i += 1;
+        else break;
+      }
+      if (i < verdicts.length && c === 0) {
+        retained.push(t);
+        counts[i]! += 1;
+      } else {
+        unmatched.push(t);
+      }
+    }
+    return { counts, retained, unmatched };
+  };
+  const before = split(A, S);
+  const after = split(B, T);
+  // Pass 2: the verdict merge, and for each continuing pair its two witness groups together.
+  const addedVerdicts: (readonly P[])[] = [];
+  const removedVerdicts: (readonly P[])[] = [];
+  const addedSupport: (readonly P[])[] = [];
+  const removedSupport: (readonly P[])[] = [];
+  let i = 0;
+  let j = 0;
+  let s = 0;
+  let t = 0;
+  while (i < A.length || j < B.length) {
+    const c = i === A.length ? 1 : j === B.length ? -1 : pair(A[i]!, B[j]!);
+    if (c < 0) {
+      removedVerdicts.push(A[i]!);
+      s += before.counts[i]!;
+      i += 1;
+    } else if (c > 0) {
+      addedVerdicts.push(B[j]!);
+      t += after.counts[j]!;
+      j += 1;
+    } else {
+      const sEnd = s + before.counts[i]!;
+      const tEnd = t + after.counts[j]!;
+      while (s < sEnd || t < tEnd) {
+        let d: number;
+        if (s === sEnd) d = 1;
+        else if (t === tEnd) d = -1;
+        else {
+          d = order(w, before.retained[s]![2]!, after.retained[t]![2]!, budget);
+        }
+        if (d < 0) removedSupport.push(before.retained[s++]!);
+        else if (d > 0) addedSupport.push(after.retained[t++]!);
+        else {
+          s += 1;
+          t += 1;
+        }
+      }
+      i += 1;
+      j += 1;
+    }
+  }
+  const verdictTy = bv.type;
+  const supportTy = bs.type;
+  const set = (ty: Ty, rows: (readonly P[])[]) => construct(ty, rows);
+  const delta: SupportDelta = {
+    q, v, w, verdictTy, supportTy,
+    sets: [
+      set(verdictTy, addedVerdicts), set(verdictTy, removedVerdicts),
+      set(supportTy, addedSupport), set(supportTy, removedSupport),
+      set(supportTy, before.unmatched), set(supportTy, after.unmatched),
+    ],
+  };
+  const write = (prefixOctets: number, budget: Budget) => writeSupportChanges(prefixOctets, delta, budget);
+  return { delta, write };
+}
+
+function writeSupportChanges(prefixOctets: number, d: SupportDelta, budget: Budget): Uint8Array {
+  if (!Number.isSafeInteger(prefixOctets) || prefixOctets < 0) throw new TypeError("invalid report prefix size");
+  const sizer = new PortableSizer(prefixOctets, budget, "a support report");
+  const visit = (to: TypedItem): void => {
+    to.head(4, 10);
+    to.text(SUPPORT_CHANGES);
+    to.type(d.q);
+    to.type(d.v);
+    to.type(d.w);
+    d.sets.forEach((x, i) => to.payload(i < 2 ? d.verdictTy : d.supportTy, open(x).payload));
+  };
+  visit(sizer);
+  const out = new Out(new Uint8Array(sizer.total));
+  out.to.at = prefixOctets;
+  visit(out);
+  if (out.to.at !== sizer.total) throw new Error("a support report's size disagrees with its encoding");
+  return out.to.bytes;
+}
+
+export function readSupportChanges(
+  bytes: Uint8Array, at: number, budget: Budget = new Budget(),
+): { readonly delta: SupportDelta; readonly end: number } | null {
+  if (!Number.isSafeInteger(at) || at < 0) throw new TypeError("invalid offset");
+  const input = snapshot(bytes, budget);
+  const end = itemEnd(input, at);
+  if (end === null) return null;
+  const c = new Cursor(input);
+  c.at = at;
+  try {
+    if (c.array() !== 10) throw new Invalid();
+    const tag = c.text();
+    if (tag === null) throw new Invalid();
+    if (tag !== SUPPORT_CHANGES) throw new Invalid();
+    const types = new Build(budget, Math.max(0, budget.nodeCeiling() - 2));
+    let used = 0;
+    const nodes = () => {
+      const n = types.used - used;
+      used = types.used;
+      return n;
+    };
+    const q = readType(types, c, 3);
+    const nq = nodes();
+    const v = readType(types, c, 3);
+    const nv = nodes();
+    const w = readType(types, c, 3);
+    const nw = nodes();
+    const verdictTy = supportRelation(q, v);
+    const supportTy = supportRelation(q, v, w);
+    const sets: Value[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const ty = i < 2 ? verdictTy : supportTy;
+      const overhead = 2 + nq + nv + (i < 2 ? 0 : nw);
+      const b = new Build(budget, Math.max(0, budget.nodeCeiling() - overhead));
+      sets.push(construct(ty, readPayload(b, c, ty)));
+      budget.spendRunNodes(overhead + b.used, "support changes");
+    }
+    if (c.at !== end) throw new Error("a framed changes outcome was not fully consumed");
+    return { delta: { q, v, w, verdictTy, supportTy, sets }, end };
+  } catch (error) {
+    if (error instanceof Invalid) return null;
+    throw error;
+  }
+}

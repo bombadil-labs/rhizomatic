@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { BasisCalculation } from "../src/replay.ts";
+
+import { ItemInspection } from "../src/value.ts";
+
+import { type RuleJudgment } from "../src/internal/value/judgment.ts";
+import { calculated } from "./calculation-fixture.ts";
+import { graphOf } from "./restrictions-helpers.ts";
+import { accordRun, itemsOf } from "./accord-fixture.ts";
+import { REASONS } from "./reasons-fixture.ts";
+import { judgmentSiteItems, judgmentTestItems } from "./helpers/value-runners.ts";
+import { correctionJudgment } from "./helpers/correct.ts";
+import { runCorrection } from "./helpers/program-run.ts";
+
+let cached: { j: RuleJudgment; af: RuleJudgment; calc: BasisCalculation } | undefined;
+function fixture() {
+  if (cached !== undefined) return cached;
+  const p = accordRun({ program: REASONS });
+  assert.ok(p.r.outcome.ok);
+  const step = runCorrection(p.r.outcome.run, 0, 0);
+  assert.ok(step.executed);
+  cached = {
+    j: correctionJudgment(step.correction, 2)!, af: correctionJudgment(step.correction, 3)!,
+    calc: calculated(itemsOf(p).basis, graphOf(REASONS, [])),
+  };
+  return cached;
+}
+type Site = (h: unknown, t: unknown, s: unknown, root: unknown, at: unknown, meter?: unknown, limits?: unknown) => unknown;
+type Test = (h: unknown, t: unknown, meter?: unknown, limits?: unknown) => unknown;
+
+describe("checks in order on both paths", () => {
+  test("handle and limits come before any position; on a calculation the correction and pair next", () => {
+    const { j, calc } = fixture();
+    const runSite = judgmentSiteItems as Site;
+    const runTest = judgmentTestItems as Test;
+    assert.ok(judgmentSiteItems(j, 0, 0, "E", [0]));
+    assert.ok(calc.corrections[0]!.pairs[3]!.siteItems(0, 0, "E", [0]));
+    for (const bad of [{ unknown: 1 }, { steps: -1 }, { arithmetic: -1 }, null]) {
+      assert.throws(() => runSite(j, 99, 99, "x", "x", bad), TypeError);
+      assert.throws(() => runTest(j, 99, bad), TypeError);
+      assert.throws(() => calc.corrections[0]!.pairs[3]!.siteItems(99, 99, "x" as never, "x" as never, bad as never), TypeError);
+      assert.throws(() => calc.corrections[0]!.pairs[3]!.testItems(99, bad as never), TypeError);
+    }
+    assert.equal(calc.corrections[1], undefined);
+    assert.equal(calc.corrections[0]!.pairs[5], undefined);
+  });
+
+  test("then test, site, root, arity and each coordinate in the table's order; both i and j before membership", () => {
+    const { j, calc } = fixture();
+    const sides: [string, Site][] = [
+      ["run", (_h, t, s, root, at, limits) => judgmentSiteItems(j, t as never, s as never, root as never, at as never, limits as never)],
+      ["calculation", (_h, t, s, root, at, limits) => calc.corrections[0]!.pairs[3]!.siteItems(t as never, s as never, root as never, at as never, limits as never)],
+    ];
+    for (const [name, f] of sides) {
+      for (const t of [-1, 2, 0.5, "0", -0]) assert.throws(() => f(null, t, 99, "x", "x"), RangeError, `${name} test ${String(t)}`);
+      for (const s of [-1, 1, 0.5]) assert.throws(() => f(null, 0, s, "x", "x"), RangeError, `${name} site ${s} of test 0`);
+      assert.throws(() => f(null, 1, 3, "x", "x"), RangeError, `${name} test 1 has three sites`);
+      for (const root of ["e", "key", null, 0, "left"]) assert.throws(() => f(null, 0, 0, root, "x"), TypeError, `${name} root ${String(root)}`);
+      // Matching and pointer sites have neither E nor F.
+      for (const [s, root] of [[0, "E"], [0, "F"], [1, "E"], [1, "F"]] as const) assert.throws(() => f(null, 1, s, root, [0]), TypeError, `${name} ${s} ${root}`);
+      // Arity: a correlate predicate takes two, an exists E none, a pointer predicate one.
+      for (const at of ["x", null, { 0: 0, 1: 6, length: 2 }, [0], [0, 6, 0]]) assert.throws(() => f(null, 0, 0, "predicate", at), TypeError, `${name} arity`);
+      assert.throws(() => f(null, 1, 2, "E", [0]), TypeError);
+      assert.throws(() => f(null, 1, 1, "predicate", []), TypeError);
+      // Each coordinate: i first, then j, both before membership.
+      for (const i of [-1, 2, 1.5, "0", NaN, -0, undefined]) assert.throws(() => f(null, 0, 0, "predicate", [i, 6]), RangeError, `${name} i ${String(i)}`);
+      for (const g of [-1, 7, 0.5]) assert.throws(() => f(null, 0, 0, "predicate", [0, g]), RangeError, `${name} j ${g}`);
+      assert.throws(() => f(null, 0, 0, "predicate", [9, 99]), RangeError);
+      // A bad i stops before even reading j. Once i is valid, propagate the getter's own error.
+      const fault = new Error("read j");
+      const coords = Object.defineProperty([-1, 6], 1, { get() { throw fault; } });
+      assert.throws(() => f(null, 0, 0, "predicate", coords), RangeError);
+      coords[0] = 0;
+      assert.throws(() => f(null, 0, 0, "predicate", coords), (e) => e === fault);
+      // A sparse coordinate is a hole: RangeError, not a membership answer.
+      // eslint-disable-next-line no-sparse-arrays
+      assert.throws(() => f(null, 0, 0, "predicate", [, 6]), RangeError);
+      for (const g of [-1, 7]) assert.throws(() => f(null, 1, 2, "predicate", [g]), RangeError);
+      for (const m of [-1, 1]) assert.throws(() => f(null, 1, 0, "predicate", [m]), RangeError, `${name} member ${m}: c → b has one`);
+      assert.throws(() => f(null, 0, 0, "F", [7]), RangeError);
+      assert.throws(() => f(null, 0, 0, "E", [2]), RangeError);
+    }
+  });
+
+  test("an in-range nonmember gives null with no evaluation", () => {
+    const { j, af, calc } = fixture();
+    for (const [name, open] of [
+      ["run c → b", (at: number[]) => judgmentSiteItems(j, 0, 0, "predicate", at)],
+      ["calculation c → b", (at: number[]) => calc.corrections[0]!.pairs[3]!.siteItems(0, 0, "predicate", at)],
+      ["run a → f", (at: number[]) => judgmentSiteItems(af, 0, 0, "predicate", at)],
+      ["calculation a → f", (at: number[]) => calc.corrections[0]!.pairs[0]!.siteItems(0, 0, "predicate", at)],
+    ] as const) {
+      const at = name.endsWith("a → f") ? [2, 3] : [0, 5];
+      assert.equal(open(at), null, name);
+      // A miss still checks j first: row 2 of a → f has no group, yet grant 7 does not exist.
+      if (name.endsWith("a → f")) for (const g of [7, -1, 0.5]) assert.throws(() => open([2, g]), RangeError, `${name} j ${g}`);
+    }
+    // X at c → b: grant 0 (ref f) is outside the group {5, 6}.
+    assert.equal(judgmentSiteItems(j, 1, 2, "predicate", [0]), null);
+    assert.equal(calc.corrections[0]!.pairs[3]!.siteItems(1, 2, "predicate", [0]), null);
+  });
+});
+
+describe("returned copies and sealed inspections", () => {
+  test("coordinates, paths, elements and items are fresh; the inspection is frozen and each preparation is new", () => {
+    const { j, calc } = fixture();
+    for (const ins of [judgmentSiteItems(j, 0, 0, "predicate", [0, 6])!, calc.corrections[0]!.pairs[3]!.siteItems(0, 0, "predicate", [0, 6])!]) {
+      assert.ok(ins instanceof ItemInspection);
+      const c = ins.coordinates();
+      c.push(9);
+      const p = ins.site(0).path;
+      p.push(9);
+      const e = ins.elements(0);
+      e[0] = 9;
+      const it = ins.items(0, 0);
+      it.push(9);
+      assert.deepEqual([ins.coordinates(), ins.site(0).path, ins.elements(0), ins.items(0, 0)], [[0, 6], [1, 2], [1, 0, 1, 1], [1]]);
+      assert.ok(Object.isFrozen(ins));
+      assert.throws(() => { (ins as unknown as { x: number }).x = 1; }, TypeError);
+    }
+    assert.notEqual(judgmentTestItems(j, 0), judgmentTestItems(j, 0));
+    // Outside a rule the new accessors are null or empty.
+    const t = judgmentTestItems(j, 1);
+    assert.deepEqual([t.test, t.ruleSite, t.form, t.correction, t.pair, t.instance, t.instruction, t.name], [1, null, null, null, null, null, null, null]);
+    const ct = calc.corrections[0]!.pairs[3]!.testItems(1);
+    assert.deepEqual([ct.test, ct.correction, ct.pair, ct.instance, ct.instruction, ct.reducer, ct.term], [1, 0, 3, 0, 0, null, null]);
+  });
+});
+
+describe("pair methods", () => {
+  test("a calculated pair exposes testItems and siteItems", () => {
+    const { calc } = fixture();
+    assert.equal(typeof calc.corrections[0]!.pairs[0]!.siteItems, "function");
+    assert.equal(typeof calc.corrections[0]!.pairs[0]!.testItems, "function");
+  });
+});

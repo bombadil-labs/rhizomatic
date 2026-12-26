@@ -1,0 +1,241 @@
+// Root pin and import resolution: spec/alg2/11-program-bytes.md §6 and 09-programs.md §4.
+
+import { sha256 } from "../assertion.ts";
+import { compareBytes, itemEnd } from "../restricted.ts";
+import { Budget } from "../budget.ts";
+import { framedItems as scanFramedItems } from "../framing.ts";
+import {
+  type Body, constructGraph, constructPlan, type ResolveProgramResult, type Site,
+} from "./state.ts";
+import {
+  at, checkTree, decodeTree, DOMAIN, Fault, GENERATION, type ImportHook, isName, isPin, prefixed,
+  PROFILE, ROOT,
+} from "./check.ts";
+import { safeName, withWhy } from "../why.ts";
+const IFACE_PARTS = ["parameters", "slots", "outputs"] as const;
+
+/** One reached pin: no resolution, or the single matching item, framed once and decoded once. */
+interface Resolved {
+  readonly pin: Uint8Array;
+  readonly status: "missing" | "nonunique" | "mismatched" | "matching";
+  readonly bytes: Uint8Array | null;
+  /** Decoded after framing in the first pass. */
+  tree: ReturnType<typeof decodeTree> | null;
+  /** The child interface octets, extracted once on the first edge that compares it, or null when it has none. */
+  iface: readonly Uint8Array[] | null | undefined;
+  /** The checked body index, or -1 before its first structural visit. */
+  body: number;
+  active: boolean;
+}
+
+class EncodingFault {}
+
+function resolve(
+  rootPin: unknown,
+  lookup: unknown,
+  budget: Budget,
+): ResolveProgramResult {
+  if (!(rootPin instanceof Uint8Array) || rootPin.length !== 32) throw new TypeError("the root pin is a 32-octet Uint8Array");
+  if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
+  const root = new Uint8Array(rootPin);
+  const table = new Map<string, Resolved>();
+  const key = (pin: Uint8Array) => Buffer.from(pin.buffer, pin.byteOffset, 32).toString("latin1");
+
+  /** One lookup per distinct pin, missing ones included. Counts before entries, extents before copies. */
+  const fetch = (pin: Uint8Array): Resolved => {
+    const k = key(pin);
+    const known = table.get(k);
+    if (known !== undefined) return known;
+    budget.step(1);
+    const answer: unknown = (lookup as (pin: Uint8Array) => unknown)(pin.slice());
+    if (!Array.isArray(answer)) throw new TypeError("a lookup answer must be an array");
+    budget.spendCandidates(answer.length);
+    const copies: Uint8Array[] = [];
+    for (let i = 0; i < answer.length; i += 1) {
+      const view: unknown = answer[i];
+      if (!(view instanceof Uint8Array)) throw new TypeError("a candidate is a Uint8Array");
+      budget.spendSuppliedOctets(view.length);
+      copies.push(new Uint8Array(view));
+    }
+    // Collapse equal copies; any unequal pair leaves the pin nonunique. Never pick a winner.
+    let status: Resolved["status"] = copies.length === 0 ? "missing" : "matching";
+    for (let i = 1; i < copies.length && status === "matching"; i += 1) {
+      const a = copies[0]!;
+      const b = copies[i]!;
+      if (a.length !== b.length || compareBytes(a, b) !== 0) status = "nonunique";
+    }
+    if (status === "matching") {
+      const bytes = copies[0]!;
+      const digest = sha256(bytes);
+      if (digest.length !== 32 || compareBytes(digest, pin) !== 0) status = "mismatched";
+    }
+    const entry: Resolved = {
+      pin, status, bytes: status === "matching" ? copies[0]! : null,
+      tree: null, iface: undefined, body: -1, active: false,
+    };
+    table.set(k, entry);
+    return entry;
+  };
+
+  // Pass 1: frame every uniquely matching reachable item, finding imports structurally, then
+  // judge each profile. Descend only through supported prefixes, each pin once, in import order.
+  let profileSite: Site | null = null;
+  const visited = new Set<string>();
+  const trail: number[] = [];
+  const visit = (pin: Uint8Array): void => {
+    const entry = fetch(pin);
+    if (entry.status !== "matching") return;
+    const bytes = entry.bytes!;
+    budget.checkItemOctets(bytes.length, "program");
+    const items = scanFramedItems(bytes);
+    if (items === null) throw new EncodingFault();
+    budget.checkValueNodes(items, "program");
+    budget.spendRunNodes(items, "resolution");
+    const tree = decodeTree(bytes);
+    const top = tree.root;
+    if (!Array.isArray(top) || top.length === 0 || top[0] !== DOMAIN) throw new EncodingFault();
+    entry.tree = tree;
+    if (top.length < 3 || top[1] !== GENERATION || top[2] !== PROFILE) {
+      if (profileSite === null) profileSite = trail.map((i) => ["imports", i] as const);
+      return;
+    }
+    const section: unknown = top[5];
+    if (!Array.isArray(section)) return;
+    for (let i = 0; i < section.length; i += 1) {
+      const e: unknown = section[i];
+      // Only the second item of an entry array can supply a pin, whatever the rest of the entry.
+      if (!Array.isArray(e) || e.length < 2 || !isPin(e[1])) continue;
+      const k = key(e[1]);
+      if (visited.has(k)) continue;
+      visited.add(k);
+      trail.push(i);
+      visit(e[1].slice());
+      trail.pop();
+    }
+  };
+  try {
+    visited.add(key(root));
+    visit(root);
+  } catch (error) {
+    if (error instanceof EncodingFault) return { ok: false, reason: "invalid-encoding" };
+    throw error;
+  }
+  if (profileSite !== null) return { ok: false, reason: "unsupported", site: profileSite };
+
+  // Pass 2: structure in declaration order, each body once at its first visit, each edge compared.
+  // A body takes its position when first visited, so the root is 0.
+  const bodies: (Body | null)[] = [];
+  const checkBody = (entry: Resolved): void => {
+    entry.active = true;
+    entry.body = bodies.length;
+    bodies.push(null);
+    const tree = entry.tree!;
+    const resolvedChildren: Resolved[] = [];
+    const resolvedNames: string[] = [];
+    const hook: ImportHook = {
+      resolve(k, decl) {
+        const child = fetch(decl.pin);
+        if (child.status !== "matching") throw new Fault(at("imports", k), `import ${safeName(decl.name)} program pin is ${child.status}`);
+        const actual = childInterface(child);
+        if (actual === null) throw new Fault(at("imports", k), `import ${safeName(decl.name)} has an invalid interface`);
+        const parentBytes = entry.bytes!;
+        for (let s = 0; s < 3; s += 1) {
+          const [a, b] = decl.iface.spans[s]!;
+          const x = actual[s]!;
+          // Lengths before octets.
+          if (b - a !== x.length || compareBytes(parentBytes.subarray(a, b), x) !== 0) {
+            throw new Fault(at("imports", k), `import ${safeName(decl.name)} expected ${IFACE_PARTS[s]} do not match the imported program`);
+          }
+        }
+        resolvedChildren.push(child);
+        resolvedNames.push(decl.name);
+        return resolvedChildren.length - 1;
+      },
+      descend(k, target) {
+        const child = resolvedChildren[target]!;
+        // An import naming a program on the active path closes a cycle there.
+        if (child.active) throw new Fault(at("imports", k), `import ${safeName(resolvedNames[target]!)} creates an import cycle`);
+        // A body checked earlier is not checked again, nor its subgraph expanded.
+        if (child.body >= 0) return;
+        try {
+          checkBody(child);
+        } catch (error) {
+          if (error instanceof Fault) throw new Fault(prefixed("imports", k, error.site), error.why);
+          throw error;
+        }
+      },
+    };
+    const { state, targets } = checkTree(tree.root as unknown[], entry.bytes!, tree.spans, entry.pin, budget, hook);
+    entry.active = false;
+    const plan = constructPlan(state);
+    bodies[entry.body] = { plan, state, targets: targets.map((t) => resolvedChildren[t]!.body) };
+  };
+  try {
+    const top = fetch(root);
+    if (top.status !== "matching") throw new Fault(ROOT, `root program pin is ${top.status}`);
+    checkBody(top);
+  } catch (error) {
+    if (error instanceof Fault) return withWhy({ ok: false, reason: "invalid-program", site: error.site }, error.why);
+    throw error;
+  }
+  const sealedBodies = bodies.map((b) => b!);
+  return { ok: true, graph: constructGraph({ bodies: sealedBodies }) };
+}
+
+function childInterface(entry: Resolved): readonly Uint8Array[] | null {
+  if (entry.iface !== undefined) return entry.iface;
+  const { root, spans } = entry.tree!;
+  const bytes = entry.bytes!;
+  const top = root as unknown[];
+  const none = (): null => {
+    entry.iface = null;
+    return null;
+  };
+  if (top.length < 8) return none();
+  const [ps, ss, os] = [top[3], top[4], top[7]];
+  if (!Array.isArray(ps) || !Array.isArray(ss) || !Array.isArray(os)) return none();
+  for (const e of ps) if (!Array.isArray(e) || e.length !== 3) return none();
+  for (const e of ss) if (!Array.isArray(e) || e.length !== 2) return none();
+  for (const e of os) {
+    if (!Array.isArray(e) || e.length !== 3) return none();
+    const operand: unknown = e[2];
+    if (!Array.isArray(operand) || (operand.length !== 1 && operand.length !== 2) || !operand.every(isName)) return none();
+  }
+  const section = (x: object) => {
+    const [a, b] = spans.get(x)!;
+    return bytes.subarray(a, b);
+  };
+  // Each port is [name, type]: a two-item array header and the first two items of the output.
+  const parts: Uint8Array[] = [];
+  let length = 0;
+  const head = arrayHead(os.length);
+  parts.push(head);
+  length += head.length;
+  for (const e of os) {
+    const [a] = spans.get(e as object)!;
+    const first = a + 1; // a three-item array has a one-octet header
+    const end = itemEnd(bytes, itemEnd(bytes, first)!)!;
+    parts.push(Uint8Array.of(0x82), bytes.subarray(first, end));
+    length += 1 + end - first;
+  }
+  const ports = new Uint8Array(length);
+  let o = 0;
+  for (const p of parts) {
+    ports.set(p, o);
+    o += p.length;
+  }
+  entry.iface = [section(ps), section(ss), ports];
+  return entry.iface;
+}
+
+/** The canonical head of a definite array of n items (02 §1). */
+function arrayHead(n: number): Uint8Array {
+  if (n < 24) return Uint8Array.of(0x80 | n);
+  if (n < 0x100) return Uint8Array.of(0x98, n);
+  if (n < 0x10000) return Uint8Array.of(0x99, n >> 8, n & 0xff);
+  return Uint8Array.of(0x9a, n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff);
+}
+
+export function resolveProgramGraph(rootPin: unknown, lookup: unknown, budget: Budget = new Budget()): ResolveProgramResult {
+  return resolve(rootPin, lookup, budget);
+}

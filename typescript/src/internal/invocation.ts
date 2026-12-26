@@ -1,0 +1,549 @@
+// Standalone invocation and call identities: spec/alg2/13-invocations.md §§1–4.
+
+import { Reader } from "./restricted.ts";
+import type { Value } from "../value.ts";
+import { Budget } from "./budget.ts";
+import { checkedDigest, compareSpans, fault, itemInput, readPair, readShape, readText, refusals, snapshotItem, type Span } from "./items.ts";
+import { position } from "./host.ts";
+import { copy, sameOctets } from "./octets.ts";
+
+export type IdentityKind = "root" | "call";
+export type InvocationLevel = "answer" | "candidates" | "basis" | "replay";
+export type InvocationRefusal = "invalid-encoding" | "unsupported" | "invalid-invocation" | "address-mismatch";
+export type DecodeInvocation =
+  | { readonly ok: true; readonly identity: InvocationIdentity }
+  | { readonly ok: false; readonly reason: InvocationRefusal };
+
+/** One cutoff [op, time, includeUntimed] of 06 §1, exact. */
+export type Cutoff = readonly [op: bigint, time: bigint, includeUntimed: boolean];
+
+/** One root component. A Basis component (spec/alg2/14-basis.md §1) has no trust: both are null. */
+export interface ComponentState {
+  readonly name: string;
+  readonly source: Uint8Array;
+  readonly boundary: Uint8Array;
+  readonly cutoffs: readonly Cutoff[];
+  readonly authority: Uint8Array | null;
+  readonly choice: Uint8Array | null;
+}
+interface RetainedState {
+  readonly parent: bigint;
+  /** Present for a narrowing [i, name, boundary, cutoffs]. */
+  readonly narrowed: { readonly name: string; readonly boundary: Uint8Array; readonly cutoffs: readonly Cutoff[] } | null;
+}
+export interface RestrictionState {
+  readonly callPath: readonly bigint[];
+  readonly slot: bigint;
+  readonly retained: readonly RetainedState[];
+}
+interface RootState {
+  readonly pin: Uint8Array;
+  readonly publications: readonly { readonly importPath: readonly bigint[]; readonly ref: Uint8Array }[];
+  readonly outputs: readonly bigint[];
+  readonly candidates: readonly bigint[];
+  readonly level: InvocationLevel;
+  readonly at: bigint | null;
+  readonly batch: boolean;
+  readonly slots: readonly (readonly ComponentState[])[];
+  readonly restrictions: readonly RestrictionState[];
+}
+interface CallState {
+  readonly parent: Uint8Array;
+  readonly instruction: bigint;
+}
+interface IdentityState {
+  readonly kind: IdentityKind;
+  readonly bytes: Uint8Array;
+  readonly digest: Uint8Array;
+  readonly args: readonly Value[];
+  readonly root: RootState | null;
+  readonly call: CallState | null;
+}
+
+const sealedIdentity = Symbol("invocation identity");
+let constructIdentity: (state: IdentityState) => InvocationIdentity;
+let openIdentity: (x: unknown) => IdentityState | null;
+
+export class InvocationIdentity {
+  readonly #state: IdentityState;
+  private constructor(token: typeof sealedIdentity, state: IdentityState) {
+    if (token !== sealedIdentity) throw new TypeError("only decoding produces an InvocationIdentity");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    constructIdentity = (state) => new InvocationIdentity(sealedIdentity, state);
+    openIdentity = (x) => (typeof x === "object" && x !== null && #state in x ? (x as InvocationIdentity).#state : null);
+  }
+}
+
+function stateOf(x: unknown): IdentityState {
+  const s = openIdentity(x);
+  if (s === null) throw new TypeError("expected an InvocationIdentity");
+  return s;
+}
+function rootOf(x: unknown): RootState {
+  const s = stateOf(x);
+  if (s.root === null) throw new TypeError("a call identity has no root fields");
+  return s.root;
+}
+function callOf(x: unknown): CallState {
+  const s = stateOf(x);
+  if (s.call === null) throw new TypeError("a root identity has no call fields");
+  return s.call;
+}
+const cutoffsCopy = (cs: readonly Cutoff[]) => cs.map(([op, time, inc]) => [op, time, inc] as const);
+
+// Inspection of the fields that a root invocation and a Basis share (13 §2, 14 §1). Every array is fresh.
+export function publicationAt(ps: RootState["publications"], i: number): { readonly importPath: bigint[]; readonly ref: Uint8Array } {
+  const p = ps[position(i, ps.length)]!;
+  return { importPath: [...p.importPath], ref: copy(p.ref) };
+}
+export function componentAt(slots: RootState["slots"], slot: number, j: number): ComponentState {
+  const cs = slots[position(slot, slots.length)]!;
+  return cs[position(j, cs.length)]!;
+}
+export interface ScopeCopy { readonly name: string; readonly source: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[] }
+export function scopeCopy(c: ComponentState): ScopeCopy {
+  return { name: c.name, source: copy(c.source), boundary: copy(c.boundary), cutoffs: cutoffsCopy(c.cutoffs) };
+}
+export interface RestrictionCopy {
+  readonly callPath: bigint[]; readonly slot: bigint;
+  readonly retained: ({ readonly parent: bigint } | { readonly parent: bigint; readonly name: string; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[] })[];
+}
+export function restrictionAt(rs: readonly RestrictionState[], i: number): RestrictionCopy {
+  const r = rs[position(i, rs.length)]!;
+  return {
+    callPath: [...r.callPath], slot: r.slot,
+    retained: r.retained.map((e) => (e.narrowed === null
+      ? { parent: e.parent }
+      : { parent: e.parent, name: e.narrowed.name, boundary: copy(e.narrowed.boundary), cutoffs: cutoffsCopy(e.narrowed.cutoffs) })),
+  };
+}
+
+/** Lengths first, then octets through the first difference. The received bytes never leave this module. */
+function compareIdentity(s: IdentityState, expected: Uint8Array): boolean {
+  return sameOctets(expected, s.bytes);
+}
+export function compareRootBytes(x: unknown, expected: Uint8Array): boolean {
+  const s = stateOf(x);
+  if (s.kind !== "root") throw new TypeError("a call identity is not a root");
+  return compareIdentity(s, expected);
+}
+export function compareCallBytes(x: unknown, expected: Uint8Array): boolean {
+  const s = stateOf(x);
+  if (s.kind !== "call") throw new TypeError("a root identity is not a call");
+  return compareIdentity(s, expected);
+}
+
+export function isInvocationIdentity(x: unknown): x is InvocationIdentity {
+  return openIdentity(x) !== null;
+}
+export function identityKind(id: InvocationIdentity): IdentityKind { return stateOf(id).kind; }
+/** A fresh copy of the exact item. */
+export function identityBytes(id: InvocationIdentity): Uint8Array { return copy(stateOf(id).bytes); }
+export function identityLength(id: InvocationIdentity): number { return stateOf(id).bytes.length; }
+/** A fresh copy of the 32 raw SHA-256 octets of the whole item. */
+export function identityDigest(id: InvocationIdentity): Uint8Array { return copy(stateOf(id).digest); }
+/** The number of arguments, root or call. */
+export function identityArguments(id: InvocationIdentity): number { return stateOf(id).args.length; }
+/** Argument i in its original position: a checked Value with its full type. */
+export function identityArgument(id: InvocationIdentity, i: number): Value {
+  const args = stateOf(id).args;
+  return args[position(i, args.length)]!;
+}
+
+/** Root fields. Each throws TypeError on a call identity. */
+export function invocationPin(id: InvocationIdentity): Uint8Array { return copy(rootOf(id).pin); }
+export function invocationPublications(id: InvocationIdentity): number { return rootOf(id).publications.length; }
+/** Publication i in wire order: a fresh import path of exact ordinals and a fresh Ref. */
+export function invocationPublication(id: InvocationIdentity, i: number): { readonly importPath: bigint[]; readonly ref: Uint8Array } {
+  return publicationAt(rootOf(id).publications, i);
+}
+export function invocationOutputs(id: InvocationIdentity): bigint[] { return [...rootOf(id).outputs]; }
+export function invocationCandidates(id: InvocationIdentity): bigint[] { return [...rootOf(id).candidates]; }
+export function invocationLevel(id: InvocationIdentity): InvocationLevel { return rootOf(id).level; }
+/** null for history, or the exact effective time. */
+export function invocationAt(id: InvocationIdentity): bigint | null { return rootOf(id).at; }
+export function invocationBatch(id: InvocationIdentity): boolean { return rootOf(id).batch; }
+export function invocationSlots(id: InvocationIdentity): number { return rootOf(id).slots.length; }
+export function invocationComponents(id: InvocationIdentity, slot: number): number {
+  const slots = rootOf(id).slots;
+  return slots[position(slot, slots.length)]!.length;
+}
+/** Component j of root slot i in flattened order, every field fresh. */
+export function invocationComponent(id: InvocationIdentity, slot: number, j: number): ScopeCopy & {
+  readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array };
+} {
+  const c = componentAt(rootOf(id).slots, slot, j);
+  return { ...scopeCopy(c), trust: { authority: copy(c.authority!), choice: copy(c.choice!) } };
+}
+export function invocationRestrictions(id: InvocationIdentity): number { return rootOf(id).restrictions.length; }
+/** Restriction i in wire order: a fresh call path of instruction ordinals, the child slot and each retained entry. */
+export function invocationRestriction(id: InvocationIdentity, i: number): RestrictionCopy {
+  return restrictionAt(rootOf(id).restrictions, i);
+}
+
+/** Call fields. Each throws TypeError on a root identity. */
+export function callParent(id: InvocationIdentity): Uint8Array { return copy(callOf(id).parent); }
+export function callInstruction(id: InvocationIdentity): bigint { return callOf(id).instruction; }
+
+const DOMAINS: Readonly<Record<IdentityKind, string>> = Object.freeze({ root: "rhizomatic.invocation", call: "rhizomatic.call" });
+const REFUSED = refusals("invalid-invocation");
+const LEVELS: readonly string[] = ["answer", "candidates", "basis", "replay"];
+
+export function decodeInvocationIn(
+  domain: unknown, bytes: unknown, expected: unknown, budget: Budget = new Budget(),
+): DecodeInvocation {
+  if (domain !== "root" && domain !== "call") throw new TypeError("the domain is \"root\" or \"call\"");
+  const input = itemInput(bytes, expected);
+  budget.checkItemOctets(input.item.length, "invocation item");
+  const owned = snapshotItem(input);
+  const item = owned.item;
+  const read = readShape(item, DOMAINS[domain], REFUSED, (r, count) => {
+    const shape = new ShapeReader(item, r, budget);
+    return domain === "root" ? shape.root(count) : shape.call(count);
+  });
+  if (read.ok === false) return read;
+  const digest = checkedDigest(owned);
+  if (digest === null) return { ok: false, reason: "address-mismatch" };
+  return { ok: true, identity: constructIdentity({ kind: domain, bytes: item, digest, ...read.fields }) };
+}
+
+type Fields = Pick<IdentityState, "args" | "root" | "call">;
+interface Representative {
+  /** The last root slot holding this name. */
+  slot: number;
+  /** Spans of source, boundary, cutoffs and trust of the first occurrence. */
+  readonly spans: readonly Span[];
+}
+
+/** Compressed radix tree over exact UTF-8 bytes (max 256 branches per node) to avoid host string-map hash collisions. */
+class NameNode<T> {
+  start: number;
+  readonly end: number;
+  readonly children = new Map<number, NameNode<T>>();
+  value?: T;
+
+  constructor(start = 0, end = 0) {
+    this.start = start;
+    this.end = end;
+  }
+
+  /** Locate or insert a terminal. Each input octet is a branch key or a comparison, once at most. */
+  locate(bytes: Uint8Array, at: number, end: number): NameNode<T> {
+    let node: NameNode<T> = this;
+    while (at < end) {
+      const key = bytes[at]!;
+      const child = node.children.get(key);
+      if (child === undefined) {
+        const leaf = new NameNode<T>(at, end);
+        node.children.set(key, leaf);
+        return leaf;
+      }
+      // The first octet matched by construction. Continue through the shared prefix.
+      let pos = child.start + 1;
+      at++;
+      while (pos < child.end && at < end) {
+        if (bytes[pos] !== bytes[at]) break;
+        pos++;
+        at++;
+      }
+      if (pos === child.end) {
+        node = child;
+        continue;
+      }
+      // Split before the first disagreement or at the end of a shorter new name.
+      const prefix = new NameNode<T>(child.start, pos);
+      node.children.set(key, prefix);
+      child.start = pos;
+      prefix.children.set(bytes[pos]!, child);
+      if (at === end) return prefix;
+      const leaf = new NameNode<T>(at, end);
+      prefix.children.set(bytes[at]!, leaf);
+      return leaf;
+    }
+    return node;
+  }
+}
+
+class ShapeReader {
+  readonly #item: Uint8Array;
+  readonly #r: Reader;
+  readonly #budget: Budget;
+  /** A Basis omits trust. */
+  readonly #basis: boolean;
+
+  constructor(item: Uint8Array, r: Reader, budget: Budget, basis = false) {
+    this.#item = item;
+    this.#r = r;
+    this.#budget = budget;
+    this.#basis = basis;
+  }
+
+  root(count: number): Fields {
+    if (count !== 13) fault();
+    const pin = this.ref();
+    const publications = this.publications();
+    const args = this.#arguments();
+    const outputs = this.#outputs();
+    const candidates = this.#candidates(outputs);
+    const level = this.#r.textOrNull();
+    if (level === null || !LEVELS.includes(level)) fault();
+    const at = this.#r.peekNull() ? null : this.integer();
+    const batch = this.#r.bool();
+    if (batch === null) fault();
+    const slots = this.slots();
+    const restrictions = this.restrictions();
+    return {
+      args, call: null,
+      root: { pin, publications, outputs, candidates, level: level as InvocationLevel, at, batch: batch!, slots, restrictions },
+    };
+  }
+
+  call(count: number): Fields {
+    if (count !== 6) fault();
+    const parent = this.ref();
+    const instruction = this.ordinal();
+    const args = this.#arguments();
+    return { args, root: null, call: { parent, instruction } };
+  }
+
+  /** A sequence head: an array whose count fits the step budget before any entry. */
+  sequence(): number {
+    const n = this.#r.arrayHead();
+    if (n === null) fault();
+    this.#budget.step(n!);
+    return n!;
+  }
+
+  ref(): Uint8Array {
+    const v = this.#r.bstrView();
+    if (v === null || v.length !== 32) fault();
+    return v!;
+  }
+
+  #nonempty(): Uint8Array {
+    const v = this.#r.bstrView();
+    if (v === null || v.length === 0) fault();
+    return v!;
+  }
+
+  integer(): bigint {
+    const z = this.#r.integer();
+    if (z === null) fault();
+    return z!;
+  }
+
+  ordinal(): bigint {
+    const z = this.integer();
+    if (z < 0n) fault();
+    return z;
+  }
+
+  /** a < b by mathematical value. */
+  less(a: bigint, b: bigint): boolean {
+    return a < b;
+  }
+
+  /** A path of import or call ordinals. */
+  #path(nonempty: boolean): readonly bigint[] {
+    const n = this.sequence();
+    if (nonempty && n === 0) fault();
+    const out: bigint[] = [];
+    for (let i = 0; i < n; i += 1) out.push(this.ordinal());
+    return out;
+  }
+
+  /** Lexicographic order by mathematical ordinals, a proper prefix first: negative, zero or positive. */
+  #comparePaths(a: readonly bigint[], b: readonly bigint[]): number {
+    const n = Math.min(a.length, b.length);
+    for (let i = 0; i < n; i += 1) {
+      if (a[i]! !== b[i]!) return a[i]! < b[i]! ? -1 : 1;
+    }
+    return a.length - b.length;
+  }
+
+  publications(): RootState["publications"] {
+    const n = this.sequence();
+    const out: { readonly importPath: readonly bigint[]; readonly ref: Uint8Array }[] = [];
+    for (let i = 0; i < n; i += 1) {
+      if (this.#r.arrayHead() !== 2) fault();
+      const importPath = this.#path(false);
+      if (i > 0 && this.#comparePaths(out[i - 1]!.importPath, importPath) >= 0) fault();
+      out.push({ importPath, ref: this.ref() });
+    }
+    return out;
+  }
+
+  /** Each argument is one complete embedded pair, read and checked before its nodes join the run total. */
+  #arguments(): readonly Value[] {
+    const n = this.sequence();
+    const out: Value[] = [];
+    for (let i = 0; i < n; i += 1) {
+      const pair = readPair(this.#item, this.#r, this.#budget);
+      this.#budget.spendRunNodes(pair.nodes, "invocation arguments");
+      out.push(pair.value);
+      this.#r.seek(pair.end);
+    }
+    return out;
+  }
+
+  #outputs(): readonly bigint[] {
+    const n = this.sequence();
+    if (n === 0) fault();
+    const out: bigint[] = [];
+    for (let i = 0; i < n; i += 1) {
+      const z = this.ordinal();
+      if (i > 0 && !this.less(out[i - 1]!, z)) fault();
+      out.push(z);
+    }
+    return out;
+  }
+
+  /** Strictly increasing, and disjoint from the outputs by one ordered pass as they arrive. */
+  #candidates(outputs: readonly bigint[]): readonly bigint[] {
+    const n = this.sequence();
+    const out: bigint[] = [];
+    let j = 0;
+    for (let i = 0; i < n; i += 1) {
+      const z = this.ordinal();
+      if (i > 0 && !this.less(out[i - 1]!, z)) fault();
+      while (j < outputs.length) {
+        if (!this.less(outputs[j]!, z)) break;
+        j += 1;
+      }
+      if (j < outputs.length && outputs[j]! === z) fault();
+      out.push(z);
+    }
+    return out;
+  }
+
+  /** A cutoff list in strict order: op, then signed time, then false before true. */
+  #cutoffList(): readonly Cutoff[] {
+    const n = this.sequence();
+    const out: Cutoff[] = [];
+    for (let i = 0; i < n; i += 1) {
+      if (this.#r.arrayHead() !== 3) fault();
+      const op = this.integer();
+      if (op < 0n || op > 4n) fault();
+      const time = this.integer();
+      const inc = this.#r.bool();
+      if (inc === null) fault();
+      const t = [op, time, inc!] as const;
+      if (i > 0 && !this.#cutoffLess(out[i - 1]!, t)) fault();
+      out.push(t);
+    }
+    return out;
+  }
+
+  #cutoffLess(a: Cutoff, b: Cutoff): boolean {
+    if (a[0] !== b[0]) return a[0] < b[0];
+    if (a[1] !== b[1]) return a[1] < b[1];
+    return !a[2] && b[2];
+  }
+
+  #name<T>(index: NameNode<T>): { name: string; node: NameNode<T> } {
+    const { text, span: [start, end] } = readText(this.#item, this.#r);
+    return { name: text, node: index.locate(this.#item, start, end) };
+  }
+
+  /** Field k of a repeated component against its representative, by exact bytes. */
+  #same(rep: Representative | undefined, k: number, start: number): void {
+    if (rep === undefined) return;
+    if (compareSpans(this.#item, rep.spans[k]!, [start, this.#r.position]) !== 0) fault();
+  }
+
+  slots(): RootState["slots"] {
+    const n = this.sequence();
+    const names = new NameNode<Representative>();
+    const out: (readonly ComponentState[])[] = [];
+    for (let s = 0; s < n; s += 1) {
+      const m = this.sequence();
+      if (m === 0) fault();
+      const slot: ComponentState[] = [];
+      for (let j = 0; j < m; j += 1) {
+        if (this.#r.arrayHead() !== (this.#basis ? 4 : 5)) fault();
+        const { name, node } = this.#name(names);
+        const rep = node.value;
+        if (rep !== undefined && rep.slot === s) fault();
+        const spans: Span[] = [];
+        const field = <T>(k: number, read: () => T): T => {
+          const start = this.#r.position;
+          const v = read();
+          this.#same(rep, k, start);
+          spans.push([start, this.#r.position]);
+          return v;
+        };
+        const source = field(0, () => this.#nonempty());
+        const boundary = field(1, () => this.#nonempty());
+        const cutoffs = field(2, () => this.#cutoffList());
+        const [authority, choice] = this.#basis ? [null, null] : field(3, () => {
+          if (this.#r.arrayHead() !== 2) fault();
+          return [this.#nonempty(), this.#nonempty()] as const;
+        });
+        if (rep === undefined) node.value = { slot: s, spans };
+        else rep.slot = s;
+        slot.push({ name, source, boundary, cutoffs, authority, choice });
+      }
+      out.push(slot);
+    }
+    return out;
+  }
+
+  restrictions(): RootState["restrictions"] {
+    const n = this.sequence();
+    const out: RestrictionState[] = [];
+    for (let i = 0; i < n; i += 1) {
+      if (this.#r.arrayHead() !== 3) fault();
+      const callPath = this.#path(true);
+      const slot = this.ordinal();
+      if (i > 0) {
+        const prev = out[i - 1]!;
+        const order = this.#comparePaths(prev.callPath, callPath);
+        if (order > 0 || (order === 0 && !this.less(prev.slot, slot))) fault();
+      }
+      out.push({ callPath, slot, retained: this.#retainedList() });
+    }
+    return out;
+  }
+
+  /** Nonempty, parent ordinals strictly increasing, explicit narrowing names distinct within this list. */
+  #retainedList(): readonly RetainedState[] {
+    const n = this.sequence();
+    if (n === 0) fault();
+    const names = new NameNode<true>();
+    const out: RetainedState[] = [];
+    for (let i = 0; i < n; i += 1) {
+      const k = this.#r.arrayHead();
+      if (k !== 1 && k !== 4) fault();
+      const parent = this.ordinal();
+      if (i > 0 && !this.less(out[i - 1]!.parent, parent)) fault();
+      if (k === 1) {
+        out.push({ parent, narrowed: null });
+        continue;
+      }
+      const { name, node } = this.#name(names);
+      if (node.value) fault();
+      node.value = true;
+      const boundary = this.#nonempty();
+      const cutoffs = this.#cutoffList();
+      out.push({ parent, narrowed: { name, boundary, cutoffs } });
+    }
+    return out;
+  }
+}
+
+export function basisShape(item: Uint8Array, r: Reader, budget: Budget) {
+  const reader = new ShapeReader(item, r, budget, true);
+  return {
+    ref: reader.ref.bind(reader),
+    publications: reader.publications.bind(reader),
+    integer: reader.integer.bind(reader),
+    ordinal: reader.ordinal.bind(reader),
+    less: reader.less.bind(reader),
+    sequence: reader.sequence.bind(reader),
+    slots: reader.slots.bind(reader),
+    restrictions: reader.restrictions.bind(reader),
+  };
+}

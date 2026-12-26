@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { Decision } from "../src/program.ts";
+import { decodeInvocation } from "../src/program.ts";
+import { bindRoot, compareRoot, isRootBinding, RootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection } from "../src/program.ts";
+import { E_SPEC, rootHex, rootItems, type Component, type RootSpec } from "./invocation-fixture.ts";
+import {
+  bound, claim, clean, col, E_PARENT, FILTER, go, hex, outcome, R, recorder, selectionOf, sha, unhex, type ColumnSpec,
+} from "./root-fixture.ts";
+
+const A_SPEC_COL: ColumnSpec = { name: "A", source: "53", revision: "11", boundary: "01", choice: "07" };
+const B_SPEC_COL: ColumnSpec = { name: "B", source: "52", revision: "12", boundary: "02", choice: "08" };
+const C_SPEC_COL: ColumnSpec = { name: "C", source: "52", revision: "12", boundary: "03", cutoffs: [[1, -1n, false]], choice: "08" };
+const compOf = (c: ColumnSpec): Component => [c.name, c.source, c.boundary ?? "01", (c.cutoffs ?? []).map(([op, t, i]) => [op, t, i] as const), [c.authority ?? "54", c.choice ?? "01"]];
+const selE = () => selectionOf(E_PARENT, [FILTER]);
+
+/** E with the three columns as given (narrowing B to C by default) and its hand-built expected root. */
+function eWith(a: ColumnSpec, b: ColumnSpec, c: ColumnSpec, o: { clock?: bigint | null; restrictions?: "narrow" | "keep" | "none"; extra?: ColumnSpec[] } = {}) {
+  const r = o.restrictions ?? "narrow";
+  const host = r === "narrow" ? [[[0], 0, [[1, 2]]]] : r === "keep" ? [[[0], 0, [[1]]]] : [];
+  const spec: RootSpec = {
+    ...E_SPEC, at: o.clock === undefined ? 0n : o.clock, slots: [[compOf(a), compOf(b)]],
+    restrictions: r === "narrow" ? [[[0], 0, [[1, c.name, c.boundary ?? "01", (c.cutoffs ?? []).map(([op, t, i]) => [op, t, i] as const)]]]]
+      : r === "keep" ? [[[0], 0, [[1]]]] : [],
+  };
+  const result = go({
+    selection: selE(), args: [["r", R()]], answers: ["keep"], level: "replay", clock: o.clock === undefined ? 0n : o.clock,
+    table: [col(a), col(b), col(c), ...(o.extra ?? []).map((x) => col(x))], assignments: [["s", [0, 1]]], restrictions: host as never,
+  });
+  return { result, expected: clean(rootHex(spec)) };
+}
+const same = (x: ReturnType<typeof eWith>) => assert.equal(hex(rootBindingBytes(bound(x.result))), x.expected);
+
+describe("fields varied one at a time", () => {
+  test("exact Unicode names: a leading U+FEFF, U+00E9 and e with U+0301 travel as given, each distinct", () => {
+    for (const [a, b] of [["A", "\ufeffA"], ["\u00e9", "e\u0301"], ["e\u0301", "\u00e9"]] as const) {
+      const x = eWith({ ...A_SPEC_COL, name: a }, { ...B_SPEC_COL, name: b }, C_SPEC_COL);
+      same(x);
+      const d = decodeInvocation("root", unhex(x.expected));
+      assert.ok(d.ok);
+    }
+    // The narrowed name too.
+    same(eWith(A_SPEC_COL, B_SPEC_COL, { ...C_SPEC_COL, name: "\ufeffC" }));
+    same(eWith(A_SPEC_COL, B_SPEC_COL, { ...C_SPEC_COL, name: "" }));
+  });
+
+  test("equal coordinates under distinct names stay two components", () => {
+    same(eWith(A_SPEC_COL, { ...A_SPEC_COL, name: "B" }, { ...C_SPEC_COL, source: "53", revision: "11", choice: "07" }));
+  });
+
+  test("each trust field alone changes the root at that field; C inherits B's pair", () => {
+    const base = eWith(A_SPEC_COL, B_SPEC_COL, C_SPEC_COL).expected;
+    for (const t of [{ authority: "55" }, { choice: "09" }, { authority: "5455" }]) {
+      const x = eWith({ ...A_SPEC_COL, ...t }, B_SPEC_COL, C_SPEC_COL);
+      same(x);
+      assert.notEqual(x.expected, base);
+    }
+    same(eWith(A_SPEC_COL, { ...B_SPEC_COL, authority: "56" }, { ...C_SPEC_COL, authority: "56" }));
+    assert.equal(outcome(eWith(A_SPEC_COL, { ...B_SPEC_COL, authority: "56" }, C_SPEC_COL).result), `invalid-binding [["instructions",0],["slots",0]]`);
+  });
+
+  test("signed times beyond 64 bits: the clock and every cutoff time, exact", () => {
+    const big = 1n << 70n;
+    for (const clock of [-(1n << 64n) - 1n, big, -(1n << 64n), (1n << 64n) - 1n, null]) same(eWith(A_SPEC_COL, B_SPEC_COL, C_SPEC_COL, { clock }));
+    same(eWith({ ...A_SPEC_COL, cutoffs: [[0, -big, false], [0, -big, true], [4, big, false]] }, B_SPEC_COL,
+      { ...C_SPEC_COL, cutoffs: [[1, -(1n << 64n) - 1n, true], [2, 1n << 64n, false]] }));
+  });
+
+  test("cutoff flags alone, a narrowing that replaces the parent's cutoffs and an unrelated column", () => {
+    const f = eWith(A_SPEC_COL, B_SPEC_COL, { ...C_SPEC_COL, cutoffs: [[1, -1n, true]] });
+    same(f);
+    assert.notEqual(f.expected, eWith(A_SPEC_COL, B_SPEC_COL, C_SPEC_COL).expected);
+    // B carries its own cutoffs; C keeps exactly [[1,-1,false]], never B's appended.
+    same(eWith(A_SPEC_COL, { ...B_SPEC_COL, cutoffs: [[0, 5n, true]] }, C_SPEC_COL));
+    // A narrowing may change only the cutoffs.
+    same(eWith(A_SPEC_COL, B_SPEC_COL, { ...C_SPEC_COL, boundary: "02" }));
+    // An unrelated column stays out of the root.
+    assert.equal(hex(rootBindingBytes(bound(eWith(A_SPEC_COL, B_SPEC_COL, C_SPEC_COL, { extra: [{ name: "X", source: "58" }] }).result))),
+      eWith(A_SPEC_COL, B_SPEC_COL, C_SPEC_COL).expected);
+  });
+});
+
+describe("compareRoot: exact bytes, lengths first", () => {
+  const e = () => bound(eWith(A_SPEC_COL, B_SPEC_COL, C_SPEC_COL).result);
+  test("equal matches; a last-octet difference, a first pin octet, and different lengths all differ", () => {
+    const b = e();
+    const n = rootBindingLength(b);
+    assert.equal(compareRoot(b, claim(rootHex({ ...E_SPEC }))), true);
+    // The last item is the restrictions: change the final cutoff flag false → true, same length.
+    const last = clean(rootHex({ ...E_SPEC, restrictions: [[[0], 0, [[1, "C", "03", [[1, -1, true]]]]]] }));
+    assert.equal(last.length / 2, n);
+    assert.equal(last.slice(0, -2), hex(rootBindingBytes(b)).slice(0, -2));
+    assert.equal(compareRoot(b, claim(last)), false);
+    const pin = clean(rootHex({ ...E_SPEC, pin: "00" + E_SPEC.pin.slice(2) }));
+    assert.equal(compareRoot(b, claim(pin)), false);
+    const shorter = clean(rootHex({ ...E_SPEC, restrictions: [] }));
+    assert.equal(compareRoot(b, claim(shorter)), false);
+  });
+
+  test("a mismatch leaves the binding intact; no digest shortcut: equal digests are not consulted", () => {
+    const b = e();
+    const before = hex(rootBindingBytes(b));
+    compareRoot(b, claim(rootHex({ ...E_SPEC, restrictions: [] })));
+    assert.equal(hex(rootBindingBytes(b)), before);
+    assert.equal(hex(rootBindingDigest(b)), sha(before));
+  });
+
+  test("forged handles, reversed arguments and call items throw TypeError", () => {
+    const b = e();
+    const id = claim(rootHex(E_SPEC));
+    const call = decodeInvocation("call", unhex(clean("866f7268697a6f6d617469632e63616c6c0269707265766965772e315820" + "00".repeat(32) + "0080")));
+    assert.ok(call.ok);
+    for (const [x, y] of [
+      [id, b], [b, b], [id, id], [{}, id], [b, {}], [null, id], [b, call.identity],
+      [Object.create(RootBinding.prototype), id],
+    ] as const) assert.throws(() => compareRoot(x as never, y as never), TypeError);
+  });
+});
+
+describe("inspection, ownership and host misuse", () => {
+  test("inspection returns fresh copies; the selection is the caller's own handle", () => {
+    const sel = selE();
+    const b = bound(go({ selection: sel, args: [["r", R()]], answers: ["keep"], level: "replay", clock: 0n,
+      table: [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)], assignments: [["s", [0, 1]]], restrictions: [[[0], 0, [[1, 2]]]] }));
+    const x = rootBindingBytes(b);
+    const y = rootBindingBytes(b);
+    assert.notEqual(x, y);
+    x.fill(0);
+    rootBindingDigest(b).fill(0);
+    assert.equal(hex(rootBindingBytes(b)), clean(rootHex(E_SPEC)));
+    assert.equal(sha(rootBindingBytes(b)), hex(rootBindingDigest(b)));
+    assert.equal(rootBindingSelection(b), sel);
+    assert.ok(isRootBinding(b));
+    assert.ok(!isRootBinding({}) && !isRootBinding(null));
+    assert.throws(() => new (RootBinding as unknown as new (...a: unknown[]) => unknown)(Symbol("root binding"), {}), TypeError);
+    for (const f of [rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection]) assert.throws(() => f({} as never), TypeError);
+  });
+
+  test("caller mutation during every decision changes nothing: inputs were owned before the first decision", () => {
+    const args: [string, ReturnType<typeof R>][] = [["r", R()]];
+    const answers = ["keep"];
+    const candidates: string[] = [];
+    const table = [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)];
+    const assignments: [string, number[]][] = [["s", [0, 1]]];
+    const restrictions: [number[], number, number[][]][] = [[[0], 0, [[1, 2]]]];
+    const decide = (d: Decision) => {
+      args.length = 0;
+      answers.push("keep");
+      candidates.push("nope");
+      for (const c of table as unknown as Record<string, unknown>[]) {
+        (c.source as Uint8Array).fill(0xff);
+        (c.boundary as Uint8Array).fill(0xff);
+        (c.trust as Record<string, Uint8Array>).authority!.fill(0xff);
+        (c.trust as Record<string, Uint8Array>).choice!.fill(0xff);
+        c.name = "Z";
+      }
+      assignments[0]![1]!.push(2);
+      restrictions[0]![2]![0]![0] = 0;
+      if (d.kind === "execution") {
+        (d.selection as string[]).push("x");
+        (d.path as number[]).push(9);
+      }
+      return true;
+    };
+    const b = bound(go({ selection: selE(), args, answers, candidates, level: "replay", clock: 0n, table, assignments, restrictions: restrictions as never, decide }));
+    assert.equal(hex(rootBindingBytes(b)), clean(rootHex(E_SPEC)));
+  });
+
+  test("the execution decision carries its fields and holds no contents", () => {
+    const rec = recorder();
+    bound(go({ selection: selectionOf(E_PARENT, [FILTER]), args: [["r", R()]], answers: ["keep"], level: "replay", clock: 0n,
+      table: [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)], assignments: [["s", [0, 1]]], decide: rec.decide }));
+    const d = rec.seen[0]!;
+    assert.equal(d.kind, "execution");
+    assert.deepEqual(Object.keys(d).sort(), ["batch", "candidates", "kind", "level", "path", "pin", "publications", "selection"]);
+  });
+
+  test("the selection and the batch flag first: TypeError before any decision", () => {
+    const sel = selE();
+    const rec = recorder();
+    const call = (o: { selection?: unknown; batch?: unknown; level?: unknown; args?: unknown }) =>
+      bindRoot((o.selection ?? sel) as never, (o.args ?? [["r", R()]]) as never, ["keep"], [], (o.level ?? "answer") as never, (o.batch ?? false) as never, null,
+        [], [], [], rec.decide);
+    assert.throws(() => call({ selection: {}, batch: "yes" }), /Selection/);
+    assert.throws(() => call({ batch: 1 }), /Boolean/);
+    assert.deepEqual(rec.seen.length, 0);
+    // A bad level is a context preflight fault: after the entry began, before any decision.
+    assert.throws(() => call({ level: "Replay" }), TypeError);
+    assert.throws(() => call({ level: "basis ", batch: true }), TypeError);
+    assert.deepEqual(rec.seen.length, 0);
+  });
+
+  test("holes, malformed replies and host exceptions", () => {
+    const sel = selE();
+    const table = [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)];
+    const base = { selection: sel, args: [["r", R()]] as [string, ReturnType<typeof R>][], answers: ["keep"], level: "replay" as const, clock: 0n, table, assignments: [["s", [0, 1]]] as [string, number[]][] };
+    // eslint-disable-next-line no-sparse-arrays
+    assert.throws(() => go({ ...base, answers: [, "keep"] as never }), TypeError);
+    assert.throws(() => go({ ...base, answers: new Array(1) as never }), TypeError);
+    assert.throws(() => go({ ...base, table: [table[0]!, , table[2]!] as never }), TypeError);
+    for (const reply of [1, "yes", null, {}]) assert.throws(() => go({ ...base, decide: () => reply as never }), TypeError);
+    const boom = new Error("host");
+    assert.throws(() => go({ ...base, decide: () => { throw boom; } }), (e) => e === boom);
+    // Omitting every route is fine; a column without trust is malformed.
+    const noTrust = { ...col(A_SPEC_COL) } as Record<string, unknown>;
+    delete noTrust.trust;
+    assert.throws(() => go({ ...base, table: [noTrust as never, table[1]!, table[2]!] }), TypeError);
+  });
+
+  test("nested and successive bindings on one meter: fresh allowances each, counts accumulate", () => {
+    const one = () => go({ selection: selE(), args: [["r", R()]], answers: ["keep"], level: "replay", clock: 0n,
+      table: [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)], assignments: [["s", [0, 1]]], restrictions: [[[0], 0, [[1, 2]]]] });
+    let inner: string | null = null;
+    const outer = go({ selection: selE(), args: [["r", R()]], answers: ["keep"], level: "replay", clock: 0n,
+      table: [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)], assignments: [["s", [0, 1]]], restrictions: [[[0], 0, [[1, 2]]]],
+      decide: (d) => {
+        if (d.kind === "execution" && inner === null) inner = hex(rootBindingBytes(bound(one())));
+        return true;
+      },
+    });
+    const later = one();
+    for (const r of [outer, later]) assert.equal(hex(rootBindingBytes(bound(r))), clean(rootHex(E_SPEC)));
+    assert.equal(inner, clean(rootHex(E_SPEC)));
+  });
+
+  test("a root never derives from a parsed claim or host data: the only issuer is a successful binding", () => {
+    const id = claim(rootHex(E_SPEC));
+    assert.ok(!isRootBinding(id));
+    assert.throws(() => rootBindingBytes(id as never), TypeError);
+    void rootItems;
+  });
+});

@@ -1,0 +1,167 @@
+// Relation operation checking: spec/alg2/07-relations.md §§1–6.
+
+import { Unimplemented } from "../../limits.ts";
+import { Budget } from "../budget.ts";
+import { LIST, OPTION, RECORD, SET, type Ty } from "./rep.ts";
+import { compareText, typeEqual } from "./order.ts";
+import { Build, Invalid, typeFits } from "./construct.ts";
+import { BOOL, NUMBER, optionOf } from "./types.ts";
+import {
+  type CheckedOperation, type Declarations, declType, makeOperation, type MatchMode,
+  openOperation, operationNodes, type ProgramContext,
+  type ProgramDeclaration, type ProgramState, type Right,
+} from "./plan.ts";
+import {
+  checkSyntax, Compile, compile, declared, fmtTy, instruction, isRowType, parametersRead, relationOperand,
+} from "./expression.ts";
+
+type CheckOperationResult =
+  | { readonly ok: true; readonly operation: CheckedOperation }
+  | { readonly ok: false; readonly reason: "invalid-program" };
+
+/** Other instruction tags of 11 §3. Their checks are outside this interface. */
+const OTHER_INSTRUCTIONS = [
+  "values",
+  "summarize",
+  "read",
+  "probe",
+  "discover",
+  "correct",
+  "call",
+] as const;
+
+/** Every instruction tag of 11 §3, including those handled by a separate checker. */
+export const INSTRUCTIONS: readonly string[] = ["where", "project", "match", "join", "attach", "expand", "union", "walk", ...OTHER_INSTRUCTIONS];
+
+export function checkProgramOperation(
+  item: unknown,
+  parameters: readonly ProgramDeclaration[] | Declarations,
+  context: ProgramContext,
+  budget: Budget = new Budget(),
+): CheckOperationResult {
+  return checkOperationIn(item, parameters, context, budget);
+}
+
+/** The distinct value parameter names a checked operation reads, in Text order. */
+export function operationParameters(operation: CheckedOperation): string[] {
+  const op = openOperation(operation);
+  return parametersRead(op.decls, operationNodes(op));
+}
+
+function checkOperationIn(
+  syntax: unknown,
+  parameters: readonly ProgramDeclaration[] | Declarations,
+  context: ProgramState | undefined,
+  budget: Budget,
+): CheckOperationResult {
+  return checkSyntax<CheckOperationResult>((b) => {
+    const decls = declared(b, parameters, context !== undefined);
+    const { item, tag, length } = instruction(syntax);
+    if (tag === "union") {
+      if (length !== 3) throw new Invalid();
+      return { ok: true, operation: checkUnion(b, decls, item) };
+    }
+    if (tag === "walk") {
+      if (length !== 3) throw new Invalid();
+      return { ok: true, operation: checkWalk(b, decls, item) };
+    }
+    if (tag !== "where" && tag !== "project" && tag !== "match" && tag !== "join" && tag !== "attach" && tag !== "expand") {
+      if (tag === "values") throw new Unimplemented("checkOperation does not take values: use checkValues");
+      if (tag === "summarize") throw new Unimplemented("checkOperation does not take summarize: use checkSummary");
+      if (typeof tag === "string" && (OTHER_INSTRUCTIONS as readonly string[]).includes(tag)) {
+        throw new Unimplemented(`the ${tag} instruction is not implemented`);
+      }
+      throw new Invalid();
+    }
+    const paired = tag === "match" || tag === "join" || tag === "attach";
+    if (length !== (tag === "match" ? 6 : paired ? 5 : 3)) throw new Invalid();
+    let mode: MatchMode | undefined;
+    if (tag === "match") {
+      const supplied: unknown = item[5];
+      if (supplied !== "present" && supplied !== "absent") throw new Invalid();
+      mode = supplied;
+    }
+    const at = relationOperand(b, decls, item[1]);
+    const rightAt = paired ? relationOperand(b, decls, item[2]) : -1;
+    const input = declType(decls, at);
+    const c = new Compile(b, (input as { of: Ty }).of, decls, context);
+    const root = compile(c, item[paired ? 3 : 2], 1);
+    let result: Ty;
+    let right: Right | undefined;
+    if (paired) {
+      // The right key sees only its own row and the value parameters, under the same allowances.
+      const rightInput = declType(decls, rightAt);
+      c.row = (rightInput as { of: Ty }).of;
+      const rightRoot = compile(c, item[4], 1);
+      if (!typeEqual(root.ty, rightRoot.ty, c.b.budget)) throw new Invalid(`${tag} keys have different types: ${fmtTy(root.ty)} and ${fmtTy(rightRoot.ty)}`);
+      right = { mode, at: rightAt, input: rightInput, root: rightRoot };
+      // "left" precedes "right" in name order. Both row types are the declared ones, shared.
+      // attach wraps the right row type in Option.
+      const rightRow = (rightInput as { of: Ty }).of;
+      result = tag === "match" ? input : {
+        k: SET,
+        of: {
+          k: RECORD,
+          names: ["left", "right"],
+          types: [(input as { of: Ty }).of, tag === "attach" ? optionOf(rightRow) : rightRow],
+        },
+      };
+    } else if (tag === "where") {
+      if (root.ty.k !== BOOL.k) throw new Invalid(`where predicate must be Bool, got ${fmtTy(root.ty)}`);
+      result = input;
+    } else if (tag === "expand") {
+      result = expandedType((input as { of: Ty }).of, root.ty);
+    } else {
+      if (!isRowType(root.ty)) throw new Invalid(`project expression must be a record or tuple, got ${fmtTy(root.ty)}`);
+      result = { k: SET, of: root.ty };
+    }
+    typeFits(result, b.budget);
+    return { ok: true, operation: makeOperation({ kind: tag, at, input, root, decls, result, right, second: undefined }) };
+  }, budget);
+}
+
+function checkUnion(b: Build, decls: Declarations, item: readonly unknown[]): CheckedOperation {
+  const at = relationOperand(b, decls, item[1]);
+  const secondAt = relationOperand(b, decls, item[2]);
+  const input = declType(decls, at);
+  const other = declType(decls, secondAt);
+  if (!typeEqual((input as { of: Ty }).of, (other as { of: Ty }).of, b.budget, true)) throw new Invalid(`union inputs have different row types: ${fmtTy((input as { of: Ty }).of)} and ${fmtTy((other as { of: Ty }).of)}`);
+  return makeOperation({
+    kind: "union", at, input, root: null, decls, result: input, right: undefined,
+    second: { at: secondAt, input: other },
+  });
+}
+
+function checkWalk(b: Build, decls: Declarations, item: readonly unknown[]): CheckedOperation {
+  const at = relationOperand(b, decls, item[1]);
+  const edgesAt = relationOperand(b, decls, item[2]);
+  const input = declType(decls, at);
+  const edges = declType(decls, edgesAt);
+  const seedRow = (input as { of: Ty }).of;
+  const edgeRow = (edges as { of: Ty }).of;
+  const named = (row: Ty, names: readonly string[]): readonly Ty[] => {
+    if (row.k !== RECORD) throw new Invalid(`walk expects record {${names.join(", ")}}, got ${fmtTy(row)}`);
+    const r = row as Extract<Ty, { k: typeof RECORD }>;
+    if (r.names.length !== names.length) throw new Invalid(`walk expects record {${names.join(", ")}}, got ${fmtTy(row)}`);
+    for (let i = 0; i < names.length; i += 1) if (compareText(r.names[i]!, names[i]!, b.budget) !== 0) throw new Invalid(`walk expects record {${names.join(", ")}}, got ${fmtTy(row)}`);
+    return r.types;
+  };
+  const vertex = named(seedRow, WALK_SEED_NAMES)[0]!;
+  const ends = named(edgeRow, WALK_EDGE_NAMES);
+  if (!typeEqual(vertex, ends[0]!, b.budget, true) || !typeEqual(vertex, ends[1]!, b.budget, true)) throw new Invalid(`walk edge endpoint types (${fmtTy(ends[0]!)}, ${fmtTy(ends[1]!)}) must match seed vertex type ${fmtTy(vertex)}`);
+  return makeOperation({
+    kind: "walk", at, input, root: null, decls, result: input, right: undefined,
+    second: { at: edgesAt, input: edges },
+  });
+}
+const WALK_SEED_NAMES: readonly string[] = Object.freeze(["vertex"]);
+const WALK_EDGE_NAMES: readonly string[] = Object.freeze(["from", "to"]);
+
+function expandedType(row: Ty, selection: Ty): Ty {
+  const k = selection.k;
+  if (k !== OPTION && k !== SET && k !== LIST) throw new Invalid(`expand expression must be Option, Set, or List, got ${fmtTy(selection)}`);
+  const of = (selection as { of: Ty }).of;
+  const names = k === LIST ? ["left", "position", "value"] : ["left", "value"];
+  const types = k === LIST ? [row, NUMBER, of] : [row, of];
+  return { k: SET, of: { k: RECORD, names: names, types: types } };
+}

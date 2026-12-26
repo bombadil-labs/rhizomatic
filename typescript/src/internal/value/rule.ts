@@ -1,0 +1,592 @@
+// Correction rule checking and binding: spec/alg2/08-discovery.md §§3–4.
+
+import { Unimplemented } from "../../limits.ts";
+import { Budget, freshBudget, type Limits } from "../budget.ts";
+import { open, type P, SCALARS, SET, type Ty, typeNodes, Value, type ValueType } from "./rep.ts";
+import { typeEqual } from "./order.ts";
+import { Build, Invalid } from "./construct.ts";
+import { at, showType } from "./inspect.ts";
+import { BOOL, HEADER_TY, optionOf, PAIR_TY, POINTER_TY, recordTy, REF } from "./types.ts";
+import {
+  type Binding, CORRELATE_SITE, type Declarations, EXISTS_SITE, MATCHING_SITE, type Node,
+  type ParameterDeclaration, POINTER_SITE, type ProgramContext,
+  type ProgramDeclaration, type ProgramState, type ProgramType, type SharedBindings, type Site,
+  SITE_KINDS, type SiteKind,
+} from "./plan.ts";
+import {
+  checkedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, fmtTy, isRowType,
+  operandPair, parametersRead, relationName, type Snap, SyntaxReader,
+} from "./expression.ts";
+import { bindParameters, bindSharedValues, isSharedBindings } from "./evaluate.ts";
+
+/** The three dispositions of a correction rule (08 §3). */
+export type RuleDisposition = "ignore" | "dispute" | "suppress";
+const RULE_DISPOSITIONS: readonly RuleDisposition[] = Object.freeze(["ignore", "dispute", "suppress"]);
+export const ENDPOINT_TYPES: readonly Ty[] = Object.freeze([
+  optionOf(HEADER_TY), Object.freeze({ k: SET, of: SCALARS[7]! }), optionOf(HEADER_TY), Object.freeze({ k: SET, of: SCALARS[7]! }),
+]);
+
+/** The fixed shape of one of the sixteen pair types (11 §4): its record, the rule predicate's
+ * current row {p Pointer, pair}, the selected endpoint names in field order and payload positions. */
+export interface PairShape {
+  /** Endpoint weights summed: sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8. */
+  readonly mask: number;
+  readonly ty: Ty;
+  readonly env: Ty;
+  readonly endpoints: readonly string[];
+  /** Payload positions of target, sourceHeader and targetHeader, or -1 for an absent header. */
+  readonly target: number;
+  readonly sourceHeader: number;
+  readonly targetHeader: number;
+}
+
+/** The sixteen pair shapes, each built once. Field order is Text order: source, sourceHeader,
+ * sourceSigners, target, targetHeader, targetSigners. Internal: no declaration allowance. */
+const PAIR_SHAPES: readonly PairShape[] = Object.freeze(Array.from({ length: 16 }, (_, mask): PairShape => {
+  const names: string[] = ["source"];
+  const types: Ty[] = [REF];
+  const endpoints: string[] = [];
+  let target = -1;
+  let sourceHeader = -1;
+  let targetHeader = -1;
+  for (let e = 0; e < 4; e += 1) {
+    if (e === 2) {
+      target = names.length;
+      names.push("target");
+      types.push(REF);
+    }
+    if ((mask & (1 << e)) === 0) continue;
+    if (e === 0) sourceHeader = names.length;
+    if (e === 2) targetHeader = names.length;
+    names.push(ENDPOINTS[e]!);
+    types.push(ENDPOINT_TYPES[e]!);
+    endpoints.push(ENDPOINTS[e]!);
+  }
+  const ty = mask === 0 ? PAIR_TY : recordTy(names, types);
+  return Object.freeze({
+    mask, ty, env: recordTy(["p", "pair"], [POINTER_TY, ty]), endpoints: Object.freeze(endpoints), target, sourceHeader, targetHeader,
+  });
+}));
+
+export const correctRuleSchemas = (): { readonly pair: ValueType; readonly predicateRow: ValueType } => ({
+  pair: showType(PAIR_SHAPES[15]!.ty),
+  predicateRow: showType(PAIR_SHAPES[15]!.env),
+});
+
+type CheckRuleResult =
+  | { readonly ok: true; readonly plan: CheckedRule }
+  | { readonly ok: false; readonly reason: "invalid-program" };
+type BindRuleResult =
+  | { readonly ok: true; readonly rule: BoundRule }
+  | { readonly ok: false; readonly reason: "invalid-binding" };
+
+/** What a checked rule shows before any binding. Fresh on every call. */
+export interface RuleFields {
+  readonly tests: number;
+  readonly dispositions: RuleDisposition[];
+  readonly fallback: RuleDisposition;
+  /** Matching, pointer, exists and correlate forms of each test, unreachable ones included. */
+  readonly sites: number[];
+  /** Whether any test has a matching form. A pointer form never sets it: see ruleNeeds. */
+  readonly matching: boolean;
+  /** The declared parameter names in name order: the positions of ruleParameter. */
+  readonly parameters: string[];
+}
+
+export interface RulePlan {
+  readonly decls: Declarations;
+  /** Each test's E in test order. */
+  readonly roots: readonly Node[];
+  readonly dispositions: readonly RuleDisposition[];
+  /** Each test's matching, pointer, exists and correlate sites in tree order. */
+  readonly sites: readonly (readonly Site[])[];
+  /** The first site of each test in the judgment's flat site array, then the total. */
+  readonly base: readonly number[];
+  /** The kind of each site in that flat order: MATCHING_SITE, POINTER_SITE, EXISTS_SITE or
+   * CORRELATE_SITE. */
+  readonly kinds: Uint8Array;
+  /** Whether any site, reachable or not, is a matching form: the rule needs the incoming group. */
+  readonly matching: boolean;
+  /** Whether any site, reachable or not, is a pointer or correlate form: the rule needs
+   * pointers(source). */
+  readonly pointers: boolean;
+  readonly fallback: RuleDisposition;
+  /** The pair type resolved from the whole rule before typing. */
+  readonly shape: PairShape;
+  /** Program-rule exists/correlate operand Set types in test then tree order; appearance j is bound at decls.names.length + j. */
+  readonly operands: readonly Ty[];
+}
+
+const checkedRule = Symbol("checked rule");
+let makeRule: (plan: RulePlan) => CheckedRule;
+export let openRule: (value: unknown) => RulePlan;
+
+/** One checked correction rule with its declarations. Immutable and reusable across bindings. */
+export class CheckedRule {
+  readonly #plan: RulePlan;
+  private constructor(token: typeof checkedRule, plan: RulePlan) {
+    if (token !== checkedRule) throw new TypeError("use checkRule to construct a CheckedRule");
+    this.#plan = plan;
+    Object.freeze(this);
+  }
+  static {
+    makeRule = (plan) => new CheckedRule(checkedRule, plan);
+    openRule = (value) => {
+      if (typeof value !== "object" || value === null || !(#plan in value)) {
+        throw new TypeError("expected a CheckedRule from checkRule");
+      }
+      return (value as CheckedRule).#plan;
+    };
+  }
+}
+
+/** A primitive Text ignore, dispute or suppress. */
+function ruleDisposition(b: Build, x: unknown): RuleDisposition {
+  if (typeof x !== "string") throw new Invalid();
+  const at = RULE_DISPOSITIONS.indexOf(b.text(x) as RuleDisposition);
+  if (at < 0) throw new Invalid();
+  return RULE_DISPOSITIONS[at]!;
+}
+
+export function checkRule(
+  rule: unknown,
+  parameters: readonly ParameterDeclaration[],
+  limits?: Limits,
+): CheckRuleResult {
+  return checkRuleIn(rule, parameters, undefined, undefined, freshBudget(limits));
+}
+
+export function checkProgramRule(
+  rule: unknown,
+  parameters: readonly ProgramDeclaration[] | Declarations,
+  context: ProgramContext,
+  operand?: (A: unknown) => ProgramType | null,
+  budget: Budget = new Budget(),
+): CheckRuleResult {
+  if (operand !== undefined && typeof operand !== "function") throw new TypeError("the operand resolver must be a function");
+  return checkRuleIn(rule, parameters, context, operand, budget);
+}
+
+function checkRuleIn(
+  rule: unknown, parameters: unknown, context: ProgramState | undefined,
+  operand?: (A: unknown) => ProgramType | null,
+  budget: Budget = new Budget(),
+): CheckRuleResult {
+  return checkSyntax((b) => {
+    const decls = declared(b, parameters, context !== undefined);
+    if (!Array.isArray(rule)) throw new Invalid();
+    const length: number = rule.length;
+    if (length !== 2) throw new Invalid();
+    const tests: unknown = rule[0];
+    if (!Array.isArray(tests)) throw new Invalid();
+    const count = tests.length;
+    const r = new Resolve(b, context, operand);
+    r.requireOccurrences(count);
+    const snapshots: Snap[] = [];
+    const dispositions: RuleDisposition[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const test: unknown = tests[i];
+      if (!Array.isArray(test)) throw new Invalid();
+      const arity: number = test.length;
+      if (arity !== 2) throw new Invalid();
+      snapshots.push(resolve(r, test[0], 1, IN_TEST));
+      dispositions.push(ruleDisposition(b, test[1]));
+    }
+    const fallback = ruleDisposition(b, rule[1]);
+    const shape = PAIR_SHAPES[r.mask]!;
+    const c = new Compile(b, shape.ty, decls, context);
+    c.env = shape.env;
+    c.pair = shape.ty;
+    if (context !== undefined) c.operands = r.operands;
+    c.requireOccurrences(count);
+    const roots: Node[] = [];
+    const sites: (readonly Site[])[] = [];
+    const base: number[] = [0];
+    for (let i = 0; i < count; i += 1) {
+      c.sites = [];
+      const root = compile(c, snapshots[i], 1);
+      if (root.ty.k !== BOOL.k) throw new Invalid(`rule test ${i} must be Bool, got ${fmtTy(root.ty)}`);
+      const own = c.sites;
+      c.sites = undefined;
+      roots.push(root);
+      sites.push(own);
+      base.push(base[i]! + own.length);
+    }
+    // Both requirements are fixed here, by direct flags, so no later reader walks a tree again.
+    const flat = Uint8Array.from(c.kinds);
+    return {
+      ok: true,
+      plan: makeRule({
+        decls,
+        roots: roots,
+        dispositions: dispositions,
+        sites: sites,
+        base: base,
+        kinds: flat,
+        matching: flat.includes(MATCHING_SITE),
+        // A correlate site needs pointers(source) too, even with an empty relation, and never the group.
+        pointers: flat.includes(POINTER_SITE) || flat.includes(CORRELATE_SITE),
+        fallback,
+        shape,
+        operands: r.operands.slice(),
+      }),
+    };
+  }, budget);
+}
+
+/** State of one resolution pass over a rule: one allowance of occurrences shared by every test, and
+ * the endpoint selections and operands found so far. */
+class Resolve extends SyntaxReader {
+  mask = 0;
+  /** In a program, the resolver of an exists or correlate operand A against the program's relation
+   * parameters and earlier results, null for any fault. */
+  readonly operand: ((A: unknown) => ProgramType | null) | undefined;
+  /** The checked Set type of each exists or correlate operand resolved so far, in appearance order. */
+  readonly operands: Ty[] = [];
+  constructor(
+    b: Build, context: ProgramState | undefined, operand: ((A: unknown) => ProgramType | null) | undefined,
+  ) {
+    super(b, context);
+    this.operand = operand;
+  }
+}
+
+/** A name, selector or variant code: copied only when primitive. Typing checks its value. */
+function primitive(x: unknown): unknown {
+  if ((typeof x === "object" && x !== null) || typeof x === "function") throw new Invalid();
+  return x;
+}
+
+/** The endpoint weight of a selector, or 0. */
+function endpointWeight(selector: unknown): number {
+  if (typeof selector !== "string") return 0;
+  const e = ENDPOINTS.indexOf(selector);
+  return e < 0 ? 0 : 1 << e;
+}
+
+/** Syntax position context controlling which pair/endpoint selections are valid: test, predicate/correlate-E, exists-E, or F. */
+const IN_TEST = 0;
+const IN_PREDICATE = 1;
+const IN_PAIR_KEY = 2;
+const IN_ROW_KEY = 3;
+
+function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap {
+  const { form, tag, length } = r.enter(syntax, level);
+  const arity = (n: number) => {
+    if (length !== n) throw new Invalid();
+  };
+  const next = (x: unknown) => resolve(r, x, level + 1, mode);
+  let out: unknown[];
+  switch (tag) {
+    case "literal":
+      arity(2);
+      out = [tag, r.literal(form[1])];
+      break;
+    case "row":
+      arity(1);
+      out = [tag];
+      break;
+    case "param":
+    case "local":
+      arity(2);
+      out = [tag, primitive(form[1])];
+      break;
+    case "record":
+      arity(2);
+      out = [tag, r.items(form[1], (field) => {
+        const pair = operandPair(field);
+        const name = primitive(pair[0]);
+        return [name, next(pair[1])];
+      })];
+      break;
+    case "tuple": {
+      arity(2);
+      const items = r.items(form[1], next);
+      if (items.length === 0) throw new Invalid();
+      out = [tag, items];
+      break;
+    }
+    case "field": {
+      arity(3);
+      const of = next(form[1]);
+      const selector = primitive(form[2]);
+      // Only the two literal shapes of 11 §4 select an endpoint. Aliases, parameters, constructed
+      // records and other rows never do, nor any selection in the key F of a relation row.
+      const onPair = mode === IN_PREDICATE
+        ? of[0] === "field" && of[2] === "pair" && (of[1] as Snap)[0] === "row"
+        : mode !== IN_ROW_KEY && of[0] === "row";
+      if (onPair) r.mask |= endpointWeight(selector);
+      out = [tag, of, selector];
+      break;
+    }
+    case "eq":
+    case "ne":
+    case "lt":
+    case "le":
+    case "gt":
+    case "ge":
+    case "member":
+    case "prefix":
+    case "occurrence":
+    case "and":
+    case "or":
+    case "mul":
+    case "add":
+    case "sub":
+    case "div":
+      arity(3);
+      out = [tag, next(form[1]), next(form[2])];
+      break;
+    case "not":
+    case "some":
+      arity(2);
+      out = [tag, next(form[1])];
+      break;
+    case "if":
+      arity(4);
+      out = [tag, next(form[1]), next(form[2]), next(form[3])];
+      break;
+    case "inject":
+    case "is":
+    case "extract":
+      arity(3);
+      out = [tag, primitive(form[1]), next(form[2])];
+      break;
+    case "none":
+      arity(2);
+      out = [tag, checkedTypeInput(r.type(form[1]))];
+      break;
+    case "list":
+    case "set":
+      arity(3);
+      out = [tag, checkedTypeInput(r.type(form[1])), r.items(form[2], next)];
+      break;
+    case "case":
+      arity(5);
+      out = [tag, next(form[1]), next(form[2]), primitive(form[3]), next(form[4])];
+      break;
+    case "matching":
+    case "pointer":
+      // Only in a test, never inside an argument of a correction form (11 §4). Both predicates see
+      // the same pair.
+      if (mode !== IN_TEST) throw new Invalid(`rule form "${tag}" cannot be nested inside another rule form`);
+      arity(2);
+      out = [tag, resolve(r, form[1], level + 1, IN_PREDICATE)];
+      break;
+    case "exists":
+    case "correlate": {
+      if (mode !== IN_TEST) throw new Invalid(`rule form "${tag}" cannot be nested inside another rule form`);
+      // Without a resolver a program rule stops locally before its operands are read.
+      if (r.context !== undefined && r.operand === undefined) {
+        throw new Unimplemented(`the ${tag} form of a program rule is not implemented`);
+      }
+      arity(5);
+      const relation = relationSnap(r, form[1]);
+      // The key E of exists sees the pair itself; the key E of correlate sees {p, pair}, so only a
+      // direct selection on row.pair is an endpoint there, as in a predicate.
+      const left = resolve(r, form[2], level + 1, tag === "exists" ? IN_PAIR_KEY : IN_PREDICATE);
+      const right = resolve(r, form[3], level + 1, IN_ROW_KEY);
+      out = [tag, relation, left, right, resolve(r, form[4], level + 1, IN_PREDICATE)];
+      break;
+    }
+    default:
+      throw new Invalid();
+  }
+  r.path.delete(form);
+  return out;
+}
+
+function relationSnap(r: Resolve, operand: unknown): Snap {
+  if (r.context === undefined) return [primitive(relationName(r.b, operand))];
+  const checked = r.operand!(operand);
+  if (checked === null) throw new Invalid();
+  const ty = checked.type;
+  if (!(ty.k === SET && isRowType((ty as { of: Ty }).of))) throw new Invalid();
+  const size = typeNodes(ty);
+  r.b.consumeNodes(size);
+  r.operands.push(ty);
+  return [r.operands.length - 1];
+}
+
+/** The resolved pair of a checked rule: its exact record type and the selected endpoint names in
+ * field order. Read from the plan; no syntax or test is walked again. Fresh on every call. */
+export interface RulePairFields {
+  readonly type: ValueType;
+  readonly endpoints: string[];
+}
+
+export function rulePair(plan: CheckedRule): RulePairFields {
+  const shape = openRule(plan).shape;
+  return { type: showType(shape.ty), endpoints: [...shape.endpoints] };
+}
+
+/** The plan's shape, read from what checking kept. No tree is walked again. */
+export function inspectRule(plan: CheckedRule): RuleFields {
+  const p = openRule(plan);
+  return {
+    tests: p.roots.length,
+    dispositions: [...p.dispositions],
+    fallback: p.fallback,
+    sites: p.sites.map((s) => s.length),
+    matching: p.matching,
+    parameters: [...p.decls.names],
+  };
+}
+
+export function ruleParameters(plan: CheckedRule): string[] {
+  const p = openRule(plan);
+  const nodes: Node[] = [...p.roots];
+  for (const site of p.sites.flat()) {
+    nodes.push(site.predicate);
+    if (site.left !== null) nodes.push(site.left);
+    if (site.right !== null) nodes.push(site.right);
+  }
+  return parametersRead(p.decls, nodes);
+}
+
+/** The two independent inputs a checked rule needs beyond its pair. Fresh on every call. */
+interface RuleNeeds {
+  /** A matching site anywhere, hidden ones included: the complete incoming group. */
+  readonly matching: boolean;
+  /** A pointer or correlate site anywhere, hidden ones included: one prepared pointers(source) input,
+   * even when the relation of a correlate site is empty. */
+  readonly pointers: boolean;
+}
+
+/** Both requirements, read from two flags fixed while checking. No tree or test is walked. */
+export function ruleNeeds(plan: CheckedRule): RuleNeeds {
+  const p = openRule(plan);
+  return { matching: p.matching, pointers: p.pointers };
+}
+
+/** The kind of one site by test and zero-based site in tree order. Bad positions throw RangeError. */
+export function ruleSite(plan: CheckedRule, test: number, site: number): SiteKind {
+  const p = openRule(plan);
+  return siteKind(p, test, site);
+}
+
+function siteKind(p: RulePlan, test: number, site: number): SiteKind {
+  at(at(p.sites, test), site);
+  return SITE_KINDS[p.kinds[p.base[test]! + site]!]!;
+}
+
+/** What a checked plan shows of one exists or correlate site. Fresh on every call. */
+export interface ExistsSiteFields {
+  /** The declared relation G by name, and its position among the declarations in name order. A
+   * program operand has the empty name and position -1. Its appearance is available through
+   * ruleOperand for exists or ruleCorrelateOperand for correlate. */
+  readonly relation: string;
+  readonly position: number;
+  /** The common type of the keys E and F. */
+  readonly key: ValueType;
+}
+
+export function ruleExists(plan: CheckedRule, test: number, site: number): ExistsSiteFields | null {
+  return relationSite(plan, test, site, EXISTS_SITE);
+}
+
+export function ruleCorrelate(plan: CheckedRule, test: number, site: number): ExistsSiteFields | null {
+  return relationSite(plan, test, site, CORRELATE_SITE);
+}
+
+function relationSite(plan: CheckedRule, test: number, site: number, kind: number): ExistsSiteFields | null {
+  const p = openRule(plan);
+  const x = at(at(p.sites, test), site);
+  if (x.kind !== kind) return null;
+  const g = siteRelation(p, x.relation);
+  return { relation: g.name, position: g.position, key: showType(x.left!.ty) };
+}
+
+/** One test's disposition and site count of every kind, without reading any other test. */
+export function ruleTest(plan: CheckedRule, test: number): { readonly disposition: RuleDisposition; readonly sites: number } {
+  const p = openRule(plan);
+  const disposition = at(p.dispositions, test);
+  return { disposition, sites: p.sites[test]!.length };
+}
+
+/** A checked rule bound to checked Values. Immutable and reusable across judgments. */
+export interface BoundRule {
+  readonly rulePlan: RulePlan;
+  /** The checked plan this binding used. */
+  readonly plan: CheckedRule;
+  /** The declarations' payloads in name order. */
+  readonly params: readonly P[];
+  /** The caller's immutable Values in declaration (name) order. */
+  readonly values: readonly Value[];
+  /** A program rule's relation operands in appearance order, borrowed; empty otherwise. */
+  readonly relations: readonly Value[];
+  /** A program rule's relation operand payloads in appearance order; empty otherwise. */
+  readonly relationPayloads: readonly P[];
+}
+
+export function bindProgramRule(
+  plan: CheckedRule, bindings: readonly Binding[] | SharedBindings, relations: readonly Value[],
+): BindRuleResult {
+  const p = openRule(plan);
+  if (!Array.isArray(relations)) throw new TypeError("the relations must be an array of Values");
+  return bindRuleTo(p, plan, bindings, relations);
+}
+
+/** Keeps value parameter payloads shared without copying when program relations are bound. */
+function bindRuleTo(
+  p: RulePlan, plan: CheckedRule, bindings: readonly Binding[] | SharedBindings, relations: readonly Value[],
+): BindRuleResult {
+  const own = isSharedBindings(bindings)
+    ? bindSharedValues(bindings, p.decls)
+    : bindParameters(bindings, p.decls);
+  const operands = own && relationPayloads(p, relations);
+  if (own === undefined || operands === undefined) return { ok: false, reason: "invalid-binding" };
+  return {
+    ok: true,
+    rule: {
+      rulePlan: p, plan, params: own.params, values: own.values,
+      relations: operands.values, relationPayloads: operands.payloads,
+    },
+  };
+}
+
+/** Each supplied relation operand of a program rule, read once and checked against its Set type. */
+export function relationPayloads(
+  p: RulePlan, relations: readonly unknown[],
+): { readonly values: readonly Value[]; readonly payloads: readonly P[] } | undefined {
+  const count: number = relations.length;
+  if (count !== p.operands.length) return undefined;
+  const values: Value[] = [];
+  const payloads: P[] = [];
+  for (let j = 0; j < count; j += 1) {
+    const x: unknown = relations[j];
+    const opened = open(x);
+    if (!typeEqual(p.operands[j]!, opened.type)) return undefined;
+    values.push(x as Value);
+    payloads.push(opened.payload);
+  }
+  return { values: values, payloads: payloads };
+}
+
+/** The declared name and row type of a site's relation. A program rule's relation operand has the
+ * empty name, which no declaration can carry, and position -1. */
+export function siteRelation(p: RulePlan, relation: number): { readonly name: string; readonly position: number; readonly row: Ty } {
+  const n = p.decls.names.length;
+  if (relation < n) return { name: p.decls.names[relation]!, position: relation, row: (p.decls.types[relation] as { of: Ty }).of };
+  return { name: "", position: -1, row: (p.operands[relation - n] as { of: Ty }).of };
+}
+
+export function ruleOperand(plan: CheckedRule, test: number, site: number): number | null {
+  return siteOperand(plan, test, site, EXISTS_SITE);
+}
+
+export function ruleCorrelateOperand(plan: CheckedRule, test: number, site: number): number | null {
+  return siteOperand(plan, test, site, CORRELATE_SITE);
+}
+
+function siteOperand(plan: CheckedRule, test: number, site: number, kind: number): number | null {
+  const p = openRule(plan);
+  const x = at(at(p.sites, test), site);
+  if (x.kind !== kind || x.relation < p.decls.names.length) return null;
+  return x.relation - p.decls.names.length;
+}
+
+/** The number of exists and correlate operands of a program rule: 0 for a standalone rule. */
+export function ruleOperands(plan: CheckedRule): number {
+  return openRule(plan).operands.length;
+}

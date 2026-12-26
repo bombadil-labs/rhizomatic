@@ -1,0 +1,134 @@
+// Provenance links from correction rule checks to items: spec/alg2/08-discovery.md §§3–4.
+
+import { Budget, type ResolvedLimits } from "../budget.ts";
+import type { P } from "./rep.ts";
+import { isPosition } from "./inspect.ts";
+import { EXISTS_SITE, MATCHING_SITE, type Node, POINTER_SITE, SITE_KINDS } from "./plan.ts";
+import { evaluate, type Traced } from "./evaluate.ts";
+import { inspectionOf, type ItemInspection } from "./item.ts";
+import type { RulePlan } from "./rule.ts";
+import type { CorrelateFound, ExistsFound } from "./judgment.ts";
+
+export type RuleRoot = "E" | "F" | "predicate";
+
+/** What one judgment, executed or calculated, gives a rule inspection. Everything is borrowed. */
+export interface RuleView {
+  readonly plan: RulePlan;
+  readonly params: readonly P[];
+  readonly pair: P;
+  /** Distinct incoming members and member m's Pointer payload. */
+  readonly members: number;
+  member(m: number): P;
+  /** The Pointer payloads of the source union, or null for a rule without pointer or correlate site. */
+  readonly sources: readonly (readonly P[])[] | null;
+  readonly hits: readonly (readonly number[])[];
+  readonly exists: readonly (ExistsFound | CorrelateFound | null)[];
+  readonly correction: number | null;
+  readonly pairPosition: number | null;
+  readonly instance: number | null;
+  readonly instruction: number | null;
+}
+
+export function ruleTestRoot(v: RuleView, test: unknown, limits: ResolvedLimits): ItemInspection<"rule"> {
+  const plan = v.plan;
+  if (!isPosition(test) || test >= plan.roots.length) throw new RangeError("no test at that position");
+  const matches: boolean[] = [];
+  for (let k = plan.base[test]!; k < plan.base[test + 1]!; k += 1) matches.push(v.hits[k]!.length > 0);
+  const root = plan.roots[test]!;
+  const budget = new Budget(limits);
+  const trace = new Map<Node, Traced>();
+  evaluate({ row: v.pair, params: v.params, locals: [], budget, matches, trace }, root);
+  return inspectionOf("rule", "test", test, null, null, placeOf(v), root, trace, {
+    test, site: null, form: null, coordinates: [], correction: v.correction, pair: v.pairPosition,
+  });
+}
+
+const placeOf = (v: RuleView) => (v.instance === null ? null : { instance: v.instance, instruction: v.instruction!, name: null });
+
+/** The arity of each root of each form, in SITE_KINDS order; -1 where the form has no such root. */
+const RULE_ARITY: Readonly<Record<RuleRoot, readonly number[]>> = Object.freeze({
+  E: Object.freeze([-1, -1, 0, 1]),
+  F: Object.freeze([-1, -1, 1, 1]),
+  predicate: Object.freeze([1, 1, 1, 2]),
+});
+
+export function ruleSiteRoot(
+  v: RuleView, test: unknown, site: unknown, root: unknown, coordinates: unknown, limits: ResolvedLimits,
+): ItemInspection<"rule"> | null {
+  const plan = v.plan;
+  if (!isPosition(test) || test >= plan.roots.length) throw new RangeError("no test at that position");
+  const own = plan.sites[test]!;
+  if (!isPosition(site) || site >= own.length) throw new RangeError("no site at that position");
+  const x = own[site]!;
+  const flat = plan.base[test]! + site;
+  if (root !== "E" && root !== "F" && root !== "predicate") throw new TypeError("the root must be E, F or predicate");
+  const arity = RULE_ARITY[root][x.kind]!;
+  if (arity < 0) throw new TypeError(`a ${SITE_KINDS[x.kind]} site has no key ${root}`);
+  if (!Array.isArray(coordinates)) throw new TypeError("the coordinates must be an array");
+  const count: unknown = coordinates.length;
+  if (count !== arity) throw new TypeError(`${SITE_KINDS[x.kind]} ${root} takes ${arity} coordinate${arity === 1 ? "" : "s"}`);
+  // Read and validate each coordinate once, before touching the next one.
+  const c: readonly unknown[] = coordinates;
+  const found = v.exists[flat];
+  const sourceRow = (i: unknown): number => {
+    const n = v.sources === null ? 0 : v.sources.length;
+    if (!isPosition(i) || i >= n) throw new RangeError("no source union row at that position");
+    return i;
+  };
+  const grant = (j: unknown): number => {
+    if (!isPosition(j) || j >= found!.index.rows.length) throw new RangeError("no grant at that position");
+    return j;
+  };
+  let row: P;
+  let node: Node;
+  let coords: number[];
+  if (x.kind === MATCHING_SITE) {
+    const m = c[0];
+    if (!isPosition(m) || m >= v.members) throw new RangeError("no incoming member at that position");
+    coords = [m];
+    row = [v.member(m), v.pair] as P[];
+    node = x.predicate;
+  } else if (x.kind === POINTER_SITE) {
+    const i = sourceRow(c[0]);
+    coords = [i];
+    row = [v.sources![i]!, v.pair] as P[];
+    node = x.predicate;
+  } else if (root === "F") {
+    const j = grant(c[0]);
+    coords = [j];
+    row = found!.index.rows[j]!;
+    node = x.right!;
+  } else if (x.kind === EXISTS_SITE) {
+    if (root === "E") {
+      coords = [];
+      row = v.pair;
+      node = x.left!;
+    } else {
+      const j = grant(c[0]);
+      const g = (found as ExistsFound).group;
+      if (g < 0 || found!.index.groupOf[j] !== g) return null;
+      coords = [j];
+      row = [found!.index.rows[j]!, v.pair] as P[];
+      node = x.predicate;
+    }
+  } else if (root === "E") {
+    const i = sourceRow(c[0]);
+    coords = [i];
+    row = [v.sources![i]!, v.pair] as P[];
+    node = x.left!;
+  } else {
+    const i = sourceRow(c[0]);
+    const j = grant(c[1]);
+    const g = (found as CorrelateFound).groups[i]!;
+    if (g < 0 || found!.index.groupOf[j] !== g) return null;
+    coords = [i, j];
+    row = [found!.index.rows[j]!, v.sources![i]!, v.pair] as P[];
+    node = x.predicate;
+  }
+  const budget = new Budget(limits);
+  const trace = new Map<Node, Traced>();
+  evaluate({ row, params: v.params, locals: [], budget, trace }, node);
+  return inspectionOf("rule", root, test, null, null, placeOf(v), node, trace, {
+    test, site, form: SITE_KINDS[x.kind]!, coordinates: coords, correction: v.correction, pair: v.pairPosition,
+  });
+}

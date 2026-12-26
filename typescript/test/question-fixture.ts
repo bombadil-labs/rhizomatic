@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import { decodeBasis, type BasisItem } from "../src/replay.ts";
+import { decodeInvocation, type InvocationIdentity } from "../src/program.ts";
+import { decodeReplayItem, type ReplayItem } from "../src/replay.ts";
+import { encodeRequest } from "../src/coverage.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { bindRootIn as bindProgramRoot, type BoundRoot } from "../src/internal/program.ts";
+import { beginRoot, type RootBinding } from "../src/internal/root.ts";
+import { beginQuestion, finishQuestion, questionRequest, type ReplayQuestion } from "../src/internal/question.ts";
+type MatchQuestionResult = ReturnType<typeof finishQuestion>;
+const NEGATIVE: MatchQuestionResult = Object.freeze({ ok: false });
+import { evaluationRequests } from "../src/replay.ts";
+import type { Limits } from "../src/limits.ts";
+import type { Decision } from "../src/program.ts";
+import type { Value } from "../src/value.ts";
+import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
+import type { Claim } from "./helpers/claims.ts";
+export { claimOf, type Claim } from "./helpers/claims.ts";
+import { EMPTY_RECORD } from "./basis-fixture.ts";
+import { emptyContext, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
+import { basisBytes } from "../src/replay.ts";
+import { rootHex, R_ARG, type Component, type RootSpec } from "./invocation-fixture.ts";
+import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf } from "./root-fixture.ts";
+
+export { valueOf };
+
+export interface Items {
+  readonly expected: Uint8Array;
+  readonly replay: ReplayItem;
+  readonly evaluation: ReplayItem;
+  readonly basis: BasisItem;
+  readonly invocation: InvocationIdentity;
+}
+const memo = new Map<string, unknown>();
+function once<T>(k: string, f: () => T): T {
+  if (!memo.has(k)) memo.set(k, f());
+  return memo.get(k) as T;
+}
+export const replayItem = (h: string): ReplayItem => once(`r${h}`, () => {
+  const d = decodeReplayItem("replay", unhex(clean(h)));
+  assert.ok(d.ok, "a claimed Replay decodes");
+  return d.item;
+});
+export const evaluationItem = (h: string): ReplayItem => once(`e${h}`, () => {
+  const d = decodeReplayItem("evaluation", unhex(clean(h)));
+  assert.ok(d.ok, `a claimed evaluation decodes: ${d.ok ? "" : d.reason}`);
+  return d.item;
+});
+export const basisItem = (h: string): BasisItem => once(`b${h}`, () => {
+  const d = decodeBasis(unhex(clean(h)));
+  assert.ok(d.ok, "a claimed Basis decodes");
+  return d.basis;
+});
+export const rootItem = (h: string): InvocationIdentity => once(`i${h}`, () => {
+  const d = decodeInvocation("root", unhex(clean(h)));
+  assert.ok(d.ok, "a claimed root decodes");
+  return d.identity;
+});
+export function itemsOf(c: Claim): Items {
+  return {
+    expected: unhex(c.expected ?? sha(clean(c.replay))), replay: replayItem(c.replay), evaluation: evaluationItem(c.evaluation),
+    basis: basisItem(c.basis), invocation: rootItem(c.invocation),
+  };
+}
+
+export interface Recipient extends Omit<RetainInputs, "level"> {
+  readonly level?: "answer" | "candidates" | "basis" | "replay";
+}
+export interface Asked {
+  readonly r: MatchQuestionResult;
+  readonly seen: Decision[];
+  readonly log: unknown[];
+}
+/** Routes are closed: any call to a route of the recipient's table throws and fails the test. */
+const closedLog = (): unknown[] => {
+  const log: unknown[] = [];
+  Object.defineProperty(log, "push", { value: () => { throw new Error("a route was called during the check"); } });
+  return log;
+};
+/**
+ * One check. With private limits it goes through the driver; otherwise through the public entry.
+ * The decision function records each decision before answering.
+ */
+export function ask(items: Items, o: Recipient, x: {
+  readonly limits?: Limits;
+  readonly context?: Value;
+} = {}): Asked {
+  const seen: Decision[] = [];
+  const log = closedLog();
+  const decide = (d: Decision) => {
+    seen.push(d);
+    return o.decide === undefined ? true : o.decide(d);
+  };
+  const context = x.context ?? (o.context === undefined ? emptyContext() : o.context());
+  const table = o.table(log);
+  const level = o.level ?? "replay";
+  const budget = freshBudget(x.limits);
+  const begun = beginQuestion(budget, items.expected, items.replay, items.evaluation, items.basis, items.invocation, context);
+  let r: MatchQuestionResult;
+  if (begun === null) {
+    r = NEGATIVE;
+  } else {
+    const root = beginRoot(o.selection(), o.batch ?? false, budget);
+    let bound: BoundRoot | null = null;
+    const inner = root.hook;
+    const hook = Object.freeze({
+      batch: inner.batch, publications: inner.publications,
+      emit: (b: BoundRoot) => {
+        bound = b;
+        return inner.emit(b);
+      },
+    });
+    const res = bindProgramRoot(root.graph, o.args(), o.answers, o.candidates ?? [], level, o.clock ?? null, table, o.assignments ?? [],
+      o.restrictions ?? [], decide, hook, budget);
+    r = res.ok ? finishQuestion(begun, bound!, res.bound as RootBinding) : NEGATIVE;
+  }
+  return { r, seen, log };
+}
+
+/** A hand expectation of one match: the table column behind each revision and each request's revision position and q. */
+export interface Expectation {
+  readonly columns: readonly number[];
+  readonly requests: readonly { readonly revision: number; readonly q: string }[];
+}
+/** Every inspection of a match against the hand expectation. Returns the description. */
+export function checkMatch(a: Asked, items: Items, _claim: Claim, x: Expectation): ReplayQuestion {
+  assert.ok(a.r.ok, "a match");
+  const d = a.r.description;
+  assert.equal(evaluationRequests(items.evaluation), x.requests.length);
+  x.requests.forEach((e, p) => {
+    const got = questionRequest(d, p);
+    assert.deepEqual([got.revision, got.column], [e.revision, x.columns[e.revision]], `request ${p}`);
+    assert.equal(hex(encodeRequest(got.question)), clean(e.q), `q of request ${p}`);
+  });
+  assert.deepEqual(a.log, []);
+  return d;
+}
+/** The q hex of every request of a match, in wire order. */
+export const questionsOf = (d: ReplayQuestion) =>
+  Array.from({ length: evaluationRequests(d.evaluation) }, (_, p) => hex(encodeRequest(questionRequest(d, p).question)));
+
+/** The reviewed field of replay §3: type [15,[3,0]], payload (text/plain declaration, true). */
+export const reviewed = (text = "verified publication authorship") =>
+  ar(ar("0e", ar(ar(tx("reviewed"), ar("0f", ar("03", "00"))))), ar(ar(ar(tx("text/plain"), bs(Buffer.from(text, "ascii").toString("hex"))), "f5")));
+export const Z_ARG = (b: boolean) => `8200${b ? "f5" : "f4"}`;
+export type Cut = readonly [op: number, time: bigint, includeUntimed: boolean];
+export interface RelayChoice {
+  readonly digits?: readonly number[];
+  readonly batch?: boolean;
+  readonly z?: boolean;
+  readonly parent: 0 | 1;
+  readonly level?: "answer" | "candidates" | "basis" | "replay";
+  readonly bCutoffs?: readonly Cut[];
+  readonly authority?: string;
+  readonly choice?: string;
+}
+const DIGITS = [1, 2, 0, 0] as const;
+const comp = (name: string, boundary: string, cutoffs: readonly Cut[], c: RelayChoice): Component =>
+  [name, "53", boundary, cutoffs, [c.authority ?? "54", c.choice ?? "07"]];
+/** Relay's root by hand: A and B in the slot, C narrowing the chosen parent at call path [1]. */
+export function relayRoot(c: RelayChoice): string {
+  const d = c.digits ?? DIGITS;
+  const spec: RootSpec = {
+    pin: RELAY_PIN, publications: [[[0], K_FILTER_REF]], args: [Z_ARG(c.z ?? false), R_ARG],
+    outputs: d.flatMap((x, k) => (x === 1 ? [k] : [])), candidates: d.flatMap((x, k) => (x === 2 ? [k] : [])),
+    level: c.level ?? "replay", at: 0, batch: c.batch ?? false,
+    slots: [[comp("A", "01", [], c), comp("B", "02", c.bCutoffs ?? [], c)]],
+    restrictions: [[[1], 0, [[c.parent, "C", "03", [[1, -1, false]]]]]],
+  };
+  return rootHex(spec);
+}
+export const RELAY_SELECTION = () => selectionOf(RELAY, [FILTER], [choiceOf([0n], K_FILTER, FILTER_PIN, K_FILTER_REF)]);
+/** The recipient's Relay inputs: revisions of A and B, C at its parent's, an unbound D, optionally reversed. */
+export function relayRecipient(c: RelayChoice & {
+  readonly a: string; readonly b: string; readonly c?: string; readonly context?: string | undefined; readonly reversed?: boolean;
+  readonly d?: boolean; readonly decide?: ((d: Decision) => boolean | undefined) | undefined;
+}): Recipient {
+  const digits = c.digits ?? DIGITS;
+  const t = { authority: c.authority ?? "54", choice: c.choice ?? "07" };
+  const columns = [
+    col({ name: "A", source: "53", revision: c.a, boundary: "01", ...t }),
+    col({ name: "B", source: "53", revision: c.b, boundary: "02", cutoffs: c.bCutoffs ?? [], ...t }),
+    col({ name: "C", source: "53", revision: c.c ?? (c.parent === 0 ? c.a : c.b), boundary: "03", cutoffs: [[1, -1n, false]], ...t }),
+    ...(c.d === false ? [] : [col({ name: "D", source: "53", revision: "11", boundary: "04", ...t })]),
+  ];
+  const width = columns.length;
+  const pos = (j: number) => (c.reversed === true ? width - 1 - j : j);
+  return {
+    selection: RELAY_SELECTION,
+    args: () => [["z", pairValue(Z_ARG(c.z ?? false))], ["r", pairValue(R_ARG)]],
+    answers: digits.flatMap((x, k) => (x === 1 ? [RELAY_LABELS[k]!] : [])),
+    candidates: digits.flatMap((x, k) => (x === 2 ? [RELAY_LABELS[k]!] : [])),
+    level: c.level ?? "replay", batch: c.batch ?? false, clock: 0n,
+    table: () => (c.reversed === true ? [...columns].reverse() : columns),
+    assignments: [["s", [pos(0), [pos(1), pos(0)]]]], restrictions: [[[1], 0, [[c.parent, pos(2)]]]],
+    ...(c.decide === undefined ? {} : { decide: c.decide }), context: () => valueOf(c.context ?? EMPTY_RECORD),
+  };
+}
+export { EMPTY_RECORD as EMPTY };
+
+export const relayBasis = (): string => once("relayBasis", () => {
+  const never = () => {
+    throw new Error("Relay makes no request");
+  };
+  const o = relayRecipient({ parent: 0, a: "11", b: "11" });
+  const p = retain({
+    selection: o.selection, args: o.args, answers: o.answers, candidates: o.candidates!, clock: 0n, assignments: o.assignments!,
+    restrictions: o.restrictions!, table: (log) => o.table(log).map((c) => ({ ...(c as object), pins: never, lookup: never, answer: never })),
+  });
+  const b = hex(basisBytes(p.r.basis!));
+  assert.deepEqual([b.length / 2, sha(b)], [194, "9968e5ddc5148e2b1eda97bb42399c6cf26434eba2aee939915317848cc44a4e"]);
+  return b;
+});
+
+/** Run the check with fresh limits and return whether it matched. */
+export const matched = (a: Asked) => a.r.ok;
+export { emptyContext };

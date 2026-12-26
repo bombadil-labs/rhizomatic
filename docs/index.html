@@ -1,170 +1,113 @@
 <!doctype html>
-<!-- Generated from VISION.md by "npm run docs:build". Edit VISION.md, not this file. -->
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Rhizomatic Engineering</title>
-<link rel="icon" href="data:," />
-<meta name="description" content="Software that exchanges claims in one shared form, so that a third person can connect two tools after both have shipped, and every reader can check who connected them and how." />
-<style>
-  :root {
-    --bg: #0f0f14;
-    --panel: #17171f;
-    --border: #2a2a38;
-    --text: #d8d8e0;
-    --dim: #8a8a9a;
-    --accent: #e8b04b;
-    --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  main { max-width: 792px; margin: 0 auto; padding: 0 16px 4em; }
-  header.hero { padding: 1.6em 0 0.2em; }
-  h1 { font-size: 2.2em; margin: 0 0 0.35em; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; }
-  .lead { font-size: 1.05em; line-height: 1.55; margin: 0 0 1em; }
-  .cta a {
-    display: inline-block; border: 1px solid var(--accent); border-radius: 8px;
-    padding: 0.55em 0.9em; font-weight: 600;
-  }
-  section { margin-top: 2.8em; scroll-margin-top: 1em; }
-  h2 { font-size: 1.5em; letter-spacing: -0.01em; margin: 0 0 0.5em; text-wrap: balance; }
-  p { margin: 0.8em 0; }
-  li { margin: 0.45em 0; }
-  code { font-family: var(--mono); font-size: 0.88em; }
-  pre.code {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
-    padding: 0.8em 1em; overflow-x: auto; font-family: var(--mono); font-size: 0.8em; line-height: 1.5;
-  }
-  .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; font-size: 0.92em; margin: 1em 0; }
-  td, th { border: 1px solid var(--border); padding: 0.5em 0.7em; text-align: left; vertical-align: top; }
-  th { color: var(--dim); font-weight: 600; }
-  footer { border-top: 1px solid var(--border); color: var(--dim); font-size: 0.88em; padding: 1.2em 16px; text-align: center; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rhizomatic · Evidence you can read another way</title>
+  <meta name="description" content="Share signed claims and the rules that read them. Try two policies on one set of evidence, then reproduce the result offline.">
+  <link rel="stylesheet" href="site.css">
 </head>
 <body>
-<main>
-<header class="hero prose">
-  <h1>Rhizomatic Engineering</h1>
-  <p class="lead"><strong>When bespoke software is cheaper to generate than to buy, the hard problem stops being writing programs and becomes connecting programs that nobody coordinated. Rhizomatic Engineering is the practice of building software that exchanges claims in one shared form, so that a third person can connect two tools after both have shipped, and every reader can check who connected them and how.</strong></p>
-  <p>This page is the argument. The <a href="https://github.com/bombadil-labs/rhizomatic/blob/main/README.md">README</a> is the format. The <a href="https://github.com/bombadil-labs/rhizomatic/blob/main/spec/00-overview.md">overview</a> is the design. <a href="https://github.com/bombadil-labs/rhizomatic/blob/main/spec/03-schema.md">SPEC-3</a> and <a href="https://github.com/bombadil-labs/rhizomatic/blob/main/spec/05-resolution.md">SPEC-5</a> define the HyperSchema and the Schema.</p>
-  <p class="cta"><a href="demo.html">See it run: two tools, a third party's mapping and a policy, live in your tab.</a></p>
+<header>
+  <a class="brand" href="./">
+    <svg viewBox="0 0 38 36" width="38" height="36" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+      <path d="M6 28Q19 28 19 18T32 8M6 8Q19 8 19 18T32 28"/>
+      <g fill="currentColor"><circle cx="6" cy="8" r="3"/><circle cx="6" cy="28" r="3"/><circle cx="32" cy="8" r="3"/><circle cx="32" cy="28" r="3"/></g>
+    </svg>Rhizomatic
+  </a>
+  <nav aria-label="Main">
+    <a href="#example">Example</a>
+    <a href="#start">Quickstart</a>
+    <a href="https://github.com/bombadil-labs/rhizomatic">GitHub ↗</a>
+  </nav>
 </header>
-<div class="prose">
-<section id="the-moment">
-  <h2>The moment</h2>
-  <p>A coding agent can now write a working program for one person and one afternoon. People build the tool they need instead of buying one or adopting a framework. Some of that software lives for a week.</p>
-  <p>Connecting software was always costly. What changed is the other side of the ledger: the programs themselves are now cheap, numerous and short-lived. Each has its own tables, its own field names and its own idea of what a "task" or a "person" is. The seam between two of them, written by different people for different reasons with no meeting in between, is now most of the work.</p>
-</section>
-<section id="why-pairwise-glue-fails">
-  <h2>Why pairwise glue fails</h2>
-  <p>The same agent that wrote the program can write an adapter between two of them. So why would anyone need more than that?</p>
-  <p>A careful adapter can carry everything that matters across one seam: who said a thing, where two sources disagree, and when a source takes something back. The cost appears with the third tool. Its author must negotiate with each of the others again, and so must the fourth. Glue is written once per pair. Each pair decides for itself how to carry authorship, disagreement and correction, and no two pairs decide alike.</p>
-  <p>A shared form for claims changes the count. An adapter is written once per tool, not once per pair. The author of the third tool reads what the first two already publish and chooses how to reconcile their accounts, without asking either of them for anything.</p>
-</section>
-<section id="three-products-one-thing">
-  <h2>Three products, one thing</h2>
-  <p>Three kinds of system are being built around AI agents, and they are sold as separate things:</p>
-  <div class="scroll"><table>
-    <tr><th>Sold as</th><th>What it keeps</th></tr>
-    <tr><td>A memory graph for agents</td><td>Statements about things, and how the things relate</td></tr>
-    <tr><td>An append-only ledger for provenance and audit</td><td>Who asserted what, when they say they asserted it, and which earlier claim a correction targets</td></tr>
-    <tr><td>A message bus between agents</td><td>Statements that travel from one party to another</td></tr>
-  </table></div>
-  <p>Each is a view of the same object: <strong>a growing set of attributed statements about related things.</strong> Read it by relation and it is a graph. Read it by author and it is a ledger. Move part of it to someone else and it is a message.</p>
-</section>
-<section id="the-atom">
-  <h2>The atom</h2>
-  <p>Rhizomatic starts from one structure, the <strong>delta</strong>: an immutable claim with one or more pointers, each labelled with its role. Its id is the hash of its canonical bytes. A delta can carry a signature, and a delta that crosses to another peer must be signed or be covered by a signed manifest. Four consequences follow:</p>
-  <ul>
-    <li><strong>Merging is set union.</strong> Two collections of claims combine with no migration and no write-time conflict. A disagreement survives the merge, for readers to resolve.</li>
-    <li><strong>Nothing is overwritten.</strong> A retraction is a new claim about an old claim.</li>
-    <li><strong>A claim can be about a claim.</strong> Agreement, doubt, evidence and correction use the same form.</li>
-    <li><strong>The carrier does not matter.</strong> A file, a request and a repository carry the same claims, and a claim verifies the same way wherever it lands.</li>
-  </ul>
-</section>
-<section id="the-hyperschema">
-  <h2>The hyperschema</h2>
-  <p>A set of claims that only grows is not yet something a program can use. The piece that makes it usable, and that makes the rest of this page work, is the <strong>HyperSchema</strong>.</p>
-  <p>A HyperSchema is a small, named program. Give it one thing, such as a person or a project, and it says which claims are relevant to that thing. A typical one selects the claims that point at the thing, follows declared relationships through child schemas, and accounts for negations. Any author can negate a claim. The program decides which negations count and whether to hide or mark a claim while an effective negation stands. Its result is a <strong>HyperView</strong>: the surviving claims, filed by property, each still carrying its author. Nothing is decided yet. If two sources disagree about a name and both claims survive, both names are there.</p>
-  <p>A second step decides. A <strong>Schema</strong> applies one <strong>Policy</strong> to each property: the latest claim wins, or a ranked list of authors wins, or every value is kept. Its result is a <strong>View</strong>, the plain object that a program wants.</p>
-  <pre class="code">HyperView = eval(HyperSchema, claims)     which claims matter, with provenance
-View      = resolve(Schema, HyperView)    what this reader takes them to mean</pre>
-  <p>Relevance and resolution are separate on purpose. Most of what this page promises comes from that separation:</p>
-  <ul>
-    <li><strong>A boundary on an unbounded set.</strong> The engine uses the HyperSchema to narrow down which results may need an update when a claim arrives. A program that asks about the whole set can need a new evaluation on every arrival.</li>
-    <li><strong>Disagreement with an address.</strong> Two readers can share a HyperSchema and differ only in Policy. Their policies can give different answers from the same claims, and they can point at the exact claims where they part.</li>
-    <li><strong>One answer everywhere.</strong> Conforming evaluators give identical canonical bytes for the same root, claims, read time, parameter bindings and resolved schema definitions. Two people see different truths only because they chose different inputs.</li>
-    <li><strong>A way of reading is data.</strong> A HyperSchema is itself stored as claims. You can sign one, publish it, fork it and retract it. A tool can ship its HyperSchemas beside its claims. A stranger can adopt them, or write a new one over the same claims, including claims written long before that HyperSchema existed.</li>
-    <li><strong>Safe to accept from a stranger.</strong> A HyperSchema is a program in a small closed algebra with no escape hatch. Reading someone's HyperSchema is not running their code.</li>
-  </ul>
-  <p>So schema stops being a contract that everyone signs before the first write. It becomes something a reader brings, and something that accumulates, with an author on every part.</p>
-  <p><strong>A mapping between two vocabularies is a claim too.</strong> One tool calls a person's employer <code>employer</code>. Another calls it <code>job</code>. A third party can publish claims that map both names to the organization end of an employment relationship. A HyperSchema that asks for <code>employer</code> through those mappings also matches <code>job</code> on older claims, and each result keeps its original spelling. Nobody edits their data. A reader who does not accept that third party's mappings sees what they saw before.</p>
-  <p>Computation follows the same rule. A reducer, a model or an agent that adjudicates messy records is another author: its output enters as ordinary signed claims that a reader can inspect, trust or ignore.</p>
-</section>
-<section id="beside-the-at-protocol">
-  <h2>Beside the AT Protocol</h2>
-  <p>The nearest neighbour is the AT Protocol. The AT Protocol defines how public records are structured, hosted and exchanged. Rhizomatic also specifies federation, including HTTP sync. Its distinctive feature is that readers can publish and reuse rules for interpreting claims. The two overlap more than a first look suggests:</p>
-  <ul>
-    <li><strong>The unit.</strong> An AT record has a repository path and a CID for its contents. A Rhizomatic delta hashes its claims and connects one or more targets through named roles.</li>
-    <li><strong>Records about records.</strong> Both have them. A Bluesky like is itself a record whose subject pairs another record's AT URI with its CID. When a delta refers to another delta, it identifies that delta by hash.</li>
-    <li><strong>Change.</strong> An AT account can replace or delete a record at its path. Delta sets merge by union. A correction adds a claim. A negation points to the old claim by hash, and the reader's rules determine whether it still counts.</li>
-    <li><strong>Signatures.</strong> An AT repository commit authenticates its records. Independent labelers can sign and negate annotations, and readers can choose labelers. Rhizomatic permits unsigned local deltas. Federation requires a signature on the delta's hash or a signed manifest covering it.</li>
-    <li><strong>Schema.</strong> An AT record declares its type. Readers can resolve its published Lexicon through DNS to a schema record in the designated repository. Rhizomatic publishes read programs as claims: a HyperSchema selects and groups claims, and a Schema resolves the result.</li>
-    <li><strong>Two vocabularies.</strong> AT applications can share Lexicons and reuse an AppView that joins records. In Rhizomatic, a third party can map role or context names to the same end of a relation. Readers choose which mappings to trust. The mappings match names without transforming record structures.</li>
-    <li><strong>Two authors who disagree.</strong> A Schema assigns policies to properties and supplies a default. Given the same HyperView and Schema, conforming evaluators produce identical canonical View bytes.</li>
-  </ul>
-  <p>So the difference is not the network. An AT AppView can combine records from many repositories. In Rhizomatic, a reader can publish, sign and fork a HyperSchema that follows declared relationships and a Schema that resolves the resulting claims. Given identical inputs, conforming implementations produce identical canonical View bytes.</p>
-  <p>The two could work together. A Lexicon could define a record carrying a small delta as bytes or referencing a larger one as a blob. A PDS could host the record, and a relay could carry its updates. The DID identifies the AT account. Linking it to the delta's Ed25519 author key would require a verifiable binding. Hosting deltas in AT repositories is a proposal and is not built. A separate bridge that reads AT records as claims is in development.</p>
-</section>
-<section id="the-practice">
-  <h2>The practice</h2>
-  <p>Six habits make up Rhizomatic Engineering:</p>
-  <ol>
-    <li><strong>Emit claims, not rows.</strong> Say who asserts what about which things.</li>
-    <li><strong>Never overwrite.</strong> Correct by adding.</li>
-    <li><strong>Keep the disagreement.</strong> Resolve it for a reader, not for everyone.</li>
-    <li><strong>Decide the schema late</strong>, at the edge, for one purpose. Publish it as claims.</li>
-    <li><strong>Write the last mile, not the stack.</strong> Keep the tool you have. Add the adapter that turns what it already knows into claims, and the HyperSchema and Schema that turn other people's claims into what it needs. This is work an agent does well.</li>
-    <li><strong>Assume a third party.</strong> Publish so that someone you never met can build on it.</li>
-  </ol>
-</section>
-<section id="what-this-does-not-do">
-  <h2>What this does not do</h2>
-  <ul>
-    <li><strong>It does not make statements true.</strong> A signature shows who said a thing.</li>
-    <li><strong>It does not solve meaning.</strong> Two programs must still agree on what a field means. What changes is that the agreement is explicit, has an author, and can be revised without a rewrite. Mappings today relate the names of roles in a relationship. They do not rewrite one data structure into another.</li>
-    <li><strong>It does not un-publish.</strong> A claim that someone copied stays copied. A retraction tells readers what you now say. It does not reach into their copies.</li>
-    <li><strong>It is not a blockchain.</strong> There is no consensus and no global order. A timestamp is a claim like any other. No peer can compel another: what a peer accepts and what it runs are its own decisions.</li>
-    <li><strong>It is not a database.</strong> A database is one machine you can build on it.</li>
-  </ul>
-  <p>The honest risk is adoption. This work draws on RDF, nanopublications, the AT Protocol, patch theory, CRDTs and lens-based schema translation. Its bet is narrower than theirs: that an agent can make the first adapter cheap enough to justify writing it before anyone knows who the second reader will be.</p>
-</section>
-<section id="where-it-stands">
-  <h2>Where it stands</h2>
-  <p>A specification with shared conformance vectors, and six independent implementations checked against them. TypeScript and Rust cover conformance levels 0 to 4 and are checked byte for byte against the same vectors, including federation between them. Elixir, Haskell, Python and Go cover levels 0 and 1. The TypeScript package is on npm as <a href="https://www.npmjs.com/package/rhizomatic"><code>rhizomatic</code></a>. It is pre-1.0, and the newest work ships as <code>next</code> prereleases.</p>
-  <p>To see it run, clone this repository and run the terminal demo: <code>cd implementations/ts &amp;&amp; npm install &amp;&amp; npm run demo</code>. To try the practice, point your agent at this repository and ask it to turn one thing you already have into claims.</p>
-</section>
-</div>
-<section>
-  <h2>Go further</h2>
-  <ul>
-    <li><a href="demo.html">The live example: two tools, a mapping and a policy</a></li>
-    <li><a href="playground.html">The playground</a></li>
-    <li><a href="tour.html">The format tour (older; being rewritten)</a></li>
-    <li><a href="https://github.com/bombadil-labs/rhizomatic/blob/main/spec/00-overview.md">The specification</a></li>
-    <li><a href="https://www.npmjs.com/package/rhizomatic">npm: <code>rhizomatic</code></a></li>
-  </ul>
-</section>
+<main>
+  <section class="intro">
+    <div>
+      <small>Bombadil Labs &nbsp; / &nbsp; Generation 2</small>
+      <h1>Same evidence.<br><em>Different readings.</em></h1>
+      <p>Rhizomatic is a portable format for sharing claims and the rules that interpret them. Take someone’s work offline, change one rule and see exactly where your answers diverge.</p>
+      <a class="button" href="#example">Try a change ↓</a>
+    </div>
+    <svg class="figure" viewBox="0 0 410 360" role="img" aria-label="Two sources of evidence meet in a shared interpretation that branches into different readings.">
+      <defs>
+        <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#b3bba7"/></pattern>
+        <path id="upper" d="M48 93 C137 93 124 183 206 183 S274 75 360 75"/>
+        <path id="lower" d="M48 273 C137 273 124 183 206 183 S274 291 360 291"/>
+      </defs>
+      <rect x="3" y="3" width="396" height="342" fill="url(#dots)"/>
+      <g stroke="currentColor" fill="none">
+        <circle cx="206" cy="183" r="135" stroke-dasharray="3 6"/>
+        <circle cx="206" cy="183" r="80" opacity=".35"/>
+        <g stroke-width="2" opacity=".4">
+          <use href="#upper" y="-13"/><use href="#upper" y="13"/>
+          <use href="#lower" y="-13"/><use href="#lower" y="13"/>
+        </g>
+        <g stroke-width="5"><use href="#upper"/><use href="#lower" stroke="#be4826"/></g>
+        <g fill="#faf8ef" stroke-width="3">
+          <circle cx="48" cy="93" r="15"/><circle cx="48" cy="273" r="15"/>
+          <circle cx="206" cy="183" r="26"/>
+        </g>
+      </g>
+      <circle cx="206" cy="183" r="10" fill="#be4826"/>
+      <circle cx="360" cy="75" r="16" fill="currentColor"/>
+      <rect x="346" y="277" width="28" height="28" fill="#be4826" transform="rotate(45 360 291)"/>
+    </svg>
+  </section>
+  <section id="example">
+    <small>01 &nbsp; / &nbsp; Interactive example</small>
+    <h2>Should this test raise an alert?</h2>
+    <p>A test took <strong>1,000 ms</strong>. Another tool set a budget of <strong>0.8 seconds</strong>.
+    A curator published two links saying the budget applies to this test. One reader accepts a single link. A second asks for two.</p>
+    <fieldset>
+      <legend>Change the evidence available to both readers</legend>
+      <label><input type="radio" name="case" value="start"> Both links stand</label>
+      <label><input type="radio" name="case" value="withdraw" checked> One withdrawn</label>
+      <label><input type="radio" name="case" value="missing"> History missing</label>
+    </fieldset>
+    <div class="results" aria-live="polite" aria-atomic="true">
+      <section><small>Rule One · At least one link</small><h3 id="one">Alert</h3></section>
+      <section><small>Rule Two · At least two links</small><h3 id="two">No alert</h3></section>
+      <p id="reason">One link still stands. The test is still 200 ms over budget. Only the second reader loses the grounds for an alert.</p>
+    </div>
+    <p class="detail">Both links came from the same person. Two links do not establish independent agreement.
+    This illustration uses the <a href="https://github.com/bombadil-labs/rhizomatic/blob/main/vectors/alg2/handoff.md">worked example</a>.
+    Run the verifier below to check the signed evidence.</p>
+  </section>
+  <section id="start">
+    <small>02 &nbsp; / &nbsp; Run locally</small>
+    <h2>Take the evidence with you.</h2>
+    <p>Use Node.js 24 and npm in a fresh
+    <a href="https://github.com/bombadil-labs/rhizomatic">checkout</a>.
+    From the repository root, install the runtime dependency and run the offline exercise.</p>
+    <pre><code>npm --prefix "$PWD/typescript" ci --ignore-scripts --omit=dev
+node typescript/trials/handoff/fork.ts --run-two --with-start</code></pre>
+    <p>Look for <code>VERIFIED</code> under <strong>Check One</strong>. The reader then runs Two against the same file.
+    Start is supplied for comparison. The exercise verifies the run after withdrawal.</p>
+    <p class="detail">The TypeScript package is private and unpublished. The exercise uses synthetic data.
+    The <a href="https://github.com/bombadil-labs/rhizomatic/tree/alg1-final">generation 1 archive</a> preserves the retired software and its documentation.</p>
+  </section>
+  <section id="read">
+    <small>03 &nbsp; / &nbsp; Explore</small>
+    <a href="https://github.com/bombadil-labs/rhizomatic/blob/main/VISION.md">Why keep alternative interpretations? ↗</a>
+    <a href="https://github.com/bombadil-labs/rhizomatic/blob/main/typescript/README.md">Build a local store ↗</a>
+    <a href="https://github.com/bombadil-labs/rhizomatic/tree/main/spec/alg2">Read the specification and test cases ↗</a>
+    <a href="https://github.com/bombadil-labs/rhizomatic/blob/main/ROADMAP.md">What comes next ↗</a>
+  </section>
 </main>
-<footer>Mushrooms versus towers, all the way down. · <a href="https://github.com/bombadil-labs/rhizomatic">github.com/bombadil-labs/rhizomatic</a></footer>
+<footer>Rhizomatic &nbsp; / &nbsp; Bombadil Labs</footer>
+<script>
+  const cases = {
+    start: ["Alert", "Alert", "Both links stand. Both rules raise an alert for the same measurement and budget."],
+    withdraw: ["Alert", "No alert", "One link still stands. The test is still 200 ms over budget. Only the second reader loses the grounds for an alert."],
+    missing: ["Incomplete", "Incomplete", "The reader lacks a required observation about withdrawals. Neither rule can establish which links stand. Missing evidence cannot count as an empty history."]
+  };
+  function showReading() {
+    const row = cases[document.querySelector('input[name="case"]:checked').value];
+    ["one", "two", "reason"].forEach((id, i) => { document.getElementById(id).textContent = row[i]; });
+  }
+  document.querySelector("fieldset").addEventListener("change", showReading);
+  window.addEventListener("pageshow", showReading);
+</script>
 </body>
 </html>

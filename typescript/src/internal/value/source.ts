@@ -1,0 +1,66 @@
+// Prepared pointers(source) inputs of correction rules: spec/alg2/08-discovery.md §4.
+
+import {
+  NONE, type Num, open, type P, SET, type Some, type Tgt, type Ty, type Value,
+} from "./rep.ts";
+import { element, typeEqual } from "./order.ts";
+import { OCCURRENCE_VARIANT, POINTER_TY, recordTy, REF, REF_VARIANT, SEED_TY } from "./types.ts";
+
+/** The pointers response row of 04 §2: {key {ref Ref}, value Pointer}. */
+const POINTERS_ROW_TY = recordTy(["key", "value"], [SEED_TY, POINTER_TY]);
+export const POINTERS_RESPONSE_TY: Ty = Object.freeze({ k: SET, of: POINTERS_ROW_TY });
+/** Target variants that may carry a Some context (01 §2): Entity, Ref and Occurrence. */
+const CONTEXT_VARIANTS: readonly number[] = Object.freeze([5, REF_VARIANT, OCCURRENCE_VARIANT]);
+
+/** One checked pointers(n) answer, reusable by every judgment of a pair with source n. */
+export interface SourcePointers {
+  /** The caller's checked Ref n. */
+  readonly ref: Value;
+  /** n's borrowed payload. */
+  readonly address: Uint8Array;
+  /** The caller's checked Set, kept as supplied. */
+  readonly rows: Value;
+  /** The Set's row payloads {key, value} in typed row order, borrowed. */
+  readonly payloads: readonly (readonly P[])[];
+  /** Each row's borrowed Pointer payload, in the same order. */
+  readonly pointers: readonly (readonly P[])[];
+}
+
+export function prepareSource(ref: Value, rows: Value): SourcePointers {
+  const r = open(ref);
+  if (!typeEqual(REF, r.type)) throw new TypeError("the source must be a checked Ref");
+  const set = open(rows);
+  if (!typeEqual(POINTERS_RESPONSE_TY, set.type)) {
+    throw new TypeError("the rows must be a Set({key {ref Ref}, value Pointer})");
+  }
+  const address = r.payload as Uint8Array;
+  const payloads = set.payload as readonly (readonly P[])[];
+  const pointers: (readonly P[])[] = [];
+  const seen = new Set<bigint>();
+  for (const row of payloads) {
+    const key = row[0] as readonly P[];
+    const value = row[1] as readonly P[];
+    if (element(REF, key[0]!, address) !== 0) throw new TypeError("a source row's key is not {ref n}");
+    const [context, position, owner, role, target] = value;
+    if (element(REF, owner!, address) !== 0) throw new TypeError("a source Pointer is not at n");
+    if (role === "") throw new TypeError("a source Pointer has an empty role");
+    const n = position as Num;
+    if (n.d !== 1n || n.n < 0n) {
+      throw new TypeError("a source position is not a nonnegative integer");
+    }
+    if (seen.has(n.n)) throw new TypeError("a source position appears twice");
+    seen.add(n.n);
+    if (context !== NONE) {
+      if ((context as Some).some === "") throw new TypeError("a source Pointer has Some empty context");
+      if (!CONTEXT_VARIANTS.includes((target as Tgt).v)) {
+        throw new TypeError("a context needs an Entity, Ref or Occurrence target");
+      }
+    }
+    pointers.push(value);
+  }
+  return { ref, address, rows, payloads, pointers };
+}
+
+export interface CalculationSource {
+  readonly pointers: readonly Value[];
+}

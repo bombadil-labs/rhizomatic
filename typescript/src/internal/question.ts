@@ -1,0 +1,122 @@
+// Checking whether the recipient authorized the same question as a prior report: spec/alg2/15-replay.md §4 steps 1–2.
+
+import { basisDigest, isBasis, type BasisItem } from "./basis.ts";
+import { Budget } from "./budget.ts";
+import { identityDigest, identityKind, isInvocationIdentity, type InvocationIdentity } from "./invocation.ts";
+import {
+  evaluationContext, evaluationInvocation, evaluationQuestion, evaluationRequests, evaluationRevision, evaluationRevisions, isReplayItem, replayBasis,
+  replayEvaluation, replayItemDigest, replayItemKind, type ReplayItem,
+} from "./replay.ts";
+import { boundColumns, orderNames } from "./retain.ts";
+import { compareRootIn, type RootBinding } from "./root.ts";
+import type { BoundRoot } from "./program.ts";
+import { prefixRevision, type Request } from "./request.ts";
+import { sizeKeyQuestion } from "./request.ts";
+import { isRecordValue, isValue, type Value } from "../value.ts";
+import { sameCanonical } from "./value/row-match.ts";
+import { compareOctets, requireBytes, sameOctets } from "./octets.ts";
+import { position } from "./host.ts";
+
+export interface ReplayQuestion {
+  readonly replay: ReplayItem;
+  readonly evaluation: ReplayItem;
+  readonly basis: BasisItem;
+  readonly invocation: InvocationIdentity;
+  readonly root: RootBinding;
+  /** The recipient's table column of each revision position. */
+  readonly columns: Int32Array;
+  /** The revision position and the table column of each request position, and its q. */
+  readonly requestRevisions: Int32Array;
+  readonly requestColumns: Int32Array;
+  readonly questions: readonly Request[];
+}
+
+export function questionRequest(x: ReplayQuestion, p: number): {
+  readonly revision: number; readonly column: number; readonly question: Request;
+} {
+  const k = position(p, x.questions.length, "description");
+  return { revision: x.requestRevisions[k]!, column: x.requestColumns[k]!, question: x.questions[k]! };
+}
+
+type MatchQuestionResult =
+  | { readonly ok: true; readonly description: ReplayQuestion }
+  | { readonly ok: false };
+
+const NEGATIVE: MatchQuestionResult = Object.freeze({ ok: false });
+
+/** What the checks before binding established, for the driver alone. */
+interface Begun {
+  readonly budget: Budget;
+  readonly replay: ReplayItem;
+  readonly evaluation: ReplayItem;
+  readonly basis: BasisItem;
+  readonly invocation: InvocationIdentity;
+}
+
+export function beginQuestion(
+  budget: Budget,
+  expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown, context: unknown,
+): Begun | null {
+  const want = requireBytes(expected, "an expected Replay digest");
+  if (want.length !== 32) throw new TypeError("an expected Replay digest has exactly 32 octets");
+  const digest = new Uint8Array(want);
+  if (!isReplayItem(replay) || replayItemKind(replay) !== "replay") throw new TypeError("expected a Replay item");
+  if (!isReplayItem(evaluation) || replayItemKind(evaluation) !== "evaluation") throw new TypeError("expected an evaluation item");
+  if (!isBasis(basis)) throw new TypeError("expected a BasisItem");
+  if (!isInvocationIdentity(invocation) || identityKind(invocation) !== "root") throw new TypeError("expected a root InvocationIdentity");
+  if (!isValue(context) || !isRecordValue(context)) throw new TypeError("the context is one checked Value of a named record");
+  if (!sameOctets(digest, replayItemDigest(replay))) return null;
+  if (!sameOctets(replayEvaluation(replay), replayItemDigest(evaluation))) return null;
+  if (!sameOctets(replayBasis(replay), basisDigest(basis))) return null;
+  if (!sameOctets(evaluationInvocation(evaluation), identityDigest(invocation))) return null;
+  // Step 3: the received context, already bounded, against the recipient's, type then payload.
+  if (!sameCanonical(evaluationContext(evaluation), context as Value)) return null;
+  return {
+    budget,
+    replay, evaluation, basis, invocation,
+  };
+}
+
+export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBinding): MatchQuestionResult {
+  // Step 4: the genuine root against the received one, even when the digests agree.
+  if (!compareRootIn(binding, begun.invocation)) return NEGATIVE;
+
+  const ev = begun.evaluation;
+  const used = boundColumns(bound.columns.length, bound.slots, bound.changed);
+  const n = evaluationRevisions(ev);
+  if (used.length !== n) return NEGATIVE;
+  const { names, order } = orderNames(bound.columns, used);
+  const utf8 = new TextEncoder();
+  const columns = new Int32Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const j = used[order[i]!]!;
+    const received = evaluationRevision(ev, i);
+    if (compareOctets(names[order[i]!]!, utf8.encode(received.name)) !== 0) return NEGATIVE;
+    if (compareOctets(prefixRevision(bound.columns[j]!.prefix), received.revision) !== 0) return NEGATIVE;
+    columns[i] = j;
+  }
+
+  // Step 6: one q per request, in wire order, from its revision position's matched column.
+  const m = evaluationRequests(ev);
+  const requestRevisions = new Int32Array(m);
+  const requestColumns = new Int32Array(m);
+  const questions: Request[] = [];
+  for (let p = 0; p < m; p += 1) {
+    const e = evaluationQuestion(ev, p);
+    const j = columns[e.revision]!;
+    const sized = sizeKeyQuestion(bound.columns[j]!.prefix, e.index, e.key, begun.budget);
+    if (sized === null) throw new Error("a recorded key has none of its index's schemas");
+    begun.budget.checkItemOctets(sized.octets, "recorded question");
+    begun.budget.spendOutputOctets(sized.octets, "recorded questions");
+    questions.push(sized.build());
+    requestRevisions[p] = e.revision;
+    requestColumns[p] = j;
+  }
+  return {
+    ok: true,
+    description: {
+      replay: begun.replay, evaluation: ev, basis: begun.basis, invocation: begun.invocation, root: binding,
+      columns, requestRevisions, requestColumns, questions,
+    },
+  };
+}

@@ -1,0 +1,306 @@
+import { readFileSync } from "node:fs";
+import { ar, bs, clean, hex, int, K, POINTER_T, INCOMING_T, rec, sha, tg, tx, unhex } from "./hand.ts";
+import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
+import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
+import { selectionOf } from "./root-fixture.ts";
+import { coveredUse, evaluationOf, expectedSpec, handRoot, retain, valueOf, type RetainInputs, type Retained, type Use } from "./retain-fixture.ts";
+import { transport, verifyClaim, type Verified } from "./reproduce-fixture.ts";
+import type { Claim, Recipient } from "./question-fixture.ts";
+import { answerItem, candidatesItem } from "./result-fixture.ts";
+import { accordTable, COLUMNS, slotOf } from "./accord-fixture.ts";
+import { I_T, R_T } from "./grants-fixture.ts";
+import {
+  L0, NEG_EMPTY, offerFresh, qIn, R0, REF, RT, roleKey, SPEC, storeOf, type Holdings, type Store, type Vary,
+} from "./rows-fixture.ts";
+import { basisHex, type Entry } from "./basis-fixture.ts";
+import { rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
+import type { Decision, Restriction } from "../src/program.ts";
+import { LETTERS, type Letter } from "./helpers/claims.ts";
+import { utf8Order } from "./helpers/cbor.ts";
+import { evidenceOf } from "./helpers/columns.ts";
+export { handReplay, LETTERS, type Letter } from "./helpers/claims.ts";
+export { columnTotals, sized, streamHex } from "./helpers/cbor.ts";
+
+export { ar, bs, clean, hex, int, sha, tx, unhex, I_T, R_T, REF, SPEC };
+export type Comp = "L" | "R";
+export const HOLD: Readonly<Record<Comp, Holdings>> = { L: L0, R: R0 };
+export const P_T = ar("0d", POINTER_T);
+export const Q_T = ar("0d", INCOMING_T.rt);
+export const V_T = ar("0d", rec(["key", INCOMING_T.rt], ["value", POINTER_T]));
+
+export const ECHOES_PARAMS = [decl.param("seeds", "relation", I_T), decl.param("roles", "relation", R_T)];
+export const discoverOp = (slot = tx("u"), K = opd("seeds"), roles = opd("roles"), mode = tx("whole"), extra: readonly string[] = []) =>
+  ar(tx("discover"), slot, K, roles, mode, ...extra);
+export const DISTINCT = I_.project(opd("found", "rows"), X.record(["ref", X.field(X.row, "ref")]));
+export const ECHOES_OUTPUTS = [decl.out("citing", I_T, opd("distinct", "rows")), decl.out("citations", P_T, opd("found", "rows"))];
+export interface EchoesOptions {
+  readonly params?: readonly string[];
+  readonly slots?: readonly string[];
+  readonly found?: string;
+  readonly distinct?: string;
+  readonly before?: readonly string[];
+  readonly after?: readonly string[];
+  readonly outputs?: readonly string[];
+  readonly imports?: readonly string[];
+}
+export function echoes(o: EchoesOptions = {}): string {
+  return clean(program({
+    params: o.params ?? ECHOES_PARAMS, slots: o.slots ?? [decl.slot("u")], imports: o.imports ?? [],
+    instructions: [...(o.before ?? []), decl.ins("found", o.found ?? discoverOp()), decl.ins("distinct", o.distinct ?? DISTINCT), ...(o.after ?? [])],
+    outputs: o.outputs ?? ECHOES_OUTPUTS,
+  }));
+}
+export const ECHOES = echoes();
+export const ECHOES_PIN = [309, "b4af327b7e2797b53418021581cb261d131e13e3e4e9552b078dbd3e782339c5"] as const;
+export const ECHOES_FILE = readFileSync(new URL("../../vectors/alg2/echoes.cbor", import.meta.url)).toString("hex");
+export const ECHOES_IFACE = iface(ECHOES_PARAMS, [decl.slot("u")], [port("citing", I_T), port("citations", P_T)]);
+
+export const SCOPES_CALL = call("echoes", [arg("seeds", "relation", opd("seeds")), arg("roles", "relation", opd("roles"))], [src("u", "u")],
+  ["citing", "citations"]);
+export const END = I_.read("u", "incoming", opd("keys"));
+export const SCOPES_OUTPUTS = [
+  decl.out("leaf", V_T, opd("end", "rows")), decl.out("wide", I_T, opd("both", "citing")), decl.out("narrow", I_T, opd("left", "citing")),
+  decl.out("allHits", P_T, opd("both", "citations")), decl.out("localHits", P_T, opd("left", "citations")),
+];
+export interface ScopesOptions {
+  /** The order of the three instructions; default end, both, left. */
+  readonly order?: readonly ("end" | "both" | "left")[];
+}
+export function scopes(o: ScopesOptions = {}): string {
+  const ins = { end: decl.ins("end", END), both: decl.ins("both", SCOPES_CALL), left: decl.ins("left", SCOPES_CALL) };
+  return clean(program({
+    params: [...ECHOES_PARAMS, decl.param("keys", "relation", Q_T)], slots: [decl.slot("u")],
+    imports: [imp("echoes", sha(ECHOES), ECHOES_IFACE)],
+    instructions: (o.order ?? ["end", "both", "left"]).map((n) => ins[n]), outputs: SCOPES_OUTPUTS,
+  }));
+}
+export const SCOPES = scopes();
+export const SCOPES_PIN = [852, "a46dd5f8233fff1da28b0f271e92ff9501262186961d36fe82e9247f4fbb7a8b"] as const;
+export const SCOPES_FILE = readFileSync(new URL("../../vectors/alg2/scopes.cbor", import.meta.url)).toString("hex");
+export const keysHex = (rows: readonly (readonly [string, Letter])[] = [["quotes", "d"]]) =>
+  ar(Q_T, ar(...rows.map(([role, t]) => ar(tx(role), tg.ref(REF[t]!)))));
+
+export const CHAIN = clean(program({
+  params: [...ECHOES_PARAMS, decl.param("keys", "relation", Q_T)], slots: [decl.slot("u")], imports: [imp("echoes", sha(ECHOES), ECHOES_IFACE)],
+  instructions: [
+    decl.ins("first", SCOPES_CALL.replace(clean(ar(tx("citing"), tx("citations"))), clean(ar(tx("citing"))))),
+    decl.ins("rr", I_.project(opd("keys"), X.record(["role", X.field(X.row, "role")]))),
+    decl.ins("again", discoverOp(tx("u"), opd("first", "citing"), opd("rr", "rows"))),
+  ],
+  outputs: [decl.out("again", P_T, opd("again", "rows"))],
+}));
+export const chainArgs = (): [string, string][] =>
+  [["seeds", seedsHex(["f"])], ["roles", rolesHex(["quotes", "uses"])], ["keys", keysHex([["uses", "d"]])]];
+
+const refCmp = (x: Letter, y: Letter) => Buffer.compare(unhex(REF[x]!), unhex(REF[y]!));
+export const typedSeeds = (xs: readonly Letter[]): Letter[] => [...new Set(xs)].sort(refCmp);
+export const typedRoles = (xs: readonly string[]): string[] => [...new Set(xs)].sort(utf8Order);
+export const seedsHex = (xs: readonly Letter[]) => ar(I_T, ar(...typedSeeds(xs).map((x) => ar(bs(REF[x]!)))));
+export const rolesHex = (xs: readonly string[]) => ar(R_T, ar(...typedRoles(xs).map((r) => ar(tx(r)))));
+
+/** The stores of §22 with the empty Text role answered everywhere: a complete miss with fresh evidence. */
+export const emptyRole: Vary = (s) => {
+  for (const [name, h] of [["L", L0], ["R", R0]] as const) {
+    for (const t of LETTERS) offerFresh(s[name]!, qIn(h, "", REF[t]!), NEG_EMPTY, []);
+  }
+};
+export function storesOf(vary?: Vary): Record<Comp, Store> {
+  const s: Record<string, Store> = { L: storeOf(L0), R: storeOf(R0) };
+  emptyRole(s);
+  vary?.(s);
+  return s as Record<Comp, Store>;
+}
+
+export type Binding = "LR" | "RL" | "L";
+export const bindingOf = (b: Binding): Comp[] => (b === "LR" ? ["L", "R"] : b === "RL" ? ["R", "L"] : ["L"]);
+const columnsOf = (b: Binding) => (b === "LR" ? slotOf("LR") : b === "RL" ? slotOf("RL") : [0]);
+
+export interface EchoRun {
+  readonly seeds?: readonly Letter[];
+  readonly roles?: readonly string[];
+  readonly binding?: Binding;
+  readonly vary?: Vary;
+  /** Holdings that replace L or R in the model (a separate example). */
+  readonly holdings?: Partial<Record<Comp, Holdings>>;
+  readonly program?: string;
+  readonly children?: readonly string[];
+  readonly answers?: readonly string[];
+  readonly candidates?: readonly string[];
+  readonly level?: "answer" | "candidates" | "basis" | "replay";
+  readonly decide?: (d: Decision) => boolean;
+  readonly restrictions?: readonly Restriction[];
+  readonly args?: readonly (readonly [string, string])[];
+}
+export const echoArgs = (o: EchoRun = {}): [string, string][] =>
+  (o.args as [string, string][] | undefined) ?? [["seeds", seedsHex(o.seeds ?? ["f"])], ["roles", rolesHex(o.roles ?? ["quotes", "uses"])]];
+export function echoInputs(o: EchoRun = {}): RetainInputs {
+  const stores = storesOf(o.vary);
+  const args = echoArgs(o);
+  return {
+    selection: () => selectionOf(o.program ?? ECHOES, o.children ?? []),
+    args: () => args.map(([n, h]) => [n, valueOf(h)] as const),
+    answers: o.answers ?? ["citing"],
+    candidates: o.candidates ?? ["citations"],
+    table: (log) => accordTable(stores, log as never),
+    assignments: [["u", columnsOf(o.binding ?? "LR")]],
+    ...(o.restrictions === undefined ? {} : { restrictions: o.restrictions }),
+    ...(o.decide === undefined ? {} : { decide: o.decide }),
+  };
+}
+export const echoRun = (o: EchoRun = {}): Retained => retain(echoInputs(o));
+/** Verify offline: the original routes closed, the recipient's own (L, R) holdings transported. */
+export function verifyEcho(claim: Claim, o: EchoRun = {}, recipient?: Recipient): Verified {
+  const stores = storesOf(o.vary);
+  const t = transport([stores.L, stores.R], ["L", "R"], claim.evaluation);
+  const r = recipient ?? { ...echoInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
+  return verifyClaim(claim, r as Recipient, { rosters: t.rosters, bodies: t.bodies, held: t.held });
+}
+
+export interface Hit {
+  readonly ref: Letter;
+  readonly position: number;
+  readonly context: string | null;
+  readonly role: string;
+  readonly target: Letter;
+}
+/** The rows of incoming at (role, Ref(t)) in one holding: every matching pointer, in 04 row order. */
+export function hitsAt(h: Holdings, role: string, t: Letter): Hit[] {
+  const out: Hit[] = [];
+  for (const k of h.holds as Letter[]) {
+    SPEC[k]!.pointers.forEach(([r, target, context], position) => {
+      if (r === role && clean(target) === clean(tg.ref(REF[t]!))) out.push({ ref: k, position, context, role, target: t });
+    });
+  }
+  return out.sort(pointerCmp);
+}
+/** 05 order of two Pointers: context (None first, then Text), position, ref, role, target. */
+export function pointerCmp(x: Hit, y: Hit): number {
+  if ((x.context === null) !== (y.context === null)) return x.context === null ? -1 : 1;
+  if (x.context !== null && y.context !== null && x.context !== y.context) return utf8Order(x.context, y.context);
+  return x.position - y.position || refCmp(x.ref, y.ref) || utf8Order(x.role, y.role) || refCmp(x.target, y.target);
+}
+const sameHit = (x: Hit, y: Hit) => pointerCmp(x, y) === 0;
+
+export interface Demand {
+  readonly visit: number;
+  readonly at: Letter;
+  readonly role: string;
+  readonly roleIndex: number;
+  readonly comp: Comp;
+  readonly slot: number;
+  readonly rows: readonly Hit[];
+}
+export interface Citation {
+  readonly hit: Hit;
+  /** (demand, local row) in demand order. */
+  readonly copies: readonly (readonly [number, number])[];
+}
+/** One table entry: component name, role and target Ref, in 14 §2 order. */
+export interface TableEntry { readonly comp: Comp; readonly role: string; readonly at: Letter }
+export interface EchoModel {
+  readonly seeds: Letter[];
+  readonly roles: string[];
+  readonly S: Comp[];
+  readonly visits: Letter[];
+  /** Reached in typed order. */
+  readonly reached: Letter[];
+  readonly demands: Demand[];
+  readonly citations: Citation[];
+  /** Distinct citing Refs in typed order. */
+  readonly citing: Letter[];
+  readonly table: TableEntry[];
+  /** The table position of each demand. */
+  readonly entryOf: number[];
+  readonly misses: number[];
+  readonly positions: number[];
+}
+export const keyHexOf = (role: string, t: Letter) => clean(roleKey(role, REF[t]!));
+const entryCmp = (x: TableEntry, y: TableEntry) =>
+  utf8Order(x.comp, y.comp) || Buffer.compare(unhex(keyHexOf(x.role, x.at)), unhex(keyHexOf(y.role, y.at)));
+
+export function echoModel(seedList: readonly Letter[], roleList: readonly string[], binding: Binding = "LR",
+  holdings: Partial<Record<Comp, Holdings>> = {}): EchoModel {
+  const seeds = typedSeeds(seedList);
+  const roles = typedRoles(roleList);
+  const S = bindingOf(binding);
+  const hold = { ...HOLD, ...holdings };
+  const visits: Letter[] = [];
+  const queue: Letter[] = roles.length === 0 ? [] : [...seeds];
+  const demands: Demand[] = [];
+  for (let v = 0; v < queue.length; v += 1) {
+    const t = queue[v]!;
+    visits.push(t);
+    const first = demands.length;
+    roles.forEach((role, roleIndex) => S.forEach((comp, slot) => {
+      demands.push({ visit: v, at: t, role, roleIndex, comp, slot, rows: hitsAt(hold[comp], role, t) });
+    }));
+    for (let d = first; d < demands.length; d += 1) for (const h of demands[d]!.rows) if (!queue.includes(h.ref)) queue.push(h.ref);
+  }
+  const reachedSet = new Set<Letter>([...seeds, ...queue]);
+  const reached = LETTERS.filter((l) => reachedSet.has(l)).sort(refCmp);
+  const citations: Citation[] = [];
+  demands.forEach((dm, d) => dm.rows.forEach((h, row) => {
+    const prior = citations.find((c) => sameHit(c.hit, h));
+    if (prior !== undefined) (prior.copies as [number, number][]).push([d, row]);
+    else citations.push({ hit: h, copies: [[d, row]] });
+  }));
+  citations.sort((x, y) => pointerCmp(x.hit, y.hit));
+  const citing = typedSeeds(citations.map((c) => c.hit.ref));
+  const table: TableEntry[] = [];
+  for (const dm of demands) if (!table.some((e) => e.comp === dm.comp && e.role === dm.role && e.at === dm.at)) table.push({ comp: dm.comp, role: dm.role, at: dm.at });
+  table.sort(entryCmp);
+  const entryOf = demands.map((dm) => table.findIndex((e) => e.comp === dm.comp && e.role === dm.role && e.at === dm.at));
+  const misses = demands.flatMap((dm, d) => (dm.rows.length === 0 ? [d] : []));
+  const positions = [reached.length, ...visits.map((v) => reached.indexOf(v)), demands.length, citations.length, ...entryOf];
+  for (const c of citations) {
+    positions.push(citing.indexOf(c.hit.ref), c.copies.length);
+    for (const [d, row] of c.copies) positions.push(d, row);
+  }
+  return { seeds, roles, S, visits, reached, demands, citations, citing, table, entryOf, misses, positions };
+}
+
+export const pointerHex = (h: Hit) => clean(ar(h.context === null ? "80" : ar(tx(h.context)), ar(int(h.position), "01"), bs(REF[h.ref]!), tx(h.role),
+  tg.ref(REF[h.target]!)));
+export const citingPayload = (m: EchoModel) => ar(...m.citing.map((l) => ar(bs(REF[l]!))));
+export const citationsPayload = (m: EchoModel) => ar(...m.citations.map((c) => pointerHex(c.hit)));
+export const answerHex = (m: EchoModel) => clean(answerItem([["citing", I_T, citingPayload(m)]]));
+export const candidatesHex = (m: EchoModel) =>
+  clean(candidatesItem([["citing", I_T, citingPayload(m)]], [["citations", P_T, citationsPayload(m)]]));
+const comp = (j: number): Component => {
+  const c = COLUMNS[j]!;
+  return [c.name, hex(c.source), hex(c.boundary), [], [hex(c.trust.authority), hex(c.trust.choice)]];
+};
+export const invocationHex = (o: EchoRun = {}) => clean(handRoot({
+  program: o.program ?? ECHOES, args: echoArgs(o).map(([, h]) => valueOf(h)), outputs: [0], candidates: [1], at: null, columns: COLUMNS,
+  slots: [columnsOf(o.binding ?? "LR")],
+}));
+export const responseHex = (h: Holdings, role: string, t: Letter) => {
+  const rows = hitsAt(h, role, t);
+  return clean("85" + tx("rhizomatic.value") + "02" + tx("preview.1") + ar("0d", rec(["key", RT], ["value", POINTER_T])) +
+    ar(...rows.map((x) => ar(roleKey(role, REF[t]!), pointerHex(x)))));
+};
+export function echoUses(m: EchoModel): Use[] {
+  return m.table.map((e) => {
+    const q = qIn(HOLD[e.comp], e.role, REF[e.at]!);
+    return coveredUse(e.comp, q, evidenceOf(q, responseHex(HOLD[e.comp], e.role, e.at)));
+  });
+}
+export const evaluationHex = (invocation: string, m: EchoModel) =>
+  clean(evaluationOf(expectedSpec({ invocation: sha(invocation), revisions: m.S.map((c) => [c, "01"] as const), uses: echoUses(m) })));
+/** The Basis by the 14 §§1–2 encoder: both arguments, slot u, one strict entry per table position. */
+export function basisHexOf(m: EchoModel, o: EchoRun = {}): string {
+  const embedded = (standalone: string) => "82" + clean(standalone).slice(clean("85" + tx("rhizomatic.value") + "02" + tx("preview.1")).length);
+  const requests: Entry[] = m.table.map((e) => ({
+    name: e.comp, index: "incoming", key: ar(RT, roleKey(e.role, REF[e.at]!)), issuers: [[K, true]],
+    qualification: "01", response: embedded(responseHex(HOLD[e.comp], e.role, e.at)),
+  }));
+  const args = echoArgs(o).map(([, h], i) => [i, clean(h)] as const);
+  const rec2 = (fields: readonly (readonly [string, string, string])[]) => ar(rec(...fields.map(([n, t]) => [n, t] as [string, string])), ar(...fields.map(([, , p]) => p)));
+  return clean(basisHex({
+    pin: sha(o.program ?? ECHOES), publications: [], at: null, args,
+    slots: [m.S.map((c) => [c, hex(Buffer.from(c, "ascii")), "01", []] as const)], restrictions: [], requests,
+    outputs: rec2([["citing", I_T, citingPayload(m)]]), candidates: rec2([["citations", P_T, citationsPayload(m)]]),
+  }));
+}
+
+export { rootHex, valuePairHex, transport };

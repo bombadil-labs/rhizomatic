@@ -1,0 +1,239 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { basisBytes, basisLength, decodeBasis } from "../src/replay.ts";
+import { runCalls } from "../src/program.ts";
+import { freshBudget } from "../src/internal/budget.ts";
+import { BasisLinks } from "../src/internal/produce.ts";
+import { sizeSegments } from "../src/internal/value/bytes.ts";
+import type { Limits } from "../src/limits.ts";
+import { isBasisLinks, linkCount, linkEntry, linkPosition, runBasis } from "../src/replay.ts";
+import { runProgramObserved, type Decision } from "../src/program.ts";
+import { selectionGraph } from "../src/program.ts";
+import { ExecutionLimit } from "../src/limits.ts";
+import { encodeObservation, resultLength } from "../src/result.ts";
+import { bindRoot } from "../src/program.ts";
+import { makeValue, type Value } from "../src/value.ts";
+import { Q_ARG, S_PUBLISHED } from "./basis-fixture.ts";
+import { arm, catalogStore, ctxColumn, decider, directSelection, ECHO16, KEYS, PAIR, SCAN } from "./entered-fixture.ts";
+import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
+import { decl, I_, opd, program, X } from "./policy-fixture.ts";
+import { A_T, produce, rInputs, runOf, site, type Inputs } from "./produce-fixture.ts";
+import { pairValue, selectionOf } from "./root-fixture.ts";
+
+/** Run runBasis with optional limits, returning the result or the thrown stop. */
+function limited(o: Inputs, limits?: Limits) {
+  const log: unknown[] = [];
+  try {
+    const r = runBasis(o.selection(), o.args(), o.answers, o.candidates ?? [], o.level ?? "basis", o.batch ?? false, o.clock ?? null,
+      o.table(log) as never, o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true), limits);
+    return { r, thrown: null, log };
+  } catch (e) {
+    return { r: null, thrown: e, log };
+  }
+}
+
+const pairCase = (c: 0 | 1 | 2, d: 0 | 1 | 2, o: Partial<Inputs> = {}): Inputs => {
+  const a = arm();
+  return {
+    selection: () => directSelection(PAIR, [SCAN, ECHO16]), args: () => [["keys", KEYS()]], answers: ["left", "right"],
+    table: (log) => [ctxColumn("C", c, catalogStore("C", c), log as never, a), ctxColumn("D", d, catalogStore("D", d), log as never, a)],
+    assignments: [["a", [0]], ["b", [1]]], ...o,
+  };
+};
+
+const big = (k: bigint) => k;
+const F = clean(program({
+  params: [decl.param("r", "relation", A_T)],
+  outputs: [decl.out("out", A_T, opd("r")), decl.out("also", A_T, opd("r"))],
+}));
+const wideRow = (): Value => {
+  const v = makeValue({ kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }]] } },
+    [[["n", { kind: "number", numerator: big(1n << 4088n), denominator: (1n << 8184n) + 1n }]]]);
+  assert.ok(v.ok);
+  return v.value;
+};
+const fInputs = (candidates: string[] = []): Inputs => ({
+  selection: () => selectionOf(F, []), args: () => [["r", wideRow()]], answers: ["out"], candidates, table: () => [],
+});
+
+describe("one arithmetic budget across every pair of the item", () => {
+  test("the program by hand: 92 octets and the published pin", () => {
+    assert.deepEqual([unhex(F).length, sha(F)], [92, "b5ab973325bceb14b6f089c8f793b0561a1c01b2c2112ed2096f215503c3f1d4"]);
+  });
+  test("argument and output fit with the published digest", () => {
+    const p = produce(fInputs());
+    const b = runOf(p.r) && p.r.basis!;
+    assert.deepEqual([basisLength(b), sha(hex(basisBytes(b)))], [3199, "81e96850901fc2a228f08da17e842dfd24b26d739da1b7a6f5aa3e34d9b3d84a"]);
+  });
+  test("designate also: default passes; a lowered arithmetic budget stops the combined Basis", () => {
+    const root = bindRoot(selectionOf(F, []), [["r", wideRow()]], ["out"], ["also"], "basis", false, null, [], [], [], () => true);
+    assert.ok(root.ok);
+    const old = runProgramObserved(selectionGraph(selectionOf(F, [])), [["r", wideRow()]], ["out"], "candidates", null, [], [], [], () => true, ["also"]);
+    assert.ok(old.ok);
+    assert.ok(resultLength(encodeObservation(old.observation)) > 3000);
+    runOf(produce(fInputs(["also"])).r);
+    assert.throws(() => produce(fInputs(["also"]), { arithmetic: 1_048_576 }), ExecutionLimit);
+  });
+});
+
+describe("the arithmetic budget on actual neighbours of a filtered result", () => {
+  // Rows (n, z): 1/2^8184 and B keep z true, 1 has z false. The filtered output makes 1/2^8184 and B adjacent.
+  const ROW = ar("0e", ar(ar(tx("n"), "01"), ar(tx("z"), "00")));
+  const ST = ar("0d", ROW);
+  const FILTERED = clean(program({
+    params: [decl.param("r", "relation", ST)],
+    instructions: [decl.ins("f", I_.where(opd("r"), X.field(X.row, "z")))],
+    outputs: [decl.out("o", ST, opd("f", "rows"))],
+  }));
+  const rows = (bigNumerator: bigint): Value => {
+    const v = makeValue({ kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }], ["z", { kind: "bool" }]] } }, [
+      [["n", { kind: "number", numerator: 1n, denominator: 1n << 8184n }], ["z", { kind: "bool", value: true }]],
+      [["n", { kind: "number", numerator: 1n, denominator: 1n }], ["z", { kind: "bool", value: false }]],
+      [["n", { kind: "number", numerator: bigNumerator, denominator: 1n }], ["z", { kind: "bool", value: true }]],
+    ]);
+    assert.ok(v.ok);
+    return v.value;
+  };
+  const inputs = (n: bigint): Inputs => ({ selection: () => selectionOf(FILTERED, []), args: () => [["r", rows(n)]], answers: ["o"], table: () => [] });
+  test("default passes and reads back; a lowered arithmetic limit stops the sizing", () => {
+    const near = produce(inputs(1n << 8184n));
+    runOf(near.r);
+    assert.ok(decodeBasis(basisBytes(near.r.basis!)).ok);
+    assert.throws(() => produce(inputs(1n << 8192n), { arithmetic: 1_048_576 }), ExecutionLimit);
+  });
+});
+
+describe("Basis limits stop when lowered and pass by default", () => {
+  test("itemOctets: 640 fit, 639 stop", () => {
+    assert.ok(limited(pairCase(1, 1), { itemOctets: 640 }).r !== null);
+    assert.ok(limited(pairCase(1, 1), { itemOctets: 639 }).thrown instanceof ExecutionLimit);
+  });
+  test("steps, valueNodes and runNodes stop when lowered and pass by default", () => {
+    const r = produce(pairCase(1, 1)).r;
+    assert.ok(decodeBasis(basisBytes(r.basis!)).ok);
+    assert.ok(limited(pairCase(1, 1), { steps: 10 }).thrown instanceof ExecutionLimit);
+    assert.ok(limited(pairCase(1, 1), { valueNodes: 5 }).thrown instanceof ExecutionLimit);
+    assert.ok(limited(pairCase(1, 1), { runNodes: 20 }).thrown instanceof ExecutionLimit);
+  });
+});
+
+describe("which failure decides", () => {
+  test("a semantic refusal beats a lowered Basis item limit; a binding refusal beats it too", () => {
+    const refused = limited(pairCase(0, 1), { itemOctets: 300 });
+    assert.equal(refused.thrown, null);
+    assert.equal(site(refused.r!.outcome as never), `incomplete [["instructions",0],["instructions",0]]`);
+    const denied = limited(pairCase(1, 1, { decide: (d) => d.kind !== "execution" }), { itemOctets: 300 });
+    assert.equal(site(denied.r!.outcome as never), "invalid-binding []");
+  });
+  test("deny an idle flow: binding refuses at the idle call's site; deny only the requested level", () => {
+    const idle = (d: Decision) => !(d.kind === "argument" && JSON.stringify(d.path) === "[1]" && d.ordinal === 2);
+    const p = produce(pairCase(1, 1, { answers: ["left"], decide: idle }));
+    assert.equal(site(p.r.outcome as never), `invalid-binding [["instructions",1],["instructions",2]]`);
+    assert.equal(p.r.basis, null);
+    const basisOnly = (d: Decision) => !(d.kind === "execution" && d.level === "basis");
+    assert.equal(site(produce(pairCase(1, 1, { level: "basis", decide: basisOnly })).r.outcome as never), "invalid-binding []");
+    assert.equal(site(produce(pairCase(1, 1, { level: "replay", decide: basisOnly })).r.outcome as never), "ok");
+  });
+  test("root sizing stops before any route; a route failure propagates; neither starts a Basis", () => {
+    const x = limited(pairCase(1, 1), { itemOctets: 159 });
+    assert.ok(x.thrown instanceof ExecutionLimit);
+    assert.equal(x.log.length, 0);
+    const failing = pairCase(1, 1, {
+      table: () => [{ ...(ctxColumnPlain("C") as object), answer: () => { throw new RangeError("host"); } }, ctxColumnPlain("D")],
+    });
+    const y = limited(failing);
+    assert.ok(y.thrown instanceof RangeError || y.thrown instanceof Error);
+  });
+  test("lower outputOctets on runCalls until its trace stops; the same inputs still produce a Basis by default", () => {
+    const o = pairCase(1, 1);
+    assert.throws(() => runCalls(o.selection(), o.args(), o.answers, [], "basis", false, null, o.table([]) as never, o.assignments ?? [], [], () => true,
+      { outputOctets: 473 }), ExecutionLimit);
+    assert.ok(runCalls(o.selection(), o.args(), o.answers, [], "basis", false, null, o.table([]) as never, o.assignments ?? [], [], () => true).outcome.ok);
+    const p = produce(o);
+    runOf(p.r);
+    assert.equal(basisLength(p.r.basis!), 640);
+  });
+  test("an Answer or Candidates request throws TypeError at the level check, before any column is read", () => {
+    for (const level of ["answer", "candidates", "Basis", 1]) {
+      const seen: string[] = [];
+      assert.throws(() => runBasis(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left"], [], level as never, false, null,
+        new Proxy([], { get: (t, k) => (seen.push(String(k)), Reflect.get(t, k)) }) as never, [], [], () => true), TypeError);
+      assert.deepEqual(seen.filter((k) => k !== "constructor"), []);
+    }
+  });
+});
+
+function ctxColumnPlain(n: "C" | "D") {
+  const a = arm();
+  const c = ctxColumn(n, 1, catalogStore(n, 1), [], a) as object;
+  return Object.fromEntries(Object.entries(Object.getOwnPropertyDescriptors(c)).map(([k, d]) => [k, (d as PropertyDescriptor).get!()])) as never;
+}
+
+describe("host boundaries", () => {
+  test("every callback and getter armed after execution: inspection, projection and links read none", () => {
+    const a = arm();
+    const { decide } = decider(a);
+    const log: never[] = [];
+    const r = runBasis(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "basis", false, null,
+      [ctxColumn("C", 2, catalogStore("C", 2), log, a), ctxColumn("D", 1, catalogStore("D", 1), log, a)], [["a", [0]], ["b", [1]]], [], decide);
+    a.on = true;
+    assert.ok(r.outcome.ok);
+    for (let p = 0; p < linkCount(r.links!); p += 1) linkPosition(r.links!, linkEntry(r.links!, p));
+    basisBytes(r.basis!);
+    assert.deepEqual(a.reads, []);
+  });
+  test("nested and successive executions each receive fresh allowances", () => {
+    let inner = 0;
+    const o = pairCase(1, 1, {
+      decide: (d) => {
+        if (d.kind === "execution" && inner === 0) {
+          inner += 1;
+          runOf(produce(fInputs()).r);
+        }
+        return true;
+      },
+    });
+    runOf(produce(o).r);
+    runOf(produce(fInputs()).r);
+    assert.equal(inner, 1);
+  });
+  test("forged and foreign handles throw TypeError; bad positions RangeError", () => {
+    const p = produce(pairCase(1, 1));
+    const links = p.r.links!;
+    assert.ok(isBasisLinks(links));
+    for (const forged of [{}, Object.create(links), null, p.r.basis]) {
+      assert.equal(isBasisLinks(forged), false);
+      assert.throws(() => linkEntry(forged as never, 0), TypeError);
+      assert.throws(() => linkPosition(forged as never, 0), TypeError);
+      assert.throws(() => linkCount(forged as never), TypeError);
+    }
+    for (const bad of [-1, 2, 0.5, "0", NaN, 2 ** 53]) {
+      assert.throws(() => linkEntry(links, bad as never), RangeError);
+      assert.throws(() => linkPosition(links, bad as never), RangeError);
+    }
+    assert.throws(() => new (BasisLinks as unknown as new (...a: unknown[]) => unknown)(Symbol("basis links"), {}), TypeError);
+    const o = pairCase(1, 1);
+    assert.throws(() => runBasis({} as never, o.args() as never, o.answers, [], "basis", false, null, [], [], [], () => true), TypeError);
+    assert.throws(() => runBasis(o.selection(), o.args() as never, o.answers, [], "basis", 1 as never, null, [], [], [], () => true), TypeError);
+  });
+  test("inspection returns copies: changing them alters no later inspection or projection", () => {
+    const p = produce(pairCase(1, 1));
+    const b = p.r.basis!;
+    const first = hex(basisBytes(b));
+    basisBytes(b).fill(0);
+    assert.equal(hex(basisBytes(b)), first);
+  });
+  test("the sender uses the authorized snapshot when labels are removed during the decision", () => {
+    const r = pairValue(Q_ARG);
+    const answers = ["o"];
+    const p = produce({ ...rInputs(), args: () => [["r", r]], answers, decide: () => { answers.length = 0; return true; } });
+    assert.equal(hex(basisBytes(p.r.basis!)), clean(S_PUBLISHED));
+  });
+  test("a raw segment over itemOctets stops with ExecutionLimit", () => {
+    assert.throws(() => sizeSegments([new Uint8Array(7)], freshBudget({ itemOctets: 6 })), ExecutionLimit);
+  });
+  test("produced Basis decodes cleanly through decodeBasis", () => {
+    const p = produce(pairCase(1, 1));
+    assert.ok(decodeBasis(basisBytes(p.r.basis!)).ok);
+  });
+});

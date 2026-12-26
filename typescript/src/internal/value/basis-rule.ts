@@ -1,0 +1,409 @@
+// Correction rules on the supplied rows of a Basis: spec/alg2/08-discovery.md §§3–4 and 14-basis.md.
+
+import { Budget, type ResolvedLimits } from "../budget.ts";
+import {
+  construct, NONE, open, type P, payloadNodes, SCALARS, typeNodes, type Value,
+} from "./rep.ts";
+import { element, typeEqual } from "./order.ts";
+import { D_REF, POINTER_TY } from "./types.ts";
+import {
+  type Binding, EXISTS_SITE, MATCHING_SITE, type Node, POINTER_SITE,
+  type SharedBindings,
+} from "./plan.ts";
+import { ENDPOINTS } from "./expression.ts";
+import {
+  bindSharedValues, isSharedBindings, placeBindings, presentBindings, readBindings,
+} from "./evaluate.ts";
+import { mergeSort } from "./group.ts";
+import type { ItemInspection } from "./item.ts";
+import { buildUnion, type BuiltUnion } from "./strict-union.ts";
+import { pointersKeys } from "./discovery.ts";
+import {
+  type CheckedRule, ENDPOINT_TYPES, openRule, relationPayloads,
+  siteRelation,
+} from "./rule.ts";
+import {
+  type CalculationSource, POINTERS_RESPONSE_TY, prepareSource, type SourcePointers,
+} from "./source.ts";
+import {
+  type CalculationPair, type CalculationVisitHooks, type CorrelateFound, type ExistsFound, judge,
+  newSession,
+} from "./judgment.ts";
+import { BODY_RESPONSE_TY, PROOF_RESPONSE_TY, PROOF_SIGNER } from "./endpoint.ts";
+import { copyEndpointRef } from "./rule-session.ts";
+import { ruleSiteRoot, ruleTestRoot, type RuleView } from "./rule-item.ts";
+import type { CheckedLink } from "../program.ts";
+import type { CalculationSite } from "../calculation/types.ts";
+
+/** What a calculation judgment found at each exists or correlate site, flat in test then tree order,
+ * null at a site of another kind. Private to this module. */
+const calculationFound = new WeakMap<CalculationPair, readonly (ExistsFound | CorrelateFound | null)[]>();
+const calculationJudged = new WeakMap<CalculationPair, { readonly params: readonly P[]; readonly sources: readonly (readonly P[])[] | null }>();
+
+/** Where a calculated pair sits: its correction and pair numbers and the correction's instance and instruction. */
+interface CalculationRulePlace {
+  readonly correction: number;
+  readonly pair: number;
+  readonly instance: number;
+  readonly instruction: number;
+}
+
+function calculationView(plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace): RuleView {
+  const p = openRule(plan);
+  const found = calculationFound.get(pair);
+  const judged = calculationJudged.get(pair);
+  if (found === undefined || judged === undefined) throw new TypeError("expected a calculated pair");
+  const members = pair.members;
+  return {
+    plan: p, params: judged.params, pair: open(pair.pair).payload, members: members.length, member: (m) => open(members[m]).payload,
+    sources: judged.sources, hits: pair.hits, exists: found,
+    correction: place.correction, pairPosition: place.pair, instance: place.instance, instruction: place.instruction,
+  };
+}
+
+export function calculationRuleTest(
+  plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, limits: ResolvedLimits, test: unknown,
+): ItemInspection<"rule"> {
+  return ruleTestRoot(calculationView(plan, pair, place), test, limits);
+}
+
+/** One site root of a calculated pair, for ../calculation.ts. See judgmentSiteItems. */
+export function calculationRuleSite(
+  plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, limits: ResolvedLimits,
+  test: unknown, site: unknown, root: unknown, coordinates: unknown,
+): ItemInspection<"rule"> | null {
+  return ruleSiteRoot(calculationView(plan, pair, place), test, site, root, coordinates, limits);
+}
+
+function copyCheckedLink(l: CheckedLink): CheckedLink {
+  return l.kind === "parameter"
+    ? { kind: "parameter", parameter: l.parameter }
+    : { kind: "instruction", instruction: l.instruction, label: l.label, port: l.port };
+}
+
+export function buildCalculationSites(
+  plan: CheckedRule,
+  pair: CalculationPair,
+  operands: readonly CheckedLink[],
+  relations: readonly Value[],
+  sourceRead: number | null,
+): CalculationSite[][] {
+  const p = openRule(plan);
+  const found = calculationFound.get(pair)!;
+  return p.sites.map((testSites, t) =>
+    testSites.map((x, s): CalculationSite => {
+      const flat = p.base[t]! + s;
+      const rawHits = pair.hits[flat]!;
+      if (x.kind === MATCHING_SITE) {
+        return {
+          kind: "matching",
+          get hits() { return rawHits.slice(); },
+        };
+      }
+      if (x.kind === POINTER_SITE) {
+        return {
+          kind: "pointer",
+          get hits() { return rawHits.slice(); },
+        };
+      }
+      const operand = x.relation - p.decls.names.length;
+      const rowTy = siteRelation(p, x.relation).row;
+      const keyTy = x.left!.ty;
+      if (x.kind === EXISTS_SITE) {
+        const f = found[flat] as ExistsFound;
+        const ix = f.index;
+        return {
+          kind: "exists",
+          get hits() { return rawHits.slice(); },
+          operand: 2 + operand,
+          link: copyCheckedLink(operands[2 + operand]!),
+          rows: relations[operand]!,
+          get key() { return construct(keyTy, f.key); },
+          get group() {
+            return f.group < 0 ? [] : ix.sorted.slice(ix.starts[f.group]!, ix.starts[f.group + 1]!);
+          },
+          operandRowCount: ix.rows.length,
+          operandRow(position: number) {
+            const row = ix.rows[position];
+            return row === undefined ? undefined : { row: construct(rowTy, row), key: construct(keyTy, ix.keys[position]!) };
+          },
+        };
+      }
+      const f = found[flat] as CorrelateFound;
+      const ix = f.index;
+      return {
+        kind: "correlate",
+        get hits() { return rawHits.slice(); },
+        operand: 2 + operand,
+        link: copyCheckedLink(operands[2 + operand]!),
+        rows: relations[operand]!,
+        read: sourceRead!,
+        get combinations() {
+          const out: [number, number][] = [];
+          for (const i of rawHits) {
+            for (let y = f.starts[i]!; y < f.starts[i + 1]!; y += 1) out.push([i, f.positions[y]!]);
+          }
+          return out;
+        },
+        sourceRowCount: f.keys.length,
+        sourceRow(position: number) {
+          const key = f.keys[position];
+          if (key === undefined) return undefined;
+          const g = f.groups[position]!;
+          return {
+            key: construct(keyTy, key),
+            group: g < 0 ? [] : ix.sorted.slice(ix.starts[g]!, ix.starts[g + 1]!),
+            hits: Array.from(f.positions.subarray(f.starts[position]!, f.starts[position + 1]!)),
+          };
+        },
+        operandRowCount: ix.rows.length,
+        operandRow(position: number) {
+          const row = ix.rows[position];
+          return row === undefined ? undefined : { row: construct(rowTy, row), key: construct(keyTy, ix.keys[position]!) };
+        },
+      };
+    }),
+  );
+}
+
+/** The pairs of one visit and the place of every received row. */
+export interface CalculationVisit {
+  readonly pairs: readonly CalculationPair[];
+  /** Row r of response k belongs to pair rowPair[rowStarts[k] + r] as its member rowMember[rowStarts[k] + r]. */
+  readonly rowStarts: Int32Array;
+  readonly rowPair: Int32Array;
+  readonly rowMember: Int32Array;
+}
+
+/** A fixed-width index key: one UTF-16 unit per octet, so equal Refs give equal strings. */
+const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byteOffset, ref.length).toString("latin1");
+
+export function calculationRules(budget: Budget) {
+  return {
+    bind(plan: CheckedRule, bindings: readonly Binding[] | SharedBindings, sparse: boolean, relations: readonly Value[] = []) {
+      const p = openRule(plan);
+      let reads: Node[] | undefined;
+      if (sparse) {
+        // Every reference: each test, each site's predicate and keys, reachable or not.
+        reads = [...p.roots];
+        for (const test of p.sites) {
+          for (const site of test) {
+            reads.push(site.predicate);
+            if (site.left !== null) reads.push(site.left);
+            if (site.right !== null) reads.push(site.right);
+          }
+        }
+      }
+      let params: readonly P[];
+      let values: readonly Value[];
+      if (isSharedBindings(bindings)) {
+        const bound = bindSharedValues(bindings, p.decls, reads);
+        if (bound === undefined) return null;
+        ({ params, values } = bound);
+      } else {
+        const supplied = readBindings(bindings, p.decls);
+        if (supplied === undefined) return null;
+        const vals: Value[] = new Array(p.decls.names.length);
+        const placed = placeBindings(p.decls, supplied, vals, reads);
+        if (placed === undefined) return null;
+        params = placed;
+        values = vals;
+      }
+      const own = relationPayloads(p, relations);
+      if (own === undefined) return null;
+      const relPayloads = own.payloads;
+      // One fresh session per bound correction instance: each site's relation index is built on the site's
+      // first visit and shared by every later pair of this correction alone.
+      const session = newSession(p);
+      return {
+        /** Materializes bound parameters in name order on inspection without copying per correction during run. */
+        parameters: () => presentBindings(p.decls.names, values),
+        /** The first flat site of each test, then the total. */
+        base: p.base,
+        visit(target: Uint8Array, responses: readonly Value[], hooks: CalculationVisitHooks): CalculationVisit {
+          const index = new Map<string, number>();
+          const sources: Uint8Array[] = [];
+          const found: number[][] = [];
+          const payloads: (readonly (readonly P[])[])[] = [];
+          const rowStarts = new Int32Array(responses.length + 1);
+          for (let k = 0; k < responses.length; k += 1) {
+            const rows = open(responses[k]!).payload as readonly (readonly P[])[];
+            payloads.push(rows);
+            rowStarts[k + 1] = rowStarts[k]! + rows.length;
+            for (let r = 0; r < rows.length; r += 1) {
+              const source = (rows[r]![1] as readonly P[])[2] as Uint8Array;
+              const key = refIndexKey(source);
+              let g = index.get(key);
+              if (g === undefined) {
+                hooks.pair();
+                g = sources.length;
+                index.set(key, g);
+                sources.push(source);
+                found.push([]);
+              }
+              found[g]!.push(k, r);
+            }
+          }
+          const total = rowStarts[responses.length]!;
+          const rowPair = new Int32Array(total);
+          const rowMember = new Int32Array(total);
+          const groups: { members: Value[]; payloads: P[]; starts: Int32Array; responses: Int32Array; rows: Int32Array }[] = [];
+          for (let g = 0; g < sources.length; g += 1) {
+            const f = found[g]!;
+            const n = f.length >> 1;
+            const pointerOf = (i: number): P => payloads[f[2 * i]!]![f[2 * i + 1]!]![1]!;
+            const compare = (x: number, y: number): number => element(POINTER_TY, pointerOf(x), pointerOf(y), budget);
+            const order = mergeSort(Array.from({ length: n }, (_, i) => i), compare);
+            const members: Value[] = [];
+            const memberPayloads: P[] = [];
+            const starts: number[] = [0];
+            const contributors = new Int32Array(n);
+            const rows = new Int32Array(n);
+            for (let t = 0; t < n; t += 1) {
+              const i = order[t]!;
+              if (t === 0 || compare(order[t - 1]!, i) !== 0) {
+                budget.step(1);
+                members.push(construct(POINTER_TY, pointerOf(i)));
+                memberPayloads.push(pointerOf(i));
+                starts.push(t);
+              }
+              starts[members.length] = t + 1;
+              const k = f[2 * i]!;
+              const r = f[2 * i + 1]!;
+              contributors[t] = k;
+              rows[t] = r;
+              rowPair[rowStarts[k]! + r] = g;
+              rowMember[rowStarts[k]! + r] = members.length - 1;
+            }
+            groups.push({ members, payloads: memberPayloads, starts: Int32Array.from(starts), responses: contributors, rows });
+          }
+          const pairs: CalculationPair[] = [];
+          const shape = p.shape;
+          for (let g = 0; g < sources.length; g += 1) {
+            const group = groups[g]!;
+            // The resolved pair of exactly the plan's type (11 §4): the selected fields come from
+            // the caller's reads of this pair, each Value borrowed as it is, in field order.
+            let payload: readonly P[];
+            if (shape.mask === 0) {
+              payload = [sources[g]!, target] as P[];
+            } else {
+              const fields = hooks.fields(g, sources[g]!);
+              const out: P[] = [sources[g]!];
+              for (let e = 0; e < 4; e += 1) {
+                if (e === 2) out.push(target);
+                if ((shape.mask & (1 << e)) === 0) continue;
+                const x = fields[e];
+                if (x === null || x === undefined) throw new Error(`${ENDPOINTS[e]} has its Value`);
+                const v = open(x);
+                if (v.type !== ENDPOINT_TYPES[e] && !typeEqual(ENDPOINT_TYPES[e]!, v.type)) throw new Error(`${ENDPOINTS[e]} has its field type`);
+                out.push(v.payload);
+              }
+              payload = out;
+            }
+            const nodes = typeNodes(shape.ty) + payloadNodes(shape.ty, payload);
+            budget.checkValueNodes(nodes, "resolved pair");
+            // Every source row of the pair's one read, the empty union included; never filtered.
+            let rows: readonly (readonly P[])[] | null = null;
+            if (p.pointers) {
+              rows = sourcePayloads.get(hooks.source(g, sources[g]!)) ?? null;
+              if (rows === null) throw new Error("a pointer site has its calculation source");
+            }
+            const judged = judge(p, params, relPayloads, payload, group.payloads.map((x) => x as readonly P[]), rows, budget, session);
+            const pair: CalculationPair = {
+              source: sources[g]!, pair: construct(shape.ty, payload), members: group.members,
+              starts: group.starts, responses: group.responses, rows: group.rows,
+              outcomes: judged.outcomes, winner: judged.winner,
+              disposition: judged.winner >= 0 ? p.dispositions[judged.winner]! : p.fallback, hits: judged.hits,
+            };
+            calculationFound.set(pair, judged.exists);
+            calculationJudged.set(pair, { params, sources: rows });
+            pairs.push(pair);
+            hooks.decided(pair, g);
+          }
+          return { pairs: pairs, rowStarts, rowPair, rowMember };
+        },
+      };
+    },
+  };
+}
+
+/** The projection of one endpoint read of a calculation to its field Value, with direct links. */
+export interface CalculationProjection {
+  /** Option(Header) for a body read, Set(Key) of the distinct signers for a proof read. */
+  readonly value: Value;
+  /** Expanded type and payload nodes of value. */
+  readonly nodes: number;
+  /** Element g's union rows are rows[starts[g]] .. rows[starts[g + 1]], ascending; E + 1 bounds. */
+  readonly starts: Uint32Array;
+  readonly rows: Uint32Array;
+  /** The element of each union row. */
+  readonly rowElements: Uint32Array;
+}
+
+/** Projects a complete endpoint read: body union gives Option(Header); proof union sorts row positions stably by signer since typed proof rows sort by opaque Bytes. */
+export function projectCalculationRead(
+  index: "body" | "proof", union: Value,
+): CalculationProjection {
+  const u = open(union);
+  if (!typeEqual(index === "body" ? BODY_RESPONSE_TY : PROOF_RESPONSE_TY, u.type)) throw new Error("an endpoint read has its response type");
+  const rows = u.payload as readonly (readonly P[])[];
+  const n = rows.length;
+  const rowElements = new Uint32Array(n);
+  let value: Value;
+  let starts: Uint32Array;
+  let order: Uint32Array;
+  if (index === "body") {
+    if (n > 1) throw new Error("4.11 admits a single Header per Ref");
+    if (n === 0) {
+      value = construct(ENDPOINT_TYPES[0]!, NONE);
+      starts = Uint32Array.of(0);
+      order = new Uint32Array(0);
+    } else {
+      value = construct(ENDPOINT_TYPES[0]!, { some: rows[0]![1]! });
+      starts = Uint32Array.of(0, 1);
+      order = Uint32Array.of(0);
+    }
+  } else {
+    const signerOf = (r: number): P => (rows[r]![1] as readonly P[])[PROOF_SIGNER]!;
+    const compare = (a: number, b: number): number => element(SCALARS[7]!, signerOf(a), signerOf(b));
+    const sorted = mergeSort(Array.from({ length: n }, (_, i) => i), compare);
+    const signers: P[] = [];
+    const bounds: number[] = [];
+    for (let t = 0; t < n; t += 1) {
+      const r = sorted[t]!;
+      if (t === 0 || compare(sorted[t - 1]!, r) !== 0) {
+        bounds.push(t);
+        signers.push(signerOf(r));
+      }
+      rowElements[r] = signers.length - 1;
+    }
+    bounds.push(n);
+    value = construct(ENDPOINT_TYPES[1]!, signers);
+    starts = Uint32Array.from(bounds);
+    order = Uint32Array.from(sorted);
+  }
+  const o = open(value);
+  return { value, nodes: typeNodes(o.type) + payloadNodes(o.type, o.payload), starts, rows: order, rowElements };
+}
+
+/** The pointers response type for the key {ref Ref}, with no rows. */
+const POINTERS_EMPTY: Value = construct(POINTERS_RESPONSE_TY, Object.freeze([]));
+
+export function sourceUnion(address: Uint8Array, responses: readonly Value[], width: number, budget: Budget = new Budget()): BuiltUnion {
+  return buildUnion(pointersKeys(address), POINTERS_EMPTY, responses, width, budget);
+}
+
+export function prepareSourceRead(address: Uint8Array, union: Value): SourcePointers {
+  return prepareSource(construct(D_REF, copyEndpointRef(address)), union);
+}
+const sourcePayloads = new WeakMap<CalculationSource, readonly (readonly P[])[]>();
+
+export function projectCalculationSource(union: Value): CalculationSource {
+  const u = open(union);
+  if (!typeEqual(POINTERS_RESPONSE_TY, u.type)) throw new Error("a source read has the pointers response type");
+  const rows = u.payload as readonly (readonly P[])[];
+  const payloads = rows.map((r) => r[1] as readonly P[]);
+  const out: CalculationSource = { pointers: payloads.map((p) => construct(POINTER_TY, p)) };
+  sourcePayloads.set(out, payloads);
+  return out;
+}

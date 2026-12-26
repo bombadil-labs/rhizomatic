@@ -1,0 +1,378 @@
+// Offline verification of One from supplied file bytes and reader T's independent choices.
+// Uses only public top-level modules of ../../src and Node built-ins; never reads files directly.
+
+import { decodeAssertion, verifyProof } from "../../src/assertion.ts";
+import {
+  fieldOf, heldAt, hexOf, Index, indexDeliveries, interruption, made, resolveReplayItems, rowRefs, sameBytes, sha256,
+  type Candidate, type Intake, type Items, type Location,
+} from "../../src/cli/offline.ts";
+import { encodeRequest, type Request, type RosterEntry } from "../../src/coverage.ts";
+import { admitPublication, type Decision, type RootColumn, selectionGraph, selectPublications } from "../../src/program.ts";
+import { verifyReplay } from "../../src/replay.ts";
+import { compareValues, decodeValue, inspectValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
+import { type Choices, KEY_J } from "./choices.ts";
+import { explain, type Explanation } from "./explain.ts";
+import { runFresh, type Fresh } from "./fresh.ts";
+
+export { fieldOf, heldAt, hexOf, Index, interruption, made, rowRefs, sameBytes, sha256, type Candidate, type Intake, type Items, type Location };
+export const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+export const LIMITS = Object.freeze({ files: 4, octets: 262_144, context: 65_536 });
+
+export class Lookups {
+  digests = 0;
+  candidates = 0;
+  questions = 0;
+}
+
+export class CheckWork {
+  deliveries = 0;
+  fileOctets = 0;
+  membersInspected = 0;
+  indexEntries = 0;
+  copiesCombined = 0;
+  buildComparisons = 0;
+  questionsIndexed = 0;
+  answersIndexed = 0;
+  proofsIndexed = 0;
+  readonly check = new Lookups();
+  readonly explain = new Lookups();
+  readonly fresh = new Lookups();
+}
+
+/** One accepted observation pin: the component's question and the Ref of J's observation. */
+export class Questions {
+  readonly #map = new Map<string, Uint8Array>();
+  readonly octets: number;
+  readonly rows: number;
+  private constructor(map: Map<string, Uint8Array>, octets: number) {
+    this.#map = map;
+    this.octets = octets;
+    this.rows = map.size;
+  }
+  /** Parses T's table: [name, q hex, observation Ref hex] rows. Null for a malformed or ambiguous table. */
+  static parse(table: Uint8Array, names: readonly string[], work: CheckWork): Questions | null {
+    let rows: unknown;
+    try {
+      rows = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(table));
+    } catch {
+      return null;
+    }
+    if (!Array.isArray(rows)) return null;
+    const map = new Map<string, Uint8Array>();
+    const hex = /^(?:[0-9a-f]{2})+$/;
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== 3) return null;
+      const [name, q, ref] = row as unknown[];
+      if (typeof name !== "string" || !names.includes(name) || typeof q !== "string" || !hex.test(q) || typeof ref !== "string" || !/^[0-9a-f]{64}$/.test(ref)) return null;
+      const key = Questions.key(name, q);
+      if (map.has(key)) return null; // a repeated question is an ambiguous choice
+      map.set(key, new Uint8Array(Buffer.from(ref, "hex")));
+      work.questionsIndexed += 1;
+    }
+    return new Questions(map, table.length);
+  }
+  static key(name: string, q: string): string {
+    return `${name}\u0000${q}`;
+  }
+  /** T's observation pin for this component and exact question, or undefined. */
+  pin(name: string, q: Request, lookups: Lookups): Uint8Array | undefined {
+    lookups.questions += 1;
+    return this.#map.get(Questions.key(name, hexOf(encodeRequest(q))));
+  }
+}
+
+const U_TYPE: ValueType = { kind: "record", fields: [["account", { kind: "text" }], ["lab", { kind: "entity" }], ["purpose", { kind: "text" }], ["scope", { kind: "entity" }]] };
+const R_TYPE: ValueType = { kind: "record", fields: [["edition", { kind: "entity" }], ["members", { kind: "set", of: { kind: "key" } }], ["use", U_TYPE]] };
+const G_TYPE: ValueType = { kind: "record", fields: [["revision", { kind: "ref" }], ["roster", R_TYPE]] };
+const CONTEXT_TYPE: ValueType = {
+  kind: "record",
+  fields: [["publicationProof", { kind: "bytes" }], ["roster", { kind: "bytes" }], ["rosterProof", { kind: "bytes" }], ["terms", { kind: "bytes" }]],
+};
+
+const refValue = (address: Uint8Array): Value => made({ kind: "ref" }, { kind: "ref", address });
+const equalValues = (a: Value, b: Value): boolean => {
+  const r = compareValues(a, b);
+  return r.ok && r.order === "equal";
+};
+
+export interface Premises {
+  /** The selected publication's exact bytes, as resolved from the delivery. */
+  readonly publicationBytes: Uint8Array;
+  readonly roster: { readonly ref: Uint8Array; readonly edition: Uint8Array; readonly members: number; readonly signer: Uint8Array };
+  readonly publication: { readonly ref: Uint8Array; readonly author: Uint8Array; readonly signer: Uint8Array; readonly at: readonly Location[] };
+  readonly g: Value;
+  readonly context: Value;
+}
+
+type PremiseResult = { readonly ok: true; readonly premises: Premises } | { readonly ok: false; readonly stage: "mapper" | "roster" | "publication"; readonly reason: string };
+
+/** Chapter 21 §2 for T's single choice, then g. Every failure is "unestablished": no empty roster stands in. */
+export function checkRoster(c: Choices, roster: Uint8Array, proof: Uint8Array) {
+  const body = decodeAssertion(roster, c.rosterEdition);
+  if (!body.ok) return { ok: false, reason: `the roster is not T's edition (${body.reason})` } as const;
+  const b = body.body;
+  if (b.authored !== null || b.lower !== null || b.upper !== null) return { ok: false, reason: "the roster carries a time" } as const;
+  if (!sameBytes(b.author, c.rosterIssuer)) return { ok: false, reason: "the roster's claimed author is not T's roster issuer" } as const;
+  const p = b.pointers;
+  const t = p.length === 1 ? p[0]!.target : null;
+  if (p.length !== 1 || p[0]!.role !== "rhizomatic.roster" || p[0]!.context !== null || t === null || t.kind !== "bytes" || t.media !== "application/cbor") {
+    return { ok: false, reason: "the roster does not have the shape of chapter 21 §2" } as const;
+  }
+  const r = decodeValue(t.contents, R_TYPE);
+  if (!r.ok) return { ok: false, reason: `the roster contents are not a roster (${r.reason})` } as const;
+  const rInput = inspectValue(r.value).value;
+  // The intended use first: with the right edition and another use, g is never built.
+  const use = made(U_TYPE, [["account", { kind: "text", value: c.use.account }], ["lab", { kind: "entity", name: c.use.lab }],
+    ["purpose", { kind: "text", value: c.use.purpose }], ["scope", { kind: "entity", name: c.use.scope }]]);
+  if (!equalValues(made(U_TYPE, fieldOf(rInput, "use")), use)) return { ok: false, reason: "the roster is for another use than T's" } as const;
+  const expected = made({ kind: "set", of: { kind: "key" } }, c.expectedMembers.map((key) => ({ kind: "key", key })));
+  const members = made({ kind: "set", of: { kind: "key" } }, fieldOf(rInput, "members"));
+  if (!equalValues(members, expected)) return { ok: false, reason: "the roster members differ from T's expectation" } as const;
+  const v = verifyProof(roster, proof);
+  if (!v.ok) return { ok: false, reason: `the roster proof does not verify (${v.reason})` } as const;
+  if (!sameBytes(v.signer, c.rosterIssuer)) return { ok: false, reason: "the roster proof is not by T's roster issuer" } as const;
+  const edition = fieldOf(rInput, "edition") as { readonly name: Uint8Array };
+  const g = made(G_TYPE, [["revision", { kind: "ref", address: body.ref }], ["roster", rInput]]);
+  return { ok: true, g, ref: body.ref, edition: edition.name, members: c.expectedMembers.length, signer: v.signer } as const;
+}
+
+function checkPremises(c: Choices, index: Index, ctx: Context, lookups: Lookups): PremiseResult {
+  // Handoff §2, instructions 18–22 of the pinned One require J as mapping author.
+  // This is independent of the publisher and of whether T permits repetition.
+  if (hexOf(c.mapper) !== KEY_J) return { ok: false, stage: "mapper", reason: "T's mapper differs from the one required by One" };
+  const roster = checkRoster(c, ctx.roster, ctx.rosterProof);
+  if (!roster.ok) return { ok: false, stage: "roster", reason: roster.reason };
+  // The publication T selected, resolved from the delivery by its Ref; admission, then authorship.
+  const found = index.lookup(c.publication, lookups);
+  if (found.length !== 1) return { ok: false, stage: "publication", reason: found.length === 0 ? "the delivery lacks T's publication" : "two bodies claim T's publication Ref" };
+  const pub = found[0]!;
+  const admitted = admitPublication(pub.bytes, c.publication, c.onePin);
+  if (!admitted.ok) return { ok: false, stage: "publication", reason: `T's publication does not admit One (${admitted.reason})` };
+  const body = decodeAssertion(pub.bytes, c.publication);
+  if (!body.ok || !sameBytes(body.body.author, c.publisher)) return { ok: false, stage: "publication", reason: "the publication's claimed author is not T's publisher" };
+  const v = verifyProof(pub.bytes, ctx.publicationProof);
+  if (!v.ok) return { ok: false, stage: "publication", reason: `the publication proof does not verify (${v.reason})` };
+  if (!sameBytes(v.signer, c.publisher)) return { ok: false, stage: "publication", reason: "the publication proof is not by T's publisher" };
+  const bytesField = (media: string, contents: Uint8Array): ValueInput => ({ kind: "bytes", media, contents });
+  const context = made(CONTEXT_TYPE, [
+    ["publicationProof", bytesField("application/cbor", ctx.publicationProof)],
+    ["roster", bytesField("application/cbor", ctx.roster)],
+    ["rosterProof", bytesField("application/cbor", ctx.rosterProof)],
+    ["terms", bytesField("text/plain", c.terms)],
+  ]);
+  return {
+    ok: true,
+    premises: {
+      publicationBytes: pub.bytes,
+      roster: { ref: roster.ref, edition: roster.edition, members: roster.members, signer: roster.signer },
+      publication: { ref: c.publication, author: body.body.author, signer: v.signer, at: pub.at },
+      g: roster.g,
+      context,
+    },
+  };
+}
+
+export const resolveItems = (c: Choices, index: Index, lookups: Lookups) => resolveReplayItems(c.replay, index, lookups);
+
+/** The closure resolved through T's two pins only, every candidate at each, refused bytes included. */
+export function selectOne(c: Choices, index: Index, premises: Premises, lookups: Lookups) {
+  const pins = [hexOf(c.onePin), hexOf(c.importPin)];
+  const lookup = (pin: Uint8Array): readonly Uint8Array[] =>
+    pins.includes(hexOf(pin)) ? index.lookup(pin, lookups).map((x) => x.bytes) : [];
+  return selectPublications(c.onePin, lookup, [[[], c.publication, c.onePin, premises.publicationBytes]]);
+}
+
+const canonical = (x: unknown): string => JSON.stringify(x, (_k, v: unknown) => {
+  if (typeof v === "bigint") return `${v}n`;
+  if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+    return Object.fromEntries(Object.keys(v).sort().map((k) => [k, (v as Record<string, unknown>)[k]]));
+  }
+  return v;
+});
+
+/** T's decision function: exactly this rule's listed decisions, with its own execution and disclosure grants. */
+export function decider(decisions: readonly string[], execution: boolean, disclose: boolean): (d: Decision) => boolean {
+  const granted = new Set(decisions.map((d) => canonical(JSON.parse(d))));
+  return (d) => {
+    if (!granted.has(canonical(d))) return false;
+    if (d.kind === "execution") return execution && disclose;
+    return true;
+  };
+}
+
+export const tableOf = (c: Choices): RootColumn[] => c.columns.map((x) => ({
+  name: x.name, source: x.source, revision: x.revision, boundary: x.boundary, cutoffs: [], generation: 2, profile: "preview.1", trust: c.trust,
+}));
+export const argsOf = (c: Choices, g: Value): [string, Value][] => [["report", refValue(c.report)], ["budget", refValue(c.budget)], ["g", g]];
+export const assignmentsOf = (c: Choices) => c.slots.map(([slot, columns]) => [slot, [...columns]] as [string, number[]]);
+export const rosterOf = (c: Choices, pin: Uint8Array | undefined): RosterEntry[] =>
+  [{ issuer: c.coverageIssuer, pin: pin === undefined ? null : { observer: c.observer, observation: pin } }];
+
+export interface Context {
+  /** T's observation table, as JSON bytes. */
+  readonly pins: Uint8Array;
+  readonly roster: Uint8Array;
+  readonly rosterProof: Uint8Array;
+  readonly publicationProof: Uint8Array;
+}
+
+export interface Options {
+  /** Tests only: a symbolic address function in place of SHA-256. */
+  readonly address?: (bytes: Uint8Array) => Uint8Array;
+  /** Tests only: called once after intake and indexing, before any other step. */
+  readonly afterIntake?: () => void;
+}
+
+export type Stage = "permission" | "limits" | "envelope" | "pins" | "roster" | "publication" | "items" | "selection" | "verification" | "mapper";
+
+export interface Report {
+  /** 0 verified, 1 not verified, 2 usage or local interruption. */
+  readonly status: 0 | 1 | 2;
+  /** Where a check that did not verify ended, and why; null when verified. */
+  readonly ended: { readonly stage: Stage; readonly reason: string } | null;
+  /** A local stop: ExecutionLimit or Unimplemented. Never a negative verification. */
+  readonly interrupted: { readonly kind: "limit" | "deferred"; readonly message: string } | null;
+  readonly intake: Intake | null;
+  readonly premises: Premises | null;
+  /** The four items found from T's expected Replay digest, once resolved. */
+  readonly items: Items | null;
+  readonly explanation: Explanation | null;
+  readonly fresh: Fresh;
+  readonly work: CheckWork;
+  readonly index: Index | null;
+}
+
+/** The deliveries after intake: one index, T's question table and the intake summary. */
+export interface Admitted {
+  readonly intake: Intake;
+  readonly index: Index;
+  readonly questions: Questions;
+}
+
+type Admission = { readonly ok: true; readonly admitted: Admitted } | { readonly ok: false; readonly report: Report };
+
+const notStartedFor = (c: Choices, reason: string): Fresh => (c.permissions.fresh ? { kind: "not-started", reason } : { kind: "not-authorized" });
+
+export function admit(deliveries: readonly Uint8Array[], context: Context, c: Choices, work: CheckWork, o: Options = {}): Admission {
+  let intake: Intake | null = null;
+  let index: Index | null = null;
+  const end = (status: 1 | 2, stage: Stage, reason: string): Admission => ({
+    ok: false,
+    report: {
+      status, ended: { stage, reason }, interrupted: null, intake, premises: null, items: null, explanation: null,
+      fresh: notStartedFor(c, "the check ended before the evidence was established"), work, index,
+    },
+  });
+  if (!c.permissions.inspect) return end(1, "permission", "T has not permitted inspection of the delivered items");
+  if (!Array.isArray(deliveries) || deliveries.some((d) => !(d instanceof Uint8Array))) throw new TypeError("deliveries are an array of Uint8Array");
+  if (deliveries.length > LIMITS.files) return end(2, "limits", `more than ${LIMITS.files} files`);
+  const octets = deliveries.reduce((n, d) => n + d.length, 0);
+  if (octets > LIMITS.octets) return end(2, "limits", `more than ${LIMITS.octets} file octets in all`);
+  for (const [k, v] of Object.entries(context)) {
+    if (!(v instanceof Uint8Array)) throw new TypeError(`the context input ${k} is a Uint8Array`);
+    if (v.length > LIMITS.context) return end(2, "limits", `the context input ${k} exceeds ${LIMITS.context} octets`);
+  }
+  try {
+    const indexed = indexDeliveries(deliveries, work, o.address ?? sha256);
+    if (!indexed.ok) return end(1, "envelope", `delivery ${indexed.delivery} is not a file (${indexed.reason}); nothing from this check is used`);
+    index = indexed.index;
+    intake = indexed.intake;
+    o.afterIntake?.();
+    // 3. T's observation table.
+    const questions = Questions.parse(context.pins, c.columns.map((x) => x.name), work);
+    if (questions === null) return end(1, "pins", "T's observation table is malformed or names one question twice");
+    return { ok: true, admitted: { intake, index, questions } };
+  } catch (e) {
+    const i = interruption(e);
+    if (i === null) throw e;
+    return {
+      ok: false,
+      report: {
+        status: 2, ended: null, interrupted: i, intake, premises: null, items: null, explanation: null,
+        fresh: { kind: "not-started", reason: "the check was interrupted" }, work, index,
+      },
+    };
+  }
+}
+
+export function checkOne(deliveries: readonly Uint8Array[], context: Context, c: Choices, o: Options = {}): Report {
+  const work = new CheckWork();
+  const a = admit(deliveries, context, c, work, o);
+  return a.ok ? checkAdmitted(a.admitted, context, c, work) : a.report;
+}
+
+export function checkAdmitted(admitted: Admitted, context: Context, c: Choices, work: CheckWork): Report {
+  const { intake, index, questions } = admitted;
+  let premises: Premises | null = null;
+  let items: Items | null = null;
+  const notStarted = (reason: string): Fresh => notStartedFor(c, reason);
+  const end = (status: 1 | 2, stage: Stage, reason: string, fresh: Fresh = notStarted("the check ended before the evidence was established")): Report =>
+    ({ status, ended: { stage, reason }, interrupted: null, intake, premises, items, explanation: null, fresh, work, index });
+
+  try {
+    // 4. Premises.
+    const p = checkPremises(c, index, context, work.check);
+    if (!p.ok) return end(1, p.stage, p.reason, notStarted("a premise was not established, so no fresh authority exists"));
+    premises = p.premises;
+
+    // 5. Items and closure.
+    const resolved = resolveItems(c, index, work.check);
+    if (!resolved.ok) return end(1, "items", resolved.reason, notStarted("the recorded evaluation and Basis are not both available"));
+    items = resolved.items;
+    const selected = selectOne(c, index, premises, work.check);
+    if (!selected.ok) {
+      return end(1, "selection", `the program closure does not resolve at T's pins (${selected.reason})`, notStarted("the program closure does not resolve"));
+    }
+
+    // 6. The check itself. A denied repetition or disclosure is denied inside the binding walk.
+    const table = tableOf(c);
+    const found = items;
+    const ok = verifyReplay(
+      c.replay, found.replay, found.evaluation, found.basis, found.invocation, selected.selection,
+      argsOf(c, premises.g), ["verdicts"], ["support"], "replay", false, null, table, assignmentsOf(c), [], decider(c.decisions, c.permissions.repeat, c.permissions.disclose),
+      premises.context,
+      (column: number, q: Request) => {
+        const pin = questions.pin(table[column]!.name, q, work.check);
+        return pin === undefined ? null : rosterOf(c, pin);
+      },
+      (ref: Uint8Array) => {
+        const hit = index.lookup(ref, work.check);
+        return hit.length === 0 ? null : hit.map((x) => x.bytes);
+      },
+      (position: number) => heldAt(found.basis, position, index, work.check),
+    ).ok;
+    // 7. The explanation, only on success and only with T's permission to disclose.
+    const explanation = ok && c.permissions.disclose ? explain(c, found, selectionGraph(selected.selection), index, work.explain) : null;
+    // The verified record identifies the supporting mapper. If T rejects that author,
+    // withhold the verdict and stop before using any fresh grant.
+    if (explanation !== null && !explanation.mapperAccepted) {
+      return end(1, "mapper", "the supporting mapping is not by the curator T accepted",
+        notStarted("T rejected the supporting mapper"));
+    }
+    // 8. A fresh run, only with its own grant. Its outcome never changes the status.
+    const fresh = c.permissions.fresh ? freshly(() => runFresh(c, index, questions, found, premises!, work)) : { kind: "not-authorized" } as const;
+    if (!ok) {
+      const why = !c.permissions.repeat ? "T has not permitted repetition of this invocation"
+        : !c.permissions.disclose ? "T has not permitted disclosure of this record"
+          : "the prior Replay does not reproduce from this evidence under T's choices";
+      return end(1, "verification", why, fresh);
+    }
+    return { status: 0, ended: null, interrupted: null, intake, premises, items, explanation, fresh, work, index };
+  } catch (e) {
+    const i = interruption(e);
+    if (i === null) throw e;
+    return { status: 2, ended: null, interrupted: i, intake, premises, items, explanation: null, fresh: { kind: "not-started", reason: "the check was interrupted" }, work, index };
+  }
+}
+
+/** A fresh run's own local stop is reported as its outcome, never as the check's. */
+function freshly(run: () => Fresh): Fresh {
+  try {
+    return run();
+  } catch (e) {
+    const i = interruption(e);
+    if (i === null) throw e;
+    return { kind: "interrupted", stop: i.kind, message: i.message };
+  }
+}
