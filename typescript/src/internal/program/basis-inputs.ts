@@ -24,11 +24,8 @@ export interface BasisInputs {
   readonly slots: readonly (readonly number[])[];
 }
 
-// Only the producer borrows the original relation marks and the first demand of each
-// ordinary entry. A run with a correction or discovery already keeps its own shared entry index.
 export interface BasisCapture {
   relations: Uint8Array | null;
-  readonly demands: DemandEntry[];
   /** A retained Replay: the level must be "replay" at its usual position. */
   readonly replay: boolean;
   readonly verify: VerifySupply | null;
@@ -63,17 +60,11 @@ export function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInp
       restrictions.push({ path: rec.path, slot: j, retained: c.restrictions[b.restriction]!.retained });
     }
   }
-  const shared = r.shared;
-  const entries = shared === null ? r.entries.length : shared.entries.length;
-  const entry = (e: number) => {
-    if (shared !== null) {
-      const f = shared.entries[e]!;
-      return { column: f.column, demand: f.entry };
-    }
-    return { column: r.entries[e]!.column, demand: capture.demands[e]! };
-  };
+  const { entries } = r.shared;
   return {
     parameters: parameters, args: top.arguments, restrictions: restrictions,
-    entries, entry, columns: c.columns, slots: c.declared[0]!.slots.map((x) => x.columns),
+    entries: entries.length,
+    entry: (e) => ({ column: entries[e]!.column, demand: entries[e]!.entry }),
+    columns: c.columns, slots: c.declared[0]!.slots.map((x) => x.columns),
   };
 }

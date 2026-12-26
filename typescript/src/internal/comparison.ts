@@ -1,6 +1,5 @@
 // Checked demand handles built from passed comparisons: spec/alg2/04-coverage.md §§3–5.
 
-import type { IndexName } from "./request.ts";
 import type { Value } from "../value.ts";
 import type { BoundRule } from "./value/rule.ts";
 import type { RuleJudgment } from "./value/judgment.ts";
@@ -8,41 +7,9 @@ import type { DemandEntry, Demands } from "./demands.ts";
 import type {
   CorrectionPair, CorrectionRun, EndpointRead, EndpointRun, Fallback, Position, SourceRead,
 } from "./decisions.ts";
-import type { StepRun } from "./sequence.ts";
+import type { SequenceEntry } from "./sequence.ts";
 
 export type { DemandEntry, Demands };
-
-/** One passed step of a sequence: its operation, slot names, Demands and the entry at each demand. */
-export interface SealedStep {
-  readonly mode: "probe" | "strict";
-  readonly index: IndexName;
-  readonly keys: Value;
-  readonly names: readonly string[];
-  readonly demands: Demands;
-  readonly entries: readonly number[];
-}
-
-export function stepSealer(): (step: StepRun) => SealedStep {
-  const probes = new Map<number, DemandEntry>();
-  const stricts = new Map<number, DemandEntry>();
-  return (step) => {
-    const cache = step.mode === "probe" ? probes : stricts;
-    const demandEntries = step.uses.map((u) => {
-      let e = cache.get(u.entry);
-      if (e === undefined) {
-        if (step.mode === "probe") e = { mode: "probe", request: u.request, coverage: u.coverage };
-        else if (u.response === null) throw new Error("a strict use holds a response");
-        else e = { mode: "strict", request: u.request, coverage: u.coverage, response: u.response };
-        cache.set(u.entry, e);
-      }
-      return e;
-    });
-    return {
-      mode: step.mode, index: step.index, keys: step.keys, names: step.names,
-      demands: { entries: demandEntries }, entries: step.uses.map((u) => u.entry),
-    };
-  };
-}
 
 export function sharedSealer() {
   const cache = new Map<number, DemandEntry>();
@@ -63,28 +30,22 @@ export function sharedSealer() {
       return e;
     },
     /** One passed read or probe step, its uses in local demand order. A probe use carries only request and coverage. */
-    step(step: StepRun): SealedStep {
-      const demandEntries = step.uses.map((u) => {
-        if (step.mode === "probe") {
-          let e = probes.get(u.entry);
-          if (e === undefined) {
-            e = { mode: "probe", request: u.request, coverage: u.coverage };
-            probes.set(u.entry, e);
-          }
-          return e;
+    step(mode: "probe" | "strict", uses: readonly SequenceEntry[]) {
+      const demandEntries = uses.map((u) => {
+        if (mode === "strict") {
+          if (u.position === null) throw new Error("a strict use holds a checked position");
+          return entryOf(u.number, u.position);
         }
-        let e = cache.get(u.entry);
+        // A probe cannot see rows even when a preceding strict read obtained them (§14.2).
+        let e = probes.get(u.number);
         if (e === undefined) {
-          if (u.response === null) throw new Error("a strict use holds a response");
-          e = { mode: "strict", request: u.request, coverage: u.coverage, response: u.response };
-          cache.set(u.entry, e);
+          if (!u.coverage?.ok || u.coverage.coverage === null) throw new Error("a passed probe holds sealed coverage");
+          e = { mode: "probe", request: u.request, coverage: u.coverage.coverage };
+          probes.set(u.number, e);
         }
         return e;
       });
-      return {
-        mode: step.mode, index: step.index, keys: step.keys, names: step.names,
-        demands: { entries: demandEntries }, entries: step.uses.map((u) => u.entry),
-      };
+      return { demands: { entries: demandEntries }, entries: Uint32Array.from(uses, (u) => u.number) };
     },
     /** One passed correction traversal, every Position numbered by its entry. */
     correction(run: CorrectionRun & { readonly endpoints: EndpointRun }, numberOf: (p: Position) => number): CorrectionComparison {

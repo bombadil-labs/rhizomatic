@@ -491,7 +491,7 @@ describe("§13 Trace: which instructions each selection runs", () => {
       const value2 = runResults(run)[0]!.value;
       if (signed) {
         assert.equal(enc(value2), V12.signed([mb, ma]));
-        // No correction ran: the run keeps its Sequence.
+        // Only reads ran.
         assert.equal(runSequence(run) !== null, true);
         assert.throws(() => runShared(run), TypeError);
       } else {

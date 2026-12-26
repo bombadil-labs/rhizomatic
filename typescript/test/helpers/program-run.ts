@@ -12,8 +12,7 @@ import type { Demands } from "../../src/internal/demands.ts";
 import type { ProbeReports } from "../../src/internal/probe.ts";
 import { type ColumnPrefix, type Cutoff, type IndexName, prefixItems, prefixRevision } from "../../src/internal/request.ts";
 import { Reader } from "../../src/internal/restricted.ts";
-import type { Sequence } from "../../src/internal/sequence.ts";
-import { sharedEntries, type SharedRun } from "./shared.ts";
+import { sharedDemands, sharedEntries, sharedEntryFields, sharedUses, type SharedRun } from "./shared.ts";
 import type { StrictRead } from "../../src/internal/strict.ts";
 import { prepareArgumentItems } from "../../src/internal/value/item.ts";
 import { type ContextColumn, runObservedIn } from "../../src/internal/program.ts";
@@ -303,16 +302,16 @@ export function runCorrelateOperand(
   return { operand, link: copyLink(ins.operands[operand]!), value };
 }
 
-export function runSequence(run: ProgramRun): Sequence {
-  const r = openRun(run);
-  if (r.sequence === null) throw new TypeError("a run with a correction, discovery or probe has a shared run: use runShared");
-  return r.sequence;
+export function runSequence(run: ProgramRun): SharedRun {
+  const { shared } = openRun(run);
+  if (shared.steps.some((s) => s.kind !== "read")) throw new TypeError("expected only reads");
+  return shared;
 }
 
 export function runShared(run: ProgramRun): SharedRun {
-  const r = openRun(run);
-  if (r.shared === null) throw new TypeError("a run without a correction, discovery or probe has a Sequence: use runSequence");
-  return r.shared;
+  const { shared } = openRun(run);
+  if (shared.steps.every((s) => s.kind === "read")) throw new TypeError("expected a correction, discovery or probe");
+  return shared;
 }
 
 export function runStepKind(run: ProgramRun, step: number): "read" | "correct" | "discover" | "probe" {
@@ -331,10 +330,11 @@ export function runProbe(run: ProgramRun, step: number): {
   const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
   const inst = r.instances[instance]!;
   const ins = inst.state.instructions[instruction]!;
-  if (ins.operation !== "probe") throw new TypeError("the step is not a probe");
-  const x = inst.instructions[instruction]!.probe!;
+  const x = r.shared.steps[step]!;
+  if (x.kind !== "probe") throw new TypeError("the step is not a probe");
+  const { index, keys, names, demands } = x.reports;
   return {
-    index: x.index, keys: x.keys, slot: ins.slot!, columns: x.slot.slice(), names: x.names.slice(), demands: x.demands, reports: x.reports,
+    index, keys, slot: ins.slot!, columns: x.slot.slice(), names: names.slice(), demands, reports: x.reports,
     entries: Array.from(x.entries),
   };
 }
@@ -364,7 +364,7 @@ export function runDemandSlot(run: ProgramRun, step: number, kind: SharedKind, d
   const ins = inst.state.instructions[instruction]!;
   const fields = (slot: number, at: number): DemandSlotFields => {
     const column = inst.slots[slot]!.columns[at]!;
-    return { slot, position: at, column, name: r.names[column]! };
+    return { slot, position: at, column, name: r.shared.names[column]! };
   };
   if (ins.discover !== null) {
     if (kind !== "discovery") throw new RangeError("a discovery step has only discovery demands");
@@ -376,13 +376,13 @@ export function runDemandSlot(run: ProgramRun, step: number, kind: SharedKind, d
     if (kind !== "probe") throw new RangeError("a probe step has only probe demands");
     if (Object.is(step, -0) || Object.is(demand, -0)) throw new RangeError("a probe position cannot be negative zero");
     const width = inst.slots[ins.slot!]!.columns.length;
-    return fields(ins.slot!, position(demand, r.stepKeys[step]! * width, "a demand") % width);
+    return fields(ins.slot!, position(demand, sharedDemands(r.shared, step, kind), "a demand") % width);
   }
   if (kind === "probe") throw new RangeError("only a probe step has probe demands");
   if (ins.correct === null) {
     if (kind !== "read") throw new RangeError("a read step has only read demands");
     const width = inst.slots[ins.slot!]!.columns.length;
-    return fields(ins.slot!, position(demand, r.stepKeys[step]! * width, "a demand") % width);
+    return fields(ins.slot!, position(demand, sharedDemands(r.shared, step, kind), "a demand") % width);
   }
   if (kind === "read") throw new RangeError("a correction has incoming, endpoint and source demands");
   const c = ins.correct;
@@ -479,7 +479,7 @@ export function runSlot(run: ProgramRun, instance: number, slot: number): SlotFi
     root: b.root,
     rootName: r.instances[0]!.state.slots[b.root]!.name,
     components: b.columns.slice(),
-    names: b.columns.map((c) => r.names[c]!),
+    names: b.columns.map((c) => r.shared.names[c]!),
   };
 }
 
@@ -504,24 +504,22 @@ export function runStepColumn(run: ProgramRun, step: number, demand: number): nu
   const [instance, instruction] = readStep(r, step);
   const inst = r.instances[instance]!;
   const slot = inst.slots[inst.state.instructions[instruction]!.slot!]!.columns;
-  const keys = r.stepKeys[step]!;
-  return slot[position(demand, keys * slot.length, "a demand") % slot.length]!;
+  return slot[runStepPosition(run, step, demand)]!;
 }
 
 export function runColumns(run: ProgramRun): string[] {
-  return openRun(run).names.slice();
+  return openRun(run).shared.names.slice();
 }
 
 export function runEntries(run: ProgramRun): number {
   const r = openRun(run);
-  return r.shared === null ? r.entries.length : sharedEntries(r.shared);
+  return sharedEntries(r.shared);
 }
 
 export function runEntry(run: ProgramRun, entry: number): { readonly column: number; readonly name: string; readonly uses: [step: number, demand: number][] } {
-  const r = openRun(run);
-  if (r.shared !== null) throw new TypeError("a run with a correction or discovery qualifies each use by kind: use runShared");
-  const e = r.entries[position(entry, r.entries.length, "an entry")]!;
-  return { column: e.column, name: r.names[e.column]!, uses: e.uses.map(([t, d]) => [t, d]) };
+  const shared = runSequence(run);
+  const { column, name } = sharedEntryFields(shared, entry);
+  return { column, name, uses: sharedUses(shared, entry).map(({ step, demand }) => [step, demand]) };
 }
 
 function contextOf(run: ProgramRun): ContextState {
@@ -717,7 +715,8 @@ export function runStepPosition(run: ProgramRun, step: number, demand: number): 
   const [instance, instruction] = readStep(r, step);
   const inst = r.instances[instance]!;
   const width = inst.slots[inst.state.instructions[instruction]!.slot!]!.columns.length;
-  return position(demand, r.stepKeys[step]! * width, "a demand") % width;
+  const kind = inst.state.instructions[instruction]!.operation === "probe" ? "probe" : "read";
+  return position(demand, sharedDemands(r.shared, step, kind), "a demand") % width;
 }
 
 export function runRestrictions(run: ProgramRun): number {

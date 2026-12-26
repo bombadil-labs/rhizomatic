@@ -100,10 +100,12 @@ export function sharedUseCount(s: SharedRun): number {
 export function sharedStep(s: SharedRun, step: number): SharedStepFields {
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   if (x.kind === "read") {
-    return { kind: "read", index: x.index, keys: x.keys, slot: x.slot.slice(), names: x.names.slice(), demands: x.demands, read: x.read };
+    const { index, keys, names, demands } = x.read;
+    return { kind: x.kind, index, keys, slot: x.slot.slice(), names: names.slice(), demands, read: x.read };
   }
   if (x.kind === "probe") {
-    return { kind: "probe", index: x.index, keys: x.keys, slot: x.slot.slice(), names: x.names.slice(), demands: x.demands, reports: x.reports };
+    const { index, keys, names, demands } = x.reports;
+    return { kind: x.kind, index, keys, slot: x.slot.slice(), names: names.slice(), demands, reports: x.reports };
   }
   if (x.kind === "discover") {
     return {

@@ -6,13 +6,13 @@ import {
 } from "./request.ts";
 import { Budget } from "./budget.ts";
 import {
-  type CheckedColumns, type Plan, prepareCheckedStepwise,
-  questionIndex, type SequenceColumns, type SequenceEntry, type Use,
+  type Plan,
+  questionIndex, type SequenceColumns, type SequenceEntry,
 } from "./sequence.ts";
 import type { State as CoverageState } from "./coverage.ts";
 import type { Snap } from "./demands.ts";
 import { openCoverage } from "./decisions/coverage.ts";
-import { type IndividualResponse, runImplied } from "./decisions/response.ts";
+import { runImplied } from "./decisions/response.ts";
 import {
   type BatchPart, checkAt, Comparison, decideAt, type Failure, type Position,
   type Traverse, type UseKind,
@@ -68,10 +68,10 @@ export function runListedJoint(
 
 /** The outcome of one step of a stepper. A passed step carries its uses in local demand order. */
 type StepOutcome =
-  | { readonly outcome: "passed"; readonly uses: readonly Use[] }
+  | { readonly outcome: "passed"; readonly uses: readonly SequenceEntry[] }
   | { readonly outcome: Failure };
 
-class Stepper {
+export class SharedStepper {
   readonly #columns: SequenceColumns;
   readonly #budget: Budget;
   readonly #comparison: Comparison;
@@ -90,19 +90,12 @@ class Stepper {
   #added = false;
   #why: string | undefined = undefined;
 
-  private constructor(columns: SequenceColumns, budget: Budget) {
+  constructor(columns: SequenceColumns, budget: Budget) {
     this.#columns = columns;
     this.#budget = budget;
     this.#comparison = new Comparison(null);
     this.#intern = questionIndex();
   }
-
-  static start(columns: SequenceColumns, budget: Budget): Stepper {
-    return new Stepper(columns, budget);
-  }
-
-  /** The distinct (column, q) entries so far. */
-  get entries(): number { return this.#tables.byFirstUse.length; }
 
   reserve(uses: number): void {
     if (!this.#open && !this.#inStep) throw new Error("a closed stepper takes no further step");
@@ -206,18 +199,7 @@ class Stepper {
       if (!runImplied(answers, budget)) return { outcome: "incomplete" };
     }
     this.#open = true;
-    return {
-      outcome: "passed",
-      uses: uses.map((e): Use => {
-        if (e.coverage === null || !e.coverage.ok || e.coverage.coverage === null) throw new Error("a passed step holds sealed coverage");
-        let response: IndividualResponse | null = null;
-        if (plan.mode === "strict") {
-          if (e.response === null || !e.response.ok) throw new Error("a passed strict step holds checked responses");
-          response = e.response.response;
-        }
-        return { entry: e.number, request: e.request, coverage: e.coverage.coverage, response };
-      }),
-    };
+    return { outcome: "passed", uses };
   }
 
   /** Begin one correction step. Only close reopens the stepper. */
@@ -358,43 +340,4 @@ function firstStrict(uses: readonly SequenceEntry[]): SequenceEntry[] {
     out.push(e);
   }
   return out;
-}
-
-interface CorrectionStepper {
-  open(): void;
-  ask(parts: readonly BatchPart[]): Position[];
-  traverse(): Traverse;
-  rows(): boolean;
-  refuse(): void;
-  close(): void;
-  entryOf(p: Position): number;
-}
-
-/** The stepper of one run of supplied reads and corrections, as its runner uses it. */
-export interface SharedStepper extends CorrectionStepper {
-  reserve(uses: number): void;
-  step(plan: Plan): StepOutcome;
-  readonly entries: number;
-  readonly table: readonly SequenceEntry[];
-  readonly log: { readonly step: readonly number[]; readonly kind: readonly UseKind[]; readonly demand: readonly number[]; readonly entry: readonly number[] };
-  readonly why: string | undefined;
-}
-
-export function startSharedStepper(
-  columns: SequenceColumns,
-  budget: Budget = new Budget(),
-): SharedStepper {
-  return Stepper.start(columns, budget);
-}
-
-export function startSequence(
-  count: number,
-  widths: number,
-  answering: ReadonlySet<number>,
-  reserved: number,
-  budget: Budget,
-  checked: CheckedColumns,
-) {
-  const prepared = prepareCheckedStepwise(checked, count, widths, answering, reserved, budget);
-  return { names: prepared.names, stepper: Stepper.start(prepared, budget) };
 }
