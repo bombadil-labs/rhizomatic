@@ -9,14 +9,16 @@ preserves generation 1. ADLC remains suspended.
 
 Myk has asked Astra to drive direction, review assignments and merges.
 Keep one agreed change in scope at a time. State the consumer, the behavior
-it needs, the expected change in size and the evidence that would disprove
-the design. Put the brief in the issue or PR. A roadmap idea by itself
+it needs, a line budget and the evidence that would disprove the design.
+Put the brief in the issue or PR. Report the net change in TypeScript
+source, tests and docs in the PR and name what was merged or removed. A roadmap idea by itself
 does not authorize implementation. Keep product integrations and lab
 vocabularies in consumer repositories.
 
 - Agree on design before building. The usual implementation assignment is
   Opus 5.6. Use a fresh independent reviewer per round, ordinarily Opus 5.5,
-  with Fable and Neon available for focused work. A builder never reviews
+  with Fable and Neon available for focused work. Use a
+  different model family for cleanup review. A builder never reviews
   their own change. Give the reviewer the pinned commit in a separate
   checkout, relevant spec and vectors, and the behavioral question.
 - Record the reviewed head, reviewer, checks, limitations and any new
@@ -55,7 +57,7 @@ maintenance cost to arbitrary line targets.
    Use shared helpers in `typescript/test/helpers/`. Keep source files
    below 2,000 lines. Comments explain an invariant, cost bound or required
    order. Cite the spec. Keep PR numbers and planning history out of code.
-5. Every fourth slice only consolidates or removes. When deleting or moving
+5. After four slices, spend the next one consolidating or removing. When deleting or moving
    tests, compare coverage at base and head, check that each vector's expected
    values remain asserted and use bounded mutation probes on the code they
    protect. The reviewer checks that evidence and adds probes.

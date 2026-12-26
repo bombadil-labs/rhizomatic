@@ -123,12 +123,10 @@ The local store checks body and proof bytes on read. It assumes trusted
 membership and index rows. There is one writer. A popular key can still
 return many rows. Store and evaluator budgets apply separately. A shared
 issuer and observer key pair is a local trust choice. Before relying on a
-remote negative answer, decide which authority can vouch for completeness
+[remote negative answer](https://github.com/bombadil-labs/rhizomatic/issues/429), decide which authority can vouch for completeness
 and how to detect an omitted correction.
 
 Keep the [local carrier limitations](atproto.md#local-carrier-trial) in
-view for federation. Test a demanded read under a nonempty authored-time
-cutoff at all four observation levels, and a change of coverage trust alone
-on an active read. Check imported keyed programs before relying on that
+view for federation. Check imported keyed programs before relying on that
 combination. Larger questions about adoption, access and subscription
 remain in the [container proposal](containers.md).

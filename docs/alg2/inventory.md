@@ -1,11 +1,13 @@
 # Alg 1 archive inventory
 
 Historical comparison of [generation 1](https://github.com/bombadil-labs/rhizomatic/tree/alg1-final)
-with generation 2 at `953fb578`, 26 December 2026. This records the
+with generation 2 at `4d2c739b`, 26 December 2026. This records the
 disposition of the old test files. It makes no compatibility claim.
 
 This page classifies each of the 76 paths under `vectors/` at the tag `alg1-final` (`86a8440f`).
 Read an old file with `git show alg1-final:<path>`. The tag keeps every file after removal.
+The tag predates the fixes in [PR #278](#pr-278-in-alg-2). Its readers can mistake a
+forged identity for an existing one and accept a noncanonical signature spelling.
 Keep this page out of the clean-room packet of the Rust implementer.
 
 ## How to read a disposition
@@ -28,9 +30,12 @@ No alg 1 digest, serialized body, signature or expected byte is an alg 2 expecta
 | `l2-reactor`, `l3-schema`, `principal` | 3 | 2 | 1 | 0 |
 | `materialization` | 10 | 3 | 0 | 7 |
 | `command` | 3 | 0 | 0 | 3 |
-| `peer` | 17 | 3 | 0 | 14 |
+| `peer` | 17 | 3 | 9 | 5 |
 | `store` | 10 | 2 | 4 | 4 |
-| **Total** | **76** | **36** | **6** | **34** |
+| **Total** | **76** | **36** | **15** | **25** |
+
+The 36 include partial matches. Each path counts once, even when only
+one question carries over or the new contract gives a different answer.
 
 ## Root, keys, assets and `l0-delta` (13 paths)
 
@@ -57,7 +62,7 @@ No alg 1 digest, serialized body, signature or expected byte is an alg 2 expecta
 | `eval-basic.json` | **Kept, rule changed.** Selection is `where`, union is `union`, a negation chain is `correct`. `V/relations.md` §11 (`T/filter-project.test.ts`), `T/union-forms.test.ts`, `V/discovery.md` §10 (`T/standing.test.ts`), `V/corrections.json` (`reinstatement`, `disputed-counter`), `V/values.md` "Comparison" (`T/value.test.ts`). A trust mask is a roster that the reader pins: `V/lab-authority.md` §2. |
 | `eval-hview.json` | **Kept, rule changed.** A group is `summarize` over fixed keys, so an empty group stays: `V/relations.md` §5. The HView bytes and `prune` are retired. `docs/alg2/scopes-and-views.md` and `T/scopes.test.ts` show the two-stage reading. |
 | `eval-resolve.json` | **Kept, rule changed.** Explicit order with whole-row ties and six reducers: `V/relations.md` §5, `T/summarize.test.ts`, `T/choose.test.ts`, `T/prefer.test.ts`, `T/tally.test.ts`. A conflict is an `ambiguous` refusal of `attach`: `V/relations.md` §4. Retired: ambient "latest", `absentAs`, and `merge-sum-overflow-is-absent` (a sum is an exact rational). |
-| `eval-time.json` | **Kept.** Validity includes the lower bound and excludes the upper: `V/coverage.md` §3, rows `lower`, `upper`, `inbound`. **Gap:** algebra §4 says that an expired correction stops; no active case for it was found. The three non-finite `now` rejects are retired: Time is exact (rows `float`, `time-low`, `time-big`). |
+| `eval-time.json` | **Kept.** Validity includes the lower bound and excludes the upper: `V/coverage.md` §3, rows `lower`, `upper`, `inbound`. An expired correction lets the claim stand again at the same revision (same section, “Expired correction”, `T/store-column.test.ts`). The old creation and validity orders with implicit id ties are retired. For explicit order see `eval-resolve.json` above. The three non-finite `now` rejects are retired: Time is exact (rows `float`, `time-low`, `time-big`). |
 | `eval-holes.json` | **Kept, rule changed.** A hole is a declared parameter bound at invocation: `V/programs.md` §1 and §3, `V/invocations.md` §1. |
 | `eval-expand.json` | **Kept, rule changed.** A child reading is a call for each hop (algebra §5.4). Nearest active cases: a walk over supplied edges, where a cycle ends (`V/relations.md` §7), and call sites (`V/programs.md` §6). The alg 2 instruction `expand` is a different operation (`V/relations.md` §16, `T/expand.test.ts`). |
 | `eval-reflective.json` | **Kept, rule changed.** A roster is data that the reader pins, and a change of roster changes the answer over fixed bodies: `V/lab-authority.md` §2, `T/policy.test.ts`. |
@@ -101,15 +106,15 @@ The generation 2 store omits peer admission, arrival order, quotas, journals and
 | `loose-entry.json` | **Kept in kind:** each body and proof is checked before it counts, and a repeat adds nothing. `file` and `receive` rows of `V/claim.json`, `V/files.md` §1. |
 | `atomic-transfer.json` | **Kept in kind:** an import lands whole or not at all, and a second import changes nothing. `T/store.test.ts`, `T/store-crash.test.ts`. |
 | `bundle-entry.json` | **Kept, rule reversed.** A whole unit refuses when one member fails (`file` rows `bad-member`, `bad-sig`). Alg 1 let a signed manifest cover an unsigned member of the same author. Alg 2 gives an unsigned body no signer (`receive` rows `unsigned`, `co`). |
-| `guarded-transfer.json`, `signed-loose-admission.json`, `single-peer-api.json`, `ordinary-quota.json`, `arrival.json`, `peer-identity.json` | **Retired:** the admission pipeline, guards, quota rank, arrival sequence and PeerId spelling. |
+| `guarded-transfer.json`, `signed-loose-admission.json`, `single-peer-api.json`, `ordinary-quota.json`, `arrival.json`, `peer-identity.json` | **Deferred.** Revisit peer admission, guards, quotas and arrival order with subscriptions. The old PeerId spelling is retired. |
 | `state.json`, `state-invalid.json`, `durable-state.json`, `durable-writer.json`, `ordinary-journal.json` | **Retired:** private images and the ordinary journal. The alg 2 store fails closed on damaged bytes of a body or proof; it has no file check tool. |
-| `erasure-filter.json`, `permanent-commit.json`, `permanent-journal.json` | **Retired with alg 1; erasure has no alg 2 counterpart.** |
+| `erasure-filter.json`, `permanent-commit.json`, `permanent-journal.json` | **Deferred.** Provable erasure remains an open requirement. The old journal format is retired. |
 
 ## `store` (10 paths)
 
 | Files | Disposition and evidence |
 |---|---|
-| `scripts.json` | **Kept in part:** append, point reads, immutable snapshots, export. `T/store.test.ts`, chapter 16 export files. Peers, postures and purge are retired with `peer`. |
+| `scripts.json` | **Kept in part:** append, point reads, immutable snapshots, export. `T/store.test.ts`, chapter 16 export files. Peer admission and erasure are deferred. The old posture protocol is retired. |
 | `rounds.json` | **Kept in kind:** a bounded read equals the read over the full input. `T/store-column.test.ts` (store-backed against hand-supplied rows, at four levels). |
 | `freshness.json`, `follow.json`, `views.json` | **Deferred:** the change feed, captures and held views. Alg 2 compares two runs (`V/observations.md`); it does not maintain a view. |
 | `digest.json` | **Deferred:** a holdings digest for reconciliation. Alg 2 promises none. A revision coordinate is a different digest. |
@@ -118,19 +123,25 @@ The generation 2 store omits peer admission, arrival order, quotas, journals and
 ## PR #278 in alg 2
 
 [PR #278](https://github.com/bombadil-labs/rhizomatic/pull/278) at
-`f3ca8c2c` proposes
-`vectors/l2-reactor/ingest.json`, which is not in the tag and not among the 76 paths.
+`f3ca8c2c` adds `vectors/l2-reactor/ingest.json` outside the 76 tagged paths.
+It also edits four tagged files under `vectors/` — `README.md`,
+`l1-eval/eval-setalgebra.json`, `peer/bundle-entry.json` and
+`principal/evidence.json`. Retire the PR unmerged with the old implementations.
+Its regression cases and fixes remain available on the PR. The following
+comparison concerns the generation 2 rules only.
 
 | Defect that #278 fixes in alg 1 | Alg 2 state |
 |---|---|
-| A forged object takes a held id (#276) | A Ref is computed from the body bytes; no input supplies one beside a body. Two unequal bodies at one Ref refuse `identity-conflict` (`V/files.md` §1, symbolic). The store checks body and proof bytes on each read. **Gap:** the store does not check membership or index rows. |
-| A signature in a non-canonical spelling gives authority (#275, #272) | Keys and signatures are octets, so no hex spelling is on the wire. A non-canonical scalar is refused: `V/claim.md` "Scalar bound", `V/proofs.md` "Point and scalar checks", rows `order`, `identity-key`, `identity-r`, `mixed-key`. Hex in an authoring input: `T/assertion.test.ts` refuses upper case. |
+| A forged object takes a held id (#276) | A Ref is computed from the body bytes; no input supplies one beside a body. Two unequal bodies at one Ref refuse `identity-conflict` (`V/files.md` §1, symbolic). The store checks body and proof bytes on each read. The store trusts membership and index rows ([open question #429](https://github.com/bombadil-labs/rhizomatic/issues/429)). |
+| A signature in a non-canonical spelling gives authority (#275, #272) | Keys and signatures are octets, so no hex spelling is on the wire. A non-canonical scalar is refused: `V/claim.md` "Scalar bound", `V/proofs.md` "Point and scalar checks", rows `order`, `identity-key`, `identity-r`, `mixed-key`. Authoring rejects an uppercase Ref literal in `T/author.test.ts`. |
 | An offered copy blocks the true delta (#190, #278) | A proof is detached, so a body has one identity with or without a proof. `receive` rows `pending`, `unsigned`, `shared`. |
 
-The [earlier algebra proposal](https://github.com/bombadil-labs/rhizomatic/pull/205)
-is superseded by the generation 2 chapters. The
-[store purge draft](https://github.com/bombadil-labs/rhizomatic/pull/99)
-concerned the old store. Neither change belongs to the tagged baseline.
+Retire two other drafts unmerged. The [earlier proposal](https://github.com/bombadil-labs/rhizomatic/pull/205)
+belongs to the [previous design discussion](https://github.com/bombadil-labs/rhizomatic/issues/202).
+Its question about erasing a manifest with members remains open for any
+future erasure protocol. The [purge draft](https://github.com/bombadil-labs/rhizomatic/pull/99)
+would change the old store, its specification and `vectors/store/README.md`.
+Neither draft is in the tagged baseline.
 
 ## Limits of the comparison
 
@@ -189,7 +200,7 @@ The [portable claim cases](../../vectors/alg2/claim.md) supply the new expectati
 | cbor-nesting.json | Keep bounded traversal in 1B's local parser tests. The old depth cutoff has no portable semantic status. |
 | cbor-primitives.json | Replace floating point with exact fractions and integers. See float, time-low, time-big and number-big. |
 | deltas-bytes.json | Keep empty contents and media constraints in empty-bytes and no-media. |
-| deltas-invalid.json | Replace the old shape. Check the new field, context, interval, tag and address refusals. |
+| deltas-invalid.json | Replace the old shape. See extra, role, context, interval, tag, bad-ref and wrong-address. |
 | deltas-sig-edge.json | Replace the permissive mixed-order outcome with the chapter 03 predicate. See identity-key, identity-r, mixed-key and order. |
 | deltas-signed.json | Replace embedded signatures with author and co-signing cases and explicit proof selection. |
 | deltas-text.json | Keep exact scalar spelling in bom, decomposed, accent and utf8. |
