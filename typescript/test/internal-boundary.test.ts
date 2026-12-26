@@ -50,7 +50,7 @@ describe("the package surface", () => {
     }
   });
 
-  test("the nine core modules never transitively import node:sqlite", () => {
+  test("the core modules never transitively import node:sqlite", () => {
     const visited = new Set<string>();
     const stack = coreSurface.map((module) => `src/${module}.ts`);
     while (stack.length > 0) {

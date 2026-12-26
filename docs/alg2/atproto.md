@@ -1,9 +1,10 @@
-# AT Protocol and the three labs
+# Carrying signed claims over AT Protocol
 
-Design brief for [alg 2](../../ALG2.md). This is a required transport for the preview.
-Start offline. Use disposable identities for the first server trial.
+**Status.** The [local trial](#local-carrier-trial) used a disposable PDS
+with a fixed service binding. The [roadmap](../../ROADMAP.md) calls for
+an independent handoff before a live pilot.
 
-## Unit 2
+## What a reader should recover
 
 A reader recovers [the signed claim](../../vectors/alg2/files/claim.cbor)
 from AT records, even when the proof arrives first and another account
@@ -11,39 +12,21 @@ reposts the body. Require the same 278 octets, Ref and verified author.
 Keep the carrier location separate from the signer. A required member missing
 from all authorized deliveries leaves the selection incomplete.
 
-Start by limiting the arithmetic required to inspect a member. Then use
-[chapter 17](../../spec/alg2/17-at-records.md) and the
-[record cases](../../vectors/alg2/at-records.md) to test offline records
-and blobs, a disposable local server and recovery after interrupted delivery.
-Record what the server actually accepts, including size and media limits.
-Revisit the split after each merge. Only the slice selected in the
-[roadmap](../../ALG2.md) goes to the builder.
-
-Reuse exact members. Keep the [inventory](inventory.md) questions about
-partial transfer and retry. The earlier bridge's unsigned conversion
-cannot establish who signed a claim. Preserve per-record outcomes.
+[Chapter 17](../../spec/alg2/17-at-records.md) and the
+[record cases](../../vectors/alg2/at-records.md) define the handling of
+inline records and blobs. Preserve per-record outcomes.
 A failed record does not cancel a separate successful delivery.
 Use the [assertion cases](../../vectors/alg2/at-records.md#5-signed-assertions-at-the-size-boundaries)
 to check the blob boundaries. A host stop leaves that record unfinished.
 Each independent record gets its own arithmetic budget. Typed values,
 programs and Replay still need their own domain checks.
-Repository proofs, synchronization, lab authorization and the live pilot
-belong to unit 5.
 
-## First users
 
-Each lab will have its own Rhizomatic store via AT Protocol and its own account on the shared Bombadil Labs PDS.
+## Pilot design
 
-| Lab | Intended account name |
-|---|---|
-| `research-lab` | `bombadil-research` |
-| `engineering-lab` | `bombadil-engineering` |
-| `mechinterp-lab` | `bombadil-mechinterp` |
-
-Myk deferred setup until the bindings are ready. These names are provisional. No domain has been selected.
-Do not reserve accounts or request credentials during design.
-When the bindings work locally, confirm the host, full handles, operator, recovery owners and publication authority.
-Test that one lab can rebuild its own store from its published records and documented retained inputs.
+Use separate accounts and stores for three participating labs on a shared
+service. Setup is deferred until the bindings work locally and the owner
+authorizes it. Test that one lab can rebuild its own store from its published records and documented retained inputs.
 State what a new reader cannot recover after a replacement or deletion. Never require another lab's private state.
 Record the verified DIDs in the pilot configuration. Isolate each lab's credentials and recovery route.
 Keep secrets out of the repo, fixtures and handoffs. Use only approved public material.
@@ -74,7 +57,7 @@ deleting a public record cannot recall copies other readers have made.
 - Specify a versioned Lexicon under a controlled namespace, deterministic record key, limits, byte encoding,
   retry behavior, validation errors and a file equivalent. Test through an actual local PDS.
   Keep the original canonical assertion and its independently verifiable evidence available offline.
-  Check the existing bridge's assumptions. It currently constructs unsigned claims from AT records.
+  A bridge that constructs unsigned claims from AT records cannot establish their authorship.
 - Separate assertion identity, signer, repository DID, record location, version CID and observed repository revision.
   A repost must not acquire another author. A publisher can carry somebody else's signed claim.
   Bind a lab to a signing key explicitly with scope and revision. Preserve the evidence used by each policy.

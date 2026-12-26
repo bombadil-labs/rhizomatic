@@ -1,8 +1,7 @@
 // Tests for limit refusal diagnostics, usage warnings, fraction reduction, and draft error messages.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -16,15 +15,12 @@ import { Writer } from "../src/internal/restricted.ts";
 import { PortableSizer } from "../src/internal/value/bytes.ts";
 import { scalarOrder } from "../src/internal/value/order.ts";
 import { inspectValue } from "../src/value.ts";
+import { withDir as withTempDir, writeJson } from "./helpers/cli.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
-function withDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhiz-limfrac-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-const writeJson = (p: string, data: unknown): string => { writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`); return p; };
+const withDir = <T>(fn: (dir: string) => T): T => withTempDir(fn, "rhiz-limfrac-");
 
 function captureCli(argv: readonly string[], limits?: Limits): { readonly status: number; readonly stdout: string; readonly stderr: string } {
   let stdout = "", stderr = "";
@@ -289,7 +285,7 @@ describe("Item 1: limit refusals, shared callee budget, usage line, and docs", (
     });
   });
 
-  test("run --help and ALG2.md include the limits table from LIMIT_COUNTS, scope note, next steps, and shared-budget sentence", () => {
+  test("run --help and typescript/README.md include the limits table from LIMIT_COUNTS, scope note, next steps, and shared-budget sentence", () => {
     const help = captureCli(["run", "--help"]);
     assert.equal(help.status, 0);
     assert.ok(help.stdout.includes(formatLimitsTable()), "run --help must include formatLimitsTable()");
@@ -300,7 +296,7 @@ describe("Item 1: limit refusals, shared callee budget, usage line, and docs", (
     assert.match(help.stdout, /shorten call chains/i);
     assert.match(help.stdout, /smaller input sets/i);
 
-    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+    const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
     assert.match(alg2, /called programs share the budget of the run that calls them/i);
     assert.match(alg2, /evaluation budget only/i);
     assert.match(alg2, /fewer keys per read/i);
@@ -309,7 +305,7 @@ describe("Item 1: limit refusals, shared callee budget, usage line, and docs", (
     assert.match(alg2, /smaller input sets/i);
     for (const [k, def] of Object.entries(DEFAULT_LIMITS) as [LimitKey, number][]) {
       assert.ok(help.stdout.includes(k) && help.stdout.includes(String(def)) && help.stdout.includes(LIMIT_COUNTS[k]), `run --help missing ${k}`);
-      assert.ok(alg2.includes(`\`${k}\``) && alg2.includes(`\`${def}\``) && alg2.includes(LIMIT_COUNTS[k]), `ALG2.md missing ${k}`);
+      assert.ok(alg2.includes(`\`${k}\``) && alg2.includes(`\`${def}\``) && alg2.includes(LIMIT_COUNTS[k]), `typescript/README.md missing ${k}`);
     }
   });
 
@@ -638,16 +634,16 @@ describe("Item 2: fraction reduction on JSON input and named draft refusal messa
     }
   });
 
-  test("ALG2.md, import --help, and authorReference document fraction reduction and duplicate set spellings", () => {
-    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+  test("typescript/README.md, import --help, and authorReference document fraction reduction and duplicate set spellings", () => {
+    const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
     const impHelp = captureCli(["import", "--help"]);
     assert.equal(impHelp.status, 0);
     const refNotes = authorReference().notes.values;
-    for (const [label, text] of [["ALG2.md", alg2], ["import --help", impHelp.stdout], ["authorReference", refNotes]] as const) {
+    for (const [label, text] of [["typescript/README.md", alg2], ["import --help", impHelp.stdout], ["authorReference", refNotes]] as const) {
       assert.match(text, /reduced on the way in/i, `${label} must state fraction reduction`);
       assert.match(text, /18\/1000.*9\/500/, `${label} must include 18/1000 -> 9/500 example`);
     }
-    for (const [label, text] of [["ALG2.md", alg2], ["authorReference", refNotes]] as const) {
+    for (const [label, text] of [["typescript/README.md", alg2], ["authorReference", refNotes]] as const) {
       assert.match(text, /set literal.*duplicate/i, `${label} must note duplicate spellings in a set literal`);
       assert.match(text, /1\/2.*2\/4/, `${label} must mention 1/2 and 2/4`);
     }

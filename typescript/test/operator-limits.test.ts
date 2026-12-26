@@ -1,8 +1,7 @@
 // Operator config limits: validation, ceilings, local-store scope, stderr notice, byte-identical export, and isolation of outside-reading commands.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,17 +10,13 @@ import { E, encodeProgram, Op, rel, T } from "../src/author.ts";
 import { runCli } from "../src/cli.ts";
 import { encodeFile } from "../src/file.ts";
 import { DEFAULT_LIMITS, ExecutionLimit, type Limits } from "../src/limits.ts";
+import { withDir as withTempDir, writeJson } from "./helpers/cli.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 type LimitKey = keyof Limits;
 const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as LimitKey[];
 
-function withDir<TRes>(fn: (dir: string) => TRes): TRes {
-  const dir = mkdtempSync(join(tmpdir(), "rhizomatic-oplim-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-
-const writeJson = (p: string, data: unknown): string => { writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`); return p; };
+const withDir = <TRes>(fn: (dir: string) => TRes): TRes => withTempDir(fn, "rhizomatic-oplim-");
 
 function captureCli(argv: readonly string[], limits?: Limits): { readonly status: number; readonly stdout: string; readonly stderr: string } {
   let stdout = "", stderr = "";
@@ -915,7 +910,7 @@ describe("verifyLimits: separate checker limits for verify, compare, and explain
 });
 
 describe("docs and ceilings table", () => {
-  test("ExecutionLimit.ceilings matches DEFAULT_LIMITS keys and appears in run --help, verify --help, and ALG2.md with scope rules", () => {
+  test("ExecutionLimit.ceilings matches DEFAULT_LIMITS keys and appears in run --help, verify --help, and typescript/README.md with scope rules", () => {
     assert.ok(Object.isFrozen(ExecutionLimit.ceilings));
     assert.deepEqual(Object.keys(ExecutionLimit.ceilings), LIMIT_KEYS);
     for (const k of LIMIT_KEYS) {
@@ -946,7 +941,7 @@ describe("docs and ceilings table", () => {
       assert.match(ch.stdout, /Config "limits" is ignored here/i);
     }
 
-    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+    const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
     assert.match(alg2, /hostile or oversized input/i);
     assert.match(alg2, /values below the default are also accepted/i);
     assert.match(alg2, /ceilings bound a typing error; they do not bound memory/i);
@@ -960,7 +955,7 @@ describe("docs and ceilings table", () => {
     assert.match(alg2, /person who verifies decides how much work they will spend on a file from elsewhere/i);
     for (const k of LIMIT_KEYS) {
       assert.ok(help.stdout.includes(String(ExecutionLimit.ceilings[k])), `run --help missing ceiling for ${k}`);
-      assert.ok(alg2.includes(`\`${ExecutionLimit.ceilings[k]}\``), `ALG2.md missing ceiling for ${k}`);
+      assert.ok(alg2.includes(`\`${ExecutionLimit.ceilings[k]}\``), `typescript/README.md missing ceiling for ${k}`);
     }
   });
 });

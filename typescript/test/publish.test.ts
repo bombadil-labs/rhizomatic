@@ -1,9 +1,8 @@
-// End-to-end tests for CLI publish, run --pin --from, bounded import walk, published.cbor lookup, repair, messages, and ALG2.md.
+// End-to-end tests for CLI publish, run --pin --from, bounded import walk, published.cbor lookup, repair, messages, and typescript/README.md.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -15,29 +14,16 @@ import { ExecutionLimit } from "../src/limits.ts";
 import { identityArgument, identityArguments, invocationAt, invocationBatch, invocationCandidates, invocationLevel, invocationOutputs, invocationPin, invocationPublication, invocationPublications, invocationRestrictions, invocationSlots } from "../src/program.ts";
 import { localStore, standingPublications } from "../src/store.ts";
 import { ed25519Signer } from "../src/internal/ed25519.ts";
+import { createCliHelper } from "./helpers/cli.ts";
 import { makeKey } from "./helpers/store.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const PROGRAMS = fileURLToPath(new URL("../programs/", import.meta.url));
 const CURATOR_SEED = "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb";
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const fromHex = (h: string) => Uint8Array.from(Buffer.from(h, "hex"));
 
-function cli(args: readonly string[], cwd: string) {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 60_000 });
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
-}
-function cliJson(args: readonly string[], cwd: string): { readonly json: Record<string, unknown>; readonly stderr: string } {
-  const r = cli(args, cwd);
-  assert.equal(r.status, 0, `expected exit 0 for ${args.join(" ")}, got ${r.status}\nstderr: ${r.stderr}\nstdout: ${r.stdout}`);
-  return { json: JSON.parse(r.stdout) as Record<string, unknown>, stderr: r.stderr };
-}
-function withDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhizomatic-pub-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-const writeJson = (p: string, data: unknown): string => { writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`); return p; };
+const { cli, cliJson, withDir, writeJson } = createCliHelper({ dirPrefix: "rhizomatic-pub-" });
 
 function signPub(programBytes: Uint8Array, pin: Uint8Array, entity: string, key: { key: Uint8Array; seed: Uint8Array }, extraPointers: { role: string; target: { kind: "text"; value: string }; context: null }[] = []) {
   const enc = encodeAssertion({
@@ -665,11 +651,11 @@ describe("Bounded walk (diamond & depth-24 doubling chain), withdrawals, repair,
   });
 });
 
-describe('ALG2.md "Publish and run a program"', () => {
+describe('typescript/README.md "Publish and run a program"', () => {
   test("section uses separate key files, has <= 30 command lines, and executes verbatim end-to-end", () => {
-    const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+    const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
     const m = alg2.match(/## Publish and run a program\n[\s\S]*?(?=\n## )/);
-    assert.notEqual(m, null, 'ALG2.md must contain a "## Publish and run a program" section');
+    assert.notEqual(m, null, 'typescript/README.md must contain a "## Publish and run a program" section');
     assert.match(m![0], /director-keys\.json/);
     assert.match(m![0], /lab-keys\.json/);
     const fence = m![0].match(/```sh\n([\s\S]*?)\n```/);
@@ -680,7 +666,7 @@ describe('ALG2.md "Publish and run a program"', () => {
     withDir((workDir) => {
       const script = fence![1]!.replace(/WORK=\$\(mktemp -d\)/, `WORK=${JSON.stringify(workDir)}`);
       const run = spawnSync("bash", ["-euo", "pipefail", "-c", script], { cwd: ROOT, encoding: "utf8", timeout: 120_000 });
-      assert.equal(run.status, 0, `ALG2.md Publish and run failed (status ${run.status})\nstderr:\n${run.stderr}\nstdout:\n${run.stdout}`);
+      assert.equal(run.status, 0, `typescript/README.md Publish and run failed (status ${run.status})\nstderr:\n${run.stderr}\nstdout:\n${run.stdout}`);
       const pubPol = JSON.parse(readFileSync(join(workDir, "pub-pol.json"), "utf8")) as { pin: string; publicationRef: string };
       const pubOne = JSON.parse(readFileSync(join(workDir, "pub-one.json"), "utf8")) as { pin: string; rev: number; publisher: string; publicationRef: string };
       const ran = JSON.parse(readFileSync(join(workDir, "run.json"), "utf8")) as { programPin: string; from: { container: string; rev: number }; publications: { path: number[]; pin: string; ref: string }[]; result: { answer: { verdicts: { verdict: boolean }[] } } };

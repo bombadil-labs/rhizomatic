@@ -1,9 +1,8 @@
-// Tests for ./author, internal/program/encode.ts, CLI author command and ALG2.md "Write a program".
+// Tests for ./author, internal/program/encode.ts, CLI author command and typescript/README.md "Write a program".
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -16,18 +15,15 @@ import {
 import { ExecutionLimit } from "../src/limits.ts";
 import { checkProgram, programInstruction, programInterface, resolveProgram } from "../src/program.ts";
 import type { ValueType } from "../src/value.ts";
+import { CLI, withDir as withTempDir } from "./helpers/cli.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PROGRAMS = fileURLToPath(new URL("../programs/", import.meta.url));
-const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const readProg = (name: string) => new Uint8Array(readFileSync(join(PROGRAMS, `${name}.cbor`)));
 const readSpec = (name: string) => JSON.parse(readFileSync(join(PROGRAMS, `${name}.json`), "utf8")) as ProgramSpec;
 
-function withDir<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "rhizomatic-author-"));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
+const withDir = <T>(fn: (dir: string) => T): T => withTempDir(fn, "rhizomatic-author-");
 
 /** Builds census using helpers (unsorted record fields to verify canonical sorting). */
 function buildCensusWithHelpers(): ProgramSpec {
@@ -401,7 +397,7 @@ describe("Proof 2: refusals, set repeats, reviewer mutants and resource limits",
   });
 });
 
-describe("Requirement 4, Reference & Proof 4: CLI author command, --reference and ALG2.md Write a program", () => {
+describe("Requirement 4, Reference & Proof 4: CLI author command, --reference and typescript/README.md Write a program", () => {
   test("rhizomatic author --reference lists all 15 operations and 7 indexes, and a program built only from it encodes", () => {
     withDir((dir) => {
       const r = spawnSync(process.execPath, [CLI, "author", "--reference"], { cwd: dir, encoding: "utf8" });
@@ -487,11 +483,11 @@ describe("Requirement 4, Reference & Proof 4: CLI author command, --reference an
     });
   });
 
-  test("ALG2.md Write a program section mentions --reference and runs verbatim", () => {
+  test("typescript/README.md Write a program section mentions --reference and runs verbatim", () => {
     withDir((dir) => {
-      const alg2 = readFileSync(join(ROOT, "ALG2.md"), "utf8");
+      const alg2 = readFileSync(join(ROOT, "typescript/README.md"), "utf8");
       const m = alg2.match(/## Write a program\n[\s\S]*?(?=\n## )/);
-      assert.notEqual(m, null, "ALG2.md must contain a ## Write a program section");
+      assert.notEqual(m, null, "typescript/README.md must contain a ## Write a program section");
       assert.match(m![0], /author --reference/);
       const fence = m![0].match(/```sh\n([\s\S]*?)\n```/);
       assert.notEqual(fence, null, "Write a program must contain a ```sh code block");

@@ -9,7 +9,7 @@ import {
   basisArgument, basisArguments, basisComponent, basisComponents, basisField, basisFields, basisPin, basisPublication, basisPublications,
   basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, isBasis, type BasisItem,
 } from "./basis.ts";
-import { graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
+import { checkCallInstances, graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
 import { copy, sameOctets } from "./octets.ts";
 import { position } from "./host.ts";
 
@@ -202,23 +202,8 @@ function recover(
     publications.push(body);
   }
 
-  // 2. Bound the declared instances, the root and idle sites included, before any expansion:
-  // each body's subtree once, saturating one over the allowance, by call edges only.
-  const ceiling = budget.limits.callInstances;
-  const sizes = new Int32Array(bodies.length).fill(-1);
-  const size = (b: number): number => {
-    const known = sizes[b]!;
-    if (known >= 0) return known;
-    const body = bodies[b]!;
-    let n = 1;
-    for (const ins of body.state.instructions) {
-      if (ins.call === null) continue;
-      n = Math.min(ceiling + 1, n + size(body.targets[ins.call.import]!));
-    }
-    sizes[b] = n;
-    return n;
-  };
-  budget.checkCallInstances(size(0));
+  // 2. Bound all declared instances before expanding the demanded ones.
+  checkCallInstances(bodies, budget);
 
   // 3. Both selections by exact label and declared type, then demand from the answers alone.
   const labels = new Trie<number>();

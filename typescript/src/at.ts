@@ -7,7 +7,6 @@ export {
   inspectDelivery,
   MAX_BLOB,
   MAX_INLINE,
-  MIME,
   prepareRecord,
   type CarrierFacts,
   type CarrierRefusal,

@@ -12,7 +12,6 @@ const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as LimitKey[];
 export const LIMIT_COUNTS = ExecutionLimit.counts;
 export const markLimit = ExecutionLimit.mark;
 export const limitDetail = ExecutionLimit.detail;
-export const formatLimit = ExecutionLimit.format;
 export const formatLimitsTable = ExecutionLimit.table;
 
 /** Validates consumer-supplied limits once at a public boundary. Omitted or undefined fields take DEFAULT_LIMITS. */

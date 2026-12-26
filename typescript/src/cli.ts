@@ -799,7 +799,7 @@ Commands:
   explain  --config <json> --file <export.cbor> [--output <label>] [--row <index>]
            Verify export under config trust and trace one result row to reads, contributors and Refs.
 
-Keys: every key created by "keys" or shown in ALG2.md is a disposable REHEARSAL key anyone can use.
+Keys: every key created by "keys" or shown in the TypeScript guide is a disposable REHEARSAL key anyone can use.
   To add a named key (e.g. curator J) to keys.json, add "<name>": { "seed": "<64-hex>" } (optional "public").
 Roles & shipped programs (typescript/programs/): the store holds any role; programs define meaning.
   one.cbor / two.cbor (imports policy.cbor): res/lab holds O1 (elapsedMs at pos 1); eng/engineering holds

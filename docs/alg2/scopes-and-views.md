@@ -1,6 +1,6 @@
 # Can a sandbox withdrawal change a release decision?
 
-**Discussion after [Unit 4](DECISIONS.md#unit-exits-and-unit-5-direction).**
+**Design example.**
 The nested scopes and the policies below are hypothetical.
 See [A report you can subscribe to](containers.md) for the broader vision.
 No format change or store design has been agreed.
@@ -57,7 +57,7 @@ shows why matching row bytes alone cannot establish this.
   matches](../../spec/alg2/07-relations.md#3-test-pair-or-require-uniqueness).
   An exclusion must act on the eligible corrections too.
   Filtering a final verdict cannot undo a suppression.
-- A **peer** had [its own governing key and admission history](../../spec/06-peer-admission.PROPOSAL.md#1-peer-boundary-and-greenfield-scope).
+- A **peer** had [its own governing key and admission history](https://github.com/bombadil-labs/rhizomatic/blob/alg1-final/spec/06-peer-admission.PROPOSAL.md#1-peer-boundary-and-greenfield-scope).
   Treating every folder as a new authority would make a
   change of membership a change of governance. I would
   keep those choices independent.
@@ -66,9 +66,9 @@ shows why matching row bytes alone cannot establish this.
   grants no access. Passing a broader result as an argument
   also requires permission. Narrowing the child's slot
   cannot redact that argument.
-- A [HyperSchema](../../spec/03-schema.md#2-hyperschema)
-  gathered relevant claims into a [HyperView](../../spec/03-schema.md#4-hyperview).
-  A separately chosen [Schema](../../spec/05-resolution.md#2-the-resolve-boundary)
+- A [HyperSchema](https://github.com/bombadil-labs/rhizomatic/blob/alg1-final/spec/03-schema.md#2-hyperschema)
+  gathered relevant claims into a [HyperView](https://github.com/bombadil-labs/rhizomatic/blob/alg1-final/spec/03-schema.md#4-hyperview).
+  A separately chosen [Schema](https://github.com/bombadil-labs/rhizomatic/blob/alg1-final/spec/05-resolution.md#2-the-resolve-boundary)
   resolved them to a View. We can express those two jobs
   as pinned programs linked by typed relations. The first
   defines what qualifies, including the correction policy.
@@ -80,10 +80,10 @@ shows why matching row bytes alone cannot establish this.
   the Basis and the evidence needed to verify the gathering
   program. A recipient needs to check that the rows supplied
   to a resolver are exactly the ones that program produced.
-  Unit 4 demonstrates offline forks. It leaves the reusable
+  The offline exercise demonstrates forks. It leaves the reusable
   HyperView interface and its authoring tools open.
 
-## Decisions for Myk
+## Open design questions
 
 1. **Which withdrawals can cross a scope boundary?** My
    recommendation is to keep w local by default. Where a

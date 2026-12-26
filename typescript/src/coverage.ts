@@ -8,7 +8,6 @@ export {
   isRequest,
   makeRequest,
   Request,
-  REQUEST_DOMAIN,
   responseType,
   sameRequest,
   sameScope,
@@ -22,11 +21,8 @@ export {
 
 export {
   decodeEvidence,
-  EVIDENCE_MEDIA,
   makeObservation,
   makeReceipt,
-  OBSERVATION_ROLE,
-  RECEIPT_ROLE,
   type DecodeEvidenceResult,
   type MakeEvidenceResult,
   type Observation,
