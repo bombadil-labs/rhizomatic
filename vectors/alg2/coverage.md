@@ -119,6 +119,20 @@ An authorized inventory also containing a foreign-profile record reports other-p
 under both history and validity at 10, even with an authored-time cutoff excluding all local bodies.
 No interpretation of the foreign record's time fields is required.
 
+### Expired correction
+
+In a separate complete component, hold [body A](assertion-bytes.md#a--one-fact)
+and just one correction by K, with no proofs. The correction has no authored
+time or lower bound, upper bound 10, and one pointer with role `negates`,
+target Ref(A) and no context. Use the same revision for all three invocations
+of [correct](../../spec/alg2/08-discovery.md). Supply A's Ref as the sole
+candidate, the same component for all three sources, the single role
+`negates` and a rule that always suppresses.
+
+At time 9 and under history the incoming correction has no suppressor.
+Expect no survivors. At time 10 its upper bound excludes the correction
+from incoming, while A has no upper bound. Expect just A's Ref to survive.
+
 ## 4. An answer changing under inspection
 
 Use one component, revision and scope throughout each row. All invoked receipts and commitments

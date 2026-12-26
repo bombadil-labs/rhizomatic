@@ -32,14 +32,16 @@ import { ed25519Signer } from "../src/internal/ed25519.ts";
 import { clearProofCache } from "../src/internal/proof.ts";
 import { Writer } from "../src/internal/restricted.ts";
 import {
-  ar, bs, E, file, HEADER_T, hex, INCOMING_T, M as M_BODY, MA, MB, N, O1, O1_PROOF, rec, sha, tx, unhex,
+  A, a, ar, bs, E, file, K, HEADER_T, hex, INCOMING_T, M as M_BODY, MA, MB, N, O1, O1_PROOF, rec, sha, tx, unhex,
 } from "./hand.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { choiceOf, selectionOf } from "./root-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import { JONE, ONE as ONE_BYTES, PIN, POLICY, TWO as TWO_BYTES } from "./publication-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
-import { bindOf as handoffBind, type Snapshot } from "./handoff-fixture.ts";
+import { bindOf as handoffBind, ruleOf, type Snapshot } from "./handoff-fixture.ts";
+import { runPublicCorrect } from "./helpers/public-reads.ts";
+import { dOf, rolesOf } from "./helpers/standing.ts";
 import { withdrawalContext } from "./replay-fixture.ts";
 import { PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";
 import { emptyContext, valueOf } from "./retain-fixture.ts";
@@ -502,6 +504,32 @@ describe("carry-over checks on the store path", () => {
       decl.out("refs", ar("0d", rec(["ref", "06"])), opd("ids", "rows")),
       decl.out("rows", ar("0d", rec(["key", AUTHOR_KEY_T], ["value", HEADER_T])), opd("r", "rows")),
     ],
+  });
+
+  test("coverage §3: an expired correction stops suppressing at the same revision", () => {
+    withTempDir((dir) => {
+      const store = localStore(join(dir, "validity.sqlite"));
+      try {
+        const id = { source: utf8("run"), boundary: utf8("main") };
+        const correction = makeBody({
+          author: unhex(K), upper: 10n,
+          pointers: [{ role: "negates", target: { kind: "ref", address: unhex(a) }, context: null }],
+        });
+        const imp = store.importItems(id, [A, correction.bytes]);
+        assert.ok(imp.ok);
+        const col = storeColumn(store, { ...id, name: "run", revision: imp.revision, trust: TRUST_T }, SIGNER_KJ);
+        for (const at of [9n, 10n, null]) {
+          const result = runPublicCorrect({
+            seeds: dOf(a), roles: rolesOf("negates"), ruleHex: ruleOf([], "suppress"),
+            at, columns: [col], S: [0], H: [0], P: [0],
+          });
+          assert.ok(result.ok);
+          assert.deepEqual(encodeValue(result.survivors), encodeValue(at === 10n ? dOf(a) : dOf()), String(at));
+        }
+      } finally {
+        store.close();
+      }
+    });
   });
 
   test("demanded read under a nonempty authored-time cutoff at all four levels", () => {
