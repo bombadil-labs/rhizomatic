@@ -1,13 +1,12 @@
 // Sealed plan, graph and run state: spec/alg2/09-programs.md and 11-program-bytes.md.
 
 import type { IndexName } from "../request.ts";
-import type { Sequence } from "../sequence.ts";
 import type { StrictRead } from "../strict.ts";
 import type { CheckedRule, MatchMode, OperationRun, ParameterKind, SummaryRun, Value, ValuesRun, ValueType } from "../../value.ts";
 import type { CheckedExpression, CheckedOperation, CheckedSummary, CheckedValues } from "../value/plan.ts";
 import type { Declarations, ProgramType } from "../value/plan.ts";
 import type { Correction } from "../correct.ts";
-import type { DiscoveryState, ProbeState, SharedRun } from "../shared.ts";
+import type { DiscoveryState, SharedRun } from "../shared.ts";
 import type { ObservationLevel, Section, Site } from "../observation.ts";
 import type { ContextColumn, Decision, Restricted } from "./binding.ts";
 
@@ -232,7 +231,6 @@ export interface InstructionRun {
   /** A correction's genuine Correction. */
   readonly correction: Correction | null;
   readonly discovery: DiscoveryState | null;
-  readonly probe?: ProbeState;
   readonly step: number | null;
   readonly operation: OperationRun | null;
   readonly values: ValuesRun | null;
@@ -270,17 +268,9 @@ export interface RunState {
   readonly plan: ProgramPlan;
   readonly graph: ProgramGraph | null;
   readonly instances: readonly InstanceState[];
-  /** The passed sequence of a run without a correction or discovery, or null. */
-  readonly sequence: Sequence | null;
-  readonly shared: SharedRun | null;
+  readonly shared: SharedRun;
   /** The instance and instruction of each step. */
   readonly steps: readonly (readonly [instance: number, instruction: number])[];
-  /** The key count of each step. */
-  readonly stepKeys: readonly number[];
-  /** The component name of each table column, in table order. */
-  readonly names: readonly string[];
-  /** Each distinct entry by number: its global column and every (step, demand) use in order. */
-  readonly entries: readonly { readonly column: number; readonly uses: readonly (readonly [step: number, demand: number])[] }[];
   /** The run's declared instances, decisions, column metadata and restrictions. */
   readonly context: ContextState;
   readonly observed: ObservedState;

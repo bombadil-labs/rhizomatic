@@ -27,8 +27,10 @@ import {
 } from "./computed-fixture.ts";
 import { enc, value } from "./helpers/values.ts";
 import { checkValues } from "./helpers/value-runners.ts";
+import { D_T } from "./ready-fixture.ts";
+import { sharedUses } from "./helpers/shared.ts";
 import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "./helpers/sequence.ts";
-import { runInstruction, runOperand, runProgram, runSequence, runStepInstruction, type RunProgramResult } from "./helpers/program-run.ts";
+import { runEntry, runInstruction, runOperand, runProgram, runSequence, runShared, runStepInstruction, type RunProgramResult } from "./helpers/program-run.ts";
 
 const TABLE: [string, string, number, string][] = [
   ["keys", KEYS, 158, "57905d7cd27cc48b4db935e28fe6bba068eabb2a81449b4be6113576e89e3577"],
@@ -775,6 +777,26 @@ describe("limits across the reads of one run", () => {
     });
     assert.equal(check(reads(17)), "ok");
     assert.throws(() => checkProgram(unhex(reads(17)), { steps: 10 }), ExecutionLimit);
+  });
+
+  test("one question shared across 257 reads preserves every step number", () => {
+    const labels = Array.from({ length: 257 }, (_, i) => `r${i}`);
+    const plan = checked(program({
+      params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
+      instructions: [
+        ...labels.map((name) => decl.ins(name, I_.read("s", "body", opd("q")))),
+        decl.ins("probe", ar(tx("probe"), tx("s"), tx("body"), opd("q"))),
+      ],
+      outputs: [...labels.map((name) => decl.out(name, H_T, opd(name, "rows"))), decl.out("report", D_T, opd("probe", "rows"))],
+    }));
+    const run = (outputs: string[]) => ran(runProgram(plan, [["q", value(qValue([ma]))]], outputs, null, [M(withdrawStore().store, [])]));
+    const reads = run(labels);
+    assert.equal(sequenceEntries(runSequence(reads)), 1);
+    assert.deepEqual(runEntry(reads, 0).uses, labels.map((_, step) => [step, 0]));
+    const mixed = runShared(run([...labels, "report"]));
+    assert.deepEqual(sharedUses(mixed, 0).slice(-2), [
+      { step: 256, kind: "read", demand: 0 }, { step: 257, kind: "probe", demand: 0 },
+    ]);
   });
 
   test("sixteen chained reads across 65 columns pass by default; lowered steps stop before any callback", () => {

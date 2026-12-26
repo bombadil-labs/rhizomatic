@@ -2,17 +2,14 @@
 
 import { comparePrefixes, prefixOctets } from "./request.ts";
 import { compareBytes } from "./restricted.ts";
-import { type StrictRead } from "./strict.ts";
 import { isValue, setSize, type Value } from "../value.ts";
 import { Budget, ExecutionLimit, INSTRUCTION_RUN_NODES, limitDetail, markLimit } from "./budget.ts";
-import { assembleStrictIn } from "./strict.ts";
 import { buildSharedBindings } from "./value/evaluate.ts";
 import { programTypeMatches } from "./value/plan.ts";
 import { programEvaluator } from "./value/evaluator.ts";
 import { bindProgramRule } from "./value/rule.ts";
 import { inspectStanding } from "./standing-handle.ts";
 import type { Column } from "./acquire.ts";
-import { beginSequence } from "./session.ts";
 import { beginProgramShared } from "./shared.ts";
 import { demandsPerRef } from "./discover.ts";
 import {
@@ -179,7 +176,7 @@ export function produceRootIn(
 ): { outcome: ObservedResult; inputs: BasisInputs | null } {
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   if (verify !== null && replay === true) throw new Error("a verification keeps the original level");
-  const capture: BasisCapture = { relations: null, demands: [], replay: replay === true, verify };
+  const capture: BasisCapture = { relations: null, replay: replay === true, verify };
   const r = execute(graph, args, selection, clock, { table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
     budget, null, capture);
   const outcome = observedOutcome(r);
@@ -668,9 +665,6 @@ function execute(
   let demandedReads = 0;
   let widths = 0;
   let known = 0;
-  let corrections = 0;
-  let discoveries = 0;
-  let probes = 0;
   const demandedSlots = new Set<readonly number[]>();
   const originOf = (p: Prepared, link: Link): number => (link.kind === "parameter" ? p.origins[link.parameter]! : -1);
   let kcPlace: string | undefined;
@@ -686,7 +680,6 @@ function execute(
       if (ins.operation === "correct") {
         const c = ins.correct!;
         demandedReads += 1;
-        corrections += 1;
         const S = p.slots[c.S]!.columns;
         for (const j of [c.S, c.H, c.P]) {
           const slot = p.slots[j]!.columns;
@@ -701,7 +694,6 @@ function execute(
       if (ins.operation === "discover") {
         const S = p.slots[ins.discover!.S]!.columns;
         demandedReads += 1;
-        discoveries += 1;
         widths += S.length;
         demandedSlots.add(S);
         const kk = originOf(p, ins.operands[0]!);
@@ -715,7 +707,6 @@ function execute(
       widths += slot.length;
       // Only columns used by a demanded strict operation need an answer route; probe-only columns are never asked.
       if (ins.operation === "read") demandedSlots.add(slot);
-      else probes += 1;
       const link = ins.operands[0]!;
       if (link.kind === "parameter" && p.origins[link.parameter]! >= 0) addKnown(setSize(rootArgs[p.origins[link.parameter]!]!) * slot.length, p, ins.name);
     }
@@ -726,26 +717,19 @@ function execute(
   for (const slot of demandedSlots) for (const c of slot) answering.add(c);
   const checkedColumns = { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects };
   const evaluator = programEvaluator(budget);
-  const ordinary = corrections === 0 && discoveries === 0 && probes === 0;
-  let session: ReturnType<typeof beginSequence> | null, mixed: ReturnType<typeof beginProgramShared> | null;
+  let session: ReturnType<typeof beginProgramShared>;
   try {
-    session = ordinary ? beginSequence(demandedReads, widths, answering, known, budget, checkedColumns) : null;
-    mixed = ordinary ? null : beginProgramShared(demandedReads, widths, answering, known, budget, checkedColumns, evaluator.rules());
+    session = beginProgramShared(demandedReads, widths, answering, known, budget, checkedColumns, evaluator.rules());
   } catch (e) {
     const d = limitDetail(e);
     if (e instanceof ExecutionLimit && kcPlace && d?.name === "keyColumns" && !d.place) markLimit(e, d.name, d.reached, d.limit, kcPlace);
     throw e;
   }
-  const names = session !== null ? session.names : mixed!.names;
   const chargeRows = (n: number) => {
     budget.step(n);
   };
   const instances: (InstanceState | null)[] = new Array(prepared.length).fill(null);
   const steps: (readonly [number, number])[] = [];
-  const stepKeys: number[] = [];
-  /** The global column and every (step, demand) use of each entry, by entry number. */
-  const entryColumns: number[] = [];
-  const entryUses: (readonly [number, number])[][] = [];
   type Failure = { readonly reason: "identity-conflict" | "incomplete" | "ambiguous" | "cycle"; readonly site: Site };
 
   /** Each marked instruction once, in declaration order, a call evaluated in place. */
@@ -771,58 +755,21 @@ function execute(
       if (p.marked[k] !== 1) continue;
       budget.place = `${progPath} instruction ${safeName(ins.name)}`;
       budget.spendRunNodes(INSTRUCTION_RUN_NODES, "executed instruction");
-      if (ins.operation === "read") {
+      if (ins.operation === "read" || ins.operation === "probe") {
         const link = ins.operands[0]!;
         const keys = valueOf(link);
         chargeRows(setSize(keys));
         const forwarded = link.kind === "parameter" && p.origins[link.parameter]! >= 0;
         const slot = p.slots[ins.slot!]!.columns;
-        let read: StrictRead;
-        const t = steps.length;
-        if (session !== null) {
-          const stepped = session.step(ins.index!, keys, forwarded, slot);
-          if (!stepped.ok) return withWhy({ reason: stepped.reason, site: at("instructions", k) }, refusalWhy(stepped));
-          steps.push([id, k] as const);
-          stepKeys.push(setSize(keys));
-          const f = stepped.step;
-          const c = slot.length;
-          for (let d = 0; d < f.entries.length; d += 1) {
-            const e = f.entries[d]!;
-            if (e === entryUses.length) {
-              entryUses.push([]);
-              entryColumns.push(slot[d % c]!);
-              if (produce !== null) produce.demands.push(f.demands.entries[d]!);
-            }
-            entryUses[e]!.push([t, d] as const);
-          }
-          read = assembleStrictIn(f.index, f.keys, f.names, f.demands, budget);
-        } else {
-          const stepped = mixed!.read(ins.index!, keys, forwarded, slot);
-          if (!stepped.ok) return withWhy({ reason: stepped.reason, site: at("instructions", k) }, refusalWhy(stepped));
-          steps.push([id, k] as const);
-          stepKeys.push(setSize(keys));
-          read = stepped.value.read;
-        }
-        runs[k] = {
-          value: read.value, read, correction: null, discovery: null, step: t, operation: null, values: null, summary: null,
-          child: -1, arguments: null, ports: null,
-        };
-        continue;
-      }
-      if (ins.operation === "probe") {
-        const link = ins.operands[0]!;
-        const keys = valueOf(link);
-        chargeRows(setSize(keys));
-        const forwarded = link.kind === "parameter" && p.origins[link.parameter]! >= 0;
-        const slot = p.slots[ins.slot!]!.columns;
-        const stepped = mixed!.probe(ins.index!, keys, forwarded, slot);
+        const stepped = session.query(ins.operation, ins.index!, keys, forwarded, slot);
         if (!stepped.ok) return withWhy({ reason: stepped.reason, site: at("instructions", k) }, refusalWhy(stepped));
-        const t = steps.length;
-        steps.push([id, k] as const);
-        stepKeys.push(setSize(keys));
+        const step = steps.length;
+        steps.push([id, k]);
+        const result = stepped.value;
         runs[k] = {
-          value: stepped.value.reports.value, read: null, correction: null, discovery: null, probe: stepped.value, step: t, operation: null,
-          values: null, summary: null, child: -1, arguments: null, ports: null,
+          value: result.kind === "read" ? result.read.value : result.reports.value,
+          read: result.kind === "read" ? result.read : null,
+          step, correction: null, discovery: null, operation: null, values: null, summary: null, child: -1, arguments: null, ports: null,
         };
         continue;
       }
@@ -831,12 +778,10 @@ function execute(
         const roles = valueOf(ins.operands[1]!);
         chargeRows(setSize(seeds) + setSize(roles));
         const known = originOf(p, ins.operands[0]!) >= 0 && originOf(p, ins.operands[1]!) >= 0;
-        const stepped = mixed!.discover(seeds, roles, p.slots[ins.discover!.S]!.columns, known, ins.discover!.mode);
+        const stepped = session.discover(seeds, roles, p.slots[ins.discover!.S]!.columns, known, ins.discover!.mode);
         if (!stepped.ok) return withWhy({ reason: stepped.reason, site: at("instructions", k) }, refusalWhy(stepped));
-        if (stepped.value === null) throw new Error("a program discovery must produce a result");
         const t = steps.length;
         steps.push([id, k] as const);
-        stepKeys.push(-1);
         const discovery = stepped.value;
         runs[k] = {
           value: discovery.value, read: null, correction: null, discovery, step: t, operation: null, values: null, summary: null, child: -1,
@@ -859,13 +804,12 @@ function execute(
         const bound = bindProgramRule(c.rule, sharedValues, relations);
         if (!bound.ok) throw new Error("a checked rule refused its checked bindings");
         const known = originOf(p, ins.operands[0]!) >= 0 && originOf(p, ins.operands[1]!) >= 0;
-        const stepped = mixed!.correct({
+        const stepped = session.correct({
           seeds, roles, rule: bound.rule, S: p.slots[c.S]!.columns, H: p.slots[c.H]!.columns, P: p.slots[c.P]!.columns, known,
         });
         if (!stepped.ok) return withWhy({ reason: stepped.reason, site: at("instructions", k) }, refusalWhy(stepped));
         const t = steps.length;
         steps.push([id, k] as const);
-        stepKeys.push(-1);
         const correction = stepped.value.correction;
         const fields = inspectStanding(correction.standing);
         runs[k] = {
@@ -948,9 +892,6 @@ function execute(
   };
   const failed = run(0, rootArgs);
   if (failed !== null) return refuse(failed.reason, failed.site, refusalWhy(failed));
-  const sequence = session !== null ? session.seal() : null;
-  const shared = mixed !== null ? mixed.seal() : null;
-
   const sealed = instances as InstanceState[];
   return {
     ok: true,
@@ -958,12 +899,8 @@ function execute(
       plan: bodies[0]!.plan,
       graph: graph === null ? null : (plan as ProgramGraph),
       instances: sealed,
-      sequence,
-      shared,
-      steps: steps,
-      stepKeys: stepKeys,
-      names,
-      entries: entryColumns.map((column, e) => ({ column, uses: entryUses[e]! })),
+      shared: session.seal(),
+      steps,
       context: {
         declared: records.map((r): DeclaredState => ({
           body: r.body, plan: bodies[r.body]!.plan, state: bodies[r.body]!.state, parent: r.parent, call: r.call, path: r.path,

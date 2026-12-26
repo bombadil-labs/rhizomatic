@@ -1,19 +1,13 @@
 // Preflight and question lookup for a fixed sequence of operations.
-import type { ColumnPrefix, IndexName, KeyBinding, Request } from "./request.ts";
-import type { Value } from "../value.ts";
+import type { ColumnPrefix, KeyBinding, Request } from "./request.ts";
 import { readRoutes, type Route } from "./acquire.ts";
 import { Budget } from "./budget.ts";
 import type { Entry as RosterEntry } from "./coverage.ts";
-import type { Demands } from "./demands.ts";
-import type { Coverage } from "./decisions/coverage.ts";
 import type { Position } from "./decisions/position.ts";
-import type { IndividualResponse } from "./decisions/response.ts";
 import type { Supplied } from "./response.ts";
 
 export interface Plan {
   readonly mode: "probe" | "strict";
-  readonly index: IndexName;
-  readonly keys: Value;
   readonly binding: KeyBinding;
   readonly k: number;
   readonly slot: readonly number[];
@@ -95,33 +89,4 @@ export function questionIndex() {
     table.set(key, { sample: question, end: question.length, next: null, entry: fresh });
     return fresh;
   };
-}
-
-/** The checked handles of one use. A probe use never carries a response. */
-export interface Use {
-  readonly entry: number;
-  readonly request: Request;
-  readonly coverage: Coverage;
-  readonly response: IndividualResponse | null;
-}
-
-export interface StepRun {
-  readonly mode: "probe" | "strict";
-  readonly index: IndexName;
-  readonly keys: Value;
-  readonly names: readonly string[];
-  readonly uses: readonly Use[];
-}
-
-/** A passed sequence: each step's checked demands and the shared entry at each use. */
-export interface Sequence {
-  readonly entries: number;
-  readonly steps: readonly {
-    readonly mode: "probe" | "strict";
-    readonly index: IndexName;
-    readonly keys: Value;
-    readonly names: readonly string[];
-    readonly demands: Demands;
-    readonly entries: readonly number[];
-  }[];
 }
