@@ -4,9 +4,9 @@ name: ci
 
 on:
   pull_request:
-    branches: [alg2]
+    branches: [main, alg2]
   push:
-    branches: [alg2]
+    branches: [main, alg2]
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
