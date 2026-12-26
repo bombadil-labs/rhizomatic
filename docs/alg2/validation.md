@@ -96,4 +96,4 @@ It has no evidence for a new budget proof lookup. A related fork succeeds
 offline only while its own inputs are covered. The exchange file can be
 checked without a live service. An actual AT round trip, a reader creating
 a new mapping unaided, store cost, resource limits and independent witness
-agreement remain separate tests in the [roadmap](../../ALG2.md).
+agreement remain separate tests in the [roadmap](../../ROADMAP.md).

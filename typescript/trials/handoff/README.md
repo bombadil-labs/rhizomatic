@@ -16,7 +16,7 @@ runs offline without an account, service or signing key.
 
 ## Setup
 
-Use Node 24 on the `alg2` branch. If the TypeScript dependencies are
+Use Node 24 in a generation 2 checkout. If the TypeScript dependencies are
 already installed, skip to the commands. In a clean checkout, run this
 once from the repository root. It replaces `typescript/node_modules`.
 

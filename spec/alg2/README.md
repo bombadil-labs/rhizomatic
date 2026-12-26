@@ -15,8 +15,8 @@ A reader who asks about support must be able to see that change and identify the
 A reader who lacks evidence must be able to tell what could not be checked. The system cannot infer
 a person's beliefs, the independence of two people or the truth of a claim from a count.
 
-Use [the lab handoff](../../ALG2.md#what-earns-a-preview) to judge whether the parts work together.
-The three labs keep separate stores. Files and AT Protocol must preserve the same signed claim.
+Use [the proposed lab handoff](../../ROADMAP.md#what-earns-a-preview) to judge whether the parts work together.
+The trial calls for three separate stores. Files and AT Protocol must preserve the same signed claim.
 A party carrying that claim acquires no authorship by carrying it.
 
 ## Reading the contract
@@ -79,4 +79,4 @@ are available for independent implementations.
 Try the [offline handoff](../../vectors/alg2/handoff.md) to follow
 one alert through a withdrawal, a policy fork and reinstatement.
 The [worked scenarios](pressure-tests.md) remain cross-chapter checks. Each answer needs a derivation independent of implementation output.
-See the [roadmap](../../ALG2.md) for the build and release sequence.
+See the [roadmap](../../ROADMAP.md) for the build and release sequence.
