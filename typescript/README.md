@@ -28,7 +28,14 @@ with the path printed by the packing step. The installed executable is
 `node_modules/.bin/rhizomatic`. For the example scripts, replace the assignments
 to `CLI` and `PROG` with the installed binary and programs directory.
 
-The library provides these entry points under `rhizomatic-alg2/`.
+Start with `rhizomatic-alg2/algebra` for deltas, values and programs.
+Add `rhizomatic-alg2/store` for local SQLite persistence. The [first
+application](#a-first-application) uses just these two until file exchange.
+
+<details>
+<summary>All package imports under rhizomatic-alg2/</summary>
+
+- Basic authoring and evaluation — `algebra`
 
 - Claims and transport — `assertion`, `file`, `at`
 - Values and programs — `value`, `author`, `program`, `limits`
@@ -36,6 +43,8 @@ The library provides these entry points under `rhizomatic-alg2/`.
 - Optional explanation and offline verification — `replay`
 - Optional comparison of declared support — `telemetry`
 - SQLite — `store`
+
+</details>
 
 ## In this guide
 
@@ -49,7 +58,9 @@ The library provides these entry points under `rhizomatic-alg2/`.
 After the local install above, put these three blocks in order in
 `first.mjs` in your consuming project and run `node first.mjs`. Each
 step also works as a stopping point. The script creates a fresh subdirectory
-for the databases. The signing key lasts for just this process.
+named `deltas-*` for the databases. You can delete it after inspection.
+Node 24 may print a SQLite experimental warning. The signing key lasts
+for just this process.
 
 ### Write a delta and withdraw it
 
@@ -61,7 +72,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { encodeAssertion, GENERATION, PROFILE, localSigner, signAssertion } from "rhizomatic-alg2/assertion";
+import { encodeAssertion, GENERATION, PROFILE, localSigner, signAssertion } from "rhizomatic-alg2/algebra";
 import { localStore, storeStanding } from "rhizomatic-alg2/store";
 
 function checked(result) {
@@ -99,12 +110,14 @@ try {
 
 Pass the original reading to two programs. Each keeps rows above its
 own limit. The programs take the whole input as an argument and have
-no permission to read from a store.
+no permission to read from a store. The empty lists supply no source
+columns, slot assignments or restrictions. The callback authorizes
+only execution of the program we just built.
 
 ```js
-import { E, Op, T, encodeProgram, rel } from "rhizomatic-alg2/author";
-import { checkProgram, runProgramObserved, runResult } from "rhizomatic-alg2/program";
-import { makeValue, setSize } from "rhizomatic-alg2/value";
+import {
+  E, Op, T, encodeProgram, rel, checkProgram, runProgramObserved, runResult, makeValue, setSize
+} from "rhizomatic-alg2/algebra";
 
 const readings = T.set(T.record({ ms: T.number }));
 const input = checked(makeValue(readings, [[["ms", delay]]])).value;
@@ -125,8 +138,9 @@ console.log("Alerts at 800 and 1000 ms", alerts(800), alerts(1000));
 
 ### Exchange signed deltas by file
 
-Send the report, then the withdrawal. The receiver knows the expected
-Refs independently in this example. It verifies the author's signature
+Send the report, then the withdrawal. Both stores run in one process
+so we can pass the expected Refs directly. In a real exchange, establish
+them independently. The receiver verifies the author's signature
 and imports only the requested body and its verified proofs. The answer
 describes what this store has received. A file cannot establish that
 the sender disclosed every withdrawal.

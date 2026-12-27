@@ -9,6 +9,10 @@
     "rhizomatic": "./dist/cli.js"
   },
   "exports": {
+    "./algebra": {
+      "types": "./dist/algebra.d.ts",
+      "default": "./dist/algebra.js"
+    },
     "./assertion": {
       "types": "./dist/assertion.d.ts",
       "default": "./dist/assertion.js"
