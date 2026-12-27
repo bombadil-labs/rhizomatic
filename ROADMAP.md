@@ -22,24 +22,26 @@ Read the [design decisions](docs/alg2/DECISIONS.md), the
 [container proposal](docs/alg2/containers.md) and the [vision](VISION.md)
 for the reasoning behind the experiments.
 
-## Before the next lab trials
+## Next lab session
 
-Work through the [library boundaries](docs/alg2/DECISIONS.md#implementation-boundaries)
-in small, reviewed changes within the private package.
+Begin offline with disposable keys. The [first application](typescript/README.md#a-first-application)
+uses `algebra` and `store` to write and withdraw a delta, apply two rules
+and read an earlier revision. It adds `file` to exchange signed claims.
+The packed installation test runs the example. A reader can choose
+[what to retain](typescript/README.md#what-to-retain) before sharing a run.
 
-1. **Separate dependencies.** Start with the local store. Reading and
-   writing deltas should require no knowledge of support reports or replay.
-   Keep existing bytes, refusal reasons and resource bounds.
-2. **Try the public API.** Starting from the package guide, write and
-   withdraw a delta, run two interpretations of the same evidence and
-   exchange signed deltas between independent stores by file. Check that
-   missing evidence stays distinguishable from a complete empty answer.
-3. **Make explanation opt-in.** Remove unused recording from ordinary
-   runs. Check the same answers and refusals with explanation enabled.
-   Document what a caller must retain to explain or replay a run later.
-4. **Rehearse the handoff.** Repeat the examples from a packed build with
-   disposable keys. Have another reader change one rule offline. Record
-   where they need help before extending federation or trying live data.
+Give a second reader the package guide and these tasks without coaching.
+
+1. Change one threshold while keeping the measurement fixed. Reproduce
+   the original answer and explain the first difference.
+2. Try the [offline fork](typescript/trials/handoff/README.md#three-commands)
+   from the checkout. Explain why one run gives an empty alert list and
+   another cannot decide. Identify the missing observation.
+3. Bring a new question back to a second session. Record the first point
+   where the reader needed help and what they could reuse unaided.
+
+The supplied fork tests a rule change someone else prepared. The first
+field trial asks whether a reader can make that choice independently.
 
 ## Field trials
 
@@ -54,7 +56,7 @@ Try these with the private witness and consumer code first.
    [exhibition example](VISION.md#a-fork-in-the-middle), let
    another curator change the order of the prints. Try both a sufficient
    and an insufficient handoff. Can they discover the choice, replace it
-   and see what else needs to change without help from the first author?
+   and see what else needs to change without help from the first curator?
 3. **Carry the fork between containers.** Start with a file. Change one
    upstream mapping. Show which result needs another look and whether the
    old reading still replays offline. Distinguish missing evidence from

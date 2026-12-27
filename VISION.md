@@ -71,7 +71,7 @@ prints by date and uses a layout program to place them on the gallery
 walls. A second curator wants to group the same prints by location.
 Can they replace the ordering step and reuse the layout program?
 
-First give them just the dated prints. Two photographs taken on the
+First give them dated prints labeled by roll and frame. Two taken on the
 same day could show opposite banks of one river or two different towns.
 The dates alone cannot tell the curator which prints belong together.
 

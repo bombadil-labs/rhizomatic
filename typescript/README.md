@@ -3,6 +3,7 @@
 Use Node.js 24 and a shell with Bash. The package is private and unpublished.
 Start with [a first application](#a-first-application) or try the
 [offline handoff](https://github.com/bombadil-labs/rhizomatic/tree/main/typescript/trials/handoff).
+The handoff scripts require the checkout that produced your package.
 The examples below use a local SQLite file and disposable keys.
 
 ## Set up
@@ -23,8 +24,9 @@ npm --prefix "$PWD/typescript" run build
 (cd typescript && npm --prefix "$PWD" pack --ignore-scripts)
 ```
 
+The tarball is in `typescript/`. You can remove it after installation.
 In the consuming project, run `npm install --ignore-scripts --omit=dev /absolute/path/to/the.tgz`
-with the path printed by the packing step. The installed executable is
+with its absolute path. The installed executable is
 `node_modules/.bin/rhizomatic`. For the example scripts, replace the assignments
 to `CLI` and `PROG` with the installed binary and programs directory.
 
@@ -35,8 +37,7 @@ application](#a-first-application) uses just these two until file exchange.
 <details>
 <summary>All package imports under rhizomatic-alg2/</summary>
 
-- Basic authoring and evaluation — `algebra`
-
+- Basic authoring and evaluation — `algebra` collects common operations from the specialized imports below
 - Claims and transport — `assertion`, `file`, `at`
 - Values and programs — `value`, `author`, `program`, `limits`
 - Evidence and answers — `coverage`, `result`
@@ -65,18 +66,21 @@ for just this process.
 ### Write a delta and withdraw it
 
 A device reports a delay. A second signed delta withdraws the report.
-The first revision still answers the original question.
+The first revision still answers the original question. For a requested
+Ref, `existing` tells us whether the revision includes the body. A
+withdrawn body still exists but drops out of `standing`. An unknown
+revision refuses the read.
 
 ```js
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { encodeAssertion, GENERATION, PROFILE, localSigner, signAssertion } from "rhizomatic-alg2/algebra";
+import { encodeAssertion, GENERATION, PROFILE, localSigner, refusalWhy, signAssertion } from "rhizomatic-alg2/algebra";
 import { localStore, storeStanding } from "rhizomatic-alg2/store";
 
 function checked(result) {
-  if (!result.ok) throw new Error(result.reason);
+  if (!result.ok) throw new Error(refusalWhy(result) ?? result.reason);
   return result;
 }
 const dir = mkdtempSync(join(process.cwd(), "deltas-"));
@@ -92,14 +96,17 @@ function sign(role, target) {
 }
 const report = sign("delayMs", { kind: "number", numerator: 900n, denominator: 1n });
 const withdrawal = sign("negates", { kind: "ref", address: report.ref });
-const read = (store, revision) => storeStanding({ store, container, revision, refs: [report.ref] });
+const read = (store, revision, ref = report.ref) => storeStanding({ store, container, revision, refs: [ref] });
 const local = localStore(join(dir, "local.sqlite"));
 let delay;
 try {
   const add = delta => checked(local.importItems(container, [delta.bytes, delta.proof]));
   const first = add(report);
   const second = add(withdrawal);
-  assert.equal(checked(read(local, second.revision)).standing.length, 0);
+  const absent = checked(read(local, first.revision, withdrawal.ref));
+  const withdrawn = checked(read(local, second.revision));
+  assert.deepEqual([absent.existing.length, absent.standing.length], [0, 0]);
+  assert.deepEqual([withdrawn.existing.length, withdrawn.standing.length], [1, 0]);
   delay = checked(read(local, first.revision)).standing[0].pointers[0].target;
   assert.equal(read(local, randomBytes(32)).reason, "incomplete");
   console.log("Original delay in ms", Number(delay.numerator) / Number(delay.denominator));
@@ -110,9 +117,9 @@ try {
 
 Pass the original reading to two programs. Each keeps rows above its
 own limit. The programs take the whole input as an argument and have
-no permission to read from a store. The empty lists supply no source
-columns, slot assignments or restrictions. The callback authorizes
-only execution of the program we just built.
+no permission to read from a store. The empty lists supply no context
+columns, slot assignments or restrictions. The callback approves all
+execution requests here. These programs have no imports.
 
 ```js
 import {
@@ -135,6 +142,9 @@ function alerts(limit) {
 }
 console.log("Alerts at 800 and 1000 ms", alerts(800), alerts(1000));
 ```
+
+Try a limit of 900. Change `E.gt` (above) to `E.ge` (at or above).
+Only the second rule raises an alert at the boundary.
 
 ### Exchange signed deltas by file
 
@@ -208,6 +218,31 @@ $CLI explain --config "$WORK/verify.json" --file "$WORK/one-r3.cbor" --output su
 $CLI run --config "$WORK/config.json" --program "$PROG/one.cbor" --input "$WORK/dir.json" > "$WORK/dir.out.json"           # director union over eng & res, no write
 echo "Session outputs kept in $WORK"
 ```
+
+## What to retain
+
+Choose before running. Every level checks authorization, evidence and
+consistency across the run. A successful empty answer means the program
+found no matching rows. A refusal such as `incomplete` gives no answer.
+
+- **Read an answer.** Use `runProgramObserved` from `algebra` at
+  `"answer"`. This skips building a portable explanation or replay.
+- **Compare support.** Designate an already demanded witness output as
+  a candidate and request `"candidates"` on both runs. Use `encodeObservation`
+  from `result` and keep the result bytes, program pins, labels and unit
+  counted. Use `compareSupport` from `telemetry` to compare the snapshots.
+  Two snapshots cannot tell you everything that happened in between.
+- **Explain a decision.** Use `runBasis` from `replay`. Keep the Basis
+  and the pinned programs to reconstruct the dependencies, including
+  rejected alternatives and completed misses.
+- **Verify offline.** Use `runReplay` from `replay` and retain the authorized
+  export made with `exportReplay` from `file`. The CLI's `run` command builds
+  a replay even without `--export`. Supply `--export` to keep the file. A
+  recipient also needs the expected identity of the run, their own trust
+  choices and permission to use the evidence.
+
+An answer alone cannot recover discarded evidence. A later fetch can
+support a new run, but cannot fill a gap in an offline replay.
 
 ## Inspect and compare
 
