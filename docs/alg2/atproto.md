@@ -24,9 +24,10 @@ programs and Replay still need their own domain checks.
 
 ## Pilot design
 
-Use separate accounts and stores for three participating labs on a shared
-service. Setup is deferred until the bindings work locally and the owner
-authorizes it. Test that one lab can rebuild its own store from its published records and documented retained inputs.
+After the [shared store trial](../../ROADMAP.md#what-earns-a-preview), test
+AT delivery with separate accounts once local bindings work and the owner
+authorizes setup. Rebuild one participant’s container from its published
+records and documented retained inputs.
 State what a new reader cannot recover after a replacement or deletion. Never require another lab's private state.
 Record the verified DIDs in the pilot configuration. Isolate each lab's credentials and recovery route.
 Keep secrets out of the repo, fixtures and handoffs. Use only approved public material.

@@ -275,9 +275,10 @@ In `compare` output, when a removed verdict or support row traces to an assertio
 
 - **Author key:** belongs to a role and signs assertions (detached chapter 03 proofs). Each role keeps its own `author` seed (and any extra role keys, such as `curator`) in its `keys.json`.
 - **Issuer and observer keys:** belong to the store and sign coverage receipts and observations (chapter 06) stating that a query answer is complete at a revision.
-- **Shared store file:** on one shared SQLite file with the CLI, all roles use one store `(issuer, observer)` pair in their `keys.json` and `trust.accepted`. Chapter 06 requires a pinned observation from every accepted pair, and the local store signs with one pair.
+- **Local rehearsal.** The [publication example](#publish-and-run-a-program) uses separate author keys and copies one disposable issuer and observer pair into both key files. Readers with different coverage keys can [compare exports](#inspect-and-compare) under separate trust settings.
 - **What a signature shows:** a signature shows which key wrote an assertion. It does not show that two keys belong to two independent parties. One holder can have many keys.
-- **Trust boundary:** a holder of the store pair can vouch for completeness of any container trusted under that pair, and cannot forge another role's signed assertions (signed proofs and same-author withdrawals require the author's private seed; note that `records` lists bare bodies in a slot unless the record sets `"signed": true` or the program checks the `proof` index). A holder of the store pair can also sign a receipt for an answer that leaves out a body: leaving out a withdrawal brings a withdrawn assertion back, and leaving out an assertion hides it (chapter 06, "An observer who omits a receipt can mislead"), so the store pair must be held only by parties that every reader of the store trusts for completeness.
+- **Coverage trust.** Only entrust issuer and observer keys to parties every reader relying on that pair trusts for completeness. These keys cannot sign for a different author. Omitting a withdrawal can make a withdrawn assertion appear to stand. Checking [author signatures](#records) alone cannot detect that omission.
+- **Write access.** A container name selects evidence. Anyone with write access to the SQLite file can change any container. For shared use, keep the database and coverage keys behind a service that authenticates callers and checks every write against the caller's allowed destinations. The local CLI provides no such isolation.
 - **Signature checks:** a signature by a key that the tool derived from a seed in the key file is checked once when the key is first used, and not on every use; a signature by any other signer is checked every time it is made. Offline `verify` checks every proof in an export.
 
 ## Records
@@ -407,7 +408,7 @@ $CLI run --config "$WORK/config.json" --program "$WORK/census.cbor" --input "$WO
 
 ## Publish and run a program
 
-A director authors and publishes programs in its own container under its own key file; a lab uses a separate key file and takes the program pin and the director's public key (lowercase hex) from the director's `publish` output (`pub-one.json`):
+In this [local rehearsal](#keys), the director publishes a program in its own container. The lab runs it using the pin and publisher key from `pub-one.json`. Both roles have direct access to the disposable database.
 
 ```sh
 WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"; PROG="$PWD/typescript/programs"

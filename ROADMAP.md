@@ -73,13 +73,17 @@ discovery rule without changing the evaluator.
 
 ## What earns a preview
 
-Our first users are Research, Engineering and MechInterp. Each lab gets its
-own store via AT Protocol on a shared Bombadil Labs PDS once local stores and
-bindings are ready and Myk authorizes setup.
+Start with one local store and a separate top-level container for each
+participant, including the coordinator. Each participant can read every
+shared container and write only to their own. The same rule applies to
+mappings and corrections. Before loading real inputs, test that the
+application authenticates callers, refuses writes to another participant’s
+container and leaves every revision unchanged on refusal.
 
-- **Real lab inputs.** Use one cleared export from each lab and at least two
-  independently shaped native schemas, with one real correction and one false
-  match. Keep lab vocabularies outside the substrate.
+- **Real lab inputs.** Use one export from each of three labs, cleared for
+  all participants. Include at least two independently shaped native schemas,
+  one real correction and one false match. Keep lab vocabularies outside
+  the substrate.
 - **Unaided stranger trial.** A reader uninvolved in design, build or review
   installs the packed package from public instructions, authors and withdraws
   an unseen mapping, and forks a received policy offline.
