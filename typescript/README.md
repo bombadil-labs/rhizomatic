@@ -170,7 +170,7 @@ try {
 Expect a delay of 900, alert counts of 1 and 0, then report counts of 1
 and 0. For a CLI example with offline verification, continue below.
 
-## First session
+### Reopening a store
 
 `localStore(path)` and CLI `import` (including sync dry runs) can initialize
 a store. Use `localStore(path, { create: false })` to require an existing
@@ -179,6 +179,8 @@ schema raises `StoreError` with reason `missing-store`. Check the expected
 revision separately to detect a different or outdated store. The CLI
 requires an existing store for `list`, `publish`, `author --against` and
 `run` when reading containers or resolving a pin.
+
+## First session
 
 Run in a clean directory. Every key created or shown here (including curator `J`) is a disposable rehearsal key anyone can use (`--help` lists flags and JSON shapes, and `<command> --help` prints one command's usage, options and example). Results go to stdout as JSON only; messages and warnings go to stderr.
 
