@@ -67,12 +67,7 @@ export function responseRows(p: Position): number {
   return openResponse(p.response.response).rows.length;
 }
 
-export type UseKind = "read" | "incoming" | "endpoint" | "source" | "discovery" | "probe";
-
 export interface BatchPart {
-  readonly kind: Exclude<UseKind, "read">;
-  /** The local demand number of the part's first question. */
-  readonly first: number;
   readonly binding: KeyBinding;
   readonly keys: number;
   readonly slot: readonly number[];

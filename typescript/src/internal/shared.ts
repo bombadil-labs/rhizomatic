@@ -12,7 +12,7 @@ import { type Correction, finishCorrection } from "./correct.ts";
 import { type DemandEntry, sharedSealer } from "./comparison.ts";
 import {
   responseValue, traverseDiscovery, traverseDiscoveryParts, traverseEndpoints, responseRows,
-  type Position, type Acquirer, type PartsVisitRun, type Failure, SharedStepper, type UseKind,
+  type Position, type Acquirer, type PartsVisitRun, type Failure, SharedStepper,
 } from "./decisions.ts";
 import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type PartsState, POINTER_SET } from "./discover.ts";
 import {
@@ -66,8 +66,6 @@ export interface DiscoveryState {
   readonly misses: Uint32Array;
   /** The entry at each local demand. */
   readonly discovery: Uint32Array;
-  /** The run's use number of local demand 0. */
-  readonly firstUse: number;
   readonly mode: "whole" | "whole-and-parts";
   /** The visits, targets and pointers links of a whole-and-parts discovery; null for whole. */
   readonly parts: PartsState | null;
@@ -82,23 +80,13 @@ interface EntryState {
   readonly entry: DemandEntry;
 }
 
-/** A passed run: steps in the original order, the column names, entries and every use in order. */
+/** A passed run: steps in the original order, the column names, entries and links from each step to its entries. */
 export interface SharedRun {
   readonly names: readonly string[];
   readonly steps: readonly Step[];
   /** Each entry's strict DemandEntry once it has a strict use, otherwise its probe DemandEntry. */
   readonly entries: readonly EntryState[];
-  /** Use u was step useStep[u], kind useKind[u], local demand useDemand[u] and entry useEntry[u], in the order asked. */
-  readonly useStep: Uint32Array;
-  readonly useKind: Uint8Array;
-  readonly useDemand: Uint32Array;
-  readonly useEntry: Uint32Array;
-  /** Entry e's uses are entryUses[entryStart[e]..entryStart[e + 1]], in the order asked. */
-  readonly entryStart: Uint32Array;
-  readonly entryUses: Uint32Array;
 }
-
-const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"]);
 
 interface ProgramCorrection {
   readonly seeds: Value;
@@ -186,7 +174,6 @@ export function beginProgramShared(
       const r = setSize(roles);
       if (!known) stepper.reserve(setSize(seeds) * demandsPerRef(mode, r, S.length));
       stepper.open();
-      const firstUse = stepper.log.entry.length;
       const acquirer: Acquirer = {
         x: stepper.traverse(),
         target: (n) => stepper.reserve(n),
@@ -278,7 +265,7 @@ export function beginProgramShared(
       const state: DiscoveryState = {
         kind: "discover", seeds, roles, S, names: S.map((j) => prepared.names[j]!),
         reached, visits: run.visits.map((v) => v.ref), roleCount: r, value: built.value, starts: built.starts,
-        pairDemands, pairRows: built.rows, sizes, misses, discovery, firstUse, mode, parts,
+        pairDemands, pairRows: built.rows, sizes, misses, discovery, mode, parts,
         byIndex: partitionMisses(parts, S.length, misses),
       };
       done.push(state);
@@ -287,32 +274,11 @@ export function beginProgramShared(
     },
     seal(): SharedRun {
       if (done.length !== count) throw new Error("only a complete run seals");
-      return sealState(stepper, sealer, prepared.names, done);
+      const entries = stepper.table.map((e): EntryState => {
+        if (e.position !== null) return { column: e.column, entry: sealer.entry(e.number, e.position) };
+        return { column: e.column, entry: sealer.probed(e.number) };
+      });
+      return { names: prepared.names, steps: done.slice(), entries };
     },
-  };
-}
-
-/** Every use in the order asked, and the uses of each entry by one stable counting pass. */
-function sealState(
-  stepper: SharedStepper, sealer: ReturnType<typeof sharedSealer>, names: readonly string[],
-  done: readonly Step[],
-): SharedRun {
-  const log = stepper.log;
-  const U = log.entry.length;
-  const E = stepper.table.length;
-  const entryStart = new Uint32Array(E + 1);
-  for (const e of log.entry) entryStart[e + 1] = entryStart[e + 1]! + 1;
-  for (let e = 0; e < E; e += 1) entryStart[e + 1] = entryStart[e + 1]! + entryStart[e]!;
-  const entryUses = new Uint32Array(U);
-  const fill = entryStart.slice(0, E);
-  for (let u = 0; u < U; u += 1) entryUses[fill[log.entry[u]!]!++] = u;
-  const entries = stepper.table.map((e): EntryState => {
-    if (e.position !== null) return { column: e.column, entry: sealer.entry(e.number, e.position) };
-    return { column: e.column, entry: sealer.probed(e.number) };
-  });
-  return {
-    names, steps: done.slice(), entries: entries,
-    useStep: Uint32Array.from(log.step), useKind: Uint8Array.from(log.kind.map((k) => KINDS.indexOf(k))),
-    useDemand: Uint32Array.from(log.demand), useEntry: Uint32Array.from(log.entry), entryStart, entryUses,
   };
 }

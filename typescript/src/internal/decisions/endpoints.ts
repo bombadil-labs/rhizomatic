@@ -117,7 +117,7 @@ export function traverseEndpoints(
 
     const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, acq.x.budget));
     if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
-    const incoming = acq.ask([{ kind: "incoming", first: base, binding, keys: r, slot: S }]);
+    const incoming = acq.ask([{ binding, keys: r, slot: S }]);
     visits.push({ ref: t, positions: incoming });
     if (comparison.outcome(incoming) === "identity-conflict") return { outcome: "identity-conflict" };
     // Only an individual failure blocks: an inventory disagreement so far is a later inconsistency.
@@ -175,12 +175,12 @@ export function traverseEndpoints(
         const read = reads[k]!;
         const keys = bindKeys(read.index, pointersKeys(read.ref));
         if (keys === null) throw new Error("an endpoint key has an exact key schema");
-        parts.push({ kind: "endpoint", first: read.first, binding: keys, keys: 1, slot: read.index === "body" ? H : P });
+        parts.push({ binding: keys, keys: 1, slot: read.index === "body" ? H : P });
       }
       for (const k of freshSources) {
         const keys = bindKeys("pointers", pointersKeys(sources[k]!.ref));
         if (keys === null) throw new Error("a pointers key has an exact key schema");
-        parts.push({ kind: "source", first: sources[k]!.first, binding: keys, keys: 1, slot: S });
+        parts.push({ binding: keys, keys: 1, slot: S });
       }
       const asked = acq.ask(parts);
       const split = asked.length - freshSources.length * S.length;
