@@ -16,6 +16,7 @@ import { localStore, StoreError, type ContainerId, type StoreAnswer } from "../s
 import { type Value, type ValueType } from "../src/value.ts";
 import { compareOctets } from "../src/internal/octets.ts";
 import { DDL, PRAGMAS, SCHEMA_CHECK_SQL, STATEMENTS, TX } from "../src/internal/store/statements.ts";
+import { ar, tx, unhex } from "./hand.ts";
 import { vector } from "./helpers/cbor.ts";
 import { makeBody, makeKey, referenceAnswer, sign, val, withTempDir } from "./helpers/store.ts";
 
@@ -65,6 +66,8 @@ describe("local store scenes 1 and 2", () => {
           assert.deepEqual(store.importItems(c, [file.members[7]!, item]), { ok: false, reason: "unsupported-member", member: 1 });
           assert.equal(store.head(c), null);
         }
+        const unknown = unhex(ar(tx("rhizomatic.bogus"), "02", tx(PROFILE)));
+        assert.deepEqual(store.importItems(c, [unknown]), { ok: false, reason: "invalid-encoding", member: 0 });
         assert.ok(store.importItems(c, [file.members[5]!, file.members[7]!]).ok);
       } finally { store.close(); }
     });
