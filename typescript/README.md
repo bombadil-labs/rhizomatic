@@ -13,6 +13,10 @@ npm install rhizomatic@next
 node_modules/.bin/rhizomatic --help
 ```
 
+The shell examples below use checkout paths. For the npm package, in
+**each example** replace the `CLI` assignment with `CLI=node_modules/.bin/rhizomatic`
+and any `PROG` assignment with `PROG="$PWD/node_modules/rhizomatic/programs"`.
+
 The [offline handoff](https://github.com/bombadil-labs/rhizomatic/tree/main/typescript/trials/handoff)
 requires a checkout. To run from source, use the repository root.
 
@@ -169,7 +173,6 @@ and 0. For a CLI example with offline verification, continue below.
 ## First session
 
 Run in a clean directory. Every key created or shown here (including curator `J`) is a disposable rehearsal key anyone can use (`--help` lists flags and JSON shapes, and `<command> --help` prints one command's usage, options and example). Results go to stdout as JSON only; messages and warnings go to stderr.
-For the npm package, replace the `CLI` and `PROG` assignments in the first line with `CLI=node_modules/.bin/rhizomatic` and `PROG="$PWD/node_modules/rhizomatic/programs"`.
 
 ```sh
 WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"; PROG="$PWD/typescript/programs"
