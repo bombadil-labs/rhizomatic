@@ -4,7 +4,7 @@ import { projectBasis } from "../src/replay.ts";
 import { callInstruction, callParent, decodeInvocation, identityArgument, identityArguments, invocationPin } from "../src/program.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationContext, evaluationRequest, evaluationRequests } from "../src/replay.ts";
 import { decodeResult, projectResult, resultBytes, resultFields, resultForm, resultLabels, type PortableResult } from "../src/result.ts";
-import { decodeSupport, supportOutcome } from "../src/result.ts";
+import { decodeSupport, supportOutcome } from "../src/telemetry.ts";
 import { encodeValue, encodeValuePair } from "../src/value.ts";
 import { decodeRequest } from "../src/coverage.ts";
 import { T, TWO, type TwoChoices } from "../trials/handoff/choices.ts";

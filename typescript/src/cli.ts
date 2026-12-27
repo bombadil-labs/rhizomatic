@@ -19,8 +19,8 @@ import {
   evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions,
   projectBasis, replayItemDigest, replayRecordReplay, runReplay, verifyReplay,
 } from "./replay.ts";
-import { compareSupport, observationField, observationFields, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome } from "./result.ts";
-import { type PortableResult, type SupportSideInput } from "./result.ts";
+import { compareSupport, SUPPORT_CHANGES, supportChange, supportDigest, supportOutcome, type SupportSideInput } from "./telemetry.ts";
+import { observationField, observationFields, type PortableResult } from "./result.ts";
 import { gatherProgram, localStore, standingPublications, storeColumn, type ContainerId, type CoverageSigner, type KeySigner, type Store } from "./store.ts";
 import { localSigner, skippedProofs, storeStanding, type SkippedProofs } from "./store.ts";
 import { inspectValue, setSize, type Value, type ValueInput, type ValueType } from "./value.ts";

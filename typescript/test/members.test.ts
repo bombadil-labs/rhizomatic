@@ -11,7 +11,7 @@ import { programImport, programPin, resolveProgram } from "../src/program.ts";
 import { evaluationInvocation, replayBasis, replayEvaluation, replayItemDigest, replayItemLength } from "../src/replay.ts";
 import { inspectRequest } from "../src/coverage.ts";
 import { resultDigest, resultForm, resultLength } from "../src/result.ts";
-import { supportDigest, supportOutcome, supportSide } from "../src/result.ts";
+import { supportDigest, supportOutcome, supportSide } from "../src/telemetry.ts";
 import { inspectValue } from "../src/value.ts";
 import {
   A,

@@ -2,9 +2,10 @@
 
 import { hexOf, sameBytes } from "../../src/cli/offline.ts";
 import {
-  compareSupport, type ExpectedSide, type PortableResult, resultBytes, resultDigest, type SideStatus, SUPPORT_CHANGES, supportBytes, supportChange,
+  compareSupport, type ExpectedSide, type SideStatus, SUPPORT_CHANGES, supportBytes, supportChange,
   type SupportChange, supportDigest, supportOutcome, type SupportReport, type SupportSideInput, type Verification, verifySupport,
-} from "../../src/result.ts";
+} from "../../src/telemetry.ts";
+import { type PortableResult, resultBytes, resultDigest } from "../../src/result.ts";
 import { inspectValue, type ValueInput } from "../../src/value.ts";
 import type { ExpectedRule, Pinned, TwoChoices } from "./choices.ts";
 

@@ -12,7 +12,7 @@ import { runFirstSession } from "./helpers/first-session.ts";
 const PKG_DIR = fileURLToPath(new URL("..", import.meta.url));
 const TSC = join(PKG_DIR, "node_modules", ".bin", "tsc");
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
-const ENTRIES = ["assertion", "at", "author", "coverage", "file", "limits", "program", "replay", "result", "store", "value"];
+const ENTRIES = ["assertion", "at", "author", "coverage", "file", "limits", "program", "replay", "result", "store", "telemetry", "value"];
 const NETWORK_ERR = /ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ENETUNREACH|ECONNREFUSED|ECONNRESET|ERR_SOCKET_TIMEOUT|fetch failed|network/i;
 
 function runCmd(cmd: string, args: readonly string[], cwd: string) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { decodeResult, type PortableResult } from "../src/result.ts";
-import { decodeSupport, type SupportReport } from "../src/result.ts";
-import { verifySupport, type ExpectedSide, type Verification } from "../src/result.ts";
+import { decodeSupport, type SupportReport } from "../src/telemetry.ts";
+import { verifySupport, type ExpectedSide, type Verification } from "../src/telemetry.ts";
 import { answerItem, candidatesItem, refusalItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import {
