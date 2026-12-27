@@ -5,7 +5,7 @@ import * as support from "../src/internal/value/support.ts";
 import { DEFAULT_LIMITS } from "../src/limits.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { PortableResult, resultField } from "../src/result.ts";
-import { compareSupport, decodeSupport, isSupportReport, supportBytes, supportChange, supportDigest, supportLength, supportOutcome, SupportReport, supportSide, supportTypes, type SupportSideInput } from "../src/result.ts";
+import { compareSupport, decodeSupport, isSupportReport, supportBytes, supportChange, supportDigest, supportLength, supportOutcome, SupportReport, supportSide, supportTypes, type SupportSideInput } from "../src/telemetry.ts";
 import { encodeValuePair } from "../src/value.ts";
 import { rec } from "./hand.ts";
 import { answerItem, candidatesItem, refusalItem } from "./result-fixture.ts";

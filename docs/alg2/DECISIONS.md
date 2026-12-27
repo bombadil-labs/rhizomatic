@@ -52,11 +52,10 @@ See [the design argument and proposed test](../../VISION.md).
 **Roadmap questions.** These are experiments to consider when a consumer
 needs them. They add no instruction, format requirement or scheduled slice.
 
-- **[Fork an intermediate choice](../../VISION.md#a-fork-in-the-middle).** Give a second author the trajectories
-  of eight emotions through a story. Can they change how the trajectories
-  are selected, reuse the later transformation and compare the results
-  while the original remains reproducible? Then try giving them only the
-  two selected trajectories. Can they tell which earlier input they need?
+- **[Fork an intermediate choice](../../VISION.md#a-fork-in-the-middle).**
+  Can a second curator change the order of the prints, reuse the layout
+  program and reproduce the original exhibition? Can they identify which
+  information is missing from a partial handoff?
 - **Can every membership be represented losslessly?** Try direct selection
   and two subscriptions offering the same delta. When one source drops it,
   compare following its current offer, retaining everything ever received
@@ -91,6 +90,21 @@ needs them. They add no instruction, format requirement or scheduled slice.
   Passing a sample leaves the general case and expressibility open.
 
 ## Implementation boundaries
+
+**Library direction, 26 December 2026.** Organize the private package
+around what a caller needs to learn. These are responsibilities. The
+[package guide](../../typescript/README.md) lists today's imports.
+
+- The algebra defines deltas, values, programs and deterministic evaluation.
+- The store owns persistence, membership, revisions and indexed reads.
+- Federation handles exchange and synchronization between participants.
+- Explanation reconstructs dependencies and supports offline replay.
+- Epistemic telemetry compares observations and changes in support.
+
+Keep explanation and telemetry optional for callers seeking an answer.
+Evidence checks, authorization and resource limits apply at every level.
+Applications choose what to record, retain and monitor. The CLI is one
+such application. Preserve a single implementation of each shared rule.
 
 - A container revision fixes additive membership. SQLite stores assertions,
   detached proofs and revisions. Programs can be represented as assertions.

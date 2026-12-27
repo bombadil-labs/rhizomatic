@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
-import { compareSupport, supportBytes, type SupportReport } from "../src/result.ts";
+import { compareSupport, supportBytes, type SupportReport } from "../src/telemetry.ts";
 import {
   CH3, expectation, hex, ITEM, JK, JK_ROWS, K, K_ROWS, outcome, P1, received, report, REPORT3, reportOf, SETS3, sha, side3, SITE2,
   sixSets, success, table, unhex, V3, verify, type Intent, type IntentObservation,

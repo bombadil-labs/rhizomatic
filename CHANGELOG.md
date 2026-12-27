@@ -7,6 +7,11 @@ The TypeScript package is private. This change does not publish an npm release.
 
 ### Breaking changes
 
+- In the private TypeScript package, import support comparison, report
+  encoding and verification from `rhizomatic-alg2/telemetry`. This includes
+  `compareSupport`, `decodeSupport`, `verifySupport` and the associated
+  types and accessors. Observations and portable results stay in
+  `rhizomatic-alg2/result`. Existing files and CLI commands still work.
 - Generation 1 is retired. Keep existing data, keys, stores and software
   together if you need to read them. Consult the
   [archived release history](https://github.com/bombadil-labs/rhizomatic/blob/alg1-final/CHANGELOG.md)

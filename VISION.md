@@ -19,11 +19,12 @@ potential starting point for someone else.
 
 ## Where an assumption hardens into a fact
 
-Ask an agent to connect music and narrative. It may look for a common
-mathematical structure. That can yield an excellent solution. Trouble
-starts when the next agent inherits “all mappings must preserve this
-structure” and has no way to see who needed that property or why. A
-growing collection of successful tests can reinforce the assumption.
+Ask an agent to lay out a photo exhibition. It may arrange the prints
+in the order the photographer took them. That works well for a travel
+diary. Trouble starts when the next agent inherits “every exhibition
+must follow chronological order” and has no way to see who needed that
+rule or why. A growing collection of successful tests can reinforce
+the assumption.
 
 Imagine instead that the next reader can ask which question the rule
 answered, who proposed it, which results depend on it, and what else was
@@ -65,24 +66,20 @@ destruction the interesting part.
 
 ## A fork in the middle
 
-Suppose a reader has measured eight emotions over the sections of a
-story. They take the two most prevalent emotions and use their curves
-to control a rendering. A second reader wants the two whose values
-change most between adjacent sections. Keep the same measurements,
-section boundaries and renderer. Publish both selection rules.
+A curator selects one photograph from each roll of film, orders the
+prints by date and uses a layout program to place them on the gallery
+walls. A second curator wants to group the same prints by location.
+Can they replace the ordering step and reuse the layout program?
 
-Give a third reader only the two original curves. Can they answer the
-second question? Six flat curves could have been omitted, or one of
-those six could have swung sharply while remaining rare. The same
-handoff permits different answers. The reader needs the earlier curves
-or sufficient evidence about their variation. Naming the selector alone
-cannot recover the lost information.
+First give them just the dated prints. Two photographs taken on the
+same day could show opposite banks of one river or two different towns.
+The dates alone cannot tell the curator which prints belong together.
 
-Try again with the full gathering. Can the reader change the selector,
-use the unchanged renderer, locate the first difference and reproduce
-the original? Check what the renderer expects. It may take any two
-curves, or it may assign meanings to their positions that only the
-first rule supplies.
+Now include the photographer's location notes keyed by roll and frame.
+Can the curator produce both layouts and find the first place they
+differ? Check what the layout program assumes. It might space prints
+evenly, or it might set the gap between prints from the elapsed time
+between shots. Reordering the prints exposes that hidden dependency.
 
 This gives “available” a practical limit. Keep references to choices
 and state what a handoff supports. Where authorized, retain the
