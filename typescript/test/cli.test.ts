@@ -288,7 +288,7 @@ describe("CLI fixes (B1–B9) and refusals", () => {
 
   test("B2, B3, B4: trust enforcement in verify/compare/explain, incompatible comparison and bad flags", () => {
     withDir((dir) => {
-      const { cfgPath, verifyCfg, ruleTrue, pub } = setupWorkspace(dir);
+      const { cfgPath, verifyCfg, ruleTrue, ruleFalse, pub } = setupWorkspace(dir);
       const draft = writeJson(join(dir, "d.json"), [{ author: "author", pointers: [{ role: "k", target: { kind: "text", value: "v" }, context: null }] }]);
       cliJson(["import", "--config", cfgPath, "--container", "engineering", "--draft", draft], dir);
       const inp = writeJson(join(dir, "i.json"), {
@@ -327,9 +327,8 @@ describe("CLI fixes (B1–B9) and refusals", () => {
       const strangerKeys = join(dir, "stranger.json");
       const { json: sk } = cliJson(["keys", "--out", strangerKeys], dir);
       const spub = sk.publicKeys as { issuer: string; observer: string };
-      const strangerCfg = writeJson(join(dir, "stranger-cfg.json"), {
-        trust: { authority: "lab-reader", choice: "01", accepted: [{ issuer: spub.issuer, observer: spub.observer }] },
-      });
+      const otherTrust = { authority: "lab-reader", choice: "01", accepted: [{ issuer: spub.issuer, observer: spub.observer }] };
+      const strangerCfg = writeJson(join(dir, "stranger-cfg.json"), { trust: otherTrust });
       const wrongObsCfg = writeJson(join(dir, "wrong-obs-cfg.json"), {
         trust: { authority: "lab-reader", choice: "01", accepted: [{ issuer: pub.issuer, observer: spub.observer }] },
       });
@@ -343,6 +342,52 @@ describe("CLI fixes (B1–B9) and refusals", () => {
         const eStr = cli(["explain", "--config", cfg, "--file", exp, "--output", "support", "--row", "0"], dir);
         assert.notEqual(eStr.status, 0);
         assert.match(eStr.stderr, /no coverage authority accepted by config\.trust\.accepted answered/);
+      }
+
+      // Each replay needs its own observations (chapter 15 §2). A combined roster
+      // cannot replace either side's independent trust decision.
+      const otherRun = writeJson(join(dir, "other-run.json"), {
+        store: "./lab.sqlite", keys: strangerKeys, containers: { engineering: { source: "engineering", boundary: "01" } }, trust: otherTrust,
+      });
+      const otherExp = join(dir, "second.cbor");
+      cliJson(["run", "--config", otherRun, "--program", ruleFalse, "--input", inp, "--export", otherExp], dir);
+      const compare = ["compare", "--before", exp, "--after", otherExp];
+      const both = writeJson(join(dir, "both.json"), {
+        trust: { ...otherTrust, accepted: [...otherTrust.accepted, { issuer: pub.issuer, observer: pub.observer }] },
+      });
+      const merged = cli([...compare, "--config", both], dir);
+      assert.notEqual(merged.status, 0);
+      assert.match(merged.stderr, /missing.*issuer/);
+      const compared = cliJson([...compare, "--config", verifyCfg, "--after-config", strangerCfg], dir);
+      assert.deepEqual(compared.json.changes, {
+        removedVerdicts: [{ question: "k", verdict: true }], addedVerdicts: [{ question: "k", verdict: false }],
+        removedSupport: [], addedSupport: [], unmatchedBefore: [], unmatchedAfter: [],
+      });
+      // Only the larger replay exceeds this cap. Put the cap on the smaller side
+      // so per-file limits would wrongly accept the pair in either direction.
+      const suppliedOctets = statSync(evilExp).size;
+      assert.ok(statSync(exp).size > suppliedOctets);
+      const strict = writeJson(join(dir, "strict.json"), {
+        ...JSON.parse(readFileSync(evilCfg, "utf8")), verifyLimits: { suppliedOctets },
+      });
+      cliJson(["verify", "--config", strict, "--file", evilExp], dir);
+      for (const args of [
+        ["compare", "--before", exp, "--after", evilExp, "--config", verifyCfg, "--after-config", strict],
+        ["compare", "--before", evilExp, "--after", exp, "--config", strict, "--after-config", verifyCfg],
+      ]) {
+        const refusal = cli(args, dir);
+        assert.notEqual(refusal.status, 0);
+        assert.match(refusal.stderr, /exceeds suppliedOctets limit/);
+      }
+      for (const flags of [
+        ["--config", verifyCfg],
+        ["--config", strangerCfg, "--after-config", verifyCfg],
+        ["--config", verifyCfg, "--after-config", verifyCfg],
+        ["--config", verifyCfg, "--after-config", strangerCfg, "--after-config", strangerCfg],
+      ]) {
+        const refusal = cli([...compare, ...flags], dir);
+        assert.notEqual(refusal.status, 0);
+        assert.equal(refusal.stdout, "");
       }
 
       // B3 & cut #5: compare refuses unknown --verdict, removed --unit flag, and incompatible-comparison.

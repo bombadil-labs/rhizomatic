@@ -635,7 +635,7 @@ function loadExport(filePath: string, cfg: Config, limits?: Limits) {
     return [r.callPath.map(Number), Number(r.slot), r.retained.map((e): Retained => "name" in e ? [Number(e.parent), colIndex.get(e.name) ?? 0] : [Number(e.parent)])];
   });
   const at = invocationAt(items.invocation), pinMap = new Map<string, RosterEntry[]>(), reqCount = evaluationRequests(items.evaluation);
-  let unaccepted = false;
+  let unaccepted = false, missingIssuer = false;
   for (let p = 0; p < reqCount; p += 1) {
     const er = evaluationRequest(items.evaluation, p), col = table[colIndex.get(er.name) ?? -1];
     if (col === undefined) continue;
@@ -648,7 +648,8 @@ function loadExport(filePath: string, cfg: Config, limits?: Limits) {
     let answered = false;
     pinMap.set(`${er.name}\0${hexOf(encodeRequest(q.request))}`, cfg.trust.accepted.map((acc) => {
       const hit = er.authorities.find((a) => sameBytes(a.issuer, acc.issuer));
-      if (hit !== undefined) {
+      if (hit === undefined) missingIssuer = true;
+      else {
         const obs = idx.index.lookup(hit.observation)[0];
         if (obs === undefined || obs.outcome.kind !== "body" || sameBytes(obs.outcome.body.author, acc.observer)) answered = true;
       }
@@ -677,7 +678,8 @@ function loadExport(filePath: string, cfg: Config, limits?: Limits) {
       );
       if (!v.ok) fail(unaccepted
         ? `verification failed for replay ${short(digest)} in ${filePath}: no coverage authority accepted by config.trust.accepted answered`
-        : `verification failed for replay ${short(digest)} in ${filePath}`);
+        : `verification failed for replay ${short(digest)} in ${filePath}` +
+          (missingIssuer ? ": missing observation for an issuer in config.trust.accepted" : ""));
     },
   };
 }
@@ -694,14 +696,21 @@ function cmdVerify(opts: Map<string, string[]>, limits?: Limits): unknown {
 function cmdCompare(opts: Map<string, string[]>, limits?: Limits): unknown {
   const oneOpt = (flag: string) => { const vs = opts.get(flag); if (vs !== undefined && vs.length > 1) fail(`option ${flag} may be given at most once`, 2); return vs?.[0]; };
   const configPath = oneOpt("--config") ?? fail("missing required --config <file>", 2);
+  const afterConfigPath = oneOpt("--after-config");
   const beforePath = oneOpt("--before") ?? fail("missing required --before <export.cbor>", 2);
   const afterPath = oneOpt("--after") ?? fail("missing required --after <export.cbor>", 2);
   const verdictOpt = oneOpt("--verdict"), supportOpt = oneOpt("--support");
   if (verdictOpt !== undefined && verdictOpt.length === 0) fail("--verdict must be nonempty", 2);
   if (supportOpt !== undefined && supportOpt.length === 0) fail("--support must be nonempty", 2);
   if (verdictOpt !== undefined && supportOpt !== undefined && verdictOpt === supportOpt) fail("--verdict and --support must name distinct outputs", 2);
-  const cfg = loadConfig(configPath, {}), lim = opLimits(cfg.verifyLimits, limits, "verify limits");
-  const before = loadExport(beforePath, cfg, lim), after = loadExport(afterPath, cfg, lim);
+  const cfg = loadConfig(configPath, {}), afterCfg = afterConfigPath === undefined ? cfg : loadConfig(afterConfigPath, {});
+  // Chapter 15 §2. Verify each roster separately. Shared work must respect both readers' limits.
+  const caps = afterCfg === cfg ? cfg.verifyLimits : Object.fromEntries((Object.keys(DEFAULT_LIMITS) as (keyof Limits)[]).map(k => {
+    const fallback = limits?.[k] ?? DEFAULT_LIMITS[k];
+    return [k, Math.min(cfg.verifyLimits?.[k] ?? fallback, afterCfg.verifyLimits?.[k] ?? fallback)];
+  }));
+  const lim = opLimits(caps, limits, "verify limits");
+  const before = loadExport(beforePath, cfg, lim), after = loadExport(afterPath, afterCfg, lim);
   const bRes = projectBasis(before.items.basis, "candidates", lim), aRes = projectBasis(after.items.basis, "candidates", lim);
   const shapeHint = "compare requires a verdict output Set({question: Q, verdict: V}) (--verdict)"
     + " and a support output Set({question: Q, verdict: V, witness: W}) (--support)";
@@ -794,8 +803,8 @@ Commands:
            Run across one or more containers (union or multi-slot), no store writes. Default rev: head. With --pin, --publisher is required (repeatable; default accepts none; normally lowercase 64-hex, or a key name in your own key file); --publication is repeatable and picks a candidate for whichever pin (root or import) it publishes. Signs coverage with keys.json (every store reader needs it). --export refuses overwrite.
   verify   --config <json> --file <export.cbor>
            Verify a Replay export offline (config needs "trust" only; never opens store or keys).
-  compare  --config <json> --before <export.cbor> --after <export.cbor> [--verdict <l>] [--support <l>]
-           Verify both exports under config trust and compare verdicts and support.
+  compare  --config <json> [--after-config <json>] --before <export.cbor> --after <export.cbor> [--verdict <l>] [--support <l>]
+           Verify each export and compare verdicts and support. Support changes cover only continuing question and verdict pairs.
   explain  --config <json> --file <export.cbor> [--output <label>] [--row <index>]
            Verify export under config trust and trace one result row to reads, contributors and Refs.
 
@@ -833,7 +842,7 @@ const FLAGS: Readonly<Record<string, readonly string[]>> = {
   author: ["--spec", "--out", "--expand", "--drafts", "--program-id", "--against", "--config", "--rev", "--authors"],
   publish: ["--config", "--container", "--program-id", "--rev", "--authors", "--dry-run"], verify: ["--config", "--file"],
   run: ["--config", "--program", "--pin", "--from", "--publisher", "--publication", "--input", "--rev", "--export"],
-  compare: ["--config", "--before", "--after", "--verdict", "--support"],
+  compare: ["--config", "--after-config", "--before", "--after", "--verdict", "--support"],
   explain: ["--config", "--file", "--output", "--row"],
 };
 
@@ -883,6 +892,7 @@ function commandHelp(cmd: string): string | null {
         + "  little. verify can need more than the run did (up to about twice in the case measured), so copying \"limits\" into \"verifyLimits\" may\n"
         + "  not be enough; a run past half of default candidates, suppliedOctets, or keyColumns can write an export that default verify refuses.\n"
         + "  Config \"limits\" is ignored here; non-default checker limits print one stderr line.\n"
+        + (cmd === "compare" ? "  --after-config selects independent trust for --after. Both files use the stricter limit for each resource.\n" : "")
     : cmd === "import" ? "\nFractions in drafts are reduced on the way in (gcd, sign on the numerator), so 18/1000 is stored and printed as 9/500."
       + " Canonical files passed to --file are not changed: unreduced fractions in canonical bytes stay refused.\n" : "";
   const out = "Output: results go to stdout as JSON only; messages and warnings go to stderr.";

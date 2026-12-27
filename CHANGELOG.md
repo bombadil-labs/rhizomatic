@@ -1,5 +1,10 @@
 # Changes
 
+## 0.13.0-next.2 · Generation 2 alpha
+
+- `compare --after-config` verifies the second export with its own trust
+  settings. A missing issuer observation now has a diagnostic.
+
 ## 0.13.0-next.1 · Generation 2 alpha
 
 - `explain` follows rows supplied as relation arguments through imported
