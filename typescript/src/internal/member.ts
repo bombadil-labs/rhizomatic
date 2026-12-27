@@ -2,7 +2,7 @@
 
 import { ASSERTION_DOMAIN, bound, readHead, type AssertionBody } from "./assertion.ts";
 import { proofFields, SIGNATURE_DOMAIN, type ProofShapeOk } from "./proof.ts";
-import type { Request } from "./request.ts";
+import { MEMBER_DOMAINS, type MemberRefusal } from "./domains.ts";
 import type { Value } from "../value.ts";
 import { acceptBody } from "./assertion.ts";
 import { decodeBasisIn, type BasisItem } from "./basis.ts";
@@ -10,42 +10,12 @@ import { Budget } from "./budget.ts";
 import { decodeInvocationIn, type InvocationIdentity } from "./invocation.ts";
 import { checkProgramBytes, type ProgramPlan, type Site } from "./program.ts";
 import { decodeReplayIn, type ReplayItem } from "./replay.ts";
-import { decodeRequestIn } from "./request.ts";
+import { decodeRequestIn, type Request } from "./request.ts";
 import { decodeResultIn, type PortableResult } from "./result.ts";
 import { decodeSupportIn, type SupportReport } from "./support.ts";
 import { decodeValueIn } from "./value/bytes.ts";
 
-/** The literal domains of 16 §2, in its table order. */
-export const MEMBER_DOMAINS = Object.freeze([
-  ASSERTION_DOMAIN,
-  SIGNATURE_DOMAIN,
-  "rhizomatic.value",
-  "rhizomatic.request",
-  "rhizomatic.program",
-  "rhizomatic.result",
-  "rhizomatic.support",
-  "rhizomatic.invocation",
-  "rhizomatic.call",
-  "rhizomatic.basis",
-  "rhizomatic.evaluation",
-  "rhizomatic.replay",
-] as const);
-
-/** Every refusal one of the twelve standalone checks can give with no expected address or type. */
-export type MemberRefusal =
-  | "invalid-encoding"
-  | "unsupported"
-  | "invalid-body"
-  | "invalid-proof"
-  | "invalid-value"
-  | "invalid-request"
-  | "invalid-program"
-  | "invalid-result"
-  | "invalid-comparison"
-  | "invalid-invocation"
-  | "invalid-basis"
-  | "invalid-evaluation"
-  | "invalid-replay";
+export type { MemberRefusal } from "./domains.ts";
 
 /** A refused member. Only invalid-program has a site: the declaration where the check failed. */
 export type MemberRefused =
@@ -86,7 +56,7 @@ export function inspectOwned(bytes: Uint8Array, budget: Budget = new Budget()): 
   const head = readHead(bytes);
   if (!head.ok) return refused("invalid-encoding");
   const { domain, reader, count } = head;
-  if (!(MEMBER_DOMAINS as readonly string[]).includes(domain)) return refused("invalid-encoding");
+  if (!MEMBER_DOMAINS.includes(domain)) return refused("invalid-encoding");
   if (!bound(reader, count)) return refused("unsupported");
   switch (domain) {
     case ASSERTION_DOMAIN: {
