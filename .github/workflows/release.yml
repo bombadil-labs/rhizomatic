@@ -2,7 +2,7 @@ name: Publish the npm alpha
 
 on:
   push:
-    tags: ["rhizomatic-v0.13.0-next.0"]
+    tags: ["rhizomatic-v0.13.0-next.1"]
 
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: alpha
-          path: typescript/rhizomatic-0.13.0-next.0.tgz
+          path: typescript/rhizomatic-0.13.0-next.1.tgz
           if-no-files-found: error
 
   publish:
@@ -53,4 +53,4 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: alpha
-      - run: npm publish ./rhizomatic-0.13.0-next.0.tgz --ignore-scripts --provenance --access public --tag next
+      - run: npm publish ./rhizomatic-0.13.0-next.1.tgz --ignore-scripts --provenance --access public --tag next

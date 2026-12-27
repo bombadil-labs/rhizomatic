@@ -514,15 +514,65 @@ describe("Item 2 & Item 3: compare diagnostics (shape + withdrawals) and explain
       assert.equal(sharedEnc.ok, true);
       const sharedPath = join(dir, "shared.cbor");
       writeFileSync(sharedPath, sharedEnc.bytes);
-      const sharedIn = writeJson(join(dir, "shared-in.json"), {
+      const sharedInput = {
         imports: ["./leaf.cbor"], arguments: {}, slots: { every: ["lab"], s: ["lab"] },
         answers: ["verdicts"], candidates: ["support"], batch: true,
-      });
+      };
+      const sharedIn = writeJson(join(dir, "shared-in.json"), sharedInput);
       const sh1 = join(dir, "sh1.cbor"), sh2 = join(dir, "sh2.cbor");
       cliJson(["run", "--config", cfg, "--program", sharedPath, "--input", sharedIn, "--rev", "lab=1", "--export", sh1], dir);
       cliJson(["run", "--config", cfg, "--program", sharedPath, "--input", sharedIn, "--rev", "lab=2", "--export", sh2], dir);
       const cmpSup = cliJson(["compare", "--config", verifyCfg, "--before", sh1, "--after", sh2], dir);
       assert.deepEqual(cmpSup.json.withdrawals, [{ change: "removedSupport", withdrawn: refB, by: withdrawRef }]);
+
+      // Chapter 14 §3. Passing the same rows through nested calls preserves their source.
+      // A value argument before the relation distinguishes parameter ordinals from operand indices.
+      const params = [
+        { name: "keep", kind: "value" as const, type: T.bool },
+        { name: "rows", kind: "relation" as const, type: T.set(REF_REC) },
+      ];
+      const filter = encodeProgram({
+        parameters: params,
+        instructions: [{ name: "filtered", ...Op.where(rel("rows"), E.param("keep")) }],
+        outputs: [{ name: "out", type: T.set(REF_REC), relation: rel("filtered", "rows") }],
+      });
+      assert.equal(filter.ok, true);
+      const forward = encodeProgram({
+        parameters: params,
+        imports: [importFrom("filter", filter.bytes)],
+        instructions: [{ name: "pass", ...Op.call("filter", [
+          { name: "keep", kind: "value", argument: E.param("keep") },
+          { name: "rows", kind: "relation", argument: rel("rows") },
+        ], [], ["out"]) }],
+        outputs: [{ name: "live", type: T.set(REF_REC), relation: rel("pass", "out") }],
+      });
+      assert.equal(forward.ok, true);
+      const wrapped = encodeProgram({
+        ...sharedSpec,
+        imports: [...sharedSpec.imports!, importFrom("forward", forward.bytes)],
+        instructions: [
+          { name: "source", ...Op.call("leaf", [], [["every", "every"], ["s", "s"]], ["live"]) },
+          { name: "fromLeaf", ...Op.call("forward", [
+            { name: "keep", kind: "value", argument: E.literal(T.bool, true) },
+            { name: "rows", kind: "relation", argument: rel("source", "live") },
+          ], [], ["live"]) },
+          ...sharedSpec.instructions!.slice(1),
+        ],
+      });
+      assert.equal(wrapped.ok, true);
+      writeFileSync(join(dir, "filter.cbor"), filter.bytes);
+      writeFileSync(join(dir, "forward.cbor"), forward.bytes);
+      writeFileSync(join(dir, "wrapped.cbor"), wrapped.bytes);
+      const wrappedIn = writeJson(join(dir, "wrapped-in.json"), {
+        ...sharedInput, imports: ["./leaf.cbor", "./filter.cbor", "./forward.cbor"],
+      });
+      for (const rev of [1, 2]) cliJson(["run", "--config", cfg, "--program", "wrapped.cbor", "--input", wrappedIn,
+        "--rev", `lab=${rev}`, "--export", `wrapped-${rev}.cbor`], dir);
+      const traced = cliJson(["explain", "--config", verifyCfg, "--file", "wrapped-2.cbor", "--output", "support"], dir);
+      assert.deepEqual(traced.json.refs, [refA]);
+      const wrappedCmp = cliJson(["compare", "--config", verifyCfg, "--before", "wrapped-1.cbor", "--after", "wrapped-2.cbor"], dir);
+      assert.deepEqual(wrappedCmp.json.changes, cmpSup.json.changes);
+      assert.deepEqual(wrappedCmp.json.withdrawals, cmpSup.json.withdrawals);
 
       // Explain on 2-level import program reports import path ("root/fromMid:mid", "root/fromMid:mid/runLeaf:leaf") and instruction names.
       const exp = cliJson(["explain", "--config", verifyCfg, "--file", exp2, "--output", "support", "--row", "0"], dir);

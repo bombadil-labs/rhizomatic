@@ -1,5 +1,11 @@
 # Changes
 
+## 0.13.0-next.1 · Generation 2 alpha
+
+- `explain` follows rows supplied as relation arguments through imported
+  programs. `compare` uses the same links to identify additions and
+  withdrawals. Existing replay files work without re-export.
+
 ## 0.13.0-next.0 · Generation 2 alpha
 
 The working version of Rhizomatic now uses generation 2, profile `preview.1`.

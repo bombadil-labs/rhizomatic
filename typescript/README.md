@@ -240,6 +240,7 @@ support a new run, but cannot fill a gap in an offline replay.
 
 ## Inspect and compare
 
+When a rule receives rows from its caller, `explain` follows the rows back to the caller’s reads. A relation supplied directly as a root input has no earlier read to show.
 In `explain` output, each `reads` entry includes `program` (`root` or `root/<call>:<import>/...`), `instructionName`, and `operation` alongside `instruction`; reads from two call instances appear as two entries even when they share an instruction ordinal and Basis entry.
 In `compare` output, when a removed verdict or support row traces to an assertion newly suppressed in `after`, an optional `withdrawals` array lists `{ change, withdrawn, by }` with both assertion Refs. When an added verdict or support row traces to assertions absent from the `before` export, an optional `additions` array lists `{ change, added }` with each new assertion Ref.
 
