@@ -1,17 +1,17 @@
 # Changes
 
-## Unreleased · Generation 2
+## 0.13.0-next.0 · Generation 2 alpha
 
 The working version of Rhizomatic now uses generation 2, profile `preview.1`.
-The TypeScript package is private. This change does not publish an npm release.
+The TypeScript alpha uses the npm tag `rhizomatic@next` and requires Node.js 24.
 
 ### Breaking changes
 
-- In the private TypeScript package, import support comparison, report
-  encoding and verification from `rhizomatic-alg2/telemetry`. This includes
+- In the TypeScript package, import support comparison, report
+  encoding and verification from `rhizomatic/telemetry`. This includes
   `compareSupport`, `decodeSupport`, `verifySupport` and the associated
   types and accessors. Observations and portable results stay in
-  `rhizomatic-alg2/result`. Existing files and CLI commands still work.
+  `rhizomatic/result`. Existing files and CLI commands still work.
 - Generation 1 is retired. Keep existing data, keys, stores and software
   together if you need to read them. Consult the
   [archived release history](https://github.com/bombadil-labs/rhizomatic/blob/alg1-final/CHANGELOG.md)

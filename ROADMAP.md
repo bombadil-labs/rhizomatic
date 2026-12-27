@@ -7,14 +7,16 @@ and reuse everything that still applies?
 ## Current state
 
 The [specification](spec/alg2/README.md) covers chapters 01–22.
-Generation 2 has one private TypeScript implementation. The profile name
-`preview.1` identifies bytes, not a published release.
+Generation 2 has one TypeScript implementation. The opt-in npm alpha
+`rhizomatic@next` lets readers try the [package guide](typescript/README.md)
+without a checkout. The profile name `preview.1` identifies bytes.
+The [preview criteria](#what-earns-a-preview) still apply.
 
 | Work | Evidence and remaining limits |
 |---|---|
 | Signed exchange | [Portable claim cases](vectors/alg2/claim.md) exercise author proofs and exact bytes. |
 | AT Protocol | [Local trial](docs/alg2/atproto.md#local-carrier-trial) on a fixed service. Recovery under changing bindings is open. |
-| Evaluation | The private implementation runs the 15 instructions, seven indexes and six reducers with [resource limits](typescript/README.md#execution-limits). |
+| Evaluation | The implementation runs the 15 instructions, seven indexes and six reducers with [resource limits](typescript/README.md#execution-limits). |
 | Explanation and replay | [Offline forks](typescript/trials/handoff/README.md) show how to compare support and change a rule. |
 | Local use | [Author, publish and run](typescript/README.md) over named SQLite containers. Independent handoffs and live subscriptions remain open. |
 
@@ -45,7 +47,7 @@ field trial asks whether a reader can make that choice independently.
 
 ## Field trials
 
-Try these with the private witness and consumer code first.
+Try these with the TypeScript alpha and consumer code first.
 
 1. **Follow a real question into a second session.** Can another person
    use an earlier construction, challenge its assumptions and publish a
@@ -85,8 +87,8 @@ bindings are ready and Myk authorizes setup.
   Withheld evidence must never produce a false claim of completeness. Judge
   utility from actual return visits, not paper scores.
 - **Preview boundaries.** Every signed claim binds generation 2 and profile
-  `preview.1` with no alg 1 migration. Label the preview single-implementation;
-  settle package names, dist-tag and publication with Myk before release.
+  `preview.1` with no alg 1 migration. Label the preview single-implementation.
+  A move to `latest` requires separate approval from Myk.
 - **Load-bearing principles.** Preserve
   [P1–P6](https://github.com/bombadil-labs/rhizomatic/blob/86a8440f/spec/00-overview.md#2-load-bearing-principles)
   and bounded access (P7), tested against the

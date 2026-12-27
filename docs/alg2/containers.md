@@ -280,7 +280,7 @@ limits visible to a subscriber.
 Start with two files. Give a lab two successive handoffs linked by an
 adoption. Let them check the cited input, swap in a Schema offline and
 show exactly why a decision changed or lost support. The [offline handoff](../../typescript/trials/handoff/README.md)
-demonstrated offline verification and forks in the private TypeScript
+demonstrated offline verification and forks in the TypeScript
 witness. The new links and the live behavior still need contracts and tests.
 
 Then move one container to another host. Disconnect it. Withdraw a

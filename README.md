@@ -57,10 +57,11 @@ author connects different vocabularies after both tools have shipped.
 
 ## Status
 
-This is **generation 2**, profile `preview.1`. The private TypeScript
-package runs locally from source or a tarball. No generation 2 package
-has been published. Live federation and an independent Rust implementation
-remain [ahead](ROADMAP.md). Use disposable data for the examples.
+This is **generation 2**, profile `preview.1`. To try the TypeScript alpha
+on Node.js 24, run `npm install rhizomatic@next` and follow the
+[first application](typescript/README.md#a-first-application). Use disposable
+data. APIs and formats may change. Live federation and an independent
+Rust implementation remain [ahead](ROADMAP.md).
 
 The [generation 1 archive](https://github.com/bombadil-labs/rhizomatic/tree/alg1-final)
 preserves earlier implementations, documentation and release history.

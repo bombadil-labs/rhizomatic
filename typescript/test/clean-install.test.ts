@@ -47,7 +47,7 @@ test("packed tarball installs cleanly outside checkout and runs CLI, exports and
     }
 
     // Verify tarball layout inside node_modules: dist, programs, licences, README present; src/test/trials absent.
-    const installed = join(projDir, "node_modules", "rhizomatic-alg2");
+    const installed = join(projDir, "node_modules", "rhizomatic");
     for (const mustExist of ["dist", "programs", "LICENSE-MIT", "LICENSE-APACHE", "README.md"]) {
       assert.equal(existsSync(join(installed, mustExist)), true, `missing ${mustExist} in installed package`);
     }
@@ -91,22 +91,22 @@ test("packed tarball installs cleanly outside checkout and runs CLI, exports and
       `  loaded.add(url);`,
       `  return next(url, context);`,
       `}});`,
-      `await import("rhizomatic-alg2/algebra");`,
-      `await import("rhizomatic-alg2/result");`,
+      `await import("rhizomatic/algebra");`,
+      `await import("rhizomatic/result");`,
       `assert.ok(!loaded.has("node:sqlite"), "algebra or result loaded SQLite");`,
-      `await import("rhizomatic-alg2/store");`,
+      `await import("rhizomatic/store");`,
       `guard.deregister();`,
-      `const dist = import.meta.resolve("rhizomatic-alg2/algebra");`,
+      `const dist = import.meta.resolve("rhizomatic/algebra");`,
       `assert.ok(loaded.has(dist), "the import guard missed algebra");`,
       `for (const file of ["support", "verify", "replay", "retain", "calculation"]) {`,
       `  assert.ok(!loaded.has(new URL("internal/" + file + ".js", dist).href), "basic imports loaded " + file);`,
       `}`,
       `for (const entry of ${JSON.stringify(entries)}) {`,
-      `  const mod = await import(\`rhizomatic-alg2/\${entry}\`);`,
+      `  const mod = await import(\`rhizomatic/\${entry}\`);`,
       `  assert.ok(Object.keys(mod).length > 0, \`empty export for \${entry}\`);`,
       `}`,
       `for (const blocked of ["internal/value/rep", "internal/value/rep.js", "dist/internal/value/rep.js", "internal/store/index", "dist/internal/store/index.js", "src/internal/value/rep.ts"]) {`,
-      `  await assert.rejects(import(\`rhizomatic-alg2/\${blocked}\`), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" }, \`expected \${blocked} to be blocked\`);`,
+      `  await assert.rejects(import(\`rhizomatic/\${blocked}\`), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" }, \`expected \${blocked} to be blocked\`);`,
       `}`,
     ].join("\n"));
     const imp = runCmd(process.execPath, [importScript], projDir);
@@ -114,10 +114,10 @@ test("packed tarball installs cleanly outside checkout and runs CLI, exports and
 
     // Type-only consumer compiling against the emitted .d.ts files with noEmit.
     writeFileSync(join(projDir, "type-check.ts"), [
-      `import { checkProgram, runProgramObserved, type ProgramPlan } from "rhizomatic-alg2/algebra";`,
-      `import { localStore, type Store } from "rhizomatic-alg2/store";`,
-      `import { encodeAssertion, type AssertionBody } from "rhizomatic-alg2/assertion";`,
-      `import { encodeProgram, T, E, Op, Red, Rule, rel, importFrom, type ProgramSpec } from "rhizomatic-alg2/author";`,
+      `import { checkProgram, runProgramObserved, type ProgramPlan } from "rhizomatic/algebra";`,
+      `import { localStore, type Store } from "rhizomatic/store";`,
+      `import { encodeAssertion, type AssertionBody } from "rhizomatic/assertion";`,
+      `import { encodeProgram, T, E, Op, Red, Rule, rel, importFrom, type ProgramSpec } from "rhizomatic/author";`,
       `export type Checked = [typeof checkProgram, typeof runProgramObserved, ProgramPlan, typeof localStore, Store, typeof encodeAssertion, AssertionBody, typeof encodeProgram, typeof T, typeof E, typeof Op, typeof Red, typeof Rule, typeof rel, typeof importFrom, ProgramSpec];`,
     ].join("\n") + "\n");
     writeFileSync(join(projDir, "tsconfig.json"), JSON.stringify({

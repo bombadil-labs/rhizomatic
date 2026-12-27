@@ -45,7 +45,7 @@ maintenance cost to arbitrary line targets.
    canonical bytes where specified. Investigate disagreements at the
    contract first. Proposals are design material. The restricted
    corrections witness remains provisional.
-2. The private TypeScript witness comes first. A Rust witness follows the
+2. The TypeScript witness comes first. A Rust witness follows the
    shareable preview from an isolated export of the frozen specification,
    neutral runner protocol and vectors. Keep TypeScript code, tests and
    implementation discussions out of that effort.
@@ -65,7 +65,7 @@ maintenance cost to arbitrary line targets.
 ## Local checks
 
 Use Node.js 24. Before installing, confirm the absolute project directory,
-package name (`rhizomatic-alg2`) and lockfile. Stop if the directory or file
+package name (`rhizomatic`) and lockfile. Stop if the directory or file
 is missing. Use an explicit absolute npm prefix. From the repository root
 in a clean checkout, install once and run the relevant checks.
 
