@@ -1,6 +1,7 @@
 // Local SQLite store for alg 2 assertion bodies, detached proofs, containers and additive revisions.
 
-import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, realpathSync, statSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import {
   acceptBody, ASSERTION_DOMAIN, bound, checkSize, decodeAssertionIn, GENERATION, PROFILE,
@@ -31,7 +32,11 @@ const SQLITE_MAGIC = Buffer.from("SQLite format 3\0", "ascii");
 const NONE_OBSERVED: Qualification = 1;
 const DEFAULT_BUSY_TIMEOUT_MS = 5_000;
 
-export interface StoreOptions { readonly busyTimeoutMs?: number }
+export interface StoreOptions {
+  readonly busyTimeoutMs?: number;
+  /** Set false to require an initialized store. The handle still permits imports. */
+  readonly create?: boolean;
+}
 export interface RevisionInfo { readonly rev: number; readonly revision: Uint8Array; readonly qualification: Qualification }
 export type ImportRefusal = Exclude<MemberRefusal, "invalid-program"> | "unsupported-member" | "identity-conflict" | "head-changed";
 export type ImportResult =
@@ -119,28 +124,32 @@ function inspectExistingFile(filePath: string): boolean {
         throw new StoreError("truncated", "database file is shorter than its declared page count");
       }
     }
-    const schema = ro.prepare(SCHEMA_CHECK_SQL).all() as { type: string; name: string; tbl_name: string; sql: string | null }[];
-    if (schema.length === 0) return true;
-    if (
-      schema.length !== EXPECTED_SCHEMA.length
-      || schema.some((r, i) => {
-        const [t, n, tbl, sql] = EXPECTED_SCHEMA[i]!;
-        return r.type !== t || r.name !== n || r.tbl_name !== tbl || r.sql !== sql;
-      })
-    ) {
-      throw new StoreError("foreign-database", "SQLite database does not match the alg 2 store schema");
-    }
-    const meta = ro.prepare(STATEMENTS.getMeta);
-    const val = (k: string) => (meta.get(k) as { value?: string } | undefined)?.value;
-    if (val("format") !== STORE_FORMAT || val("version") !== STORE_VERSION || val("profile") !== STORE_PROFILE) {
-      throw new StoreError("wrong-format", "store format marker does not match this store");
-    }
-    return false;
+    return needsSchema(ro);
   } catch (error) {
     throw mapSqliteError(error, "corrupt", "existing store file failed read-only verification");
   } finally {
     ro.close();
   }
+}
+
+function needsSchema(db: DatabaseSync): boolean {
+  const schema = db.prepare(SCHEMA_CHECK_SQL).all() as { type: string; name: string; tbl_name: string; sql: string | null }[];
+  if (schema.length === 0) return true;
+  if (
+    schema.length !== EXPECTED_SCHEMA.length
+    || schema.some((r, i) => {
+      const [t, n, tbl, sql] = EXPECTED_SCHEMA[i]!;
+      return r.type !== t || r.name !== n || r.tbl_name !== tbl || r.sql !== sql;
+    })
+  ) {
+    throw new StoreError("foreign-database", "SQLite database does not match the alg 2 store schema");
+  }
+  const meta = db.prepare(STATEMENTS.getMeta);
+  const val = (k: string) => (meta.get(k) as { value?: string } | undefined)?.value;
+  if (val("format") !== STORE_FORMAT || val("version") !== STORE_VERSION || val("profile") !== STORE_PROFILE) {
+    throw new StoreError("wrong-format", "store format marker does not match this store");
+  }
+  return false;
 }
 
 function applyPragmas(db: DatabaseSync, busyTimeoutMs: number): void {
@@ -217,13 +226,22 @@ export function localStore(path: string, opts?: StoreOptions): Store {
   if (typeof busyTimeoutMs !== "number" || !Number.isSafeInteger(busyTimeoutMs) || busyTimeoutMs < 0) {
     throw new TypeError("busyTimeoutMs must be a nonnegative safe integer");
   }
-  const needsInit = !existsSync(filePath) || inspectExistingFile(filePath);
+  const { create = true } = opts ?? {};
+  if (typeof create !== "boolean") throw new TypeError("create must be a boolean");
+  const exists = existsSync(filePath);
+  if (!create && !exists) throw new StoreError("missing-store", "store file does not exist");
+  const target = create ? filePath : realpathSync(filePath);
+  const needsInit = !exists || inspectExistingFile(target);
+  if (!create && needsInit) throw new StoreError("missing-store", "SQLite file has no store schema");
 
   let db: DatabaseSync;
-  try { db = new DatabaseSync(filePath); } catch (error) {
+  // Enforce non-creation at SQLite open too, in case the file vanished after inspection.
+  try { db = new DatabaseSync(create ? target : pathToFileURL(target).href + "?mode=rw"); } catch (error) {
     throw mapSqliteError(error, "corrupt", "failed to open SQLite store file");
   }
   try {
+    // The path may now point at a different database. Check the handle we will use before setting WAL.
+    if (!create && needsSchema(db)) throw new StoreError("missing-store", "SQLite file has no store schema");
     applyPragmas(db, busyTimeoutMs);
     if (needsInit) {
       db.exec(TX.beginImmediate);

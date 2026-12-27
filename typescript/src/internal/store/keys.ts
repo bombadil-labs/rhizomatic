@@ -11,7 +11,7 @@ const REVISION_DOMAIN = "rhizomatic.store.revision";
 const NONE_CONTEXT = Uint8Array.of(0);
 
 export type StoreErrorReason =
-  | "invalid-path" | "empty-file" | "not-sqlite" | "truncated" | "foreign-database"
+  | "invalid-path" | "missing-store" | "empty-file" | "not-sqlite" | "truncated" | "foreign-database"
   | "wrong-format" | "corrupt" | "pragma-mismatch" | "locked" | "closed" | "invalid-container";
 
 export class StoreError extends Error {

@@ -526,6 +526,26 @@ describe("safe stops, open refusals, locking and integrity", () => {
     });
   });
 
+  test("create false requires a store and still permits imports into an initialized file", () => {
+    withTempDir((dir) => {
+      const path = join(dir, "store %23 #1.sqlite");
+      assert.throws(() => localStore(path, { create: false }), { name: "StoreError", reason: "missing-store" });
+      for (const create of [null, 0, "false"]) {
+        assert.throws(() => localStore(path, { create: create as unknown as boolean }), TypeError);
+      }
+      assert.deepEqual(readdirSync(dir), []);
+      localStore(path).close();
+      const c = { source: utf8("s"), boundary: utf8("b") };
+      const store = localStore(path, { create: false });
+      const body = makeBody({ author: makeKey().key, pointers: [{ role: "r", target: { kind: "text", value: "ok" }, context: null }] });
+      assert.ok(store.importItems(c, [body.bytes]).ok);
+      store.close();
+      const reopened = localStore(path, { create: false });
+      assert.equal(reopened.head(c)?.rev, 1);
+      reopened.close();
+    });
+  });
+
   test("refuses empty, non-SQLite, foreign, triggered, drifted, wrong-format and truncated files; initializes empty-schema SQLite files", () => {
     withTempDir((dir) => {
       const empty = join(dir, "empty.sqlite");
@@ -542,6 +562,9 @@ describe("safe stops, open refusals, locking and integrity", () => {
       const adb = new DatabaseSync(abortedCreate);
       adb.exec("PRAGMA journal_mode = WAL; BEGIN IMMEDIATE; CREATE TABLE tmp (x INT); ROLLBACK;");
       adb.close();
+      const before = readFileSync(abortedCreate);
+      assert.throws(() => localStore(abortedCreate, { create: false }), { reason: "missing-store" });
+      assert.deepEqual(readFileSync(abortedCreate), before);
       const recovered = localStore(abortedCreate);
       const k0 = makeKey();
       const b0 = makeBody({ author: k0.key, pointers: [{ role: "r", target: { kind: "text", value: "ok" }, context: null }] });

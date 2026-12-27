@@ -90,6 +90,33 @@ function setupWorkspace(dir: string) {
 }
 
 describe("CLI end-to-end session (steps 1 to 7)", () => {
+  test("store reads refuse a missing file, a slotless file program leaves it absent", () => {
+    withDir((dir) => {
+      const { cfgPath, ruleTrue } = setupWorkspace(dir);
+      const input = writeJson(join(dir, "run.json"), { arguments: { keys: [] }, slots: { u: ["engineering"] } });
+      for (const args of [
+        ["run", "--input", input, "--program", ruleTrue],
+        ["run", "--input", input, "--pin", "00".repeat(32), "--from", "engineering", "--publisher", "author"],
+        ["publish", "--container", "engineering", "--program-id", "example"],
+        ["list", "--container", "engineering", "--count"],
+      ]) {
+        const r = cli([...args, "--config", cfgPath], dir);
+        assert.equal(r.status, 1, r.stderr);
+        assert.match(r.stderr, /store file does not exist/);
+        assert.equal(r.stdout, "");
+      }
+      const type = ar("0d", rec(["role", "02"]));
+      const pure = join(dir, "pure.cbor");
+      writeFileSync(pure, unhex(program({
+        params: [decl.param("keys", "relation", type)], outputs: [decl.out("out", type, opd("keys"))],
+      })));
+      writeJson(input, { arguments: { keys: [] } });
+      const r = cliJson(["run", "--config", cfgPath, "--input", input, "--program", pure], dir);
+      assert.deepEqual(r.json.revisions, {});
+      assert.equal(existsSync(join(dir, "lab.sqlite")), false);
+    });
+  });
+
   test("keys, import (+cosigners & ch.16 file), list, describe, run, verify, compare, explain, director, idempotence", () => {
     withDir((dir) => {
       const { keysPath, pub, cfgPath, verifyCfg, ruleTrue, ruleFalse, directorTwo } = setupWorkspace(dir);

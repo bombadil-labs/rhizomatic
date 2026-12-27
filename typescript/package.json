@@ -1,6 +1,6 @@
 {
   "name": "rhizomatic",
-  "version": "0.13.0-next.2",
+  "version": "0.13.0-next.3",
   "description": "Share signed claims, run programs over local evidence and replay results offline. Generation 2 alpha.",
   "repository": {
     "type": "git",
