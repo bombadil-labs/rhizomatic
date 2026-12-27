@@ -240,6 +240,23 @@ support a new run, but cannot fill a gap in an offline replay.
 
 ## Inspect and compare
 
+When two readers use different coverage keys, choose a verification config
+for each export. Establish both trust choices independently of the files.
+
+```sh
+$CLI compare --before a.cbor --config verify-a.json --after b.cbor --after-config verify-b.json
+```
+
+Without `--after-config`, `--config` applies to both exports. Each accepted
+issuer needs a pinned observation in its own export. Combining the two
+lists would require both issuers on each side. For each resource the lower
+of the two `verifyLimits` applies throughout, including defaults for omitted
+fields. Check that the questions and witness units mean the same thing.
+
+The six change lists can all be empty when the outcome is `changes`.
+A verdict flip appears as a removal and an addition. Support changes
+count only for question and verdict pairs present on both sides.
+
 When a rule receives rows from its caller, `explain` follows the rows back to the caller’s reads. A relation supplied directly as a root input has no earlier read to show.
 In `explain` output, each `reads` entry includes `program` (`root` or `root/<call>:<import>/...`), `instructionName`, and `operation` alongside `instruction`; reads from two call instances appear as two entries even when they share an instruction ordinal and Basis entry.
 In `compare` output, when a removed verdict or support row traces to an assertion newly suppressed in `after`, an optional `withdrawals` array lists `{ change, withdrawn, by }` with both assertion Refs. When an added verdict or support row traces to assertions absent from the `before` export, an optional `additions` array lists `{ change, added }` with each new assertion Ref.
