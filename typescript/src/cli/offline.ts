@@ -6,7 +6,7 @@ import { type StrictAnswer } from "../coverage.ts";
 import { inspectFile, type MemberOutcome } from "../file.ts";
 import { ExecutionLimit, Unimplemented, type Limits } from "../limits.ts";
 import { graphProgram, programImport, programInstruction, programOutput } from "../program.ts";
-import { type InvocationIdentity, type OperandLink, type ProgramGraph, type ProgramPlan } from "../program.ts";
+import { type CallFieldsView, type InvocationIdentity, type OperandLink, type ProgramGraph, type ProgramPlan } from "../program.ts";
 import { basisField, basisFields, basisRequest, calculateBasis, checkBasisInputs, evaluationInvocation, inputsField, inputsInstance } from "../replay.ts";
 import { replayBasis, replayEvaluation, type BasisCalculation, type BasisItem, type ReplayItem } from "../replay.ts";
 import { encodeValue, inspectValue, makeValue, setSize, type Value, type ValueInput, type ValueType } from "../value.ts";
@@ -187,8 +187,21 @@ export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basi
     const rec = readsMap.get(key) ?? (readsMap.set(key, { program, instruction: ins, instructionName: pi.name, operation: pi.operation, component: q.name, index: q.index, entry: u.entry, contributors: [] }), readsMap.get(key)!);
     if (!rec.contributors.some((c) => c.use === useIdx && c.row === localRow)) rec.contributors.push({ use: useIdx, row: localRow, ref });
   };
+  // Chapter 14 §3. The same row can enter several calls. Follow the exact
+  // argument of this instance, stopping only at external (root) parameters.
+  const callers = new Map<number, { parent: number; args: CallFieldsView["arguments"] }>();
+  const pending: [number, OperandLink, number][] = [];
   const traceLink = (inst: number, link: OperandLink, row: number) => {
-    if (link.kind !== "instruction") return;
+    if (link.kind === "parameter") {
+      if (inst === 0) return;
+      const key = `${inst}:arg:${link.parameter}:${row}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const { parent, args } = callers.get(inst)!;
+      // Defer the jump back so a chain of sibling calls cannot grow the JS stack.
+      pending.push([parent, args[link.parameter]!.operand!, row]);
+      return;
+    }
     const pi = programInstruction(planFor.get(inst)!, link.instruction);
     traceIns(inst, link.instruction, link.label === null ? 0 : Math.max(0, (pi.call?.labels ?? pi.correct?.labels ?? []).indexOf(link.label)), row);
   };
@@ -225,6 +238,7 @@ export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basi
       }
       case "call": {
         const c = ci.child, parentPlan = planFor.get(inst)!, pi = programInstruction(parentPlan, ins), p = graphProgram(graph, inputsInstance(calc.inputs, c).body);
+        callers.set(c, { parent: inst, args: pi.call!.arguments });
         planFor.set(c, p); pathFor.set(c, [...pathFor.get(inst)!, `${pi.name}:${programImport(parentPlan, pi.call!.import).name}`]);
         traceLink(c, programOutput(p, calc.instances[c]!.results[port]!.output).operand, row);
         return;
@@ -233,7 +247,10 @@ export function traceOutputRow(calc: BasisCalculation, graph: ProgramGraph, basi
     }
   };
   const opd = programOutput(rootPlan, outputOrdinal).operand;
-  for (const r of Array.isArray(rowIndex) ? rowIndex : [rowIndex]) traceLink(0, opd, r);
+  for (const r of Array.isArray(rowIndex) ? rowIndex : [rowIndex]) {
+    traceLink(0, opd, r);
+    while (pending.length) traceLink(...pending.pop()!);
+  }
   return { reads: [...readsMap.values()], refs: [...refs].sort() };
 }
 
