@@ -1,41 +1,36 @@
 # Rhizomatic for TypeScript
 
-Use Node.js 24 and a shell with Bash. The package is private and unpublished.
-Start with [a first application](#a-first-application) or try the
-[offline handoff](https://github.com/bombadil-labs/rhizomatic/tree/main/typescript/trials/handoff).
-The handoff scripts require the checkout that produced your package.
-The examples below use a local SQLite file and disposable keys.
+This generation 2 alpha has one implementation. Use Node.js 24, Bash for
+the shell examples and disposable data. APIs and formats may change.
+Generation 1 stores and claims are incompatible.
 
 ## Set up
 
-From the root of a fresh checkout, run the following commands. A clean install
-replaces the checkout's TypeScript dependencies.
+In a new project, install the alpha and try [a first application](#a-first-application).
+
+```sh
+npm install rhizomatic@next
+node_modules/.bin/rhizomatic --help
+```
+
+The shell examples below use checkout paths. For the npm package, in
+**each example** replace the `CLI` assignment with `CLI=node_modules/.bin/rhizomatic`
+and any `PROG` assignment with `PROG="$PWD/node_modules/rhizomatic/programs"`.
+
+The [offline handoff](https://github.com/bombadil-labs/rhizomatic/tree/main/typescript/trials/handoff)
+requires a checkout. To run from source, use the repository root.
 
 ```sh
 npm --prefix "$PWD/typescript" ci --ignore-scripts
 node typescript/src/cli.ts --help
 ```
 
-Stay in the repository root to run the examples. To use a separate project,
-build and pack the package first.
-
-```sh
-npm --prefix "$PWD/typescript" run build
-(cd typescript && npm --prefix "$PWD" pack --ignore-scripts)
-```
-
-The tarball is in `typescript/`. You can remove it after installation.
-In the consuming project, run `npm install --ignore-scripts --omit=dev /absolute/path/to/the.tgz`
-with its absolute path. The installed executable is
-`node_modules/.bin/rhizomatic`. For the example scripts, replace the assignments
-to `CLI` and `PROG` with the installed binary and programs directory.
-
-Start with `rhizomatic-alg2/algebra` for deltas, values and programs.
-Add `rhizomatic-alg2/store` for local SQLite persistence. The [first
+Start with `rhizomatic/algebra` for deltas, values and programs.
+Add `rhizomatic/store` for local SQLite persistence. The [first
 application](#a-first-application) uses just these two until file exchange.
 
 <details>
-<summary>All package imports under rhizomatic-alg2/</summary>
+<summary>All package imports under rhizomatic/</summary>
 
 - Basic authoring and evaluation — `algebra` collects common operations from the specialized imports below
 - Claims and transport — `assertion`, `file`, `at`
@@ -56,7 +51,7 @@ application](#a-first-application) uses just these two until file exchange.
 
 ## A first application
 
-After the local install above, put these three blocks in order in
+After installing the npm package, put these three blocks in order in
 `first.mjs` in your consuming project and run `node first.mjs`. Each
 step also works as a stopping point. The script creates a fresh subdirectory
 named `deltas-*` for the databases. You can delete it after inspection.
@@ -76,8 +71,8 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { encodeAssertion, GENERATION, PROFILE, localSigner, refusalWhy, signAssertion } from "rhizomatic-alg2/algebra";
-import { localStore, storeStanding } from "rhizomatic-alg2/store";
+import { encodeAssertion, GENERATION, PROFILE, localSigner, refusalWhy, signAssertion } from "rhizomatic/algebra";
+import { localStore, storeStanding } from "rhizomatic/store";
 
 function checked(result) {
   if (!result.ok) throw new Error(refusalWhy(result) ?? result.reason);
@@ -124,7 +119,7 @@ execution requests here. These programs have no imports.
 ```js
 import {
   E, Op, T, encodeProgram, rel, checkProgram, runProgramObserved, runResult, makeValue, setSize
-} from "rhizomatic-alg2/algebra";
+} from "rhizomatic/algebra";
 
 const readings = T.set(T.record({ ms: T.number }));
 const input = checked(makeValue(readings, [[["ms", delay]]])).value;
@@ -156,7 +151,7 @@ describes what this store has received. A file cannot establish that
 the sender disclosed every withdrawal.
 
 ```js
-import { exportClaim, receiveClaim } from "rhizomatic-alg2/file";
+import { exportClaim, receiveClaim } from "rhizomatic/file";
 
 const send = delta => checked(exportClaim(delta.bytes, [delta.proof])).bytes;
 const remote = localStore(join(dir, "remote.sqlite"));
@@ -178,7 +173,6 @@ and 0. For a CLI example with offline verification, continue below.
 ## First session
 
 Run in a clean directory. Every key created or shown here (including curator `J`) is a disposable rehearsal key anyone can use (`--help` lists flags and JSON shapes, and `<command> --help` prints one command's usage, options and example). Results go to stdout as JSON only; messages and warnings go to stderr.
-From an installed package, set `CLI=node_modules/.bin/rhizomatic` (the installed command is `rhizomatic`) and `PROG="$PWD/node_modules/rhizomatic-alg2/programs"`.
 
 ```sh
 WORK=$(mktemp -d); CLI="node typescript/src/cli.ts"; PROG="$PWD/typescript/programs"

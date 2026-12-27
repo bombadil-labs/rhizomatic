@@ -156,7 +156,7 @@ file in the service's own store, which the trial does not inspect.
   of the Node 24.14.0 installation (`<prefix>/include/node`).
 - The witness installed. Use the same checked install as below, with
   the project directory `<checkout>/typescript` and the package name
-  `rhizomatic-alg2`.
+  `rhizomatic`.
 
 ## Install, separately from execution
 

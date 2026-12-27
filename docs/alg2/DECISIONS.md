@@ -91,7 +91,7 @@ needs them. They add no instruction, format requirement or scheduled slice.
 
 ## Implementation boundaries
 
-**Library direction, 26 December 2026.** Organize the private package
+**Library direction, 26 December 2026.** Organize the package
 around what a caller needs to learn. These are responsibilities. The
 [package guide](../../typescript/README.md) lists today's imports.
 

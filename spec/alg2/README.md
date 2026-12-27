@@ -2,7 +2,7 @@
 
 **In development.** The [reviewed design](algebra.PROPOSAL.md) describes the whole system.
 This specification turns it into requirements that independent implementations can follow.
-Chapters 01–22 are accepted. No published profile or package exists yet.
+Chapters 01–22 are accepted. The TypeScript alpha uses the provisional profile `preview.1`.
 
 ## What a reader must be able to do
 

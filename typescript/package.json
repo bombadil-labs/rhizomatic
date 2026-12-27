@@ -1,8 +1,16 @@
 {
-  "name": "rhizomatic-alg2",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Rhizomatic alg 2, the TypeScript witness.",
+  "name": "rhizomatic",
+  "version": "0.13.0-next.0",
+  "description": "Share signed claims, run programs over local evidence and replay results offline. Generation 2 alpha.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bombadil-labs/rhizomatic.git",
+    "directory": "typescript"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  },
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "bin": {
