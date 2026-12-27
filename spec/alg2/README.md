@@ -15,8 +15,8 @@ A reader who asks about support must be able to see that change and identify the
 A reader who lacks evidence must be able to tell what could not be checked. The system cannot infer
 a person's beliefs, the independence of two people or the truth of a claim from a count.
 
-Use [the proposed lab handoff](../../ROADMAP.md#what-earns-a-preview) to judge whether the parts work together.
-The trial calls for three separate stores. Files and AT Protocol must preserve the same signed claim.
+Use the [shared container trial](../../ROADMAP.md#what-earns-a-preview) to judge whether the parts work together.
+Files and AT Protocol must preserve the same signed claim.
 A party carrying that claim acquires no authorship by carrying it.
 
 ## Reading the contract
