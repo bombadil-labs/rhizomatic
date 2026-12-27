@@ -22,9 +22,27 @@ Read the [design decisions](docs/alg2/DECISIONS.md), the
 [container proposal](docs/alg2/containers.md) and the [vision](VISION.md)
 for the reasoning behind the experiments.
 
-## Proposed next trials
+## Before the next lab trials
 
-**For discussion, 26 December 2026.** Keep the existing preview criteria.
+Work through the [library boundaries](docs/alg2/DECISIONS.md#implementation-boundaries)
+in small, reviewed changes within the private package.
+
+1. **Separate dependencies.** Start with the local store. Reading and
+   writing deltas should require no knowledge of support reports or replay.
+   Keep existing bytes, refusal reasons and resource bounds.
+2. **Try the public API.** Starting from the package guide, write and
+   withdraw a delta, run two interpretations of the same evidence and
+   exchange signed deltas between independent stores by file. Check that
+   missing evidence stays distinguishable from a complete empty answer.
+3. **Make explanation opt-in.** Remove unused recording from ordinary
+   runs. Check the same answers and refusals with explanation enabled.
+   Document what a caller must retain to explain or replay a run later.
+4. **Rehearse the handoff.** Repeat the examples from a packed build with
+   disposable keys. Have another reader change one rule offline. Record
+   where they need help before extending federation or trying live data.
+
+## Field trials
+
 Try these with the private witness and consumer code first.
 
 1. **Follow a real question into a second session.** Can another person
@@ -33,8 +51,8 @@ Try these with the private witness and consumer code first.
    the change. Distinguish a suggested connection from a run and a return
    visit from a guided demonstration.
 2. **Try the same handoff in a creative domain.** In the
-   [story example](VISION.md#a-fork-in-the-middle), let
-   another author change how two curves are chosen. Try both a sufficient
+   [exhibition example](VISION.md#a-fork-in-the-middle), let
+   another curator change the order of the prints. Try both a sufficient
    and an insufficient handoff. Can they discover the choice, replace it
    and see what else needs to change without help from the first author?
 3. **Carry the fork between containers.** Start with a file. Change one
