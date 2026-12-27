@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -70,7 +70,18 @@ test("packed tarball installs cleanly outside checkout and runs CLI, exports and
       forbidExperimentalWarning: true,
     });
 
-    // Import all ten public entries from the installed package and verify internal paths stay blocked.
+    const guide = readFileSync(join(installed, "README.md"), "utf8");
+    const first = guide.split("## A first application\n")[1]?.split("\n## ")[0];
+    assert.ok(first);
+    const example = Array.from(first.matchAll(/```js\n([\s\S]*?)\n```/g), m => m[1]).join("\n");
+    writeFileSync(join(projDir, "first.mjs"), example);
+    const demo = runCmd(process.execPath, ["first.mjs"], projDir);
+    assert.equal(demo.status, 0, demo.stderr);
+    assert.deepEqual(demo.stdout.trim().split(/\r?\n/), [
+      "Original delay in ms 900", "Alerts at 800 and 1000 ms 1 0", "Reports before and after withdrawal 1 0",
+    ]);
+
+    // Import all public entries from the installed package and verify internal paths stay blocked.
     const importScript = join(projDir, "check-imports.mjs");
     writeFileSync(importScript, [
       `import assert from "node:assert/strict";`,

@@ -1,7 +1,7 @@
 # Rhizomatic for TypeScript
 
 Use Node.js 24 and a shell with Bash. The package is private and unpublished.
-For a guided introduction, start with the
+Start with [a first application](#a-first-application) or try the
 [offline handoff](https://github.com/bombadil-labs/rhizomatic/tree/main/typescript/trials/handoff).
 The examples below use a local SQLite file and disposable keys.
 
@@ -37,10 +37,117 @@ The library provides these entry points under `rhizomatic-alg2/`.
 
 ## In this guide
 
-1. [Create a store](#first-session), [compare runs](#inspect-and-compare) and [understand the keys](#keys).
+1. [Write a first application](#a-first-application) or [create a store](#first-session), [compare runs](#inspect-and-compare) and [understand the keys](#keys).
 2. [Read records](#records) and [write a program](#write-a-program).
 3. [Publish](#publish-and-run-a-program) or [revise](#revise-a-published-program) a program.
 4. [Synchronize drafts](#keep-a-container-in-step-with-your-files) and [set limits](#execution-limits).
+
+## A first application
+
+After the local install above, put these three blocks in order in
+`first.mjs` in your consuming project and run `node first.mjs`. Each
+step also works as a stopping point. The script creates a fresh subdirectory
+for the databases. The signing key lasts for just this process.
+
+### Write a delta and withdraw it
+
+A device reports a delay. A second signed delta withdraws the report.
+The first revision still answers the original question.
+
+```js
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { join } from "node:path";
+import { encodeAssertion, GENERATION, PROFILE, localSigner, signAssertion } from "rhizomatic-alg2/assertion";
+import { localStore, storeStanding } from "rhizomatic-alg2/store";
+
+function checked(result) {
+  if (!result.ok) throw new Error(result.reason);
+  return result;
+}
+const dir = mkdtempSync(join(process.cwd(), "deltas-"));
+const device = localSigner(randomBytes(32));
+const container = { source: Buffer.from("device"), boundary: Buffer.from("demo") };
+function sign(role, target) {
+  const { bytes, ref } = checked(encodeAssertion({
+    generation: GENERATION, profile: PROFILE, author: device.key,
+    authored: null, lower: null, upper: null, pointers: [{ role, target, context: null }]
+  }));
+  const { proof } = checked(signAssertion(bytes, "author", device));
+  return { bytes, proof, ref };
+}
+const report = sign("delayMs", { kind: "number", numerator: 900n, denominator: 1n });
+const withdrawal = sign("negates", { kind: "ref", address: report.ref });
+const read = (store, revision) => storeStanding({ store, container, revision, refs: [report.ref] });
+const local = localStore(join(dir, "local.sqlite"));
+let delay;
+try {
+  const add = delta => checked(local.importItems(container, [delta.bytes, delta.proof]));
+  const first = add(report);
+  const second = add(withdrawal);
+  assert.equal(checked(read(local, second.revision)).standing.length, 0);
+  delay = checked(read(local, first.revision)).standing[0].pointers[0].target;
+  assert.equal(read(local, randomBytes(32)).reason, "incomplete");
+  console.log("Original delay in ms", Number(delay.numerator) / Number(delay.denominator));
+} finally { local.close(); }
+```
+
+### Change the rule
+
+Pass the original reading to two programs. Each keeps rows above its
+own limit. The programs take the whole input as an argument and have
+no permission to read from a store.
+
+```js
+import { E, Op, T, encodeProgram, rel } from "rhizomatic-alg2/author";
+import { checkProgram, runProgramObserved, runResult } from "rhizomatic-alg2/program";
+import { makeValue, setSize } from "rhizomatic-alg2/value";
+
+const readings = T.set(T.record({ ms: T.number }));
+const input = checked(makeValue(readings, [[["ms", delay]]])).value;
+function alerts(limit) {
+  const over = E.gt(E.field(E.row, "ms"), E.literal(T.number, limit));
+  const { bytes } = checked(encodeProgram({
+    parameters: [{ name: "data", kind: "relation", type: readings }],
+    instructions: [{ name: "slow", ...Op.where(rel("data"), over) }],
+    outputs: [{ name: "alerts", type: readings, relation: rel("slow", "rows") }]
+  }));
+  const { plan } = checked(checkProgram(bytes));
+  const { run } = checked(runProgramObserved(plan, [["data", input]], ["alerts"],
+    "answer", null, [], [], [], decision => decision.kind === "execution"));
+  return setSize(runResult(run, 0).value);
+}
+console.log("Alerts at 800 and 1000 ms", alerts(800), alerts(1000));
+```
+
+### Exchange signed deltas by file
+
+Send the report, then the withdrawal. The receiver knows the expected
+Refs independently in this example. It verifies the author's signature
+and imports only the requested body and its verified proofs. The answer
+describes what this store has received. A file cannot establish that
+the sender disclosed every withdrawal.
+
+```js
+import { exportClaim, receiveClaim } from "rhizomatic-alg2/file";
+
+const send = delta => checked(exportClaim(delta.bytes, [delta.proof])).bytes;
+const remote = localStore(join(dir, "remote.sqlite"));
+function receive(file, ref) {
+  const claim = checked(receiveClaim([file], ref));
+  assert.ok(claim.author && claim.body);
+  const { revision } = checked(remote.importItems(container, [claim.body, ...claim.verified]));
+  return checked(read(remote, revision)).standing.length;
+}
+try {
+  console.log("Reports before and after withdrawal",
+    receive(send(report), report.ref), receive(send(withdrawal), withdrawal.ref));
+} finally { remote.close(); }
+```
+
+Expect a delay of 900, alert counts of 1 and 0, then report counts of 1
+and 0. For a CLI example with offline verification, continue below.
 
 ## First session
 
