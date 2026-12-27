@@ -363,10 +363,17 @@ describe("CLI fixes (B1–B9) and refusals", () => {
         removedVerdicts: [{ question: "k", verdict: true }], addedVerdicts: [{ question: "k", verdict: false }],
         removedSupport: [], addedSupport: [], unmatchedBefore: [], unmatchedAfter: [],
       });
-      const strict = writeJson(join(dir, "strict.json"), { trust: otherTrust, verifyLimits: { suppliedOctets: 1 } });
+      // Only the larger replay exceeds this cap. Put the cap on the smaller side
+      // so per-file limits would wrongly accept the pair in either direction.
+      const suppliedOctets = statSync(evilExp).size;
+      assert.ok(statSync(exp).size > suppliedOctets);
+      const strict = writeJson(join(dir, "strict.json"), {
+        ...JSON.parse(readFileSync(evilCfg, "utf8")), verifyLimits: { suppliedOctets },
+      });
+      cliJson(["verify", "--config", strict, "--file", evilExp], dir);
       for (const args of [
-        [...compare, "--config", verifyCfg, "--after-config", strict],
-        ["compare", "--before", otherExp, "--after", exp, "--config", strict, "--after-config", verifyCfg],
+        ["compare", "--before", exp, "--after", evilExp, "--config", verifyCfg, "--after-config", strict],
+        ["compare", "--before", evilExp, "--after", exp, "--config", strict, "--after-config", verifyCfg],
       ]) {
         const refusal = cli(args, dir);
         assert.notEqual(refusal.status, 0);
