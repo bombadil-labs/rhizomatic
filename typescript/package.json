@@ -49,6 +49,10 @@
       "types": "./dist/store.d.ts",
       "default": "./dist/store.js"
     },
+    "./telemetry": {
+      "types": "./dist/telemetry.d.ts",
+      "default": "./dist/telemetry.js"
+    },
     "./value": {
       "types": "./dist/value.d.ts",
       "default": "./dist/value.js"

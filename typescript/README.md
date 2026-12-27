@@ -32,7 +32,9 @@ The library provides these entry points under `rhizomatic-alg2/`.
 
 - Claims and transport — `assertion`, `file`, `at`
 - Values and programs — `value`, `author`, `program`, `limits`
-- Evidence and answers — `coverage`, `result`, `replay`
+- Evidence and answers — `coverage`, `result`
+- Optional explanation and offline verification — `replay`
+- Optional comparison of declared support — `telemetry`
 - SQLite — `store`
 
 ## In this guide

@@ -7,7 +7,7 @@ import { runBasis } from "../src/replay.ts";
 import { runReplay } from "../src/replay.ts";
 import { compareObservations, observationForm, observationRefusal, type Observation } from "../src/result.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { compareSupport, type SupportSideInput } from "../src/result.ts";
+import { compareSupport, type SupportSideInput } from "../src/telemetry.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { emptyContext, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { refusalItem } from "./result-fixture.ts";
