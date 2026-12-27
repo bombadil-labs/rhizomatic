@@ -17,7 +17,9 @@ import {
   expandProgramSpec, type ExpandProgramResult, type RecordFieldSpec, type RecordHeaderField, type RecordKeySpec,
   type RecordKeyTarget, type RecordSpec,
 } from "./internal/program/records.ts";
-import { checkProgram, programInterface, programPin, type DiscoverMode } from "./program.ts";
+import { checkProgramBytes } from "./internal/program/check.ts";
+import { programInterface, programPin } from "./internal/program/plan-fields.ts";
+import type { DiscoverMode } from "./internal/program/state.ts";
 import type { MatchMode, RuleDisposition, ScalarKind, Value, ValueType } from "./value.ts";
 
 export { authorReference };
@@ -82,7 +84,7 @@ export const Rule = Object.freeze({
 });
 export const rel = (name: string, label?: string): RelationOperand => (label === undefined ? [name] : [name, label]);
 export function importFrom(name: string, childBytes: Uint8Array, limits?: Limits): ImportSpec {
-  const checked = checkProgram(childBytes, limits);
+  const checked = checkProgramBytes(childBytes, freshBudget(limits));
   if (!checked.ok) throw new Error(`importFrom("${name}"): child program refused (${checked.reason})`);
   const pin = programPin(checked.plan);
   return { name, pin: Buffer.from(pin.buffer, pin.byteOffset, pin.length).toString("hex"), interface: programInterface(checked.plan) };
