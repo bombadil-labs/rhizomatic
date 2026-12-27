@@ -39,7 +39,7 @@ export function traverseDiscovery(
   for (let t = frontier.next(); t !== null; t = frontier.next()) {
     const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, xs.budget));
     if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
-    const positions = acq.ask([{ kind: "discovery", first: visits.length * perVisit, binding, keys: r, slot: S }]);
+    const positions = acq.ask([{ binding, keys: r, slot: S }]);
     visits.push({ ref: t, positions: positions });
     const outcome = comparison.outcome(positions);
     if (outcome === "identity-conflict") return { outcome };
@@ -80,7 +80,7 @@ export function traverseDiscoveryParts(
     // Batch 1: pointers at {ref = t} in S order.
     const pointersBinding = bindKeys("pointers", pointersKeys(t));
     if (pointersBinding === null) throw new Error("a pointers key has an exact key schema");
-    const pointers = acq.ask([{ kind: "discovery", first, binding: pointersBinding, keys: 1, slot: S }]);
+    const pointers = acq.ask([{ binding: pointersBinding, keys: 1, slot: S }]);
     let outcome = comparison.outcome(pointers);
     if (outcome === "identity-conflict") return { outcome };
     if (pointers.some(failedAt)) failed = true;
@@ -96,7 +96,7 @@ export function traverseDiscoveryParts(
       const keys = incomingTargetKeys(plan.roles, t, i < 0 ? null : exposed[i]!, xs.budget);
       const binding = bindKeys("incoming", keys);
       if (binding === null) throw new Error("incoming keys of a target have an exact key schema");
-      parts.push({ kind: "discovery", first: first + w + (i + 1) * r * w, binding, keys: r, slot: S });
+      parts.push({ binding, keys: r, slot: S });
     }
     const incoming = acq.ask(parts);
     next = first + w + (1 + exposed.length) * r * w;

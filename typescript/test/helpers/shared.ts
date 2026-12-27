@@ -94,7 +94,7 @@ export function sharedSteps(s: SharedRun): number {
 }
 
 export function sharedUseCount(s: SharedRun): number {
-  return s.useEntry.length;
+  return trace(s).uses.length;
 }
 
 export function sharedStep(s: SharedRun, step: number): SharedStepFields {
@@ -147,19 +147,65 @@ export function sharedDemands(s: SharedRun, step: number, kind: SharedKind): num
   return kind === "read" || kind === "discovery" || kind === "probe" ? 0 : x[kind].length;
 }
 
+interface Trace {
+  readonly starts: number[];
+  readonly uses: (SharedUse & { entry: number })[];
+  readonly byEntry: SharedUse[][];
+}
+
+const traces = new WeakMap<SharedRun, Trace>();
+
+// Reconstruct logical uses from the actual step links. Corrections interleave
+// incoming, fresh endpoint and fresh source reads at each visit (08 §§3–5).
+function trace(run: SharedRun): Trace {
+  const cached = traces.get(run);
+  if (cached) return cached;
+  const t: Trace = { starts: [], uses: [], byEntry: run.entries.map(() => []) };
+  run.steps.forEach((x, step) => {
+    t.starts.push(t.uses.length);
+    function add(kind: SharedKind, demand: number, entry: number) {
+      t.uses.push({ step, kind, demand, entry });
+      t.byEntry[entry]!.push({ step, kind, demand });
+    }
+    if (x.kind === "discover") return x.discovery.forEach((e, d) => add("discovery", d, e));
+    if (x.kind !== "correct") return x.entries.forEach((e, d) => add(x.kind, d, e));
+
+    const c = x.correction;
+    const ends = c.ends!;
+    const width = c.roleCount * c.components;
+    // A read belongs to the visit of the first pair that needed it.
+    function visitOf(links: typeof ends | typeof ends.sources, d: number) {
+      const read = links.demandRead[d]!;
+      const pair = c.rowPair[links.useDecision[links.useStart[read]!]!]!;
+      const occurrence = c.occStart[pair]!;
+      return Math.floor(c.linkDemand[c.linkStart[occurrence]!]! / width);
+    }
+    let endpoint = 0, source = 0;
+    for (let v = 0; v < c.visits.length; v++) {
+      for (let d = v * width; d < (v + 1) * width; d++) add("incoming", d, x.incoming[d]!);
+      while (endpoint < x.endpoint.length && visitOf(ends, endpoint) === v) {
+        add("endpoint", endpoint, x.endpoint[endpoint]!);
+        endpoint++;
+      }
+      while (source < x.source.length && visitOf(ends.sources, source) === v) {
+        add("source", source, x.source[source]!);
+        source++;
+      }
+    }
+    if (endpoint !== x.endpoint.length || source !== x.source.length) throw new Error("unassigned correction read");
+  });
+  traces.set(run, t);
+  return t;
+}
+
 export function sharedUses(s: SharedRun, entry: number): SharedUse[] {
   const e = position(entry, s.entries.length, "an entry");
-  const out: SharedUse[] = [];
-  for (let x = s.entryStart[e]!; x < s.entryStart[e + 1]!; x += 1) {
-    const u = s.entryUses[x]!;
-    out.push({ step: s.useStep[u]!, kind: KINDS[s.useKind[u]!]!, demand: s.useDemand[u]! });
-  }
-  return out;
+  return trace(s).byEntry[e]!.map(u => ({ ...u }));
 }
 
 export function sharedUse(s: SharedRun, use: number): SharedUse & { readonly entry: number } {
-  const u = position(use, s.useEntry.length, "a use");
-  return { step: s.useStep[u]!, kind: KINDS[s.useKind[u]!]!, demand: s.useDemand[u]!, entry: s.useEntry[u]! };
+  const uses = trace(s).uses;
+  return { ...uses[position(use, uses.length, "a use")]! };
 }
 
 function discoveryOf(s: SharedRun, step: number) {
@@ -189,13 +235,13 @@ function wholeOf(run: SharedRun, step: number) {
   return x;
 }
 
-function demandFields(x: ReturnType<typeof discoveryOf>, d: number): SharedDiscoveryDemand {
+function demandFields(first: number, x: ReturnType<typeof discoveryOf>, d: number): SharedDiscoveryDemand {
   const c = x.S.length;
   const component = d % c;
   const vr = (d - component) / c;
   const role = vr % x.roleCount;
   return Object.freeze({
-    demand: d, visit: (vr - role) / x.roleCount, role, component, rows: x.sizes[d]!, entry: x.discovery[d]!, use: x.firstUse + d,
+    demand: d, visit: (vr - role) / x.roleCount, role, component, rows: x.sizes[d]!, entry: x.discovery[d]!, use: first + d,
   });
 }
 
@@ -204,12 +250,12 @@ export function sharedDiscoveryAt(run: SharedRun, step: number, visit: number, r
   const v = position(visit, x.visits.length, "a visit");
   const i = position(role, x.roleCount, "a role position");
   const j = position(component, x.S.length, "a component position");
-  return demandFields(x, (v * x.roleCount + i) * x.S.length + j);
+  return demandFields(trace(run).starts[step]!, x, (v * x.roleCount + i) * x.S.length + j);
 }
 
 export function sharedDiscoveryDemand(run: SharedRun, step: number, demand: number): SharedDiscoveryDemand {
   const x = wholeOf(run, step);
-  return demandFields(x, position(demand, x.discovery.length, "a demand"));
+  return demandFields(trace(run).starts[step]!, x, position(demand, x.discovery.length, "a demand"));
 }
 
 export function sharedDiscoveryMisses(run: SharedRun, step: number, index?: "pointers" | "incoming"): number[] {
@@ -303,11 +349,11 @@ export interface SharedPartsDemand {
   readonly use: number;
 }
 
-function partsDemandFields(x: ReturnType<typeof partsOf>["x"], p: ReturnType<typeof partsOf>["p"], d: number): SharedPartsDemand {
+function partsDemandFields(first: number, x: ReturnType<typeof partsOf>["x"], p: ReturnType<typeof partsOf>["p"], d: number): SharedPartsDemand {
   const w = x.S.length;
   const v = p.demandVisit[d]!;
   const offset = d - p.visitStarts[v]!;
-  const common = { demand: d, visit: v, rows: x.sizes[d]!, entry: x.discovery[d]!, use: x.firstUse + d };
+  const common = { demand: d, visit: v, rows: x.sizes[d]!, entry: x.discovery[d]!, use: first + d };
   if (offset < w) return Object.freeze({ ...common, index: "pointers" as const, target: null, position: null, role: null, component: offset });
   const o = offset - w;
   const component = o % w;
@@ -319,14 +365,14 @@ function partsDemandFields(x: ReturnType<typeof partsOf>["x"], p: ReturnType<typ
 
 export function sharedPartsDemand(run: SharedRun, step: number, demand: number): SharedPartsDemand {
   const { x, p } = partsOf(run, step);
-  return partsDemandFields(x, p, strict(demand, x.discovery.length, "a demand"));
+  return partsDemandFields(trace(run).starts[step]!, x, p, strict(demand, x.discovery.length, "a demand"));
 }
 
 export function sharedPartsPointers(run: SharedRun, step: number, visit: number, component: number): SharedPartsDemand {
   const { x, p } = partsOf(run, step);
   const v = strict(visit, x.visits.length, "a visit");
   const j = strict(component, x.S.length, "a component position");
-  return partsDemandFields(x, p, p.visitStarts[v]! + j);
+  return partsDemandFields(trace(run).starts[step]!, x, p, p.visitStarts[v]! + j);
 }
 
 export function sharedPartsIncoming(run: SharedRun, step: number, visit: number, target: number, role: number, component: number): SharedPartsDemand {
@@ -336,7 +382,7 @@ export function sharedPartsIncoming(run: SharedRun, step: number, visit: number,
   const i = strict(role, x.roleCount, "a role position");
   const j = strict(component, x.S.length, "a component position");
   const w = x.S.length;
-  return partsDemandFields(x, p, p.visitStarts[v]! + w + (t * x.roleCount + i) * w + j);
+  return partsDemandFields(trace(run).starts[step]!, x, p, p.visitStarts[v]! + w + (t * x.roleCount + i) * w + j);
 }
 
 export function sharedPartsExposed(run: SharedRun, step: number, demand: number, row: number): SharedPartsTarget {

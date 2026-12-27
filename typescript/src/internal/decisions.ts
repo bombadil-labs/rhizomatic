@@ -15,7 +15,7 @@ import { openCoverage } from "./decisions/coverage.ts";
 import { runImplied } from "./decisions/response.ts";
 import {
   type BatchPart, checkAt, Comparison, decideAt, type Failure, type Position,
-  type Traverse, type UseKind,
+  type Traverse,
 } from "./decisions/position.ts";
 import { refusalWhy, withWhy } from "./why.ts";
 
@@ -30,7 +30,7 @@ export {
   rowEvidence,
 } from "./decisions/response.ts";
 export {
-  type Acquirer, type Failure, type Position, responseRows, type UseKind,
+  type Acquirer, type Failure, type Position, responseRows,
 } from "./decisions/position.ts";
 export type { CorrectionPair, CorrectionRun, Fallback } from "./decisions/correction.ts";
 export {
@@ -80,9 +80,6 @@ export class SharedStepper {
   readonly #tables = { byFirstUse: [] as SequenceEntry[], byFirstStrictUse: [] as SequenceEntry[] };
   /** Each strict entry's one Position, to its entry number. */
   readonly #positions = new Map<Position, number>();
-  /** Every logical use in the order asked: step, kind, local demand and entry. */
-  readonly #log: { step: number[]; kind: UseKind[]; demand: number[]; entry: number[] } = { step: [], kind: [], demand: [], entry: [] };
-  #steps = 0;
   #open = true;
   /** Inside one correction of a run of reads and corrections, between open and close. */
   #inStep = false;
@@ -108,14 +105,6 @@ export class SharedStepper {
     }
   }
 
-  /** Record one logical use of the current step. */
-  #use(kind: UseKind, demand: number, entry: number): void {
-    this.#log.step.push(this.#steps - 1);
-    this.#log.kind.push(kind);
-    this.#log.demand.push(demand);
-    this.#log.entry.push(entry);
-  }
-
   /** The checked Position of one strict entry: one per entry, shared by every later use. */
   #strictPosition(e: SequenceEntry): Position {
     if (e.coverage === null || e.response === null) throw new Error("a strict entry has coverage and a response");
@@ -128,7 +117,6 @@ export class SharedStepper {
   step(plan: Plan): StepOutcome {
     if (!this.#open) throw new Error("a closed stepper takes no further step");
     this.#open = false;
-    this.#steps += 1;
     const { prefixes, routes } = this.#columns;
     const budget = this.#budget;
     const entries = this.#tables.byFirstUse;
@@ -143,7 +131,6 @@ export class SharedStepper {
         const q = buildQuestion(prefixes[column]!, plan.binding, i, budget);
         const question = requestSuffix(q);
         const number = this.#intern(column, question, entries.length);
-        this.#use(plan.mode === "probe" ? "probe" : "read", uses.length, number);
         if (number < entries.length) {
           uses.push(entries[number]!);
           continue;
@@ -208,7 +195,6 @@ export class SharedStepper {
     this.#open = false;
     this.#inStep = true;
     this.#added = false;
-    this.#steps += 1;
   }
 
   ask(parts: readonly BatchPart[]): Position[] {
@@ -223,7 +209,6 @@ export class SharedStepper {
     const firsts: SequenceEntry[] = [];
     const upgraded = new Set<SequenceEntry>();
     for (const part of parts) {
-      let d = part.first;
       for (let i = 0; i < part.keys; i += 1) {
         for (const column of part.slot) {
           const octets = questionOctets(prefixes[column]!, part.binding, i, budget);
@@ -231,7 +216,6 @@ export class SharedStepper {
           budget.spendOutputOctets(octets, "sequence questions");
           const q = buildQuestion(prefixes[column]!, part.binding, i, budget);
           const number = this.#intern(column, requestSuffix(q), entries.length);
-          this.#use(part.kind, d++, number);
           if (number < entries.length) {
             const e = entries[number]!;
             uses.push(e);
@@ -323,10 +307,6 @@ export class SharedStepper {
   /** The entries so far, each with its column, request and checked results. Private to the run. */
   get table(): readonly SequenceEntry[] { return this.#tables.byFirstUse; }
 
-  /** Every logical use in order. Private to the run. */
-  get log(): { readonly step: readonly number[]; readonly kind: readonly UseKind[]; readonly demand: readonly number[]; readonly entry: readonly number[] } {
-    return this.#log;
-  }
   get why(): string | undefined { return this.#why; }
 }
 

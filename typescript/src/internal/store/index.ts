@@ -8,7 +8,7 @@ import {
 } from "../assertion.ts";
 import { Budget, freshBudget, type Limits } from "../budget.ts";
 import type { Qualification } from "../evidence.ts";
-import { MEMBER_DOMAINS, type MemberRefusal } from "../member.ts";
+import { MEMBER_DOMAINS, type MemberRefusal } from "../domains.ts";
 import { compareOctets, hexOf, latin1 } from "../octets.ts";
 import { checkProof, proofFields, SIGNATURE_DOMAIN } from "../proof.ts";
 import { inspectRequest, isRequest, responseType, type Request } from "../request.ts";
@@ -203,7 +203,7 @@ function prepareImport(
       }
       proofs.set(k, { index: i, proofHash: hash, targetRef: shape.ref, bytes: copy });
     } else {
-      return { ok: false, reason: (MEMBER_DOMAINS as readonly string[]).includes(head.domain) ? "unsupported-member" : "invalid-encoding", member: i };
+      return { ok: false, reason: MEMBER_DOMAINS.includes(head.domain) ? "unsupported-member" : "invalid-encoding", member: i };
     }
   }
   return { ok: true, bodies: [...bodies.values()], proofs: [...proofs.values()] };
