@@ -16,6 +16,7 @@ import { localStore, StoreError, type ContainerId, type StoreAnswer } from "../s
 import { type Value, type ValueType } from "../src/value.ts";
 import { compareOctets } from "../src/internal/octets.ts";
 import { DDL, PRAGMAS, SCHEMA_CHECK_SQL, STATEMENTS, TX } from "../src/internal/store/statements.ts";
+import { vector } from "./helpers/cbor.ts";
 import { makeBody, makeKey, referenceAnswer, sign, val, withTempDir } from "./helpers/store.ts";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -51,6 +52,24 @@ function assertComplete(a: StoreAnswer): Extract<StoreAnswer, { kind: "complete"
 }
 
 describe("local store scenes 1 and 2", () => {
+  test("of the twelve chapter 16 domains, only bodies and proofs enter the store", () => {
+    withTempDir((dir) => {
+      const store = localStore(join(dir, "mixed.sqlite"));
+      const c = { source: utf8("source"), boundary: utf8("local") };
+      const file = readFile(vector("files/mixed.cbor"));
+      assert.ok(file.ok);
+      try {
+        // Positions 5 and 7 in vectors/alg2/files.md are the proof and its body.
+        for (const [i, item] of file.members.entries()) {
+          if (i === 5 || i === 7) continue;
+          assert.deepEqual(store.importItems(c, [file.members[7]!, item]), { ok: false, reason: "unsupported-member", member: 1 });
+          assert.equal(store.head(c), null);
+        }
+        assert.ok(store.importItems(c, [file.members[5]!, file.members[7]!]).ok);
+      } finally { store.close(); }
+    });
+  });
+
   test("scene 1: import once from chapter 16 file, idempotent re-import, reopen, shared body storage", () => {
     withTempDir((dir) => {
       const filePath = join(dir, "lab.sqlite");
