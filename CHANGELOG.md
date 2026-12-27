@@ -1,5 +1,10 @@
 # Changes
 
+## 0.13.0-next.3 · Generation 2 alpha
+
+- CLI reads now fail when the store is missing. Applications can opt in
+  with `localStore(path, { create: false })`. Imports can still create a store.
+
 ## 0.13.0-next.2 · Generation 2 alpha
 
 - `compare --after-config` verifies the second export with its own trust

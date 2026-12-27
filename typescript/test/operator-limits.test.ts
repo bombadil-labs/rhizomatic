@@ -7,6 +7,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { encodeAssertion, GENERATION, PROFILE } from "../src/assertion.ts";
 import { E, encodeProgram, Op, rel, T } from "../src/author.ts";
+import { localStore } from "../src/store.ts";
 import { runCli } from "../src/cli.ts";
 import { encodeFile } from "../src/file.ts";
 import { DEFAULT_LIMITS, ExecutionLimit, type Limits } from "../src/limits.ts";
@@ -140,6 +141,7 @@ describe("config limits validation and ceilings", () => {
       assert.match(huge.stderr, /config\.limits\.steps.*exceeds ceiling/);
 
       // Exact ceilings and empty object are accepted.
+      localStore(join(dir, baseCfg.store)).close();
       const atCeil = writeJson(join(dir, "ceil.json"), { ...baseCfg, limits: { ...ExecutionLimit.ceilings } });
       assert.equal(captureCli(["list", "--config", atCeil]).status, 0);
       const emptyLim = writeJson(join(dir, "empty.json"), { ...baseCfg, limits: {} });
@@ -516,6 +518,7 @@ describe("verifyLimits: separate checker limits for verify, compare, and explain
         assert.notEqual(r.status, 0);
         assert.match(r.stderr, new RegExp(`config\\.verifyLimits\\.${k} \\(${over}\\) exceeds ceiling ${ExecutionLimit.ceilings[k]}`));
       }
+      localStore(join(dir, baseCfg.store)).close();
       const atCeil = writeJson(join(dir, "vl-ceil.json"), { ...baseCfg, verifyLimits: { ...ExecutionLimit.ceilings } });
       assert.equal(captureCli(["list", "--config", atCeil]).status, 0);
     });

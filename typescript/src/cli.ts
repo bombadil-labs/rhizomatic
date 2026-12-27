@@ -179,8 +179,8 @@ function warnBadProofs(entries: readonly SkippedProofs[], cfg: Config, active: r
       + "A withdrawal that rests on such a proof does not count, so what it withdrew stands.\n");
   }
 }
-function openStore(cfg: Config, active: readonly string[] = []): Store {
-  const s = localStore(cfg.store!); let closed = false;
+function openStore(cfg: Config, active: readonly string[], create = false): Store {
+  const s = localStore(cfg.store!, { create }); let closed = false;
   return { ...s, close: () => {
     if (closed) return; closed = true; s.close();
     const sk = skippedProofs(s); if (sk.length === 0) return;
@@ -387,7 +387,7 @@ function cmdImport(opts: Map<string, string[]>, limits?: Limits): unknown {
       items.push(m.bytes); if (m.outcome.kind === "body") refs.push(hexOf(m.outcome.ref));
     }
   }
-  const store = openStore(cfg, [containerName]);
+  const store = openStore(cfg, [containerName], true);
   try {
     const head = store.head(container);
     if (sync) {
@@ -553,10 +553,10 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
     revOverrides.set(name, parsePosInt(rawN, `revision number for "${name}"`));
   }
 
-    const store = openStore(cfg, colNames);
+  const store = colNames.length ? openStore(cfg, colNames) : null;
   try {
     const signer: CoverageSigner = { issuer: keys.issuer.signer, observer: keys.observer.signer }, revisions: Record<string, string> = {};
-    const table: (RootColumn & ContextColumn)[] = colNames.map((name) => {
+    const table: (RootColumn & ContextColumn)[] = store === null ? [] : colNames.map((name) => {
       const cid = requireContainer(cfg, name), info = requireRev(store, cid, name, revOverrides.get(name));
       revisions[name] = hexOf(info.revision);
       const opt = limits ? { limits } : {};
@@ -584,7 +584,7 @@ function cmdRun(opts: Map<string, string[]>, limits?: Limits): unknown {
       process.stderr.write(`warning: ${list} exceeds half of default; verify under default limits may refuse this export (set verifyLimits)\n`);
     }
     return { programPin: hexOf(rootPin), ...(fromOut ? { from: fromOut, publications: pubsOut } : {}), revisions, digest: digestHex, result: { answer: obsJson("answer"), candidates: obsJson("candidates") }, ...(exportedInfo === undefined ? {} : { export: exportedInfo }) };
-  } finally { store.close(); }
+  } finally { store?.close(); }
 }
 
 /** Loads a chapter 16 Replay export and prepares offline verification inputs without running verifyReplay yet. */

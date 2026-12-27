@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -332,7 +332,14 @@ describe("E: import --draft --roles allowlist", () => {
       assert.notEqual(bad.status, 0);
       assert.match(bad.stderr, /unknown role "typo_role" at draft\[1\]\.pointers\[1\]/);
 
-      // Nothing was written to the store!
+      // A rejected draft leaves no file. Listing cannot turn that into an empty store.
+      const absent = cli(["list", "--config", cfgPath], dir);
+      assert.equal(absent.status, 1);
+      assert.match(absent.stderr, /store file does not exist/);
+      assert.equal(absent.stdout, "");
+      const path = join(dir, "lab.sqlite");
+      assert.equal(existsSync(path), false);
+      localStore(path).close();
       const list = cliJson(["list", "--config", cfgPath], dir);
       const resEntry = (list.json.containers as { name: string; head: number | null }[]).find((c) => c.name === "res")!;
       assert.equal(resEntry.head, null);
