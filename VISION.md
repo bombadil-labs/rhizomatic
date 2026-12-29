@@ -86,6 +86,80 @@ and state what a handoff supports. Where authorized, retain the
 inputs or a way to reproduce them. Distinguish a discoverable idea
 from a replayable run. No one has to store every possible branch.
 
+## The editor edits itself
+
+An early proof of concept was a web editor for HTML, CSS and JavaScript.
+Saving published a new set of deltas. The author used the editor to
+build the editor. When the author saved a change to its own interface,
+the running editor updated in place.
+
+Now imagine two people using it. You move the Save button. I improve
+its keyboard behavior. Can you take my change, keep yours and publish
+just the part you want to share? Can a third person use that button in
+a different editor? The original demonstration showed the live editing
+loop. These are the questions we want to try next.
+
+**The interface is itself an interpretation.** A button has an identity.
+Different people can publish deltas describing its placement, label,
+accessible name, styling, shortcut, visibility and proposed action.
+One person might contribute a translation across a whole application.
+Another might change what Save does, from publishing immediately to
+preparing a draft for review. A local rule decides which contributions
+to adopt and how to handle disagreement.
+
+In this model, a HyperSchema gathers the chosen data, schemas and interface
+definitions into a HyperView. A program resolves them into a description
+a local runtime can render. The editor can inspect and edit the definitions that
+produced its own controls. Ask *why is Save disabled?* Trace the answer
+to a rule and its inputs, see who supplied them and try another rule
+alongside the first. Keep the choice of which updates to follow open
+to inspection too.
+
+### Publishing the pieces
+
+Today's [AT Protocol collection](spec/alg2/17-at-records.md) carries
+exact Rhizomatic objects. A body and its proof travel separately.
+[Program declarations](spec/alg2/22-program-assertions.md) can themselves
+be deltas. A subscriber still needs the application's vocabulary to
+recognize a button or a finding.
+
+We'd like applications to publish **versioned domain schemas** over AT
+Protocol as well. Could one schema give rise to both a GraphQL interface
+over a pinned HyperView and an AT Lexicon for sharing selected results?
+An ordinary AT client could read the published domain records. A reader
+with the mapping, program and authorized evidence could also reconstruct
+the projection, change one step and publish a different reading.
+Identify the exact versions used. A public result may omit private
+inputs or distinctions needed to reproduce it.
+
+For example, three applications publish findings, tasks and grants.
+A fourth author connects their schemas to display progress on a grant.
+Someone else keeps the joins and the display but changes which findings
+count toward completion. When the task schema changes, a third party
+could publish a mapping between versions. Each reader can keep the old
+interpretation, try the mapping or follow a different one.
+
+We envision [Loam](https://github.com/bombadil-labs/loam/tree/v2) hosting
+these independently published models under local rules. A reader could
+follow the data through a different interface, or keep the interface and
+point it at another compatible source. The same choices extend to the
+tools used to build those interfaces.
+
+### What stays local
+
+Adopting an interface grants **no authority**. A trusted runtime renders
+controls, manages focus and transient state, and handles events. A button
+can propose deltas. Signing, writing, opening private data or contacting
+another service requires separate authority. The host checks current
+permissions even if a local edit makes Save appear enabled.
+
+Try editing Save with Save. Let another reader adopt the keyboard change
+while declining a change to the action. Check what actually gets written,
+which edits survive the next update and whether both readers can explain
+the difference. Then publish a broken editor definition to a disposable
+container. Can the reader recover a known working revision without using
+the broken control or losing the draft?
+
 ## Discovery makes choices too
 
 Two catalogs can hold the same alternatives and offer very different
