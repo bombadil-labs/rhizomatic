@@ -64,6 +64,10 @@ Try these with the TypeScript alpha and consumer code first.
    old reading still replays offline. Distinguish missing evidence from
    an empty answer. Once authorized, repeat over AT with the same logical
    inputs and compare. See [the container proposal](docs/alg2/containers.md).
+4. **Edit the editor.** In a [self-editing interface](VISION.md#the-editor-edits-itself),
+   can a reader adopt someone else's keyboard improvement while keeping
+   their own layout, action and permissions? Try recovering from a broken
+   update. Keep rendering and authority checks in the application and host.
 
 At each stop, name the first step that required the original author's
 help. Was it finding the alternative, understanding it, obtaining evidence,
