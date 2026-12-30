@@ -29,17 +29,22 @@ It checks individual signatures on a single pull. A signer can publish
 two valid claims without telling a subscriber which came first or whether
 a third claim withdrew one of them.
 
-Use the owner’s signed batches to recover grouping and order. Test an
-external index first. Before switching writers, make the information
+The lab application already signs each batch of writes. Neither the claim
+carrier nor the AT binding specifies how to convey those groups and their
+order. Test an external index first. AT records may arrive separately.
+Describe what a new reader loses after deletion or repository replacement.
+Specify any general carrier extension in a numbered chapter with vectors.
+
+Before switching writers, make the information
 needed for reconstruction available to subscribers through AT. Document
 how a reader binds each repository DID to an author and obtains a trusted
 history head. Keep the AT commit distinct from the application revision.
 [Chapter 20](../../spec/alg2/20-at-sync.md) separates observing a head,
 verifying its inventory and recovering the members.
 
-Keep each account’s credentials and recovery material separate. Account
-setup and permission to publish are independent. Importing a finding gives
-it no additional endorsement.
+Obtain separate authorization for account setup and live writes. Keep each
+account’s credentials and recovery material separate. Importing a finding
+gives it no additional endorsement.
 
 Research can export a pinned method with assumptions. Engineering can independently describe a proposed use,
 a test or a narrower result. MechInterp can export an instrument correction and a dependent catalog entry.

@@ -15,7 +15,7 @@ The [preview criteria](#what-earns-a-preview) still apply.
 | Work | Evidence and remaining limits |
 |---|---|
 | Signed exchange | [Portable claim cases](vectors/alg2/claim.md) exercise author proofs and exact bytes. |
-| AT Protocol | [The carrier](https://github.com/bombadil-labs/rhizomatic-atp/tree/1f8220b5a371968e667a0024a95288c264df739c/gen2) can publish a signed claim and pull a snapshot. A listing alone cannot prove completeness. |
+| AT Protocol | [The carrier](https://github.com/bombadil-labs/rhizomatic-atp/tree/1f8220b5a371968e667a0024a95288c264df739c/gen2) can publish a signed claim and pull one signer’s listed claims. A listing alone cannot prove completeness. |
 | Evaluation | The implementation runs the 15 instructions, seven indexes and six reducers with [resource limits](typescript/README.md#execution-limits). |
 | Explanation and replay | [Offline forks](typescript/trials/handoff/README.md) show how to compare support and change a rule. |
 | Local use | [Author, publish and run](typescript/README.md) over named SQLite containers. Independent handoffs and live subscriptions remain open. |
@@ -37,15 +37,15 @@ original review status. A withdrawal changes what stands today while the
 earlier evidence remains readable. This is our publication policy. Other
 applications choose their own. Credentials stay outside the feed.
 
-1. **Rebuild one history offline.** Recover the original signed bodies,
-   proofs and batches, including the order of revisions. If a batch withdraws
+1. **Rebuild one history offline.** Recover the signed claims and the
+   application’s signed batches in revision order. If a batch withdraws
    a finding and adds its replacement, apply both together. Compare every
    revision against the source. Obtain the expected head independently
    of the records being checked.
 2. **Carry the history over AT.** Deliver the batch boundaries as well as
    the members. Test a missing withdrawal, interrupted delivery, duplicates,
-   a fork and a restart. Resume from verified progress. Keep the last
-   complete view available and label it stale when a refresh is incomplete.
+   a fork and a restart. Resume from verified progress. After an incomplete refresh, offer
+   the last complete view only as a historical answer.
    See [the pilot design](docs/alg2/atproto.md#pilot-design).
 3. **Rebuild the shared store alongside the original.** Start empty. Check
    every participant’s revision history, standing claims, withdrawal targets
@@ -85,7 +85,7 @@ a missing observation? Record what they can reuse unaided on a return visit.
 3. **Carry the fork between containers.** Start with a file. Change one
    upstream mapping. Show which result needs another look and whether the
    old reading still replays offline. Distinguish missing evidence from
-   an empty answer. Repeat over AT with the same inputs and compare.
+   an empty answer. Once authorized, repeat over AT with the same inputs and compare.
    See [the container proposal](docs/alg2/containers.md).
 4. **Edit the editor.** In a [self-editing interface](VISION.md#the-editor-edits-itself),
    can a reader adopt someone else's keyboard improvement while keeping
