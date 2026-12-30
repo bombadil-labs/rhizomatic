@@ -8,7 +8,7 @@ This page classifies each of the 76 paths under `vectors/` at the tag `alg1-fina
 Read an old file with `git show alg1-final:<path>`. The tag keeps every file after removal.
 The tag predates the fixes in [PR #278](#pr-278-in-alg-2). Its readers can mistake a
 forged identity for an existing one and accept a noncanonical signature spelling.
-Keep this page out of the clean-room packet of the Rust implementer.
+Keep this page out of all clean-room implementation packets.
 
 ## How to read a disposition
 

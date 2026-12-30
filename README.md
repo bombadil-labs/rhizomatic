@@ -62,7 +62,8 @@ on Node.js 24, run `npm install rhizomatic@next` and follow the
 [first application](typescript/README.md#a-first-application). Use disposable
 data. APIs and formats may change. An [application pilot](ROADMAP.md#local-first-federation)
 follows live feeds on one AT Protocol server. The package itself works
-locally. Trials across independent servers and a Rust implementation remain ahead.
+locally. See the [roadmap](ROADMAP.md#after-the-trial) for independent
+implementations and the next federation trials.
 
 The [generation 1 archive](https://github.com/bombadil-labs/rhizomatic/tree/alg1-final)
 preserves earlier implementations, documentation and release history.
