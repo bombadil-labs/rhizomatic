@@ -31,7 +31,7 @@ a third claim withdrew one of them.
 
 The lab application already signs each batch of writes. Neither the claim
 carrier nor the AT binding specifies how to convey those groups and their
-order. Test an external index first. AT records may arrive separately.
+order. Test an index outside AT first. Records may arrive separately.
 Describe what a new reader loses after deletion or repository replacement.
 Specify any general carrier extension in a numbered chapter with vectors.
 
@@ -40,7 +40,8 @@ needed for reconstruction available to subscribers through AT. Document
 how a reader binds each repository DID to an author and obtains a trusted
 history head. Keep the AT commit distinct from the application revision.
 [Chapter 20](../../spec/alg2/20-at-sync.md) separates observing a head,
-verifying its inventory and recovering the members.
+verifying its inventory and recovering the members. The current carrier
+has yet to implement that sequence.
 
 Obtain separate authorization for account setup and live writes. Keep each
 account’s credentials and recovery material separate. Importing a finding

@@ -33,9 +33,11 @@ own work and subscribe to the labs. Any reader can assemble a different
 
 Our labs will publish research by default, including the existing history,
 null results, disagreements, corrections and withdrawals. Preserve the
-original review status. A withdrawal changes what stands today while the
-earlier evidence remains readable. This is our publication policy. Other
-applications choose their own. Credentials stay outside the feed.
+original review status. Publish a withdrawal as a new signed claim so the
+earlier evidence stays readable. Each lab checks that its export falls
+within the authorized research scope. Exclude credentials, unrelated
+personal data and third-party material without permission. Other applications
+choose their own publication policy.
 
 1. **Rebuild one history offline.** Recover the signed claims and the
    application’s signed batches in revision order. If a batch withdraws
@@ -56,8 +58,9 @@ applications choose their own. Credentials stay outside the feed.
    writer, catch up to its final revision and verify it before enabling
    the local writer. Test offline work and reconnection. The shared service
    then follows that lab as a subscriber.
-5. **Close the loop.** Have two labs subscribe to each other. Give an
-   independent reader the public feeds, schema choices and trust inputs.
+5. **Close the loop.** Have two labs subscribe to each other and name the
+   snapshot used from each feed. Give an independent reader the public
+   feeds, schema choices and trust inputs.
    Can they explain a correction, fork a rule and share their reading
    without access to the original store?
 
