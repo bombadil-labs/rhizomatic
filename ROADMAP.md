@@ -47,7 +47,7 @@ Publish a withdrawal as a new signed claim.
 Retain the original clearance and review status. Keep credentials, unrelated
 personal information and third-party material without permission out.
 
-1. **Browse the public releases in Graft.** Find a claim, follow its
+1. **Browse the public releases in Graft, the research application.** Find a claim, follow its
    references across labs and inspect its history at a named revision.
    Can a reader distinguish a withdrawal from a missing source and a
    recorded judgment from a rule they can run?
@@ -72,7 +72,7 @@ and store independent of lab vocabulary, hosting and release decisions.
 ## Field trials
 
 Start with [the first application](typescript/README.md#a-first-application)
-and the [offline fork](typescript/trials/handoff/README.md#four-commands).
+and the [offline fork](typescript/trials/handoff/README.md#three-commands).
 Give another reader the instructions and disposable keys. Can they change
 a threshold, explain the first difference and tell an empty answer from
 a missing observation? Record what they can reuse unaided on a return visit.
