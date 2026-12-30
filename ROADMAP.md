@@ -15,7 +15,7 @@ The [preview criteria](#what-earns-a-preview) still apply.
 | Work | Evidence and remaining limits |
 |---|---|
 | Signed exchange | [Portable claim cases](vectors/alg2/claim.md) exercise author proofs and exact bytes. |
-| AT Protocol | [The carrier](https://github.com/bombadil-labs/rhizomatic-atp/tree/1f8220b5a371968e667a0024a95288c264df739c/gen2) can publish a signed claim and pull one signer’s listed claims. A listing alone cannot prove completeness. |
+| AT Protocol | [The carrier](https://github.com/bombadil-labs/rhizomatic-atp/tree/1f8220b5a371968e667a0024a95288c264df739c/gen2) can publish a signed claim and pull one signer’s listed claims. Completeness and changes of binding remain open. |
 | Evaluation | The implementation runs the 15 instructions, seven indexes and six reducers with [resource limits](typescript/README.md#execution-limits). |
 | Explanation and replay | [Offline forks](typescript/trials/handoff/README.md) show how to compare support and change a rule. |
 | Local use | [Author, publish and run](typescript/README.md) over named SQLite containers. Independent handoffs and live subscriptions remain open. |
@@ -34,10 +34,10 @@ own work and subscribe to the labs. Any reader can assemble a different
 Our labs will publish research by default, including the existing history,
 null results, disagreements, corrections and withdrawals. Preserve the
 original review status. Publish a withdrawal as a new signed claim so the
-earlier evidence stays readable. Each lab checks that its export falls
-within the authorized research scope. Exclude credentials, unrelated
-personal data and third-party material without permission. Other applications
-choose their own publication policy.
+earlier evidence stays readable. Keep the original signed clearance. For
+both old and new batches, have the lab separately sign a public release
+identifying the authorized history and index. Exclude credentials, unrelated
+personal data and third-party material without permission.
 
 1. **Rebuild one history offline.** Recover the signed claims and the
    application’s signed batches in revision order. If a batch withdraws
