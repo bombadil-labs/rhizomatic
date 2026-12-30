@@ -45,10 +45,11 @@ maintenance cost to arbitrary line targets.
    canonical bytes where specified. Investigate disagreements at the
    contract first. Proposals are design material. The restricted
    corrections witness remains provisional.
-2. The TypeScript witness comes first. A Rust witness follows the
-   shareable preview from an isolated export of the frozen specification,
-   neutral runner protocol and vectors. Keep TypeScript code, tests and
-   implementation discussions out of that effort.
+2. TypeScript is the original witness. After the shareable preview,
+   [Blood](https://blood-lang.org/) is the first independent witness.
+   Rust follows Blood. Give each team an isolated export of the frozen
+   specification, neutral runner protocol and vectors. Exclude all other
+   implementations, their tests and implementation discussions.
 3. Use the package exports as the trust boundary. Validate caller inputs,
    keep internals private and maintain limits per resource hazard. Avoid
    test-only APIs, exact instrumentation counts and constraints on incidental

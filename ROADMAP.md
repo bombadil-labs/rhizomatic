@@ -47,14 +47,22 @@ Publish a withdrawal as a new signed claim.
 Retain the original clearance and review status. Keep credentials, unrelated
 personal information and third-party material without permission out.
 
-1. **Follow different histories.** Test a reader that pins one release
+1. **Browse the public releases in Graft, the research application.** Find a claim, follow its
+   references across labs and inspect its history at a named revision.
+   Can a reader distinguish a withdrawal from a missing source and a
+   recorded judgment from a rule they can run?
+2. **Follow different histories.** Test a reader that pins one release
    while following another author’s extensions. Record the exact inputs
    to each [HyperView](docs/alg2/containers.md). Show what happens when a
    source falls behind or changes its binding.
-2. **Share a reading.** Give an independent reader the public feeds,
-   schema choices and trust inputs. Can they explain a correction, fork
-   a rule and share the new interpretation?
-3. **Measure the work.** Track the costs of listing records, checking a
+3. **Fork a reading in a workbench.** Let an independent reader keep
+   the evidence, replace a mapping or judgment, explain the first
+   difference and share the new reading alongside the original.
+4. **Compose schemas.** Try generating a GraphQL interface and an AT
+   Lexicon from the same signed schema revision. Retain the mapping
+   and show which distinctions each projection loses. Use these
+   definitions in the [editor trial](#field-trials).
+5. **Measure the work.** Track the costs of listing records, checking a
    signed extension and materializing a view separately. Test recovery
    across independently administered servers before generalizing.
 
@@ -126,6 +134,9 @@ container and leaves every revision unchanged on refusal.
 
 Give a stranger the packed package and public instructions. Use the
 outcome to decide whether to publish a single-implementation preview.
-An independent Rust team should receive a frozen specification, shared
-vectors and a neutral runner protocol. Keep TypeScript internals and
-historical derivations out of that packet.
+After that preview, build the first independent witness in
+[Blood](https://blood-lang.org/), then another in Rust. Give each team
+only the frozen specification, shared vectors and a neutral runner
+protocol. Keep prior implementations, tests and their design history
+out of both packets. Start with canonical assertion bytes and refusals.
+If the witnesses disagree, check the contract before changing either.
