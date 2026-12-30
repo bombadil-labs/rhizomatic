@@ -1,8 +1,8 @@
 # Roadmap
 
-**Our next question is whether another reader can start in the middle of
-someone else's work.** Can they find the decision that matters, change it
-and reuse everything that still applies?
+**Can a stranger rebuild a lab’s history from its public feed, then
+change one interpretation and publish their own?** Our next milestone is
+local writing and independent reconstruction over AT Protocol.
 
 ## Current state
 
@@ -15,7 +15,7 @@ The [preview criteria](#what-earns-a-preview) still apply.
 | Work | Evidence and remaining limits |
 |---|---|
 | Signed exchange | [Portable claim cases](vectors/alg2/claim.md) exercise author proofs and exact bytes. |
-| AT Protocol | [Local trial](docs/alg2/atproto.md#local-carrier-trial) on a fixed service. Recovery under changing bindings is open. |
+| AT Protocol | [The carrier](https://github.com/bombadil-labs/rhizomatic-atp/tree/1f8220b5a371968e667a0024a95288c264df739c/gen2) can publish a signed claim and pull a snapshot. A listing alone cannot prove completeness. |
 | Evaluation | The implementation runs the 15 instructions, seven indexes and six reducers with [resource limits](typescript/README.md#execution-limits). |
 | Explanation and replay | [Offline forks](typescript/trials/handoff/README.md) show how to compare support and change a rule. |
 | Local use | [Author, publish and run](typescript/README.md) over named SQLite containers. Independent handoffs and live subscriptions remain open. |
@@ -24,30 +24,53 @@ Read the [design decisions](docs/alg2/DECISIONS.md), the
 [container proposal](docs/alg2/containers.md) and the [vision](VISION.md)
 for the reasoning behind the experiments.
 
-## Next lab session
+## Local-first federation
 
-Begin offline with disposable keys. The [first application](typescript/README.md#a-first-application)
-uses `algebra` and `store` to write and withdraw a delta, apply two rules
-and read an earlier revision. It adds `file` to exchange signed claims.
-The packed installation test runs the example. A reader can choose
-[what to retain](typescript/README.md#what-to-retain) before sharing a run.
+Each lab will write to its own local store, sign its own work and publish
+through its own AT repository. The coordinator will do the same for its
+own work and subscribe to the labs. Any reader can assemble a different
+[HyperView](docs/alg2/containers.md) from the same evidence.
 
-Give a second reader the package guide and these tasks without coaching.
+Our labs will publish research by default, including the existing history,
+null results, disagreements, corrections and withdrawals. Preserve the
+original review status. A withdrawal changes what stands today while the
+earlier evidence remains readable. This is our publication policy. Other
+applications choose their own. Credentials stay outside the feed.
 
-1. Change one threshold while keeping the measurement fixed. Reproduce
-   the original answer and explain the first difference.
-2. Try the [offline fork](typescript/trials/handoff/README.md#three-commands)
-   from the checkout. Explain why one run gives an empty alert list and
-   another cannot decide. Identify the missing observation.
-3. Bring a new question back to a second session. Record the first point
-   where the reader needed help and what they could reuse unaided.
+1. **Rebuild one history offline.** Recover the original signed bodies,
+   proofs and batches, including the order of revisions. If a batch withdraws
+   a finding and adds its replacement, apply both together. Compare every
+   revision against the source. Obtain the expected head independently
+   of the records being checked.
+2. **Carry the history over AT.** Deliver the batch boundaries as well as
+   the members. Test a missing withdrawal, interrupted delivery, duplicates,
+   a fork and a restart. Resume from verified progress. Keep the last
+   complete view available and label it stale when a refresh is incomplete.
+   See [the pilot design](docs/alg2/atproto.md#pilot-design).
+3. **Rebuild the shared store alongside the original.** Start empty. Check
+   every participant’s revision history, standing claims, withdrawal targets
+   and links. Run cross-container queries at the same pins. A difference
+   blocks the switch, even if the counts match.
+4. **Move writing one lab at a time.** The DigitalOcean store remains
+   the sole writer for each container until the comparison passes. Pause that
+   writer, catch up to its final revision and verify it before enabling
+   the local writer. Test offline work and reconnection. The shared service
+   then follows that lab as a subscriber.
+5. **Close the loop.** Have two labs subscribe to each other. Give an
+   independent reader the public feeds, schema choices and trust inputs.
+   Can they explain a correction, fork a rule and share their reading
+   without access to the original store?
 
-The supplied fork tests a rule change someone else prepared. The first
-field trial asks whether a reader can make that choice independently.
+Keep publication and intake in consumer applications. Keep the algebra
+and store independent of lab vocabulary, hosting and release decisions.
 
 ## Field trials
 
-Try these with the TypeScript alpha and consumer code first.
+Start with [the first application](typescript/README.md#a-first-application)
+and the [offline fork](typescript/trials/handoff/README.md#three-commands).
+Give another reader the instructions and disposable keys. Can they change
+a threshold, explain the first difference and tell an empty answer from
+a missing observation? Record what they can reuse unaided on a return visit.
 
 1. **Follow a real question into a second session.** Can another person
    use an earlier construction, challenge its assumptions and publish a
@@ -62,8 +85,8 @@ Try these with the TypeScript alpha and consumer code first.
 3. **Carry the fork between containers.** Start with a file. Change one
    upstream mapping. Show which result needs another look and whether the
    old reading still replays offline. Distinguish missing evidence from
-   an empty answer. Once authorized, repeat over AT with the same logical
-   inputs and compare. See [the container proposal](docs/alg2/containers.md).
+   an empty answer. Repeat over AT with the same inputs and compare.
+   See [the container proposal](docs/alg2/containers.md).
 4. **Edit the editor.** In a [self-editing interface](VISION.md#the-editor-edits-itself),
    can a reader adopt someone else's keyboard improvement while keeping
    their own layout, action and permissions? Try recovering from a broken
@@ -77,8 +100,8 @@ discovery rule without changing the evaluator.
 
 ## What earns a preview
 
-Start with one local store and a separate top-level container for each
-participant, including the coordinator. Each participant can read every
+Retain the shared store as a baseline with a separate top-level container
+for each participant, including the coordinator. Each participant can read every
 shared container and write only to their own. The same rule applies to
 mappings and corrections. Before loading real inputs, test that the
 application authenticates callers, refuses writes to another participant’s

@@ -1,8 +1,8 @@
 # Carrying signed claims over AT Protocol
 
 **Status.** The [local trial](#local-carrier-trial) used a disposable PDS
-with a fixed service binding. The [roadmap](../../ROADMAP.md) calls for
-an independent handoff before a live pilot.
+with a fixed service binding. The [roadmap](../../ROADMAP.md#local-first-federation) now calls for
+rebuilding complete histories from independent feeds.
 
 ## What a reader should recover
 
@@ -24,14 +24,22 @@ programs and Replay still need their own domain checks.
 
 ## Pilot design
 
-After the [shared store trial](../../ROADMAP.md#what-earns-a-preview), test
-AT delivery with separate accounts once local bindings work and the owner
-authorizes setup. Rebuild one participant’s container from its published
-records and documented retained inputs.
-State what a new reader cannot recover after a replacement or deletion. Never require another lab's private state.
-Record the verified DIDs in the pilot configuration. Isolate each lab's credentials and recovery route.
-Keep secrets out of the repo, fixtures and handoffs. Use only approved public material.
-Treat publishing as a separate decision from account creation. Do not automate lab work or approve a finding on import.
+Start with the [claim carrier](https://github.com/bombadil-labs/rhizomatic-atp/tree/1f8220b5a371968e667a0024a95288c264df739c/gen2).
+It checks individual signatures on a single pull. A signer can publish
+two valid claims without telling a subscriber which came first or whether
+a third claim withdrew one of them.
+
+Use the owner’s signed batches to recover grouping and order. Test an
+external index first. Before switching writers, make the information
+needed for reconstruction available to subscribers through AT. Document
+how a reader binds each repository DID to an author and obtains a trusted
+history head. Keep the AT commit distinct from the application revision.
+[Chapter 20](../../spec/alg2/20-at-sync.md) separates observing a head,
+verifying its inventory and recovering the members.
+
+Keep each account’s credentials and recovery material separate. Account
+setup and permission to publish are independent. Importing a finding gives
+it no additional endorsement.
 
 Research can export a pinned method with assumptions. Engineering can independently describe a proposed use,
 a test or a narrower result. MechInterp can export an instrument correction and a dependent catalog entry.
