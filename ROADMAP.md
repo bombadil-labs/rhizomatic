@@ -1,8 +1,9 @@
 # Roadmap
 
 **Can a stranger rebuild a lab’s history from its public feed, then
-change one interpretation and publish their own?** The pilot now reconstructs signed histories over AT Protocol.
-The next test is an independent reader’s interpretation.
+change one interpretation and publish their own?** The pilot now reconstructs
+signed histories over AT Protocol. The next test is an independent
+reader’s interpretation.
 
 ## Current state
 
@@ -33,14 +34,16 @@ public reads and trusted release references. The standing entries,
 withdrawals and cross-container links matched the source. Two labs
 also read each other’s releases without access to the original store.
 
-The shared endpoint is now read-only. Each owner writes locally and
-separately signs a release for public delivery. The subscriber checks
-for changes on stream events, at startup, on reconnect and periodically.
+The shared endpoint is now read-only. Each owner has a local writer.
+One owner added two entries and separately signed the public release.
+A stream event prompted the subscriber to verify the extension.
+It also checks at startup, on reconnect and periodically.
 The [pilot design](docs/alg2/atproto.md#pilot-design) describes what it
 can verify. Independent administration and verified repository inventories
 remain open.
 
 Publish research by default, including nulls, corrections and disagreements.
+Publish a withdrawal as a new signed claim.
 Retain the original clearance and review status. Keep credentials, unrelated
 personal information and third-party material without permission out.
 

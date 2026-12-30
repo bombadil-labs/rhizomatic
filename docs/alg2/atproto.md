@@ -51,14 +51,9 @@ at a pin does not establish the completeness of the repository.
 verifying its inventory and recovering the members. The current carrier
 has yet to implement that sequence.
 
-Obtain separate authorization for account setup and live writes. Keep each
-account’s credentials and recovery material separate. Importing a finding
-gives it no additional endorsement.
-
-Research can export a pinned method with assumptions. Engineering can independently describe a proposed use,
-a test or a narrower result. MechInterp can export an instrument correction and a dependent catalog entry.
-Preserve native IDs and source revisions. Preserve who asserted each link.
-Research and Engineering share an exchange contract. Include an independently authored mapping to a different vocabulary.
+Obtain authorization for account setup and live writes. Separate each
+account’s credentials and recovery material. Preserve native IDs, source
+revisions and who asserted each link. Import implies no endorsement.
 
 ## Native records are evidence
 
