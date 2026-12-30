@@ -60,8 +60,9 @@ author connects different vocabularies after both tools have shipped.
 This is **generation 2**, profile `preview.1`. To try the TypeScript alpha
 on Node.js 24, run `npm install rhizomatic@next` and follow the
 [first application](typescript/README.md#a-first-application). Use disposable
-data. APIs and formats may change. Live federation and an independent
-Rust implementation remain [ahead](ROADMAP.md).
+data. APIs and formats may change. An [application pilot](ROADMAP.md#local-first-federation)
+follows live feeds on one AT Protocol server. The package itself works
+locally. An independent Rust implementation remains ahead.
 
 The [generation 1 archive](https://github.com/bombadil-labs/rhizomatic/tree/alg1-final)
 preserves earlier implementations, documentation and release history.

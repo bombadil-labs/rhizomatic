@@ -1,8 +1,8 @@
 # Carrying signed claims over AT Protocol
 
 **Status.** The [local trial](#local-carrier-trial) used a disposable PDS
-with a fixed service binding. The [roadmap](../../ROADMAP.md#local-first-federation) now calls for
-rebuilding complete histories from independent feeds.
+with a fixed service binding. The [roadmap](../../ROADMAP.md#local-first-federation) also covers a
+live application pilot on one shared PDS.
 
 ## What a reader should recover
 
@@ -24,21 +24,29 @@ programs and Replay still need their own domain checks.
 
 ## Pilot design
 
-Start with the [claim carrier](https://github.com/bombadil-labs/rhizomatic-atp/tree/1f8220b5a371968e667a0024a95288c264df739c/gen2).
-It checks individual signatures on a single pull. A signer can publish
-two valid claims without telling a subscriber which came first or whether
-a third claim withdrew one of them.
+The [carrier](https://github.com/bombadil-labs/rhizomatic-atp/tree/d897168a25be68b4796f9e84acfbfd9bab681f41/gen2)
+transports signed members. A reader also needs the order of changes.
+For example, a withdrawal and its replacement belong to one batch.
+Showing just one of them could give the wrong answer.
 
-The lab application already signs each batch of writes. Neither the claim
-carrier nor the AT binding specifies how to convey those groups and their
-order. Test an index outside AT first. Records may arrive separately.
-Describe what a new reader loses after deletion or repository replacement.
-Specify any general carrier extension in a numbered chapter with vectors.
+In the pilot each owner signs a description of every batch, linking it
+to the previous one. A signed release binds the owner and repository DID
+to the application revision, exact index digest and last description.
+These are ordinary signed claims outside the history they describe.
+The reader starts with an independently supplied DID, owner, author key
+and release Ref. A subscription can pin that release or follow signed
+extensions that preserve the exact prefix.
 
-Before switching writers, make the information
-needed for reconstruction available to subscribers through AT. Document
-how a reader binds each repository DID to an author and obtains a trusted
-history head. Keep the AT commit distinct from the application revision.
+An AT stream event prompts a check. The subscriber compares the reported
+repository head with the last observation. When it changes, it lists the
+collection, checks previously accepted keys and CIDs, and retrieves new
+members. It checks the signed extension before promoting a copy of the
+shared view. A failed refresh leaves the previous view available for
+explicit historical reads. Reconciliation also covers missed events.
+
+The reader relies on the configured PDS for its head and listing. The
+service could omit a newer release. A complete signed application history
+at a pin does not establish the completeness of the repository.
 [Chapter 20](../../spec/alg2/20-at-sync.md) separates observing a head,
 verifying its inventory and recovering the members. The current carrier
 has yet to implement that sequence.

@@ -1,8 +1,8 @@
 # Roadmap
 
 **Can a stranger rebuild a lab’s history from its public feed, then
-change one interpretation and publish their own?** Our next milestone is
-local writing and independent reconstruction over AT Protocol.
+change one interpretation and publish their own?** The pilot now reconstructs signed histories over AT Protocol.
+The next test is an independent reader’s interpretation.
 
 ## Current state
 
@@ -15,10 +15,10 @@ The [preview criteria](#what-earns-a-preview) still apply.
 | Work | Evidence and remaining limits |
 |---|---|
 | Signed exchange | [Portable claim cases](vectors/alg2/claim.md) exercise author proofs and exact bytes. |
-| AT Protocol | [The carrier](https://github.com/bombadil-labs/rhizomatic-atp/tree/1f8220b5a371968e667a0024a95288c264df739c/gen2) can publish a signed claim and pull one signer’s listed claims. Completeness and changes of binding remain open. |
+| AT Protocol | [The carrier](https://github.com/bombadil-labs/rhizomatic-atp/tree/d897168a25be68b4796f9e84acfbfd9bab681f41/gen2) can publish a signed claim and resume a pull of one signer’s listed claims. Completeness and changes of binding remain open. |
 | Evaluation | The implementation runs the 15 instructions, seven indexes and six reducers with [resource limits](typescript/README.md#execution-limits). |
 | Explanation and replay | [Offline forks](typescript/trials/handoff/README.md) show how to compare support and change a rule. |
-| Local use | [Author, publish and run](typescript/README.md) over named SQLite containers. Independent handoffs and live subscriptions remain open. |
+| Local use | [Author, publish and run](typescript/README.md) over named SQLite containers. A separate application maintains a subscribed view. |
 
 Read the [design decisions](docs/alg2/DECISIONS.md), the
 [container proposal](docs/alg2/containers.md) and the [vision](VISION.md)
@@ -26,43 +26,34 @@ for the reasoning behind the experiments.
 
 ## Local-first federation
 
-Each lab will write to its own local store, sign its own work and publish
-through its own AT repository. The coordinator will do the same for its
-own work and subscribe to the labs. Any reader can assemble a different
-[HyperView](docs/alg2/containers.md) from the same evidence.
+Seven labs and their coordinator have each published a signed history
+in their own AT repository. They share a single personal data server
+(PDS). A separate subscriber rebuilt all 79 original revisions using
+public reads and trusted release references. The standing entries,
+withdrawals and cross-container links matched the source. Two labs
+also read each other’s releases without access to the original store.
 
-Our labs will publish research by default, including the existing history,
-null results, disagreements, corrections and withdrawals. Preserve the
-original review status. Publish a withdrawal as a new signed claim so the
-earlier evidence stays readable. Keep the original signed clearance. For
-both old and new batches, have the lab separately sign a public release
-identifying the authorized history and index. Exclude credentials, unrelated
-personal data and third-party material without permission.
+The shared endpoint is now read-only. Each owner writes locally and
+separately signs a release for public delivery. The subscriber checks
+for changes on stream events, at startup, on reconnect and periodically.
+The [pilot design](docs/alg2/atproto.md#pilot-design) describes what it
+can verify. Independent administration and verified repository inventories
+remain open.
 
-1. **Rebuild one history offline.** Recover the signed claims and the
-   application’s signed batches in revision order. If a batch withdraws
-   a finding and adds its replacement, apply both together. Compare every
-   revision against the source. Obtain the expected head independently
-   of the records being checked.
-2. **Carry the history over AT.** Deliver the batch boundaries as well as
-   the members. Test a missing withdrawal, interrupted delivery, duplicates,
-   a fork and a restart. Resume from verified progress. After an incomplete refresh, offer
-   the last complete view only as a historical answer.
-   See [the pilot design](docs/alg2/atproto.md#pilot-design).
-3. **Rebuild the shared store alongside the original.** Start empty. Check
-   every participant’s revision history, standing claims, withdrawal targets
-   and links. Run cross-container queries at the same pins. A difference
-   blocks the switch, even if the counts match.
-4. **Move writing one lab at a time.** The DigitalOcean store remains
-   the sole writer for each container until the comparison passes. Pause that
-   writer, catch up to its final revision and verify it before enabling
-   the local writer. Test offline work and reconnection. The shared service
-   then follows that lab as a subscriber.
-5. **Close the loop.** Have two labs subscribe to each other and name the
-   snapshot used from each feed. Give an independent reader the public
-   feeds, schema choices and trust inputs.
-   Can they explain a correction, fork a rule and share their reading
-   without access to the original store?
+Publish research by default, including nulls, corrections and disagreements.
+Retain the original clearance and review status. Keep credentials, unrelated
+personal information and third-party material without permission out.
+
+1. **Follow different histories.** Test a reader that pins one release
+   while following another author’s extensions. Record the exact inputs
+   to each [HyperView](docs/alg2/containers.md). Show what happens when a
+   source falls behind or changes its binding.
+2. **Share a reading.** Give an independent reader the public feeds,
+   schema choices and trust inputs. Can they explain a correction, fork
+   a rule and share the new interpretation?
+3. **Measure the work.** Track the costs of listing records, checking a
+   signed extension and materializing a view separately. Test recovery
+   across independently administered servers before generalizing.
 
 Keep publication and intake in consumer applications. Keep the algebra
 and store independent of lab vocabulary, hosting and release decisions.
