@@ -12,7 +12,7 @@ import { makeValueIn } from "../value/construct.ts";
 import { inspectValue } from "../value/inspect.ts";
 import type { Value, ValueInput, ValueType } from "../value/rep.ts";
 import { storeColumn, type CoverageSigner, type StoreColumnConfig } from "./column.ts";
-import type { ContainerId, Store } from "./index.ts";
+import { localQueryRows, type ContainerId, type Store } from "./index.ts";
 import { refusalWhy, withWhy } from "../why.ts";
 
 interface StoreRun { readonly store: Store; readonly container: ContainerId; readonly revision: Uint8Array; readonly signer: CoverageSigner; readonly trust: StoreColumnConfig["trust"]; readonly name?: string; readonly limits?: Limits }
@@ -65,7 +65,8 @@ const REF_T: ValueType = { kind: "record", fields: [["ref", { kind: "ref" }]] };
 const addr = (m: Map<string, ValueInput>, k = "ref"): Uint8Array => (m.get(k) as { address: Uint8Array }).address;
 /** Evaluates standing under chapter 08 §4 (same-author signed `negates`) via store indexes and `runStanding`. */
 export function storeStanding(input: StandingQueryInput): StandingResult {
-  const budget = freshBudget(input.limits), qOpts = { allowBatch: true, ...(input.limits ? { limits: input.limits } : {}) };
+  const limits = input.limits, budget = freshBudget(limits);
+  const qOpts = { allowBatch: true, ...(limits === undefined ? {} : { limits }) };
   const base = { generation: GENERATION, profile: PROFILE, source: input.container.source, revision: input.revision, boundary: input.container.boundary };
   const query = (index: IndexName, keyType: ValueType, keys: readonly ValueInput[]): Rows[] | null => {
     if (keys.length === 0) return [];
@@ -73,6 +74,12 @@ export function storeStanding(input: StandingQueryInput): StandingResult {
     for (const kv of keys) {
       const k = makeValueIn(keyType, kv, budget), q = k.ok ? makeRequest({ ...base, cutoffs: [], at: null, index, key: k.value }, budget.limits) : null;
       if (!q?.ok) return null; reqs.push(q.request);
+    }
+    // Default limits only: what construction and sizing accept, a default decode also accepts. Other limits keep the decoder's own stops.
+    const direct = limits === undefined ? localQueryRows(input.store) : undefined;
+    if (direct !== undefined) {
+      for (const a of direct(reqs, qOpts)) { if (a.kind !== "complete") return null; out.push(a.rows as Rows); }
+      return out;
     }
     for (const [i, a] of input.store.query(reqs, qOpts).entries()) {
       const d = a.kind === "complete" ? decodeValue(a.rows, responseType(reqs[i]!), budget.limits) : null;
