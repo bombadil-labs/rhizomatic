@@ -838,6 +838,10 @@ describe("Review fixes M1, M2, S1-S5 and mutant-killing proofs", () => {
         // On an empty response the decoder needs more steps than construction, so a custom limit can stop only there.
         for (let steps = 0; steps < 200; steps += 1) same({ refs: [new Uint8Array(32)], limits: { steps } });
         assert.ok("text" in same({ ...all, limits: { itemOctets: 400 } }));
+        let firstRead = true;
+        assert.throws(() => storeStanding({ store, container: cid, revision: store.head(cid)!.revision, all: true,
+          get limits() { if (!firstRead) return undefined; firstRead = false; return { itemOctets: 400 }; },
+        }), ExecutionLimit);
 
         // The body fits the default item limit and its pointer response does not.
         const big = makeBody({ author: a.key, pointers: [{ role: "r", target: { kind: "text", value: "x".repeat(16_777_216 - 120) }, context: null }] });
