@@ -63,15 +63,26 @@ export function encodeValuePairIn(value: Value, budget: Budget): EncodedPair {
   return { bytes: emit(Uint8Array.of(PAIR_HEAD), type, payload, budget.limits.itemOctets) };
 }
 
-function emit(prefix: Uint8Array, ty: Ty, p: P, maxOctets: number): Uint8Array {
+/** The octets encodeValue would write, with the same stop above maxOctets. */
+export function encodedOctets(value: Value, maxOctets: number): number {
+  const { type, payload } = open(value);
+  return measure(PREFIX, type, payload, maxOctets);
+}
+
+function measure(prefix: Uint8Array, ty: Ty, p: P, maxOctets: number): number {
   const sizer = new Sizer(prefix.length, maxOctets);
   sizer.type(ty);
   sizer.payload(ty, p);
-  const out = new Out(new Uint8Array(sizer.total));
+  return sizer.total;
+}
+
+function emit(prefix: Uint8Array, ty: Ty, p: P, maxOctets: number): Uint8Array {
+  const total = measure(prefix, ty, p, maxOctets);
+  const out = new Out(new Uint8Array(total));
   out.to.raw(prefix);
   out.type(ty);
   out.payload(ty, p);
-  if (out.to.at !== sizer.total) throw new Error("typed value size disagrees with its encoding");
+  if (out.to.at !== total) throw new Error("typed value size disagrees with its encoding");
   return out.to.bytes;
 }
 

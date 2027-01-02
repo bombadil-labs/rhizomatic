@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { encodeAssertion, GENERATION, localSigner, PROFILE, sha256, signAssertion, type KeySigner } from "../src/assertion.ts";
@@ -13,7 +14,7 @@ import { planSync, type PreparedDraft } from "../src/cli/sync.ts";
 import { ExecutionLimit } from "../src/limits.ts";
 import { localStore, storeStanding, type ContainerId } from "../src/store.ts";
 import { createCliHelper } from "./helpers/cli.ts";
-import { makeKey } from "./helpers/store.ts";
+import { makeBody, makeKey, sign } from "./helpers/store.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -782,6 +783,81 @@ describe("Review fixes M1, M2, S1-S5 and mutant-killing proofs", () => {
         assert.ok(store.importItems(cid, pM7.plan.items).ok);
         const stAfterM7 = storeStanding({ store, container: cid, revision: store.head(cid)!.revision, refs: [c.ref] });
         assert.ok(stAfterM7.ok && stAfterM7.standing.length === 1, "m7: reviving c must withdraw both suppressors");
+      } finally { store.close(); }
+    });
+  });
+
+  test("storeStanding on a local store agrees with the response-byte path of a wrapped store", () => {
+    withDir((dir) => {
+      const path = join(dir, "direct.sqlite"), store = localStore(path), wrapped = { ...store };
+      const cid: ContainerId = { source: utf8("lab"), boundary: Uint8Array.of(3) };
+      const a = makeKey(), b = makeKey();
+      type Query = Partial<Parameters<typeof storeStanding>[0]>;
+      const outcome = (s: typeof store, q: Query) => {
+        try { return storeStanding({ store: s, container: cid, revision: store.head(cid)!.revision, ...q }); } catch (e) {
+          return { name: (e as Error).name, text: e instanceof ExecutionLimit ? ExecutionLimit.format(e) : (e as Error).message };
+        }
+      };
+      const same = (q: Query) => { const got = outcome(store, q); assert.deepEqual(got, outcome(wrapped, q)); return got; };
+      const standing = (q: Query) => { const r = same(q); assert.ok("ok" in r && r.ok); return r; };
+      try {
+        const target = (address: Uint8Array) => [{ role: "negates", target: { kind: "ref", address } as const, context: null }];
+        const rich = makeBody({ author: a.key, authored: 5n, lower: 1n, upper: 9n, pointers: [
+          { role: "number", target: { kind: "number", numerator: -(2n ** 80n), denominator: 3n }, context: null },
+          { role: "bytes", target: { kind: "bytes", media: "x/y", contents: Uint8Array.of(0, 255) }, context: null },
+          { role: "external", target: { kind: "external", scheme: "s", locator: "l", version: "" }, context: null },
+          { role: "occurrence", target: { kind: "occurrence", address: new Uint8Array(32), position: 2n ** 64n }, context: "\u{1f33f}" },
+          { role: "time", target: { kind: "time", microseconds: -1n }, context: null },
+          { role: "bool", target: { kind: "bool", value: false }, context: null },
+        ] });
+        const mine = makeBody({ author: a.key, pointers: [{ role: "r", target: { kind: "text", value: "mine" }, context: null }] });
+        const forged = makeBody({ author: b.key, pointers: [{ role: "r", target: { kind: "entity", name: utf8("e") }, context: null }] });
+        const badProof = sign(forged.bytes, "author", b.seed); badProof[badProof.length - 1]! ^= 1;
+        const no = makeBody({ author: a.key, pointers: target(mine.ref) }), yes = makeBody({ author: a.key, pointers: target(no.ref) });
+        const outsider = makeBody({ author: b.key, pointers: target(rich.ref) });
+        const add = (...items: Uint8Array[]) => { const r = store.importItems(cid, items); assert.ok(r.ok); return r.revision; };
+        const all: Query = { all: true, checkSigned: [rich.ref, mine.ref, forged.ref, new Uint8Array(32)] };
+        const refs = (q: Query) => standing(q).standing.map((x) => hexOf(x.ref)).sort();
+        const expected = (...xs: { ref: Uint8Array }[]) => xs.map((x) => hexOf(x.ref)).sort();
+
+        const first = add(rich.bytes, sign(rich.bytes, "author", a.seed), mine.bytes, sign(mine.bytes, "co-sign", b.seed), forged.bytes, badProof,
+          outsider.bytes, sign(outsider.bytes, "author", b.seed));
+        assert.deepEqual(standing(all).signed, new Set([hexOf(rich.ref)]));
+        assert.deepEqual(refs(all), expected(rich, mine, forged, outsider));
+        assert.deepEqual(standing(all).standing.find((x) => hexOf(x.ref) === hexOf(rich.ref))!.pointers, rich.body.pointers);
+        add(no.bytes); assert.ok(refs(all).includes(hexOf(mine.ref)), "an unsigned negation suppresses nothing");
+        add(sign(no.bytes, "author", a.seed));
+        assert.deepEqual(refs(all), expected(rich, forged, outsider, no));
+        add(yes.bytes, sign(yes.bytes, "author", a.seed));
+        assert.deepEqual(refs(all), expected(rich, mine, forged, outsider, yes));
+        assert.deepEqual(refs({ ...all, revision: first }), expected(rich, mine, forged, outsider));
+        for (const q of [{ authors: [b.key, a.key] }, { refs: [mine.ref, new Uint8Array(32)] }, { refs: [new Uint8Array(32)] }]) standing(q);
+        assert.deepEqual(same({ ...all, revision: new Uint8Array(32) }), { ok: false, reason: "incomplete" });
+
+        for (const key of Object.keys(ExecutionLimit.ceilings)) for (const n of [0, 1, 7, 60, 400, 3_000]) same({ ...all, limits: { [key]: n } });
+        // On an empty response the decoder needs more steps than construction, so a custom limit can stop only there.
+        for (let steps = 0; steps < 200; steps += 1) same({ refs: [new Uint8Array(32)], limits: { steps } });
+        assert.ok("text" in same({ ...all, limits: { itemOctets: 400 } }));
+
+        // The body fits the default item limit and its pointer response does not.
+        const big = makeBody({ author: a.key, pointers: [{ role: "r", target: { kind: "text", value: "x".repeat(16_777_216 - 120) }, context: null }] });
+        add(big.bytes);
+        const stop = same({ refs: [big.ref] });
+        assert.ok("text" in stop && /^limit itemOctets exceeded: a typed value item exceeds/.test(stop.text));
+
+        const own = store.query; let calls = 0;
+        Object.assign(store, { query: (...args: Parameters<typeof own>) => { calls += 1; return own(...args).map(() => ({ kind: "missing" })); } });
+        assert.deepEqual(outcome(store, { refs: [mine.ref] }), { ok: false, reason: "incomplete" });
+        assert.equal(calls, 1, "a replaced query is the one asked");
+        Object.assign(store, { query: own });
+
+        const db = new DatabaseSync(path);
+        try {
+          db.prepare("UPDATE proofs SET bytes = ? WHERE bytes = ?").run(badProof, sign(rich.bytes, "author", a.seed));
+          assert.deepEqual(same({ refs: [rich.ref], checkSigned: [rich.ref] }), { name: "StoreError", text: "stored proof hash mismatch" });
+          db.prepare("UPDATE bodies SET bytes = ? WHERE ref = ?").run(mine.bytes, rich.ref);
+          assert.match((same({ refs: [rich.ref] }) as { text: string }).text, /^stored body failed verification/);
+        } finally { db.close(); }
       } finally { store.close(); }
     });
   });

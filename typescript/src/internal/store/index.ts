@@ -15,7 +15,8 @@ import { checkProof, proofFields, SIGNATURE_DOMAIN } from "../proof.ts";
 import { inspectRequest, isRequest, responseType, type Request } from "../request.ts";
 import { admits, keyOf, named, PROOF_MEDIA, refOf, sameTarget, textOf, windowOf, type Fields } from "../response.ts";
 import { equal } from "../restricted.ts";
-import { encodeValue, inspectValue, type ValueInput } from "../../value.ts";
+import { encodeValue, inspectValue, type Value, type ValueInput } from "../../value.ts";
+import { encodedOctets } from "../value/bytes.ts";
 import { makeValueIn } from "../value/construct.ts";
 import {
   contextKey, coordHash, isLockError, locationHash, revisionDigest, roleHash, StoreError,
@@ -58,6 +59,16 @@ export interface SkippedProofs { readonly source: Uint8Array; readonly boundary:
 const storeSkipped = new WeakMap<Store, () => SkippedProofs[]>();
 /** Diagnostic counts of stored proofs read by the proof index and skipped for failing verification on this handle (spec/alg2/03-proofs.md §4). */
 export function skippedProofs(store: Store): SkippedProofs[] { return storeSkipped.get(store)?.() ?? []; }
+
+type NoAnswer = Exclude<StoreAnswer, { readonly kind: "complete" }>;
+type RowsAnswer = NoAnswer | { readonly kind: "complete"; readonly rows: ValueInput };
+type QueryRows = (requests: readonly Request[], opts?: QueryOptions) => RowsAnswer[];
+const localRows = new WeakMap<Store, { readonly query: Store["query"]; readonly rows: QueryRows }>();
+/** Inspected rows without the byte round trip, only for a handle made by localStore that still holds its own query. */
+export function localQueryRows(store: Store): QueryRows | undefined {
+  const own = localRows.get(store);
+  return own !== undefined && Object.getOwnPropertyDescriptor(store, "query")?.value === own.query ? own.rows : undefined;
+}
 
 interface PreparedPointer { readonly position: number; readonly targetHash: Uint8Array; readonly roleHash: Uint8Array; readonly contextKey: Uint8Array; readonly locHash: Uint8Array | null }
 interface PreparedBody { readonly index: number; readonly ref: Uint8Array; readonly bytes: Uint8Array; readonly author: Uint8Array; readonly pointers: readonly PreparedPointer[] }
@@ -378,7 +389,11 @@ export function localStore(path: string, opts?: StoreOptions): Store {
     }
   }
 
-  function query(requests: readonly Request[], opts?: QueryOptions): StoreAnswer[] {
+  /** The one query loop. `complete` charges the response octets and gives each complete answer its form. */
+  function answerAll<A>(
+    requests: readonly Request[], opts: QueryOptions | undefined,
+    complete: (value: Value, qualification: Qualification, budget: Budget, bodies: readonly Uint8Array[] | undefined) => A,
+  ): (A | NoAnswer)[] {
     ensureOpen();
     if (!Array.isArray(requests)) throw new TypeError("requests must be an array");
     if (opts !== undefined && (typeof opts !== "object" || opts === null)) throw new TypeError("query options must be an object");
@@ -388,7 +403,7 @@ export function localStore(path: string, opts?: StoreOptions): Store {
 
     const allowBatch = opts?.allowBatch === true;
     const includeBodies = opts?.includeBodies === true;
-    const answers: StoreAnswer[] = [];
+    const answers: (A | NoAnswer)[] = [];
 
     for (const req of requests) {
       budget.step(1);
@@ -520,16 +535,24 @@ export function localStore(path: string, opts?: StoreOptions): Store {
 
       const made = makeValueIn(responseType(req), rowInputs, budget);
       if (!made.ok) throw new Error("store produced an invalid response value");
-      const encoded = encodeValue(made.value, { ...budget.limits, itemOctets: Math.min(budget.limits.itemOctets, budget.outputOctets) });
-      budget.spendOutputOctets(encoded.bytes.length, "query rows");
-      answers.push(
-        includeBodies
-          ? { kind: "complete", qualification, rows: encoded.bytes, digest: encoded.digest, bodies: [...keptBodies.values()].sort((a, b) => compareOctets(a.ref, b.ref)).map((e) => e.bytes) }
-          : { kind: "complete", qualification, rows: encoded.bytes, digest: encoded.digest },
-      );
+      const bodies = includeBodies ? [...keptBodies.values()].sort((a, b) => compareOctets(a.ref, b.ref)).map((e) => e.bytes) : undefined;
+      answers.push(complete(made.value, qualification, budget, bodies));
     }
     return answers;
   }
+
+  const maxRowOctets = (budget: Budget): number => Math.min(budget.limits.itemOctets, budget.outputOctets);
+  function query(requests: readonly Request[], opts?: QueryOptions): StoreAnswer[] {
+    return answerAll<StoreAnswer>(requests, opts, (value, qualification, budget, bodies) => {
+      const encoded = encodeValue(value, { ...budget.limits, itemOctets: maxRowOctets(budget) });
+      budget.spendOutputOctets(encoded.bytes.length, "query rows");
+      return { kind: "complete", qualification, rows: encoded.bytes, digest: encoded.digest, ...(bodies === undefined ? {} : { bodies }) };
+    });
+  }
+  const queryRows: QueryRows = (requests, opts) => answerAll(requests, opts, (value, _qualification, budget) => {
+    budget.spendOutputOctets(encodedOctets(value, maxRowOctets(budget)), "query rows");
+    return { kind: "complete" as const, rows: inspectValue(value).value };
+  });
 
   function head(container: ContainerId): RevisionInfo | null {
     ensureOpen();
@@ -561,6 +584,7 @@ export function localStore(path: string, opts?: StoreOptions): Store {
   }
 
   const handle: Store = { importItems, query, head, revision, close };
+  localRows.set(handle, { query, rows: queryRows });
   storeSkipped.set(handle, () => [...skipped.values()].map((s) => ({
     source: new Uint8Array(s.source), boundary: new Uint8Array(s.boundary),
     proofs: [...s.proofs].sort(), refs: [...s.refs.entries()].sort((a, b) => a[0].localeCompare(b[0])),
