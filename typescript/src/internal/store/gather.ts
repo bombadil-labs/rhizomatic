@@ -75,7 +75,7 @@ export function storeStanding(input: StandingQueryInput): StandingResult {
       if (!q?.ok) return null; reqs.push(q.request);
     }
     // Default limits only: what construction and sizing accept, a default decode also accepts. Other limits keep the decoder's own stops.
-    const direct = input.limits === undefined ? localQueryRows(input.store) : undefined;
+    const direct = qOpts.limits === undefined ? localQueryRows(input.store) : undefined;
     if (direct !== undefined) {
       for (const a of direct(reqs, qOpts)) { if (a.kind !== "complete") return null; out.push(a.rows as Rows); }
       return out;

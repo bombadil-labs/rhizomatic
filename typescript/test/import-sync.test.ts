@@ -11,7 +11,7 @@ import { encodeAssertion, GENERATION, localSigner, PROFILE, sha256, signAssertio
 import { rel, T } from "../src/author.ts";
 import { hexOf, short } from "../src/cli/offline.ts";
 import { planSync, type PreparedDraft } from "../src/cli/sync.ts";
-import { ExecutionLimit } from "../src/limits.ts";
+import { DEFAULT_LIMITS, ExecutionLimit } from "../src/limits.ts";
 import { localStore, storeStanding, type ContainerId } from "../src/store.ts";
 import { createCliHelper } from "./helpers/cli.ts";
 import { makeBody, makeKey, sign } from "./helpers/store.ts";
@@ -844,6 +844,16 @@ describe("Review fixes M1, M2, S1-S5 and mutant-killing proofs", () => {
         add(big.bytes);
         const stop = same({ refs: [big.ref] });
         assert.ok("text" in stop && /^limit itemOctets exceeded: a typed value item exceeds/.test(stop.text));
+
+        // Five individually valid pointer responses together exceed the default output budget.
+        const value = "x".repeat(Math.ceil(DEFAULT_LIMITS.outputOctets / 5));
+        const batch = Array.from({ length: 5 }, (_, i) => {
+          const item = makeBody({ author: a.key, authored: BigInt(i), pointers: [{ role: "r", target: { kind: "text", value }, context: null }] });
+          add(item.bytes);
+          return item.ref;
+        });
+        const exhausted = same({ refs: batch });
+        assert.ok("text" in exhausted && /^limit itemOctets exceeded:/.test(exhausted.text));
 
         const own = store.query; let calls = 0;
         Object.assign(store, { query: (...args: Parameters<typeof own>) => { calls += 1; return own(...args).map(() => ({ kind: "missing" })); } });
